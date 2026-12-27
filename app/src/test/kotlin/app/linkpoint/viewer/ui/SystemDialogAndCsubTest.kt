@@ -1682,7 +1682,7 @@ class SystemDialogAndCsubTest {
         private const val BORDERED_RADIO_WRAPPER_MAX_CHARS = 1800
 
         private val APPROVED_FLOATING_HUD_CHIP_FILES = setOf(
-            "components/ThemedToolChrome.kt",
+            "components/ThemedHudChrome.kt",
             "DesktopCameraHud.kt",
             "DesktopFloatersHost.kt",
             "LookCompareOverlay.kt",
@@ -1704,7 +1704,7 @@ class SystemDialogAndCsubTest {
             "ShellChromePrimitives.kt",
             "components/ThemedControls.kt",
             "components/ThemedSegmentedSubViewBar.kt",
-            "components/ThemedToolChrome.kt",
+            "components/ThemedHudChrome.kt",
         )
 
         /**

@@ -23,12 +23,15 @@
     "components/ThemedDialog.kt"
   ],
   "raw_dropdown_menu_exempt_files": [
-    "components/ThemedControls.kt"
+    "components/ThemedDialogsAndMenus.kt"
   ],
   "raw_material3_control_exempt_files": [
     "components/SkinNativeControls.kt",
     "components/ThemedBottomSheet.kt",
     "components/ThemedControls.kt",
+    "components/ThemedDialogsAndMenus.kt",
+    "components/ThemedSelectionControls.kt",
+    "components/ThemedTextFields.kt",
     "components/UndoSnackbar.kt"
   ],
   "raw_snackbar_host_exempt_files": [
@@ -40,10 +43,12 @@
     "components/ThemedControlStateTokens.kt",
     "components/ThemedControls.kt",
     "components/ThemedDialog.kt",
+    "components/ThemedSurfacesAndCards.kt",
+    "components/ThemedTextFields.kt",
     "components/UndoSnackbar.kt"
   ],
   "core_divider_wrapper_files": [
-    "components/ThemedControls.kt"
+    "components/ThemedSelectionControls.kt"
   ],
   "raw_font_scale_allowed_files": [
     "VoiceUi.kt",
@@ -104,7 +109,7 @@
   "decorative_or_glass_gated_surface_fill_counts": {
     "ControllerMappingDiagram.kt": 1,
     "WorldPhototoolsOverlay.kt": 1,
-    "components/SkinNativeControls.kt": 6
+    "components/SkinNativeControls.kt": 3
   },
   "tracked_live_regression_budgets": {}
 }

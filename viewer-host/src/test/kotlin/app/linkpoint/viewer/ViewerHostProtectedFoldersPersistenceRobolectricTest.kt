@@ -10,6 +10,8 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.loadProtectedFolderIds
+import app.linkpoint.viewer.data.saveProtectedFolderIds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking

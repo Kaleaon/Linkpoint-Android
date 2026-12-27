@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -14,14 +17,24 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastColor
+import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.resolveThemedContainerPrimaryButtonColors
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Locale
 
 /**
  * Behavioral Compose Robolectric tests for Quick-Prefs inline Edit Mode, pinned catalog controls,
@@ -77,6 +91,23 @@ class QuickPrefsEditModeComposeRobolectricTest {
                 category in coveredCategories,
             )
         }
+    }
+
+    @Test
+    fun sliderFormattersUseSuppliedLocale() {
+        val meshLod = QuickPrefsCatalog.findByPrefKey("mesh_lod_factor")?.control
+            as? QuickPrefsControlSpec.Slider
+        assertNotNull("mesh_lod_factor slider must exist", meshLod)
+        assertEquals("1.50x", meshLod!!.valueFormatter(1.5f, Locale.US))
+        assertEquals("1,50x", meshLod.valueFormatter(1.5f, Locale.GERMANY))
+        assertEquals("0.5–4.0x", meshLod.rangeFormatter(0.5f, 4.0f, Locale.US))
+        assertEquals("0,5–4,0x", meshLod.rangeFormatter(0.5f, 4.0f, Locale.GERMANY))
+
+        val maxDrawn = QuickPrefsCatalog.findByPrefKey("max_drawn_objects")?.control
+            as? QuickPrefsControlSpec.Slider
+        assertNotNull("max_drawn_objects slider must exist", maxDrawn)
+        assertEquals("2,000", maxDrawn!!.valueFormatter(2_000f, Locale.US))
+        assertEquals("2.000", maxDrawn.valueFormatter(2_000f, Locale.GERMANY))
     }
 
     @Test
@@ -299,5 +330,138 @@ class QuickPrefsEditModeComposeRobolectricTest {
         // Restore clean state.
         host.setPrivacyShieldEnabled(false)
         host.resetQuickPrefsLayoutSettings()
+    }
+
+    @Test
+    fun lcarsLayoutPackRendersAddSettingSheetWithChromeHeaderAndControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rawTitle = app.getString(R.string.world_quick_prefs_catalog_title)
+        val expectedTitle = SettingsThemeStyle.formatTitle(rawTitle, LayoutPacks.LCARS)
+        val closeCd = app.getString(R.string.shell_chrome_close_named_cd, rawTitle)
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                QuickPrefsAddSettingSheet(
+                    pinnedPrefKeys = emptySet(),
+                    onPinSetting = {},
+                    onUnpinSetting = {},
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_add_setting_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_filter_all")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithContentDescription(closeCd)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Expected chrome header close button to invoke onDismiss", dismissed)
+    }
+
+    @Test
+    fun lcarsSweepHeaderEditModeButtonsMeetTouchTargetsAndContrastInNormalMode() {
+        verifyLcarsSweepHeaderEditModeButtons(highContrast = false)
+    }
+
+    @Test
+    fun lcarsSweepHeaderEditModeButtonsMeetTouchTargetsAndContrastInHighContrastMode() {
+        verifyLcarsSweepHeaderEditModeButtons(highContrast = true)
+    }
+
+    private fun verifyLcarsSweepHeaderEditModeButtons(highContrast: Boolean) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetQuickPrefsLayoutSettings()
+
+        var observedHeaderContrastCheckPassed = false
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+                highContrast = highContrast,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val look = LocalLinkpointLook.current
+                val style = panelChromeStyle(
+                    pack = LayoutPacks.LCARS,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    extra = lp,
+                    resolvedLook = look,
+                )
+                val headerContrast = resolvePanelHeaderContainerContrastColor(style)
+                val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)
+                val outlinedBorder = headerContrast?.let {
+                    resolveThemedContainerOutlinedButtonBorder(
+                        borderColor = it,
+                        enabled = true,
+                        isRetroBevel = false,
+                        look = look,
+                        stateTokens = stateTokens,
+                    )
+                }
+                val adaptedPrimary = headerContrast?.let {
+                    resolveThemedContainerPrimaryButtonColors(
+                        containerContrastColor = it,
+                        containerBackgroundColor = style.headerBackground,
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = stateTokens,
+                    )
+                }
+                if (headerContrast != null && outlinedBorder != null && adaptedPrimary != null) {
+                    val expectedChrome = if (highContrast) 4.5 else 3.0
+                    val expectedText = if (highContrast) 7.0 else 4.5
+                    val outlinedBorderColor = (outlinedBorder.brush as SolidColor).value
+                    observedHeaderContrastCheckPassed =
+                        ColorContrast.contrastRatio(outlinedBorderColor, style.headerBackground) >= expectedChrome &&
+                        ColorContrast.contrastRatio(headerContrast, style.headerBackground) >= expectedText &&
+                        ColorContrast.contrastRatio(adaptedPrimary.first, style.headerBackground) >= expectedChrome &&
+                        ColorContrast.contrastRatio(adaptedPrimary.second, adaptedPrimary.first) >= expectedText
+                }
+
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "LCARS HeadStyle.SWEEP header actions must meet chrome & text contrast floors (highContrast=$highContrast)",
+            observedHeaderContrastCheckPassed,
+        )
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_edit_mode_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("quick_prefs_edit_reset_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule
+            .onNodeWithTag("quick_prefs_edit_done_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Tapping Done exits Edit Mode cleanly.
+        val _ = composeRule.onNodeWithTag("quick_prefs_edit_done_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("quick_prefs_edit_mode_toggle").assertIsDisplayed()
     }
 }

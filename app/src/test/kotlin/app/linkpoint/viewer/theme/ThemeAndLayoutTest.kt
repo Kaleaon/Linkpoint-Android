@@ -12,6 +12,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontListFontFamily
@@ -30,6 +31,7 @@ import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.panelHeaderColors
+import app.linkpoint.viewer.ui.components.resolveBevel3DColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipColors
@@ -2655,7 +2657,7 @@ class ThemeAndLayoutTest {
                     val termDa = pack.desktopAdaptation
                     assertEquals(DesktopHeaderStyle.TERMINAL_BAR, termDa.windowChrome.headerStyle)
                     assertEquals(26.dp, termDa.windowChrome.titleBarHeight)
-                    assertEquals(DesktopCornerStyle.SHARP, termDa.windowChrome.cornerStyle)
+                    assertEquals(DesktopCornerStyle.ROUNDED, termDa.windowChrome.cornerStyle)
                     assertEquals(4.dp, termDa.windowChrome.panelRadius)
                     assertEquals(4.dp, termDa.windowChrome.controlRadius)
                     assertEquals(1.dp, termDa.windowChrome.borderWidth)
@@ -4114,7 +4116,16 @@ class ThemeAndLayoutTest {
                 val activeChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
                 val inactiveChrome = resolved.resolveFloaterChrome(isActive = false, isShaded = false)
 
-                if (pack.key != LayoutPacks.TERMINAL.key) {
+                if (pack.key == LayoutPacks.TERMINAL.key) {
+                    val activeShadedChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = true)
+                    val inactiveShadedChrome = resolved.resolveFloaterChrome(isActive = false, isShaded = true)
+                    assertEquals("$tag active cornerStyle must be ROUNDED", DesktopCornerStyle.ROUNDED, activeChrome.cornerStyle)
+                    assertEquals("$tag inactive cornerStyle must be ROUNDED", DesktopCornerStyle.ROUNDED, inactiveChrome.cornerStyle)
+                    assertEquals("$tag active open shape must be RoundedCornerShape(4.dp)", RoundedCornerShape(4.dp), activeChrome.shape)
+                    assertEquals("$tag inactive open shape must be RoundedCornerShape(4.dp)", RoundedCornerShape(4.dp), inactiveChrome.shape)
+                    assertEquals("$tag active shaded shape must be RoundedCornerShape(3.2.dp)", RoundedCornerShape(3.2.dp), activeShadedChrome.shape)
+                    assertEquals("$tag inactive shaded shape must be RoundedCornerShape(3.2.dp)", RoundedCornerShape(3.2.dp), inactiveShadedChrome.shape)
+                } else {
                     assertNotEquals("$tag active headerStyle must not bleed TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, activeChrome.headerStyle)
                     assertNotEquals("$tag inactive headerStyle must not bleed TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, inactiveChrome.headerStyle)
                 }
@@ -4169,6 +4180,71 @@ class ThemeAndLayoutTest {
             )
             assertEquals("WIN95 direct resolveFloaterChrome ($foreignKey) active fill must stay primary", win95Cs.primary, activeWin95.titleBarBackground)
             assertEquals("WIN95 direct resolveFloaterChrome ($foreignKey) inactive fill must stay secondary", win95Cs.secondary, inactiveWin95.titleBarBackground)
+        }
+    }
+
+    @Test
+    fun darkSharpBevelSnackbarsUseSurfaceContainerHighAndPreserveBevelPolarityAndContrast() {
+        val winampPalette = Palettes.byKey("winamp_classic")
+        val winampCs = buildLinkpointColorScheme(winampPalette, LayoutPacks.WINAMP)
+        val winampExtra = buildLinkpointExtraColors(winampPalette, LayoutPacks.WINAMP)
+
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "high-contrast" else "normal"
+            val look = LookResolver.resolve(
+                layout = LayoutPacks.WINAMP,
+                colorScheme = winampCs,
+                extraColors = winampExtra,
+                highContrast = highContrast,
+            )
+            val style = resolveLinkpointSnackbarStyle(look = look, colorScheme = winampCs, pack = LayoutPacks.WINAMP)
+            assertEquals("winamp_classic ($mode) containerColor must be #222835", Color(0xFF222835), style.containerColor)
+            assertEquals("winamp_classic ($mode) containerColor must match surfaceContainerHigh", winampCs.surfaceContainerHigh, style.containerColor)
+
+            val bevel = resolveBevel3DColors(
+                isLight = winampPalette.light,
+                specularHighlight = ColorContrast.specularHighlightFor(winampCs),
+                surfaceBright = winampCs.surfaceBright,
+                scrim = winampCs.scrim,
+            )
+            val containerLum = ColorContrast.relativeLuminance(style.containerColor)
+            assertTrue(
+                "winamp_classic ($mode) composited outerLight must be brighter than containerColor",
+                ColorContrast.relativeLuminance(bevel.outerLight.compositeOver(style.containerColor)) > containerLum,
+            )
+            assertTrue(
+                "winamp_classic ($mode) composited outerDark must be darker than containerColor",
+                ColorContrast.relativeLuminance(bevel.outerDark.compositeOver(style.containerColor)) < containerLum,
+            )
+
+            val minFloor = if (highContrast) ColorContrast.WCAG_AAA_TEXT else ColorContrast.WCAG_AA_TEXT
+            assertContrast("winamp_classic ($mode) snackbar content", style.contentColor, style.containerColor, minFloor)
+            assertContrast("winamp_classic ($mode) snackbar action", style.actionContentColor, style.containerColor, minFloor)
+        }
+
+        // Dark palettes paired with WIN95 also receive the dark sharp-bevel surfaceContainerHigh fix
+        val darkWin95Cs = buildLinkpointColorScheme(winampPalette, LayoutPacks.WIN95)
+        val darkWin95Extra = buildLinkpointExtraColors(winampPalette, LayoutPacks.WIN95)
+        val darkWin95Look = LookResolver.resolve(LayoutPacks.WIN95, darkWin95Cs, darkWin95Extra)
+        val darkWin95Style = resolveLinkpointSnackbarStyle(darkWin95Look, darkWin95Cs, LayoutPacks.WIN95)
+        assertEquals("Dark WIN95 snackbar must use surfaceContainerHigh", darkWin95Cs.surfaceContainerHigh, darkWin95Style.containerColor)
+
+        // Light sharp-bevel (WIN95 + retro_os) and non-bevel packs (M3_EXPRESSIVE, METRO) keep inverseSurface
+        val preservedInverseCases = listOf(
+            Palettes.byKey("retro_os") to LayoutPacks.WIN95,
+            winampPalette to LayoutPacks.M3_EXPRESSIVE,
+            winampPalette to LayoutPacks.METRO,
+        )
+        for ((palette, pack) in preservedInverseCases) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val style = resolveLinkpointSnackbarStyle(look, cs, pack)
+            assertEquals(
+                "${palette.key} x ${pack.key} snackbar must keep inverseSurface",
+                cs.inverseSurface,
+                style.containerColor,
+            )
         }
     }
 

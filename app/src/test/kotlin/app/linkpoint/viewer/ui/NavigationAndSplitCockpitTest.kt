@@ -172,6 +172,108 @@ class NavigationAndSplitCockpitTest {
         assertEquals(NavDestination.CHAT, phoneInWorld.destination)
         assertFalse(phoneInWorld.enableSplitCockpit)
         assertNull(phoneInWorld.splitPane)
+        assertNull(phoneInWorld.openDesktopFloaterId)
+
+        val desktopFloatersInWorld = resolveDeepLinkNavigation(
+            currentDestination = NavDestination.WORLD,
+            isSplitViewport = false,
+            desktopFloatersModeActive = true,
+        )
+        assertEquals(NavDestination.WORLD, desktopFloatersInWorld.destination)
+        assertFalse(desktopFloatersInWorld.enableSplitCockpit)
+        assertNull(desktopFloatersInWorld.splitPane)
+        assertTrue(desktopFloatersInWorld.exitZenMode)
+        assertEquals("chat", desktopFloatersInWorld.openDesktopFloaterId)
+
+        val desktopFloatersFromChat = resolveDeepLinkNavigation(
+            currentDestination = NavDestination.CHAT,
+            isSplitViewport = false,
+            desktopFloatersModeActive = true,
+        )
+        assertEquals(NavDestination.WORLD, desktopFloatersFromChat.destination)
+        assertFalse(desktopFloatersFromChat.enableSplitCockpit)
+        assertEquals("chat", desktopFloatersFromChat.openDesktopFloaterId)
+    }
+
+    @Test
+    fun resolveProgrammaticNavigation_routesFloatersAndMoreModalInDesktopModeOnly() {
+        assertEquals(
+            ProgrammaticNavAction.NavigateDestination(NavDestination.MAP),
+            resolveProgrammaticNavigation(
+                target = NavDestination.MAP,
+                desktopFloatersModeActive = false,
+            ),
+        )
+        assertEquals(
+            ProgrammaticNavAction.NavigateDestination(NavDestination.MORE),
+            resolveProgrammaticNavigation(
+                target = NavDestination.MORE,
+                desktopFloatersModeActive = false,
+                pendingMoreNavigation = 7L to "PROFILE",
+            ),
+        )
+        assertEquals(
+            ProgrammaticNavAction.NavigateDestination(NavDestination.WORLD),
+            resolveProgrammaticNavigation(
+                target = NavDestination.WORLD,
+                desktopFloatersModeActive = true,
+            ),
+        )
+        assertEquals(
+            ProgrammaticNavAction.OpenDesktopFloater("map"),
+            resolveProgrammaticNavigation(
+                target = NavDestination.MAP,
+                desktopFloatersModeActive = true,
+            ),
+        )
+        assertEquals(
+            ProgrammaticNavAction.OpenDesktopFloater("inventory"),
+            resolveProgrammaticNavigation(
+                target = NavDestination.INVENTORY,
+                desktopFloatersModeActive = true,
+            ),
+        )
+        assertEquals(
+            ProgrammaticNavAction.OpenDesktopFloater("friends"),
+            resolveProgrammaticNavigation(
+                target = NavDestination.FRIENDS,
+                desktopFloatersModeActive = true,
+            ),
+        )
+        assertEquals(
+            ProgrammaticNavAction.OpenDesktopFloater("radar"),
+            resolveProgrammaticNavigation(
+                target = NavDestination.RADAR,
+                desktopFloatersModeActive = true,
+            ),
+        )
+        assertEquals(
+            ProgrammaticNavAction.OpenDesktopFloater(
+                floaterId = "profile",
+                consumePendingMoreRequestId = 42L,
+            ),
+            resolveProgrammaticNavigation(
+                target = NavDestination.MORE,
+                desktopFloatersModeActive = true,
+                pendingMoreNavigation = 42L to "PROFILE",
+            ),
+        )
+        assertEquals(
+            ProgrammaticNavAction.OpenDesktopMoreModal("ASSET_UPLOAD"),
+            resolveProgrammaticNavigation(
+                target = NavDestination.MORE,
+                desktopFloatersModeActive = true,
+                pendingMoreNavigation = 43L to "ASSET_UPLOAD",
+            ),
+        )
+        assertEquals(
+            ProgrammaticNavAction.OpenDesktopMoreModal(null),
+            resolveProgrammaticNavigation(
+                target = NavDestination.MORE,
+                desktopFloatersModeActive = true,
+                pendingMoreNavigation = null,
+            ),
+        )
     }
 
     @Test

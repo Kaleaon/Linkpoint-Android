@@ -15,8 +15,10 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.components.WinampEqMath
 import app.linkpoint.viewer.ui.components.XmbSilkWaveMath
+import app.linkpoint.viewer.ui.shouldAnimateDesktopSilkWaveBackdrop
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -356,10 +358,26 @@ class UiEffectsPolicyTest {
 
     @Test
     fun desktopWorkspaceShellPausesSilkWaveBackdropOn3dWorldDestination() {
-        val desktopChrome = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue(
+        assertFalse(
             "DesktopWorkspaceShell must pause XmbSilkWaveBackdrop when NavDestination.WORLD is selected",
-            "XmbSilkWaveBackdrop(animate = LocalGlassEffectsEnabled.current && state.selectedDestination != NavDestination.WORLD)" in desktopChrome,
+            shouldAnimateDesktopSilkWaveBackdrop(
+                glassEffectsEnabled = true,
+                selectedDestination = NavDestination.WORLD,
+            ),
+        )
+        assertTrue(
+            "DesktopWorkspaceShell should animate XmbSilkWaveBackdrop on non-world destinations when glass effects are enabled",
+            shouldAnimateDesktopSilkWaveBackdrop(
+                glassEffectsEnabled = true,
+                selectedDestination = NavDestination.INVENTORY,
+            ),
+        )
+        assertFalse(
+            "DesktopWorkspaceShell must respect disabled glass effects on non-world destinations",
+            shouldAnimateDesktopSilkWaveBackdrop(
+                glassEffectsEnabled = false,
+                selectedDestination = NavDestination.INVENTORY,
+            ),
         )
     }
 
@@ -766,6 +784,52 @@ class UiEffectsPolicyTest {
         assertEquals(14, WinampEqMath.clampBandCount(14))
         assertEquals(16, WinampEqMath.clampBandCount(16))
         assertEquals(16, WinampEqMath.clampBandCount(24))
+    }
+
+    @Test
+    fun winampEqVerticalGeometryPreserves26DpBricksAndPreventsOverflowOnCompactMdpiCanvases() {
+        // 26.dp at mdpi (1dp = 1px): 5 * 1.5px gaps = 7.5px, leaving 18.5px / 6 = 3.0833px per brick.
+        val deck26 = WinampEqMath.resolveVerticalGeometry(canvasHeightPx = 26f, preferredGapYPx = 1.5f)
+        assertEquals(1.5f, deck26.gapYPx, 1e-5f)
+        assertEquals(18.5f / 6f, deck26.segmentHeightPx, 1e-4f)
+        assertEquals(26f, deck26.totalHeightPx(), 1e-4f)
+        assertTrue(
+            "Expected 26dp peak cap to stay bounded within canvas height",
+            deck26.peakCapHeightPx in 1.5f..deck26.segmentHeightPx,
+        )
+
+        // 16.dp at mdpi: previously overflowed by 0.5px (6 * 1.5 + 5 * 1.5 = 16.5px); must fit cleanly.
+        val compact16 = WinampEqMath.resolveVerticalGeometry(canvasHeightPx = 16f, preferredGapYPx = 1.5f)
+        assertEquals(1.5f, compact16.segmentHeightPx, 1e-5f)
+        assertEquals(1.4f, compact16.gapYPx, 1e-5f)
+        assertTrue(
+            "16px mdpi canvas must never overflow (total=${compact16.totalHeightPx()})",
+            compact16.totalHeightPx() <= 16f + 1e-4f,
+        )
+
+        // 14.dp at mdpi (AppearancePicker preview): must shrink vertical gap to fit without overflow.
+        val preview14 = WinampEqMath.resolveVerticalGeometry(canvasHeightPx = 14f, preferredGapYPx = 1.5f)
+        assertEquals(1.5f, preview14.segmentHeightPx, 1e-5f)
+        assertEquals(1.0f, preview14.gapYPx, 1e-5f)
+        assertTrue(
+            "14px mdpi canvas must never overflow (total=${preview14.totalHeightPx()})",
+            preview14.totalHeightPx() <= 14f + 1e-4f,
+        )
+
+        // Ultra-compact canvas where even 0px gap cannot fit 6 * 1.5px: gap drops to 0 and segment height caps.
+        val tiny8 = WinampEqMath.resolveVerticalGeometry(canvasHeightPx = 8f, preferredGapYPx = 1.5f)
+        assertEquals(0f, tiny8.gapYPx, 1e-5f)
+        assertEquals(8f / 6f, tiny8.segmentHeightPx, 1e-4f)
+        assertTrue(tiny8.totalHeightPx() <= 8f + 1e-4f)
+        assertTrue(tiny8.peakCapHeightPx in 0f..8f)
+
+        // Non-positive and non-finite heights return zero geometry safely.
+        listOf(0f, -4f, Float.NaN, Float.POSITIVE_INFINITY).forEach { invalidHeight ->
+            val zero = WinampEqMath.resolveVerticalGeometry(canvasHeightPx = invalidHeight, preferredGapYPx = 1.5f)
+            assertEquals(0f, zero.segmentHeightPx, 1e-5f)
+            assertEquals(0f, zero.gapYPx, 1e-5f)
+            assertEquals(0f, zero.peakCapHeightPx, 1e-5f)
+        }
     }
 
     @Test

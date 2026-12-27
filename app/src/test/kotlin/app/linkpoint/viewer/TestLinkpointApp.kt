@@ -2,12 +2,17 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
+import app.linkpoint.core.TestResetRegistry
+import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.locale.WebViewLocaleGuard
+import app.linkpoint.viewer.ui.BuildStudioRecentSwatchSession
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderDefaults
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.RenderBackendProbe
 import kotlinx.coroutines.Dispatchers
 import java.io.File
@@ -64,7 +69,14 @@ class TestLinkpointApp : LinkpointApp() {
         runBestEffortTeardown { UpdateNotifications.activeRelease = null }
         runBestEffortTeardown { VoiceCallNotifications.clearTrackedNotificationsForTest() }
         runBestEffortTeardown { MobileMaterialCompiler.resetForTests() }
+        runBestEffortTeardown { NativeJ2kDecoder.resetTelemetry() }
         runBestEffortTeardown { AppLocaleController.clearPendingConfigRefreshForTest() }
+        runBestEffortTeardown { McpRuntime.resetForTesting() }
+        runBestEffortTeardown { EventReminderStore.clearAllForTesting(this) }
+        runBestEffortTeardown { SessionPresenceStore.resetForTesting() }
+        runBestEffortTeardown { WebViewLocaleGuard.resetForTest() }
+        runBestEffortTeardown { BuildStudioRecentSwatchSession.clear() }
+        runBestEffortTeardown { TestResetRegistry.drain() }
         super.onTerminate()
     }
 

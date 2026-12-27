@@ -45,6 +45,17 @@ class DisconnectAndAutoReconnectReliabilityTest {
         File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
     ).firstOrNull { it.exists() } ?: File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
 
+    private fun readHostSources(): String {
+        val hostFile = resolveHostFile()
+        return listOf(
+            hostFile,
+            File(hostFile.parentFile, "ViewerHostSessionRegionCollectors.kt"),
+            File(hostFile.parentFile, "ViewerHostPresenceNotificationCollectors.kt"),
+            File(hostFile.parentFile, "ViewerHostReconnectExtensions.kt"),
+            File(hostFile.parentFile, "ViewerHostAccountSwitcherExtensions.kt"),
+        ).joinToString("\n") { it.readText() }
+    }
+
     @Test
     fun kickDisconnectStopsAutoReconnectAndViewerServiceEvenWhenCollectorsRaceAcrossDispatchers() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -266,7 +277,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
     @Test
     fun viewerHostRetainsRememberFlagHandlesKicksAndUsesSingleConnectFgsSyncPath() {
-        val hostSrc = resolveHostFile().readText()
+        val hostSrc = readHostSources()
 
         // Requirement 2: Kick handler cancels reconnect, clears userWantsConnected, and stops ViewerService.
         val kickBlock = hostSrc
@@ -275,7 +286,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
         assertTrue(kickBlock.contains("if (notice.kicked)"))
         assertTrue(kickBlock.contains("userWantsConnected = false"))
         assertTrue(kickBlock.contains("autoReconnectController.cancel()"))
-        assertTrue(kickBlock.contains("stopViewerService()"))
+        assertTrue(kickBlock.contains("stopSessionForegroundService("))
 
         // Requirement 5: login() retains remember and scheduleAutoReconnect() reuses it instead of hardcoding true.
         assertTrue(hostSrc.contains("retainedRemember = remember"))
@@ -407,10 +418,9 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
         // Verify ViewerHost.kt wires isAutoReconnect = true from scheduleAutoReconnect() into login()
         // and guards both criticalMessageSeenGridKey and criticalRead through these helpers.
-        val hostSrc = resolveHostFile().readText()
+        val hostSrc = readHostSources()
         val reconnectFn = hostSrc
-            .substringAfter("private fun scheduleAutoReconnect()")
-            .substringBefore("fun handleNotificationDeepLink(")
+            .substringAfter("internal fun ViewerHost.scheduleAutoReconnect()")
         assertTrue(reconnectFn.contains("isAutoReconnect = true,"))
         assertTrue(reconnectFn.contains("onPermanentFailure = {"))
         assertTrue(reconnectFn.contains("clearSessionNotifications()"))
@@ -426,7 +436,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
     @Test
     fun viewerHostGuardsNotificationResetOnWillAutoReconnectAndClearsOnTerminalPaths() {
-        val hostSrc = resolveHostFile().readText()
+        val hostSrc = readHostSources()
 
         val disconnectedBranch = hostSrc
             .substringAfter("if (st == ConnectionState.DISCONNECTED) {")

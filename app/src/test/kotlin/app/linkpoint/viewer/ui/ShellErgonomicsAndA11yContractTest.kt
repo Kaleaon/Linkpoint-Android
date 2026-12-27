@@ -9,6 +9,7 @@ import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -16,6 +17,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1093,7 +1095,7 @@ class ShellErgonomicsAndA11yContractTest {
             "OrbitalHudShell must pass cornerLarge for canopy, navIndicatorRadius.topStart for dock, and unified WCAG primary accent border",
             "cornerRadius = state.layout.cornerLarge" in orbitalBody &&
                 "cornerRadius = state.layout.navIndicatorRadius.topStart" in orbitalBody &&
-                "resolveOrbitalCapsuleBorderColor(cs)" in orbitalBody &&
+                "resolveOrbitalCapsuleBorderColor(cs, highContrast = look.highContrast)" in orbitalBody &&
                 "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
                 "chromeBorder ?:" !in orbitalBody,
         )
@@ -1213,6 +1215,51 @@ class ShellErgonomicsAndA11yContractTest {
                 ratioVsBackground >= ColorContrast.WCAG_AA_CHROME,
             )
         }
+    }
+
+    @Test
+    fun orbitalActiveNavPillBorderColor_meetsWcagChromeContrastAgainstPrimaryContainerAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val regressionPalettes = setOf(
+            "retro_os",
+            "cassette",
+            "bauhaus",
+            "midcentury",
+            "lcars",
+            "paper",
+            "lcars_tng",
+        )
+        var checkedRegressions = 0
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val highContrastLook = LookResolver.resolve(
+                layout = LayoutPacks.ORBITAL,
+                colorScheme = scheme,
+                extra = extra,
+                highContrast = true,
+            )
+            val primaryContainer = scheme.opaqueContainerColors(ContainerTone.PRIMARY).container
+            val activeBorder = resolveOrbitalActiveNavPillBorderColor(scheme, look)
+            val ratioVsPrimaryContainer = ColorContrast.compositedContrastRatio(activeBorder, primaryContainer)
+            assertTrue(
+                "Orbital active nav pill border contrast vs primaryContainer for palette '${palette.key}' " +
+                    "was $ratioVsPrimaryContainer (expected >= ${ColorContrast.WCAG_AA_CHROME})",
+                ratioVsPrimaryContainer >= ColorContrast.WCAG_AA_CHROME,
+            )
+            val highContrastBorder = resolveOrbitalActiveNavPillBorderColor(scheme, highContrastLook)
+            val highContrastRatio = ColorContrast.compositedContrastRatio(highContrastBorder, primaryContainer)
+            assertTrue(
+                "Orbital high-contrast active nav pill border contrast vs primaryContainer for palette '${palette.key}' " +
+                    "was $highContrastRatio (expected >= ${LookResolver.HIGH_CONTRAST_CHROME_FLOOR})",
+                highContrastRatio >= LookResolver.HIGH_CONTRAST_CHROME_FLOOR,
+            )
+            if (palette.key in regressionPalettes) {
+                checkedRegressions++
+            }
+        }
+        assertEquals(regressionPalettes.size, checkedRegressions)
     }
 
     @Test

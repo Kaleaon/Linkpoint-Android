@@ -1686,9 +1686,10 @@ class AccessibleControlsTest {
     @Test
     fun themedHudChipExposesNonColorCuesLabelInNameAndSelectableGroups() {
         val chromeSrc =
-            resolveAppFile(
+            listOf(
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChrome.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
-            ).readText()
+            ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue("ThemedHudChip must bind checked to Modifier.audioToggleable", chromeSrc.contains("Modifier.audioToggleable("))
         assertTrue(
             "ThemedHudChip must bind selected to Modifier.audioSelectable",
@@ -2073,7 +2074,7 @@ class AccessibleControlsTest {
         val buildStudioFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt")
         assertTrue(buildStudioFile.exists())
         val source = buildStudioFile.readText() + "\n" +
-            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ResponsiveAxisTripleRow")
 
         assertTrue(
             "BuildStudioSheet should use a ScrollableTabRow variant or scrollable ThemedSegmentedSubViewBar",
@@ -3821,15 +3822,20 @@ class AccessibleControlsTest {
 
     @Test
     fun allUiControlsUseThemedFocusRingWrappers() {
+        val allowedFocusRingWrapperFiles = setOf(
+            "components/ThemedControls.kt",
+            "components/ThemedDialogsAndMenus.kt",
+            "components/ThemedSurfacesAndCards.kt",
+        )
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
-            if (relPath == "components/ThemedControls.kt") continue
+            if (relPath in allowedFocusRingWrapperFiles) continue
             violations += findRawMaterial3FocusBypassControls(relPath, lines)
         }
 
         assertEquals(
             "Expected 0 raw Material 3 DropdownMenuItem/IconButton/FilledTonalIconButton/clickable Surface(onClick = ...) " +
-                "calls outside components/ThemedControls.kt, found:\n${violations.joinToString("\n")}",
+                "calls outside $allowedFocusRingWrapperFiles, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )

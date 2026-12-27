@@ -1,6 +1,6 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 1866,
+  "import_build_file_count": 1945,
   "included_exact_files": [
     "tools/ci/baseline_common.py",
     "tools/ci/benchmark_baseline.json",
@@ -12,11 +12,13 @@
     "tools/ci/opensim_live_latency_baseline.json",
     "tools/ci/opensim_workload_baseline.json",
     "tools/ci/pss_soak_baseline.json",
+    "tools/ci/pss_soak_baseline_physical.json",
     "tools/ci/real_dispatcher_test_baseline.txt",
     "tools/ci/report_junit.py",
     "tools/ci/source_scraping_test_allowlist.txt",
     "tools/ci/strict_json.py",
     "tools/ci/thermal_stability_baseline.json",
+    "tools/ci/thermal_stability_baseline_physical.json",
     "tools/ci/ui_token_exemption_manifest.json",
     "tools/ci/wall_clock_polling_baseline.txt"
   ],
@@ -51,7 +53,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "4fbef4325719319a80dd72bc61c55362a6205565",
-  "tests_only_file_count": 4316,
-  "tests_only_total_files": 4317
+  "source_sha": "d99a63bb0cc01491e0155fbffa1df62ff54bcabc",
+  "tests_only_file_count": 4367,
+  "tests_only_total_files": 4368
 }

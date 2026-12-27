@@ -149,7 +149,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
             LookResolver.buttonShapeFor(LayoutPacks.PSP_XMB),
         )
         assertEquals(
-            RoundedCornerShape(999.dp),
+            RoundedCornerShape(10.dp),
             LookResolver.buttonShapeFor(LayoutPacks.POLISHED),
         )
         assertEquals(

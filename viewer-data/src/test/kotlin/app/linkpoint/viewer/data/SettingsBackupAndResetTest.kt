@@ -22,7 +22,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.time.Instant
 import java.util.UUID
 
@@ -137,6 +136,7 @@ class SettingsBackupAndResetTest {
             "bug_last_exit_ts" to 1730000000000L,
             "update_last_check_ms" to 1730000099999L,
             "update_skipped_tag" to "v2.1.0",
+            "update_deferred_install" to "v2.2.0\nLinkpoint 2.2.0\nlinkpoint-2.2.0.apk",
         )
         sp.data.putAll(protectedEntries)
         return protectedEntries
@@ -144,7 +144,7 @@ class SettingsBackupAndResetTest {
 
     @Test
     fun registryMapsAllNonSecretKeysInPrefsSourceAndExcludesSecretsAndDeviceKeys() {
-        val src = KotlinPackageSourceLookup.readSymbolSource("viewer-data", "app.linkpoint.viewer.data", "Prefs")
+        val src = KotlinPackageSourceLookup.readPackageSource("viewer-data", "app.linkpoint.viewer.data")
         val keyRegex = Regex("""sp\.(?:getString|getBoolean|getInt|getLong|getFloat|contains)\(\s*"([^"$]+)"\s*[),]""")
         val literalKeys = keyRegex.findAll(src).map { it.groupValues[1] }.toSet()
         assertTrue("Expected to discover literal keys in viewer-data Prefs sources", literalKeys.size >= 50)
@@ -178,6 +178,7 @@ class SettingsBackupAndResetTest {
             "bug_last_exit_ts",
             "update_last_check_ms",
             "update_skipped_tag",
+            "update_deferred_install",
             "mute_raw_agni_123",
             "mute_crc_agni_123",
             "notifications_agni_123",

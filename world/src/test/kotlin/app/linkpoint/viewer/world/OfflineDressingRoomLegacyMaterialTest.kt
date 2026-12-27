@@ -7,8 +7,10 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedAlphaKind
@@ -403,5 +405,191 @@ class OfflineDressingRoomLegacyMaterialTest {
         assertTrue(diffuseIdx >= 0)
         assertTrue(normIdx > diffuseIdx)
         assertTrue(specIdx > diffuseIdx)
+    }
+
+    @Test
+    fun resolveOfflineAttachmentFaceInputsUsesSparseFaceIndexAcrossSkippedNoGeometrySlots() {
+        val scene = SceneStore()
+        val defaultTexId = UUID.randomUUID()
+        val skippedFace0TexId = UUID.randomUUID()
+        val face1BomBakedTexId = UUID.randomUUID()
+        val face3DiffuseTexId = UUID.randomUUID()
+        val face3LegacyMatId = UUID.randomUUID()
+        val face0LegacyMatId = UUID.randomUUID()
+        val face0PbrId = UUID.randomUUID()
+        val face1PbrId = UUID.randomUUID()
+        val face1OverrideTexId = UUID.randomUUID()
+        val face3PbrId = UUID.randomUUID()
+        val face3BaseTexId = UUID.randomUUID()
+        val face3OverrideEmissiveTexId = UUID.randomUUID()
+
+        val face0LegacyMat = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.NONE)
+        val face3LegacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 140,
+        )
+        val legacyMaterials = mapOf(
+            face0LegacyMatId to face0LegacyMat,
+            face3LegacyMatId to face3LegacyMat,
+        )
+        val gltfMaterials = mapOf(
+            face0PbrId to GltfMaterial(
+                metallicFactor = 0.9f,
+                roughnessFactor = 0.1f,
+                alphaMode = AlphaMode.OPAQUE,
+            ),
+            face1PbrId to GltfMaterial(
+                metallicFactor = 0.2f,
+                roughnessFactor = 0.7f,
+                alphaMode = AlphaMode.MASK,
+                alphaCutoff = 0.4f,
+            ),
+            face3PbrId to GltfMaterial(
+                metallicFactor = 0.6f,
+                roughnessFactor = 0.3f,
+                alphaMode = AlphaMode.BLEND,
+                textures = mapOf(TextureSlot.BASE_COLOR to face3BaseTexId),
+            ),
+        )
+
+        val defaultFace = FaceAppearance(
+            textureId = defaultTexId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val attachment = SimObject(
+            localId = 42L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 2,
+            textures = TextureEntry(
+                default = defaultFace,
+                faces = mapOf(
+                    // Skipped NoGeometry slot 0 — must NOT be picked when sparse faceIndex is 1.
+                    0 to FaceAppearance(
+                        textureId = skippedFace0TexId,
+                        color = floatArrayOf(1f, 0f, 0f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                        materialId = face0LegacyMatId,
+                    ),
+                    // Renderable sparse faceIndex 1 (compacted list position 0): BoM upper texture + PBR.
+                    1 to FaceAppearance(
+                        textureId = AvatarTextureSlots.BOM_UPPER,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                    ),
+                    // Renderable sparse faceIndex 3 (compacted list position 1): diffuse + legacy + PBR + override.
+                    3 to FaceAppearance(
+                        textureId = face3DiffuseTexId,
+                        color = floatArrayOf(0.8f, 0.9f, 1f, 1f),
+                        repeatU = 2f,
+                        repeatV = 2f,
+                        glow = 0.25f,
+                        materialId = face3LegacyMatId,
+                    ),
+                ),
+            ),
+            materialIds = listOf(
+                face0PbrId,
+                face1PbrId,
+                FaceAppearance.NULL_ID,
+                face3PbrId,
+            ),
+        )
+        scene.putObject(attachment)
+        scene.setLocalFaceOverride(
+            localId = attachment.localId,
+            faceIndex = 1,
+            override = MaterialOverride(
+                textures = listOf(face1OverrideTexId),
+                roughnessFactor = 0.55f,
+            ),
+        )
+        scene.setLocalFaceOverride(
+            localId = attachment.localId,
+            faceIndex = 3,
+            override = MaterialOverride(
+                textures = listOf(null, null, null, face3OverrideEmissiveTexId),
+                doubleSided = true,
+            ),
+        )
+
+        // Sparse faceIndex 1 (would wrongly read slot 0 if indexed by compacted list index 0).
+        val face1Inputs = resolveOfflineAttachmentFaceInputs(
+            obj = attachment,
+            faceIndex = 1,
+            scene = scene,
+            materials = gltfMaterials,
+            legacyMaterials = legacyMaterials,
+        )
+        assertEquals(AvatarTextureSlots.BOM_UPPER, face1Inputs.faceApp.textureId)
+        assertNull(face1Inputs.legacyMaterial)
+        assertNotNull(face1Inputs.pbr)
+        assertEquals(0.2f, face1Inputs.pbr!!.metallic, 1e-5f)
+        assertEquals(0.55f, face1Inputs.pbr.roughness, 1e-5f)
+        assertEquals(AlphaMode.MASK, face1Inputs.pbr.alphaMode)
+        assertEquals(face1OverrideTexId, face1Inputs.pbr.textures[TextureSlot.BASE_COLOR])
+
+        // Verify BoM base texture resolution for sparse faceIndex 1 when no PBR base color overrides it.
+        val face1BomDecision = resolveOfflineAttachmentFace(
+            faceApp = face1Inputs.faceApp,
+            pbr = null,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = emptyMap(),
+            bakedSlotTextures = mapOf(AvatarTextureSlots.UPPER_BAKED to face1BomBakedTexId),
+            legacyMaterial = face1Inputs.legacyMaterial,
+        )
+        assertEquals(face1BomBakedTexId, face1BomDecision.baseTextureId)
+
+        // Sparse faceIndex 3 (would wrongly read slot 1 if indexed by compacted list index 1).
+        val face3Inputs = resolveOfflineAttachmentFaceInputs(
+            obj = attachment,
+            faceIndex = 3,
+            scene = scene,
+            materials = gltfMaterials,
+            legacyMaterials = legacyMaterials,
+        )
+        assertEquals(face3DiffuseTexId, face3Inputs.faceApp.textureId)
+        assertEquals(face3LegacyMat, face3Inputs.legacyMaterial)
+        assertNotNull(face3Inputs.pbr)
+        assertEquals(0.6f, face3Inputs.pbr!!.metallic, 1e-5f)
+        assertEquals(0.3f, face3Inputs.pbr.roughness, 1e-5f)
+        assertEquals(AlphaMode.BLEND, face3Inputs.pbr.alphaMode)
+        assertTrue(face3Inputs.pbr.doubleSided)
+        assertEquals(face3BaseTexId, face3Inputs.pbr.textures[TextureSlot.BASE_COLOR])
+        assertEquals(face3OverrideEmissiveTexId, face3Inputs.pbr.textures[TextureSlot.EMISSIVE])
+
+        // Out-of-range faceIndex beyond materialIds.lastIndex and absent from textures.faces falls back cleanly.
+        val outOfRangeInputs = resolveOfflineAttachmentFaceInputs(
+            obj = attachment,
+            faceIndex = 7,
+            scene = scene,
+            materials = gltfMaterials,
+            legacyMaterials = legacyMaterials,
+        )
+        assertEquals(defaultFace, outOfRangeInputs.faceApp)
+        assertNull(outOfRangeInputs.pbr)
+        assertNull(outOfRangeInputs.legacyMaterial)
+
+        // Attachment with null textures and negative/out-of-range faceIndex falls back to DEFAULT_OFFLINE_FACE_APPEARANCE.
+        val bareAttachment = attachment.copy(localId = 43L, textures = null, materialIds = emptyList())
+        scene.putObject(bareAttachment)
+        val bareInputs = resolveOfflineAttachmentFaceInputs(
+            obj = bareAttachment,
+            faceIndex = 5,
+            scene = scene,
+            materials = gltfMaterials,
+            legacyMaterials = legacyMaterials,
+        )
+        assertEquals(DEFAULT_OFFLINE_FACE_APPEARANCE, bareInputs.faceApp)
+        assertNull(bareInputs.pbr)
+        assertNull(bareInputs.legacyMaterial)
     }
 }
