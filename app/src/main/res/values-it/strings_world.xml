@@ -4553,6 +4553,7 @@
     <string name="world_phototools_quality_ssr_title">Riflessi screen-space (SSR)</string>
     <string name="world_phototools_quality_thermal_note">SSAO, TAA e SSR sono in pausa mentre la protezione termica è attiva.</string>
     <string name="world_phototools_reset_cam">Reimposta cam.</string>
+    <string name="world_phototools_reset_cam_feedback">Fotocamera reimpostata all\'inquadratura standard (FOV 60°, rollio 0°).</string>
     <string name="world_phototools_reset_look">Reimposta look</string>
     <string name="world_phototools_saturation_label">Saturazione</string>
     <string name="world_phototools_save_look">Salva look</string>
