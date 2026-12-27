@@ -5936,4 +5936,244 @@ class WorldHudCoordinatorTest {
             desktopPanelRect.overlaps(stackedPillBounds),
         )
     }
+
+    @Test
+    fun computeVoiceCaptionsBottomLayoutClearsTwoRowCompactChatBarAcrossScalesAndDensities() {
+        val scales = listOf(1.0f, 1.2f, 1.4f)
+        val extraBottom = 10.dp
+        for (profile in DensityProfile.entries) {
+            val tokens = LookResolver.densityTokensFor(profile)
+            for (scale in scales) {
+                val chatBarMinHeight = computeScaledTouchTargetDp(scale = scale)
+                val expectedTwoRowFloor = (chatBarMinHeight * 2) + 8.dp + tokens.compactSpacing
+
+                // Frame 0 (pre-measurement): two-row estimate prevents 1-frame overlap.
+                val frameZero = computeVoiceCaptionsBottomLayout(
+                    viewportWidthDp = 360.dp,
+                    showChatBarContent = true,
+                    measuredChatChromeHeightDp = 0.dp,
+                    chatBarMinHeight = chatBarMinHeight,
+                    voiceCaptionsScale = scale,
+                    inlineBottomRow = false,
+                    horizontalEdgePaddingDp = tokens.textButtonHorizontalPadding,
+                    extraHudPadBottom = extraBottom,
+                    estimateTwoRowCompactChatBar = true,
+                    compactSpacing = tokens.compactSpacing,
+                )
+                assertEquals(
+                    "Frame-0 bottom padding must clear two-row floor + 8dp gutter ($profile scale=$scale)",
+                    WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING + extraBottom + expectedTwoRowFloor + HUD_SLOT_VERTICAL_GUTTER,
+                    frameZero.bottomPaddingDp,
+                )
+
+                // Post-measurement with an active persistent strip (+36dp above two-row bar).
+                val measuredWithStrip = expectedTwoRowFloor + 36.dp
+                val measuredLayout = computeVoiceCaptionsBottomLayout(
+                    viewportWidthDp = 360.dp,
+                    showChatBarContent = true,
+                    measuredChatChromeHeightDp = measuredWithStrip,
+                    chatBarMinHeight = chatBarMinHeight,
+                    voiceCaptionsScale = scale,
+                    inlineBottomRow = false,
+                    horizontalEdgePaddingDp = tokens.textButtonHorizontalPadding,
+                    extraHudPadBottom = extraBottom,
+                    estimateTwoRowCompactChatBar = true,
+                    compactSpacing = tokens.compactSpacing,
+                )
+                val chatTopFromBottom = WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING + extraBottom + measuredWithStrip
+                assertEquals(
+                    "Measured bottom padding must sit exactly 8dp above persistent chat chrome ($profile scale=$scale)",
+                    chatTopFromBottom + HUD_SLOT_VERTICAL_GUTTER,
+                    measuredLayout.bottomPaddingDp,
+                )
+                assertTrue(
+                    "Zero vertical overlap with persistent chat chrome ($profile scale=$scale)",
+                    measuredLayout.bottomPaddingDp >= chatTopFromBottom + HUD_SLOT_VERTICAL_GUTTER,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun computeVoiceCaptionsBottomLayoutAnchorsFlushWhenChatBarHidden() {
+        for (extraBottom in listOf(0.dp, 12.dp)) {
+            val hidden = computeVoiceCaptionsBottomLayout(
+                viewportWidthDp = 360.dp,
+                showChatBarContent = false,
+                measuredChatChromeHeightDp = 150.dp,
+                chatBarMinHeight = computeScaledTouchTargetDp(scale = 1.4f),
+                voiceCaptionsScale = 1.4f,
+                extraHudPadBottom = extraBottom,
+                estimateTwoRowCompactChatBar = true,
+            )
+            assertEquals(
+                "Hidden chat bar must anchor VOICE_CAPTIONS flush at 6dp + extraHudPadBottom (extra=$extraBottom)",
+                WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING + extraBottom,
+                hidden.bottomPaddingDp,
+            )
+        }
+    }
+
+    @Test
+    fun computeVoiceCaptionsBottomLayoutConstrainsInlineShortLandscapeAndFallsBackBelow220dp() {
+        val shortLandscapeViewports = listOf(740.dp to 360.dp, 800.dp to 360.dp)
+        for ((widthDp, heightDp) in shortLandscapeViewports) {
+            val leftCluster = 128.dp
+            val rightCluster = 174.dp
+            val startPad = 12.dp
+            val endPad = 12.dp
+            val inlineAllowed = canPlaceBottomClustersInlineWithChatBar(
+                viewportWidthDp = widthDp,
+                viewportHeightDp = heightDp,
+                chatBarVisible = true,
+                chatBarWidthDp = 320.dp,
+                leftClusterWidthDp = leftCluster,
+                rightClusterWidthDp = rightCluster,
+                startEdgePaddingDp = startPad,
+                endEdgePaddingDp = endPad,
+                minCenterLaneWidthDp = VOICE_CAPTIONS_INLINE_MIN_WIDTH,
+            )
+            assertTrue("Expected inline mode on ${widthDp}x$heightDp", inlineAllowed)
+
+            val layout = computeVoiceCaptionsBottomLayout(
+                viewportWidthDp = widthDp,
+                showChatBarContent = true,
+                measuredChatChromeHeightDp = 52.dp,
+                chatBarMinHeight = 48.dp,
+                voiceCaptionsScale = 1.4f,
+                inlineBottomRow = true,
+                leftClusterWidthDp = leftCluster,
+                rightClusterWidthDp = rightCluster,
+                startEdgePaddingDp = startPad,
+                endEdgePaddingDp = endPad,
+            )
+            val centerLane = computeInlineBottomCenterLaneWidthDp(
+                viewportWidthDp = widthDp,
+                leftClusterWidthDp = leftCluster,
+                rightClusterWidthDp = rightCluster,
+                startEdgePaddingDp = startPad,
+                endEdgePaddingDp = endPad,
+            )
+            assertEquals("Inline caption maxWidth must clamp to center lane on ${widthDp}x$heightDp", centerLane, layout.maxWidthDp)
+            val captionLeft = (widthDp - layout.maxWidthDp) * 0.5f
+            val captionRight = captionLeft + layout.maxWidthDp
+            assertTrue(
+                "Caption left ($captionLeft) must clear left cluster (${startPad + leftCluster}) by >= 8dp",
+                captionLeft >= startPad + leftCluster + HUD_SLOT_HORIZONTAL_GUTTER,
+            )
+            assertTrue(
+                "Caption right ($captionRight) must clear right cluster (${widthDp - endPad - rightCluster}) by >= 8dp",
+                captionRight <= widthDp - endPad - rightCluster - HUD_SLOT_HORIZONTAL_GUTTER,
+            )
+        }
+
+        // Narrow center lane (< 220dp) forces stacked fallback even when chatBarWidthDp itself is < 220dp.
+        val narrowInlineAllowed = canPlaceBottomClustersInlineWithChatBar(
+            viewportWidthDp = 740.dp,
+            viewportHeightDp = 360.dp,
+            chatBarVisible = true,
+            chatBarWidthDp = 180.dp,
+            leftClusterWidthDp = 128.dp,
+            rightClusterWidthDp = 250.dp,
+            startEdgePaddingDp = 12.dp,
+            endEdgePaddingDp = 12.dp,
+            minCenterLaneWidthDp = VOICE_CAPTIONS_INLINE_MIN_WIDTH,
+        )
+        assertFalse("Center lane < 220dp must fall back to stacked mode when voice captions are active", narrowInlineAllowed)
+    }
+
+    @Test
+    fun computeDefaultClusterBoundsVoiceCaptionsMatchesSharedBottomLayoutInStackedInlineAndHiddenModes() {
+        // 1. Stacked portrait mode where hudBottomClearance already includes liveCaptionHeightDp (no double-counting).
+        val stackedLayout = computeVoiceCaptionsBottomLayout(
+            viewportWidthDp = 360.dp,
+            showChatBarContent = true,
+            measuredChatChromeHeightDp = 148.dp,
+            chatBarMinHeight = computeScaledTouchTargetDp(scale = 1.4f),
+            voiceCaptionsScale = 1.4f,
+            inlineBottomRow = false,
+            horizontalEdgePaddingDp = 8.dp,
+            extraHudPadBottom = 4.dp,
+        )
+        val stackedBounds = WorldHudSlotLayout.computeDefaultClusterBounds(
+            clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            clusterWidthDp = 344f,
+            clusterHeightDp = 84f,
+            hudBottomClearanceDp = 260f, // Simulates stacked clearance that includes liveCaptionHeightDp
+            extraHudPadBottomDp = 4f,
+            voiceCaptionsBottomLayout = stackedLayout,
+        )
+        assertEquals(
+            "Stacked VOICE_CAPTIONS solver bottom must match rendered bottom with 0dp delta",
+            800f - stackedLayout.bottomPaddingDp.value,
+            stackedBounds.bottom,
+            0.001f,
+        )
+        assertEquals(stackedLayout.maxWidthDp.value, stackedBounds.width, 0.001f)
+
+        // 2. Inline short landscape mode where hudBottomClearance drops to 16dp (no inline collapse).
+        val inlineLayout = computeVoiceCaptionsBottomLayout(
+            viewportWidthDp = 800.dp,
+            showChatBarContent = true,
+            measuredChatChromeHeightDp = 52.dp,
+            chatBarMinHeight = 48.dp,
+            voiceCaptionsScale = 1.4f,
+            inlineBottomRow = true,
+            leftClusterWidthDp = 128.dp,
+            rightClusterWidthDp = 198.dp,
+            startEdgePaddingDp = 12.dp,
+            endEdgePaddingDp = 12.dp,
+            horizontalEdgePaddingDp = 8.dp,
+            extraHudPadBottom = 0.dp,
+        )
+        val inlineBounds = WorldHudSlotLayout.computeDefaultClusterBounds(
+            clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+            viewportWidthDp = 800f,
+            viewportHeightDp = 360f,
+            clusterWidthDp = 500f, // Wider than inline center lane -> must clamp to inlineLayout.maxWidthDp
+            clusterHeightDp = 72f,
+            hudBottomClearanceDp = HUD_HIDDEN_BOTTOM_CLEARANCE.value,
+            voiceCaptionsBottomLayout = inlineLayout,
+        )
+        assertEquals(
+            "Inline VOICE_CAPTIONS solver bottom must match rendered bottom with 0dp delta",
+            360f - inlineLayout.bottomPaddingDp.value,
+            inlineBounds.bottom,
+            0.001f,
+        )
+        assertEquals(
+            "Inline VOICE_CAPTIONS solver width must clamp to center lane maxWidthDp",
+            inlineLayout.maxWidthDp.value,
+            inlineBounds.width,
+            0.001f,
+        )
+        assertEquals(
+            "Inline VOICE_CAPTIONS solver rect must stay horizontally centered",
+            (800f - inlineLayout.maxWidthDp.value) * 0.5f,
+            inlineBounds.left,
+            0.001f,
+        )
+
+        // 3. Hidden chat bar mode: solver bottom sits flush at 6dp + extraHudPadBottom.
+        val hiddenLayout = computeVoiceCaptionsBottomLayout(
+            viewportWidthDp = 360.dp,
+            showChatBarContent = false,
+            measuredChatChromeHeightDp = 0.dp,
+            chatBarMinHeight = 48.dp,
+            extraHudPadBottom = 6.dp,
+        )
+        val hiddenBounds = WorldHudSlotLayout.computeDefaultClusterBounds(
+            clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            clusterWidthDp = 320f,
+            clusterHeightDp = 76f,
+            hudBottomClearanceDp = 100f,
+            extraHudPadBottomDp = 6f,
+            voiceCaptionsBottomLayout = hiddenLayout,
+        )
+        assertEquals(800f - 12f, hiddenBounds.bottom, 0.001f)
+    }
 }
