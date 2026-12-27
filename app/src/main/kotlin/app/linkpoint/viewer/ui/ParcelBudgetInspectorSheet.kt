@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,10 +33,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.CapabilityResourceResult
@@ -52,7 +49,6 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
@@ -60,8 +56,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -278,55 +273,6 @@ internal fun parcelBudgetMetricLabel(metric: ParcelBudgetMetric): String = when 
     ParcelBudgetMetric.SCRIPT_KB -> stringResource(R.string.world_parcel_budget_metric_script_kb)
     ParcelBudgetMetric.TEXTURE_VRAM -> stringResource(R.string.world_parcel_budget_metric_texture_vram)
     ParcelBudgetMetric.COMBINED -> stringResource(R.string.world_parcel_budget_metric_combined)
-}
-
-@Composable
-internal fun WorldObjectBudgetXRayHudChip(
-    metric: ParcelBudgetMetric,
-    minHeight: Dp,
-    onCycleMetric: () -> Unit,
-    onDisable: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointDensity.current
-    val metricLabel = parcelBudgetMetricLabel(metric)
-    val chipCd = stringResource(R.string.world_parcel_budget_xray_chip_cd, metricLabel)
-    val offCd = stringResource(R.string.world_parcel_budget_xray_off_cd)
-    val effectiveMinHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-    ) {
-        ThemedHudChip(
-            label = stringResource(R.string.world_parcel_budget_xray_chip_label, metricLabel),
-            icon = LinkpointIcons.System.PerformanceFps,
-            checked = true,
-            accent = cs.tertiary,
-            playInteractionSound = false,
-            onClick = onCycleMetric,
-            modifier = Modifier
-                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
-                .semantics { contentDescription = chipCd }
-                .testTag("world_object_budget_xray_chip"),
-        )
-        ThemedHudIconButton(
-            onClick = onDisable,
-            active = true,
-            accent = cs.tertiary,
-            modifier = Modifier
-                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
-                .semantics { contentDescription = offCd }
-                .testTag("world_object_budget_xray_off_button"),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.Close,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    }
 }
 
 @Composable
@@ -718,7 +664,7 @@ internal fun ParcelBudgetInspectorContent(
         ) {
             for (metric in ParcelBudgetMetric.entries) {
                 val selected = metric == activeMetric
-                ThemedHudChip(
+                ThemedChip(
                     label = parcelBudgetMetricLabel(metric),
                     checked = selected,
                     accent = cs.primary,

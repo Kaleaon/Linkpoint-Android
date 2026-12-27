@@ -1862,6 +1862,44 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res_pub.returncode, 0)
         self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
 
+    def test_fails_when_publish_slsa_head_parity_or_build_cache_key_regresses(self) -> None:
+        cases = (
+            (
+                "verify_drops_head_parity",
+                '          if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then\n',
+                '          if false; then\n',
+                "publish.yml (job verify): must enforce fail-closed target_sha == github.sha parity for all verification modes",
+            ),
+            (
+                "release_drops_slsa_parity",
+                '          if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then\n            echo "ERROR: Refusing SLSA attestation',
+                '          if false; then\n            echo "ERROR: Refusing SLSA attestation',
+                "publish.yml (job release): must enforce fail-closed target_sha == github.sha parity before actions/attest-build-provenance",
+            ),
+            (
+                "build_reverts_cache_key_to_github_sha",
+                "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}",
+                "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+                "publish.yml (job build): build-cache-1 restore key must use ${{ needs.verify.outputs.target_sha }} instead of ${{ github.sha }}",
+            ),
+            (
+                "build_wear_reverts_cache_key_to_github_sha",
+                "key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}",
+                "key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}-${{ github.run_attempt }}",
+                "publish.yml (job build-wear): build-cache-1 restore key must use ${{ needs.verify.outputs.target_sha }} instead of ${{ github.sha }}",
+            ),
+        )
+        for case_name, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                pub_path = fixture / ".github/workflows/publish.yml"
+                content = pub_path.read_text(encoding="utf-8")
+                self.assertIn(target, content, msg=f"Missing expected snippet for {case_name}")
+                pub_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+                res = self._run_guardrails(fixture)
+                self.assertNotEqual(res.returncode, 0, msg=f"Expected guardrail failure for {case_name}")
+                self.assertIn(expected_msg, res.stderr)
+
     def test_fails_when_core_workflows_drop_scoped_label_concurrency_or_job_guards(self) -> None:
         cases = (
             (
@@ -1886,11 +1924,25 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events",
             ),
             (
+                "opensim_caller_label_guard",
+                ".github/workflows/opensim-live.yml",
+                " && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr' || github.event.label.name == 'run-opensim-benchmarks')",
+                "",
+                "opensim-live.yml (job opensim-live): if guard must skip unrelated pull_request labeled/unlabeled events while preserving duplicate-pr and run-opensim-benchmarks",
+            ),
+            (
                 "sensitive_noop_concurrency",
                 ".github/workflows/sensitive-path-gate.yml",
                 "format('sensitive-path-gate-noop-{0}', github.run_id)",
                 "format('sensitive-path-gate-shared-{0}', github.event.pull_request.number)",
                 "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+            (
+                "sensitive_caller_label_guard",
+                ".github/workflows/sensitive-path-gate.yml",
+                " && (github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr')",
+                "",
+                "sensitive-path-gate.yml (job sensitive-path-gate): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events",
             ),
         )
         for case_name, rel_path, target, replacement, expected_msg in cases:
@@ -1993,7 +2045,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = ruleset_path.read_text(encoding="utf-8")
         target = (
             '          {\n'
-            '            "context": "Sensitive Path Gate",\n'
+            '            "context": "sensitive-path-gate / Sensitive Path Gate",\n'
             '            "integration_id": 15368\n'
             '          },\n'
         )
@@ -2002,7 +2054,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Sensitive Path Gate", result.stderr)
+        self.assertIn("sensitive-path-gate / Sensitive Path Gate", result.stderr)
 
     def test_fails_when_codeowners_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -2202,7 +2254,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_sensitive_path_gate_workflow_or_preflight_drifts(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_path = fixture / ".github/workflows/sensitive-path-gate.yml"
+        workflow_path = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
         content = workflow_path.read_text(encoding="utf-8")
         target = "    name: Sensitive Path Gate\n"
         self.assertIn(target, content)
@@ -2210,10 +2262,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('sensitive-path-gate.yml (job sensitive-path-gate): display name must be "Sensitive Path Gate"', result.stderr)
+        self.assertIn('reusable-sensitive-path-gate.yml (job sensitive-path-gate): display name must be "Sensitive Path Gate"', result.stderr)
 
         fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_path2 = fixture2 / ".github/workflows/sensitive-path-gate.yml"
+        workflow_path2 = fixture2 / ".github/workflows/reusable-sensitive-path-gate.yml"
         content2 = workflow_path2.read_text(encoding="utf-8")
         gate_cmd = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${{ github.event_name }}"'
         self.assertIn(gate_cmd, content2)
@@ -2610,7 +2662,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_opensim_live_merge_group_timeout_exceeds_merge_queue_timeout(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_path = fixture / ".github/workflows/opensim-live.yml"
+        workflow_path = fixture / ".github/workflows/reusable-opensim-live.yml"
         content = workflow_path.read_text(encoding="utf-8")
         target = "timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}"
         self.assertIn(target, content)
@@ -4769,10 +4821,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_workflow_invokes_bare_apt_get(self) -> None:
         cases = (
             (
-                ".github/workflows/opensim-live.yml",
+                ".github/workflows/reusable-opensim-live.yml",
                 "        run: ./tools/opensim/install_libgdiplus.sh\n",
                 "        run: |\n          sudo apt-get update\n          sudo apt-get install -y libgdiplus\n",
-                "opensim-live.yml",
+                "reusable-opensim-live.yml",
             ),
             (
                 ".github/workflows/reusable-verify.yml",
@@ -4796,7 +4848,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_passes_when_workflow_comment_mentions_apt_get(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        wf_path = fixture / ".github/workflows/opensim-live.yml"
+        wf_path = fixture / ".github/workflows/reusable-opensim-live.yml"
         content = wf_path.read_text(encoding="utf-8")
         target = "        run: ./tools/opensim/install_libgdiplus.sh\n"
         replacement = (
@@ -5983,7 +6035,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
         def break_status_check_job_name(root: Path) -> None:
-            path = root / ".github/workflows/sensitive-path-gate.yml"
+            path = root / ".github/workflows/reusable-sensitive-path-gate.yml"
             text = path.read_text(encoding="utf-8")
             self.assertIn("Sensitive Path Gate", text)
             path.write_text(text.replace("Sensitive Path Gate", "Renamed Path Gate"), encoding="utf-8")
@@ -6021,7 +6073,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         cases = (
             ("main-protection.json enforcement", (".github",), break_main_enforcement, "main-protection.json: enforcement must be active"),
-            ("required status check job match", (".github",), break_status_check_job_name, 'required status check "Sensitive Path Gate" does not match'),
+            ("required status check job match", (".github",), break_status_check_job_name, 'required status check "sensitive-path-gate / Sensitive Path Gate" does not match'),
             ("shared-branches-protection.json forbidden rule", (".github",), break_shared_ruleset, 'shared-branches-protection.json: must exclude rule "deletion"'),
             ("sync-branches-protection.json missing deletion", (".github",), break_sync_ruleset, 'sync-branches-protection.json: missing required rule "deletion"'),
             ("prune_merged_branches.py parity", ("tools/ci",), break_prune_parity, 'BASE_PROTECTED_BRANCHES missing "import-build"'),
@@ -6980,6 +7032,189 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 'AGENTS.md: must document pre-commit Roborazzi trigger path "viewer-host/"',
                 result.stderr,
             )
+
+    def test_physical_pss_and_thermal_baselines_are_validated_unconditionally_and_enforce_strict_ratchets(
+        self,
+    ) -> None:
+        with self.subTest(case="missing physical PSS soak baseline fails"):
+            fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+            (fixture / "tools/ci/pss_soak_baseline_physical.json").unlink()
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("pss_soak_baseline_physical.json", result.stderr)
+
+        with self.subTest(case="missing physical thermal stability baseline fails"):
+            fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+            (fixture / "tools/ci/thermal_stability_baseline_physical.json").unlink()
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("thermal_stability_baseline_physical.json", result.stderr)
+
+        with self.subTest(case="PHYSICAL_PSS_SOAK_STRICT=1 requires run provenance"):
+            fixture = self._create_repo_fixture()
+            result = self._run_guardrails(
+                fixture,
+                env_overrides={"PHYSICAL_PSS_SOAK_STRICT": "1"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("workflow", result.stderr)
+
+        with self.subTest(case="PHYSICAL_THERMAL_STABILITY_STRICT=1 requires run provenance"):
+            fixture = self._create_repo_fixture()
+            result = self._run_guardrails(
+                fixture,
+                env_overrides={"PHYSICAL_THERMAL_STABILITY_STRICT": "1"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("workflow", result.stderr)
+
+    def test_physical_device_lab_build_jobs_require_no_config_cache_and_failure_log_upload(
+        self,
+    ) -> None:
+        with self.subTest(case="build-instrumentation-apks drops --no-configuration-cache"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/physical-device-lab.yml"
+            content = workflow.read_text(encoding="utf-8")
+            self.assertIn("--no-configuration-cache", content)
+            workflow.write_text(
+                content.replace("--no-configuration-cache \\\n", "", 1),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "physical-device-lab.yml (job build-instrumentation-apks): build job must invoke Gradle with --no-configuration-cache",
+                result.stderr,
+            )
+
+        with self.subTest(case="build-benchmark-apks drops failure Gradle log upload"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/physical-device-lab.yml"
+            content = workflow.read_text(encoding="utf-8")
+            needle = "path: build/reports/physical-lab/benchmark-build-gradle.log"
+            self.assertIn(needle, content)
+            workflow.write_text(
+                content.replace(needle, "path: build/reports/physical-lab/other.txt", 1),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "physical-device-lab.yml (job build-benchmark-apks): build job must upload Gradle build logs on failure()",
+                result.stderr,
+            )
+
+    def test_fails_when_refresh_steps_or_docs_omit_jvm_compile_test_tasks(self) -> None:
+        jvm_tasks = (
+            ":wear-contract:compileTestKotlin",
+            ":core:compileTestKotlin",
+            ":mockgrid:compileTestKotlin",
+        )
+        for task in jvm_tasks:
+            target = f"            {task} \\\n"
+
+            with self.subTest(step="write", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertEqual(content.count(target), 2)
+                workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"write-verification-metadata step must include {task}",
+                    result.stderr,
+                )
+
+            with self.subTest(step="strict", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertEqual(content.count(target), 2)
+                first_idx = content.index(target)
+                second_idx = content.index(target, first_idx + len(target))
+                updated = content[:second_idx] + content[second_idx + len(target) :]
+                workflow_path.write_text(updated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"strict re-verification step must include {task}",
+                    result.stderr,
+                )
+
+            for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+                with self.subTest(doc=rel_path, missing=task):
+                    fixture = self._create_repo_fixture()
+                    doc_path = fixture / rel_path
+                    content = doc_path.read_text(encoding="utf-8")
+                    idx = content.index("--write-verification-metadata")
+                    start = content.rfind("`", 0, idx)
+                    end = content.find("`", idx)
+                    cmd = content[start : end + 1]
+                    self.assertIn(f" {task} ", cmd)
+                    updated_cmd = cmd.replace(f" {task} ", " ", 1)
+                    doc_path.write_text(
+                        content[:start] + updated_cmd + content[end + 1 :],
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f"{rel_path}: local --write-verification-metadata command must include {task}",
+                        result.stderr,
+                    )
+
+    def test_fails_when_verification_metadata_tasks_drift_between_workflow_and_docs(self) -> None:
+        with self.subTest(case="workflow-adds-extra-task-without-updating-docs"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            content = workflow_path.read_text(encoding="utf-8")
+            anchor = "            :mockgrid:compileTestKotlin \\\n"
+            extra_line = "            :core:compileExtraVerificationTaskKotlin \\\n"
+            self.assertEqual(content.count(anchor), 2)
+            workflow_path.write_text(
+                content.replace(anchor, anchor + extra_line, 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+                self.assertIn(
+                    f"{rel_path}: local --write-verification-metadata command is missing task(s) from refresh-verification-metadata.yml: :core:compileExtraVerificationTaskKotlin",
+                    result.stderr,
+                )
+
+        for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+            with self.subTest(case="doc-adds-extra-task-not-in-workflow", doc=rel_path):
+                fixture = self._create_repo_fixture()
+                doc_path = fixture / rel_path
+                content = doc_path.read_text(encoding="utf-8")
+                idx = content.index("--write-verification-metadata")
+                start = content.rfind("`", 0, idx)
+                end = content.find("`", idx)
+                cmd = content[start : end + 1]
+                anchor = " :mockgrid:compileTestKotlin "
+                self.assertIn(anchor, cmd)
+                updated_cmd = cmd.replace(
+                    anchor,
+                    " :mockgrid:compileTestKotlin :core:compileExtraDocOnlyTaskKotlin ",
+                    1,
+                )
+                doc_path.write_text(
+                    content[:start] + updated_cmd + content[end + 1 :],
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"{rel_path}: local --write-verification-metadata command has extra task(s) not in refresh-verification-metadata.yml: :core:compileExtraDocOnlyTaskKotlin",
+                    result.stderr,
+                )
 
 
 def load_tests(

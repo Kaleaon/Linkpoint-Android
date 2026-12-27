@@ -20,6 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_YML = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 PRUNE_ACTIONS_CACHES_YML = REPO_ROOT / ".github" / "workflows" / "prune-actions-caches.yml"
 OPENSIM_LIVE_YML = REPO_ROOT / ".github" / "workflows" / "opensim-live.yml"
+REUSABLE_OPENSIM_LIVE_YML = REPO_ROOT / ".github" / "workflows" / "reusable-opensim-live.yml"
 REUSABLE_VERIFY_YML = REPO_ROOT / ".github" / "workflows" / "reusable-verify.yml"
 BENCHMARK_BASELINE_REFRESH_YML = (
     REPO_ROOT / ".github" / "workflows" / "benchmark-baseline-refresh.yml"
@@ -930,7 +931,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
 
     def test_opensim_live_workflow_uses_readonly_setup_gradle_and_main_seeded_opensim_dist(self) -> None:
-        wf = _load_workflow(OPENSIM_LIVE_YML)
+        wf = _load_workflow(REUSABLE_OPENSIM_LIVE_YML)
         for job_id, expects_save in (
             ("opensim-live-gate", True),
             ("opensim-workload-benchmarks", True),
@@ -1376,7 +1377,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:mergeDexBenchmark",
         ):
             self.assertIn(task, compile_run)
-        self.assertIn("-Plinkpoint.skipNativeBuild=true", compile_run)
+        self.assertNotIn("-Plinkpoint.skipNativeBuild=true", compile_run)
         self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", compile_run)
         self.assertIn("--dependency-verification=strict", compile_run)
         self.assertIn("--build-cache", compile_run)
@@ -1701,7 +1702,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             )
         ]
         for expected_job in (
-            ("reusable-verify.yml", "app-compile-debug"),
             ("reusable-verify.yml", "app-checks"),
             ("reusable-verify.yml", "app-unit-tests"),
             ("reusable-verify.yml", "app-roborazzi"),
@@ -1722,7 +1722,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         native_ndk_jobs = [
             ("reusable-verify.yml", job_id, self._jobs[job_id])
-            for job_id in ("app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
+            for job_id in ("app-compile-debug", "app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
         ] + [
             ("publish.yml", "build", all_workflows["publish.yml"]["jobs"]["build"]),
         ]
@@ -3243,7 +3243,7 @@ fi
                     for idx, s in enumerate(steps)
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 ]
-                expected_gradle_steps = 2 if job_id == "app-macrobenchmark" else 1
+                expected_gradle_steps = 2 if job_id in {"app-build", "app-macrobenchmark"} else 1
                 self.assertEqual(len(gradle_steps), expected_gradle_steps)
                 if job_id == "app-macrobenchmark":
                     self.assertEqual(
@@ -4025,10 +4025,11 @@ fi
         # opensim-live.yml must not duplicate baseline refresh or PR opt-in workload jobs.
         opensim_dispatch_inputs = opensim_triggers.get("workflow_dispatch", {}).get("inputs", {})
         self.assertNotIn("refresh_baseline", opensim_dispatch_inputs)
-        opensim_jobs = opensim_wf["jobs"]
+        reusable_opensim_wf = _load_workflow(REUSABLE_OPENSIM_LIVE_YML)
+        opensim_jobs = reusable_opensim_wf["jobs"]
         self.assertNotIn("opensim-workload-baseline-refresh", opensim_jobs)
         self.assertNotIn("opensim-workload-pr", opensim_jobs)
-        opensim_raw = opensim_wf_path.read_text(encoding="utf-8")
+        opensim_raw = opensim_wf_path.read_text(encoding="utf-8") + REUSABLE_OPENSIM_LIVE_YML.read_text(encoding="utf-8")
         self.assertNotIn("run-opensim-workload", opensim_raw)
         self.assertIn("run-opensim-benchmarks", str(opensim_jobs["opensim-workload-benchmarks"].get("if") or ""))
 
@@ -4383,7 +4384,6 @@ fi
 
     def test_non_spotless_jobs_disable_spotless_while_core_and_mockgrid_enforces_spotless(self) -> None:
         non_spotless_jobs = (
-            "app-compile-debug",
             "app-checks",
             "app-unit-tests",
             "app-roborazzi",
@@ -4392,7 +4392,6 @@ fi
             "app-build",
             "app-instrumentation",
             "app-macrobenchmark",
-            "wear-test-and-lint",
             "benchmarks",
         )
         for job_id in non_spotless_jobs:
@@ -4420,6 +4419,45 @@ fi
                             invocation,
                             f"{job_id}: non-Spotless Gradle invocation must pass -Plinkpoint.enableSpotless=false: {invocation}",
                         )
+
+        compile_step = next(
+            step
+            for step in self._jobs["app-compile-debug"]["steps"]
+            if isinstance(step, dict) and step.get("id") == "app-compile-debug"
+        )
+        self.assertIn("-Plinkpoint.enableSpotless=false", str(compile_step.get("run") or ""))
+
+        isolation_step = next(
+            step
+            for step in self._jobs["app-compile-debug"]["steps"]
+            if isinstance(step, dict) and step.get("name") == "Verify Gradle Project Isolation and Android Spotless"
+        )
+        isolation_run = str(isolation_step.get("run") or "")
+        for task in (
+            ":viewer-contracts:spotlessCheck",
+            ":world:spotlessCheck",
+            ":viewer-data:spotlessCheck",
+            ":media-audio:spotlessCheck",
+            ":viewer-host:spotlessCheck",
+            ":app:spotlessCheck",
+            ":wear:spotlessCheck",
+            ":macrobenchmark:spotlessCheck",
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+        ):
+            self.assertIn(task, isolation_run)
+        self.assertNotIn("--dry-run", isolation_run)
+        self.assertNotIn("-Plinkpoint.enableSpotless=false", isolation_run)
+        self.assertNotIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
+
+        wear_step = next(
+            step
+            for step in self._jobs["wear-test-and-lint"]["steps"]
+            if isinstance(step, dict) and step.get("id") == "wear-tests"
+        )
+        wear_run = str(wear_step.get("run") or "")
+        self.assertIn('DEBUG_ARGS+=(:wear:spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")', wear_run)
+        self.assertIn("DEBUG_ARGS+=(-Plinkpoint.enableSpotless=false)", wear_run)
 
         core_step = next(
             step
@@ -4587,6 +4625,38 @@ fi
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="workflow_dispatch", ref="refs/heads/main"))
+
+    def test_app_build_guards_arm64_instrumentation_and_benchmark_task_graphs_dry_run(
+        self,
+    ) -> None:
+        app_build_steps = self._jobs["app-build"]["steps"]
+        dry_run_steps = [
+            step
+            for step in app_build_steps
+            if isinstance(step, dict)
+            and "--dry-run" in str(step.get("run") or "")
+            and "arm64-v8a" in str(step.get("run") or "")
+        ]
+        self.assertEqual(
+            len(dry_run_steps),
+            1,
+            "Expected app-build to include a dedicated ARM64 instrumentation/benchmark --dry-run guard step",
+        )
+        run_script = str(dry_run_steps[0]["run"])
+        for expected in (
+            "--init-script tools/ci/gradle-cache-retention.init.gradle.kts",
+            ":app:assembleDebug",
+            ":app:assembleDebugAndroidTest",
+            "-Plinkpoint.debugAbis=arm64-v8a",
+            ":app:assembleBenchmark",
+            ":macrobenchmark:assembleBenchmark",
+            "-Plinkpoint.benchmarkAbis=arm64-v8a",
+            "--dependency-verification=strict",
+            "--no-configuration-cache",
+            "--dry-run",
+        ):
+            self.assertIn(expected, run_script)
+        self.assertNotIn("-Plinkpoint.ccachePath=", run_script)
 
     def test_macrobenchmark_ratchet_and_guardrails_visibility_wiring(self) -> None:
         guardrails_steps = self._jobs["repo-guardrails"]["steps"]

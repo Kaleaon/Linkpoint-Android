@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -262,7 +262,7 @@ class MoreHubNavigationComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
                     MoreScreen(host = host)
-                    val drawerOpen by host.placesDrawerOpen.collectAsState()
+                    val drawerOpen by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (drawerOpen) {
                         PlacesDrawer(
                             host = host,
@@ -461,7 +461,7 @@ class MoreHubNavigationComposeRobolectricTest {
             ) {
                 Box(Modifier.fillMaxSize()) {
                     MoreScreen(host = host)
-                    val drawerOpen by host.placesDrawerOpen.collectAsState()
+                    val drawerOpen by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (drawerOpen) {
                         PlacesDrawer(
                             host = host,

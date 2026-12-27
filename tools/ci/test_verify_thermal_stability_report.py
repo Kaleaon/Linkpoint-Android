@@ -2278,6 +2278,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             rep.update({
                 "executionProfile": "physical_device",
                 "soakClassification": "hardware_soak",
+                "usedSoftwareGlFallback": False,
                 "thermalOverrideActive": True,
                 "viewportWidthPx": 1080,
                 "viewportHeightPx": 2400,
@@ -2365,6 +2366,52 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 require_hardware_soak=True,
             )
             self.assertTrue(any("512x512" in e for e in vp_errors), vp_errors)
+
+            # 5. Summary validation rejects missing soakClassification and missing usedSoftwareGlFallback.
+            missing_summary = _hardware_report()
+            missing_summary.pop("soakClassification", None)
+            missing_summary.pop("usedSoftwareGlFallback", None)
+            _, missing_summary_errors = verifier.validate_report_payload(
+                missing_summary,
+                "missing_summary.json",
+                require_hardware_soak=True,
+            )
+            self.assertTrue(
+                any("soakClassification" in e for e in missing_summary_errors),
+                missing_summary_errors,
+            )
+            self.assertTrue(
+                any("usedSoftwareGlFallback=None" in e for e in missing_summary_errors),
+                missing_summary_errors,
+            )
+
+            # 6. Live soak validation accepts explicit physical hardware flags and rejects missing ones.
+            valid_live = self._valid_live_soak_report("filament-vulkan")
+            valid_live["soakClassification"] = "hardware_soak"
+            valid_live["usedSoftwareGlFallback"] = False
+            _, valid_live_errors = verifier.validate_live_soak_report_payload(
+                valid_live,
+                "live_ok.json",
+                require_hardware_soak=True,
+            )
+            self.assertEqual(valid_live_errors, [])
+
+            missing_live = self._valid_live_soak_report("filament-vulkan")
+            missing_live.pop("soakClassification", None)
+            missing_live.pop("usedSoftwareGlFallback", None)
+            _, missing_live_errors = verifier.validate_live_soak_report_payload(
+                missing_live,
+                "live_missing.json",
+                require_hardware_soak=True,
+            )
+            self.assertTrue(
+                any("soakClassification" in e for e in missing_live_errors),
+                missing_live_errors,
+            )
+            self.assertTrue(
+                any("usedSoftwareGlFallback=None" in e for e in missing_live_errors),
+                missing_live_errors,
+            )
 
 
 if __name__ == "__main__":

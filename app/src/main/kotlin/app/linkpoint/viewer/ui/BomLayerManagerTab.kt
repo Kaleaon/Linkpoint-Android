@@ -55,7 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -506,7 +506,7 @@ fun BomLayerManagerTab(
                             }
                         }
                         if (selectedBakeSlot != null) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(R.string.bom_layer_clear_filter),
                                 icon = LinkpointIcons.Action.Close,
                                 onClick = { selectedBakeSlot = null },
@@ -528,7 +528,7 @@ fun BomLayerManagerTab(
                             } else {
                                 shortLabel
                             }
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = layerCountLabel,
                                 icon = when {
                                     diag.hasLocalPreview -> Icons.Filled.Brush
@@ -566,7 +566,7 @@ fun BomLayerManagerTab(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 items(LayerManagerCategory.entries, key = { it.name }) { cat ->
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(
                             when (cat) {
                                 LayerManagerCategory.ALL -> R.string.bom_layer_cat_all
@@ -669,7 +669,7 @@ fun BomLayerManagerTab(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             for (slot in quickEmptySlots) {
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = stringResource(slot.labelRes()),
                                     icon = LinkpointIcons.Action.Add,
                                     enabled = canMutateOutfit,
@@ -694,7 +694,7 @@ fun BomLayerManagerTab(
                         stringResource(R.string.bom_layer_mesh_attachments_title, attachmentSummaries.size),
                         modifier = Modifier.weight(1f),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.bom_layer_attach_mesh),
                         icon = LinkpointIcons.Action.Add,
                         enabled = canMutateOutfit,

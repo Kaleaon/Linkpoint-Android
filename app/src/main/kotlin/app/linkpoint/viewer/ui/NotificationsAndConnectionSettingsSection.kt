@@ -88,10 +88,12 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -303,19 +305,19 @@ internal fun KeywordAlertsSettingsPanel(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.sound_notif_channel_local_chat_title),
                     checked = config.watchLocalChat,
                     onClick = { host.setKeywordAlertsWatchLocal(!config.watchLocalChat) },
                     modifier = Modifier.testTag("settings_keyword_scope_local"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.sound_notif_channel_private_im_title),
                     checked = config.watchPrivateIm,
                     onClick = { host.setKeywordAlertsWatchPrivateIm(!config.watchPrivateIm) },
                     modifier = Modifier.testTag("settings_keyword_scope_private_im"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.sound_notif_channel_group_chat_title),
                     checked = config.watchGroupChat,
                     onClick = { host.setKeywordAlertsWatchGroup(!config.watchGroupChat) },
@@ -343,10 +345,11 @@ internal fun KeywordAlertsSettingsPanel(
                     KeywordHighlightStyle.ERROR to R.string.settings_keyword_highlight_alert,
                 )
                 for ((style, labelRes) in styleOptions) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(labelRes),
                         selected = config.highlightStyle == style,
                         accent = resolveKeywordHighlightColor(style),
+                        role = Role.RadioButton,
                         onClick = { host.setKeywordAlertsHighlightStyle(style) },
                         modifier = Modifier.testTag("settings_keyword_highlight_${style.key}"),
                     )
@@ -1060,7 +1063,7 @@ internal fun ConnectionSettingsPanel(
                 val formattedKbps = remember(presetKbps, bandwidthLocaleTags) {
                     LocaleFormatters.formatInteger(presetKbps)
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.settings_connection_bandwidth_kbps, formattedKbps),
                     selected = maxBandwidthKbps == presetKbps,
                     accent = panelAccent,
@@ -1093,7 +1096,7 @@ internal fun ConnectionSettingsPanel(
                 } else {
                     stringResource(R.string.settings_cache_size_mb, presetMb)
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = presetLabel,
                     selected = cacheTotalLimitMb == presetMb,
                     accent = panelAccent,
@@ -1352,56 +1355,46 @@ internal fun ConnectionSettingsPanel(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (mode in CellularDataSaverMode.entries) {
+            ThemedSegmentedSelector(
+                options = CellularDataSaverMode.entries.map { mode ->
                     val modeLabel = when (mode) {
                         CellularDataSaverMode.OFF -> stringResource(R.string.settings_cellular_data_saver_mode_off)
                         CellularDataSaverMode.AUTO_ON_METERED -> stringResource(R.string.settings_cellular_data_saver_mode_auto)
                         CellularDataSaverMode.ALWAYS_ON -> stringResource(R.string.settings_cellular_data_saver_mode_always)
                     }
-                    ThemedHudChip(
+                    ThemedSegmentedOption(
+                        value = mode,
                         label = modeLabel,
-                        selected = dataSaverMode == mode,
-                        accent = panelAccent,
-                        role = Role.RadioButton,
-                        onClick = { host.setCellularDataSaverMode(mode) },
-                        modifier = Modifier.testTag("settings_cellular_mode_${mode.key}"),
+                        testTag = "settings_cellular_mode_${mode.key}",
                     )
-                }
-            }
+                },
+                selectedValue = dataSaverMode,
+                onSelect = { host.setCellularDataSaverMode(it) },
+                role = Role.RadioButton,
+                compact = true,
+            )
             Text(
                 text = stringResource(R.string.settings_cellular_data_saver_preset_title),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurface,
             )
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (preset in CellularDataSaverPreset.entries) {
+            ThemedSegmentedSelector(
+                options = CellularDataSaverPreset.entries.map { preset ->
                     val presetLabel = when (preset) {
                         CellularDataSaverPreset.BALANCED -> stringResource(R.string.settings_cellular_data_saver_preset_balanced)
                         CellularDataSaverPreset.STRICT -> stringResource(R.string.settings_cellular_data_saver_preset_strict)
                     }
-                    ThemedHudChip(
+                    ThemedSegmentedOption(
+                        value = preset,
                         label = presetLabel,
-                        selected = dataSaverPreset == preset,
-                        accent = panelAccent,
-                        role = Role.RadioButton,
-                        onClick = { host.setCellularDataSaverPreset(preset) },
-                        modifier = Modifier.testTag("settings_cellular_preset_${preset.key}"),
+                        testTag = "settings_cellular_preset_${preset.key}",
                     )
-                }
-            }
+                },
+                selectedValue = dataSaverPreset,
+                onSelect = { host.setCellularDataSaverPreset(it) },
+                role = Role.RadioButton,
+                compact = true,
+            )
             val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
             val sessionMbText = remember(meteredSessionBytes, activeLocaleTags) {
                 LocaleFormatters.formatDecimal(
@@ -1448,7 +1441,7 @@ internal fun ConnectionSettingsPanel(
                     } else {
                         stringResource(R.string.settings_cellular_data_saver_budget_mb, optionMb)
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = budgetLabel,
                         selected = dataBudgetMb == optionMb,
                         accent = panelAccent,

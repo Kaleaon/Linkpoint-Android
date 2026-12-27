@@ -629,6 +629,31 @@ internal class BuildStudioTextureLoadQueue {
     }
 
     /**
+     * Enqueues new eligible UUIDs from [prioritizedIds] and reorders existing [pendingTextureIds]
+     * so higher-priority entries decode ahead of lower-priority pending entries. Any previously
+     * pending UUIDs absent from [prioritizedIds] remain queued after the prioritized entries in
+     * their original relative order. Returns `true` if at least one new UUID was added.
+     */
+    fun enqueuePrioritized(prioritizedIds: Iterable<UUID>): Boolean = synchronized(lock) {
+        var addedAny = false
+        val reordered = LinkedHashSet<UUID>()
+        for (id in prioritizedIds) {
+            if (id in pendingIds) {
+                val _ = reordered.add(id)
+            } else if (id !in inFlightIds && id !in attemptedIds) {
+                val _ = reordered.add(id)
+                addedAny = true
+            }
+        }
+        for (id in pendingIds) {
+            val _ = reordered.add(id)
+        }
+        pendingIds.clear()
+        val _ = pendingIds.addAll(reordered)
+        addedAny
+    }
+
+    /**
      * Moves all currently pending UUIDs into [inFlightTextureIds] and returns a new
      * [BuildStudioTextureLoadBatch] if no batch is currently running and [pendingTextureIds]
      * is non-empty; otherwise returns `null`.
@@ -1882,8 +1907,12 @@ class OfflineBuildStudioRenderer(
         val previousSelected = session.selectedLocalIds
         session.configureGizmo(config)
         val nextSelected = session.selectedLocalIds
-        if (nextSelected != previousSelected && nextSelected.any { it !in primEntitiesByLocalId }) {
-            sceneGeometryDirty = true
+        if (nextSelected != previousSelected) {
+            if (nextSelected.any { it !in primEntitiesByLocalId }) {
+                sceneGeometryDirty = true
+            }
+            scheduleAsyncAssetResolution()
+            scheduleCachedTextureLoads()
         }
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
@@ -2005,6 +2034,12 @@ class OfflineBuildStudioRenderer(
         profileDirty = true
         syncRenderProfile()
         syncVSyncAndDisplayInfo()
+        val prioritizedTextureIds = collectActiveBuildStudioTextureIds(
+            objects = prioritizedDrawnPrims(),
+            overridesForObject = session.scene::overridesFor,
+            baseMaterialLookup = ::lookupCachedBaseMaterial,
+            legacyMaterialsForObject = session.scene::localLegacyMaterialsFor,
+        )
         val evictedTextures = textureBudgetController.enforceTierCap(
             deviceTier = nextTier,
             flushAndWait = {
@@ -2025,6 +2060,7 @@ class OfflineBuildStudioRenderer(
             destroyTexture = { tex ->
                 engine.destroyTexture(tex)
             },
+            prioritizedTextureIds = prioritizedTextureIds,
         )
         if (evictedTextures > 0 || coreLitSwapped) {
             reclaimUnusedRetiredMaterials()
@@ -2569,11 +2605,18 @@ class OfflineBuildStudioRenderer(
 
     private fun lookupCachedBaseMaterial(materialId: UUID): GltfMaterial? = assetResolver.peekBaseMaterial(materialId)
 
+    private fun prioritizedDrawnPrims(): List<SimObject> = selectBuildStudioPrimsForUpload(
+        scene = session.scene,
+        selectedLocalIds = session.selectedLocalIds,
+        cameraTarget = cameraState.target,
+        deviceTier = deviceTier,
+    )
+
     private fun scheduleAsyncAssetResolution() {
         if (destroyed) return
         val job = assetResolver.scheduleResolution(
             scope = loadScope,
-            objects = session.scene.snapshot(),
+            objects = prioritizedDrawnPrims(),
             onResolved = { summary ->
                 if (destroyed) return@scheduleResolution
                 if (summary.sculptsResolved > 0) {
@@ -2606,12 +2649,7 @@ class OfflineBuildStudioRenderer(
         clearPrimScene()
 
         val lighting = currentLighting()
-        val objects = selectBuildStudioPrimsForUpload(
-            scene = session.scene,
-            selectedLocalIds = session.selectedLocalIds,
-            cameraTarget = cameraState.target,
-            deviceTier = deviceTier,
-        )
+        val objects = prioritizedDrawnPrims()
         for (obj in objects) {
             val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
             val transform = composeTrsMatrix(worldPos, worldRot, obj.scale.x, obj.scale.y, obj.scale.z)
@@ -2971,7 +3009,7 @@ class OfflineBuildStudioRenderer(
     private fun scheduleCachedTextureLoads() {
         if ((assetCacheManager == null && localAssetStore == null) || destroyed) return
         val requiredColorSpaces = collectActiveBuildStudioTextureColorSpaces(
-            objects = session.scene.snapshot(),
+            objects = prioritizedDrawnPrims(),
             overridesForObject = session.scene::overridesFor,
             baseMaterialLookup = ::lookupCachedBaseMaterial,
             legacyMaterialsForObject = session.scene::localLegacyMaterialsFor,
@@ -3003,17 +3041,45 @@ class OfflineBuildStudioRenderer(
             reclaimUnusedRetiredMaterials()
         }
         textureBudgetController.clearAttemptsForMissingColorSpaces(requiredColorSpaces)
+        val currentTier = deviceTier
+        val evictedForPriority = textureBudgetController.evictLowerPriorityForMissing(
+            prioritizedTextureIds = activeTextureIds,
+            deviceTier = currentTier,
+            requiredColorSpaces = requiredColorSpaces,
+            flushAndWait = {
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during build studio priority texture eviction; deferring texture teardown",
+                        )
+                    },
+                )
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
+                engine.destroyTexture(tex)
+            },
+        )
+        if (evictedForPriority > 0) {
+            reclaimUnusedRetiredMaterials()
+            sceneGeometryDirty = true
+            framePacer.markDirty(started = started, destroyed = destroyed)
+        }
         textureLoadQueue.pruneUnreferenced(activeTextureIds)
         textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
 
-        val currentTier = deviceTier
         val missingIds = textureBudgetController.selectMissingIdsToLoad(
             activeTextureIds = activeTextureIds,
             deviceTier = currentTier,
             requiredColorSpaces = requiredColorSpaces,
         )
         if (missingIds.isNotEmpty()) {
-            val _ = textureLoadQueue.enqueue(missingIds)
+            val _ = textureLoadQueue.enqueuePrioritized(missingIds)
         }
         if (textureLoadQueue.isBatchRunning) return
         launchNextTextureLoadBatch()
@@ -3102,6 +3168,8 @@ class OfflineBuildStudioRenderer(
                     }
                     if (!destroyed && commitResult.shouldLaunchNextBatch) {
                         launchNextTextureLoadBatch()
+                    } else if (!destroyed && textureLoadQueue.hasPending) {
+                        scheduleCachedTextureLoads()
                     }
                 }
             } finally {
