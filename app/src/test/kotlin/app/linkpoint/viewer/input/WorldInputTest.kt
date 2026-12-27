@@ -3,6 +3,9 @@ package app.linkpoint.viewer.input
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.net.AgentControl
+import app.linkpoint.viewer.ui.resolveActiveZoomRate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1209,6 +1212,103 @@ class WorldInputTest {
         assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
         assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R1, down = false, isGamepad = true))
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+    }
+
+    @Test
+    fun swappedTriggersPreserveProportionalAnalogZoomDigitalFallbackAndMouselookResolution() {
+        val swappedConfig = InputConfig.DEFAULT
+            .withGamepadBinding(WorldAction.ZOOM_IN, KeyEvent.KEYCODE_BUTTON_L2)
+            .withGamepadBinding(WorldAction.ZOOM_OUT, KeyEvent.KEYCODE_BUTTON_R2)
+        val controller = WorldInputController(swappedConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+        val lbuttonCapture = ScriptControlState(capturedMask = AgentControl.LBUTTON_DOWN)
+
+        // 1. Partial analog L2 pull below 0.55f virtual-button threshold zooms in proportionally.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.35f))
+        val expectedPartial = InputConfig.shapeAxis(0.35f, swappedConfig.stickDeadzone)
+        assertEquals(expectedPartial, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(expectedPartial, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(
+            expectedPartial,
+            resolveActiveZoomRate(controller.axes.value, uiZoom = 0f, isMouselook = true, scriptControls = ScriptControlState.NONE),
+            1e-4f,
+        )
+        assertEquals(
+            expectedPartial,
+            resolveActiveZoomRate(controller.axes.value, uiZoom = 0f, isMouselook = false, scriptControls = lbuttonCapture),
+            1e-4f,
+        )
+
+        // 2. Partial analog R2 pull below 0.55f zooms out proportionally and is not suppressed in Mouselook/capture.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.35f))
+        assertEquals(-expectedPartial, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(-expectedPartial, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(
+            -expectedPartial,
+            resolveActiveZoomRate(controller.axes.value, uiZoom = 0f, isMouselook = true, scriptControls = ScriptControlState.NONE),
+            1e-4f,
+        )
+        assertEquals(
+            -expectedPartial,
+            resolveActiveZoomRate(controller.axes.value, uiZoom = 0f, isMouselook = false, scriptControls = lbuttonCapture),
+            1e-4f,
+        )
+
+        // 3. Analog pulls above 0.55f stay proportional instead of jumping to +/-1f from virtual button synthesis.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.75f, rawRightTrigger = 0.0f))
+        val expectedHigh = InputConfig.shapeAxis(0.75f, swappedConfig.stickDeadzone)
+        assertTrue(expectedHigh < 0.9f)
+        assertEquals(expectedHigh, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(expectedHigh, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.75f))
+        assertEquals(-expectedHigh, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(-expectedHigh, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        // 4. Simultaneous opposing analog pulls combine as leftTrigger - rightTrigger.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.75f, rawRightTrigger = 0.35f))
+        val expectedCombined = expectedHigh - expectedPartial
+        assertEquals(expectedCombined, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(expectedCombined, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // 5. Controllers emitting both hardware KeyEvent and analog axis values do not double-count digital +/-1f.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.65f, rawRightTrigger = 0.0f))
+        val expectedDual = InputConfig.shapeAxis(0.65f, swappedConfig.stickDeadzone)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true))
+        assertEquals(expectedDual, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(expectedDual, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true))
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.65f))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        assertEquals(-expectedDual, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(-expectedDual, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.0f))
+
+        // 6. Digital-only trigger KeyEvents (analog <= 0.1f) still produce +/-1f in normal and Mouselook/capture modes.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true))
+        assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true))
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        assertEquals(-1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(-1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(
+            -1f,
+            resolveActiveZoomRate(controller.axes.value, uiZoom = 0f, isMouselook = true, scriptControls = ScriptControlState.NONE),
+            1e-4f,
+        )
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
         assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
     }
 
