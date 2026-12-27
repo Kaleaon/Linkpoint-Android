@@ -46,8 +46,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -107,7 +107,7 @@ internal fun OutfitColorSwatchFilterBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onMatchColorClick != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.outfits_color_match_button),
                 icon = LinkpointIcons.Media.Camera,
                 checked = normalizedSelected != null && !isPresetSelected,
@@ -121,7 +121,7 @@ internal fun OutfitColorSwatchFilterBar(
 
         if (normalizedSelected != null && !isPresetSelected) {
             val hex = "#${(normalizedSelected and 0x00FFFFFF).toString(16).uppercase(Locale.getDefault()).padStart(6, '0')}"
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.outfits_color_swatch_sampled, hex),
                 icon = LinkpointIcons.Action.Close,
                 checked = true,

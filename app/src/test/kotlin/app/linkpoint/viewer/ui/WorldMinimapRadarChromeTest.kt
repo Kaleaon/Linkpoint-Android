@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +12,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.theme.ColorContrast
@@ -204,11 +204,11 @@ class WorldMinimapRadarChromeTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight"), layout = LayoutPacks.STARGATE) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(

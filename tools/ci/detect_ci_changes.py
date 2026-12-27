@@ -252,6 +252,8 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|media-audio/build\.gradle"
     r"|viewer-host/src/main/"
     r"|viewer-host/build\.gradle"
+    r"|wear-contract/src/main/"
+    r"|wear-contract/build\.gradle(\.kts)?$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
     r")"
 )

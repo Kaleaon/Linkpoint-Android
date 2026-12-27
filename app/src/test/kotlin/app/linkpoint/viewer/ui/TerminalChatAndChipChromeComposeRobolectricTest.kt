@@ -130,7 +130,10 @@ class TerminalChatAndChipChromeComposeRobolectricTest {
             onSurface = terminalCs.onSurface,
         )
 
-        val expectedTokens = resolvePipBoyRuntimeContrastTokens(colorScheme = terminalCs)
+        val expectedTokens = resolvePipBoyRuntimeContrastTokens(
+            colorScheme = terminalCs,
+            highContrast = terminalLook.highContrast,
+        )
 
         val incoming = resolveChatTranscriptRowVisuals(
             look = terminalLook,

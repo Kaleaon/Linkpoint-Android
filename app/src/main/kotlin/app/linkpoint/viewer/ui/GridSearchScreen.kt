@@ -79,12 +79,12 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -821,7 +821,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         for (lt in GridSearchLandType.entries) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(lt.labelRes()),
                                 selected = landType == lt,
                                 role = Role.RadioButton,
@@ -879,7 +879,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                             GridSearchSortOrder.NAME_ASC,
                         )
                         for (order in landSorts) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(order.labelRes()),
                                 selected = sortOrder == order,
                                 role = Role.RadioButton,
@@ -945,7 +945,7 @@ private fun GridSearchScreenState.FilterControlsSection(
             modifier = Modifier.testTag("grid_search_filter_row"),
             horizontalSpacing = 6.dp,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.commerce_grid_search_maturity_g_short),
                 checked = includeGeneral,
                 accessibilityLabel = stringResource(R.string.commerce_grid_search_maturity_general),
@@ -964,7 +964,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("grid_search_maturity_g"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.commerce_grid_search_maturity_m_short),
                 checked = includeModerate && moderateAllowed,
                 enabled = moderateAllowed,
@@ -984,7 +984,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("grid_search_maturity_m"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.commerce_grid_search_maturity_a_short),
                 checked = includeAdult && adultAllowed,
                 enabled = adultAllowed,
@@ -1034,7 +1034,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                     else -> classifiedCategory.toLong() != GridSearchDirectory.CLASSIFIED_CATEGORY_ANY
                 }
                 Box {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.commerce_grid_search_category_chip, selectedCategoryLabel),
                         active = isCategoryFiltered,
                         stateDescription = selectedCategoryLabel,
@@ -1127,7 +1127,7 @@ private fun GridSearchScreenState.FilterControlsSection(
 
             if (tab == GridSearchTab.PLACES) {
                 val regionLabel = regionFilter.ifBlank { anyLabel }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.commerce_grid_search_region_chip, regionLabel),
                     active = regionFilter.isNotBlank(),
                     stateDescription = regionLabel,
@@ -1157,7 +1157,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                     horizontalArrangement = Arrangement.spacedBy(eventDateSpacing),
                     verticalArrangement = Arrangement.spacedBy(eventDateSpacing, Alignment.CenterVertically),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.commerce_grid_search_event_date_mode_upcoming),
                         selected = eventDateMode == GridSearchEventDateMode.UPCOMING,
                         role = Role.RadioButton,
@@ -1177,7 +1177,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_event_date_mode_upcoming"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.commerce_grid_search_event_date_mode_by_date),
                         selected = eventDateMode == GridSearchEventDateMode.BY_DATE,
                         role = Role.RadioButton,
@@ -1225,7 +1225,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                             .testTag("grid_search_event_day_row"),
                         horizontalSpacing = 6.dp,
                     ) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.commerce_grid_search_event_day_previous),
                             selected = false,
                             enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
@@ -1242,7 +1242,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_event_day_previous"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.commerce_grid_search_event_day_today),
                             selected = eventDayOffset == 0,
                             enabled = canStepDays,
@@ -1258,7 +1258,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_event_day_today"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.commerce_grid_search_event_day_next),
                             selected = false,
                             enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,

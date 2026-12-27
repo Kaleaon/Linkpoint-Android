@@ -76,7 +76,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -845,7 +844,7 @@ private fun BindingRow(
                 horizontalSpacing = density.listSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = primaryVisibleLabel,
                     onClick = onEditPrimary,
                     icon = LinkpointIcons.Comms.TypingInput,
@@ -866,7 +865,7 @@ private fun BindingRow(
                             }.testTag("bind_key_primary_${action.name.lowercase()}")
                     },
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = secondaryVisibleLabel,
                     onClick = onEditSecondary,
                     active = secondaryKey != null,
@@ -886,7 +885,7 @@ private fun BindingRow(
                             }.testTag("bind_key_secondary_${action.name.lowercase()}")
                     },
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = gamepadVisibleLabel,
                     onClick = onEditGamepad,
                     icon = Icons.Filled.Gamepad,
