@@ -3987,6 +3987,17 @@ object InventoryActionLogic {
         )
     }
 
+    /** Builds [InventoryLinkBatchRequest] entries for [items] using [ASSET_LINK] (`AT_LINK`). */
+    fun buildLinkBatchRequests(items: List<InventoryItem>): List<InventoryLinkBatchRequest> = items.map { item ->
+        InventoryLinkBatchRequest(
+            targetId = item.id,
+            invType = item.invType,
+            name = item.name,
+            description = item.description,
+            assetType = ASSET_LINK,
+        )
+    }
+
     /** Adapts [InventoryLinkBatchResult] into [CrossPaneBulkBatchOutcome] for shared bulk result handling. */
     fun adaptLinkBatchResult(
         batch: InventoryLinkBatchResult,
