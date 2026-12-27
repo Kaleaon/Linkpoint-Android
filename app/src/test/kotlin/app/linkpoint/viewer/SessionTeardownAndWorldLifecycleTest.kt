@@ -40,8 +40,8 @@ class SessionTeardownAndWorldLifecycleTest {
     fun switchToSavedAccountHasFullTeardownParityWithLogout() {
         val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
-        val helperStart = hostSrc.indexOf("private fun clearSessionTransientState(userInitiated: Boolean)")
-        assertTrue("ViewerHost must define private fun clearSessionTransientState(userInitiated: Boolean)", helperStart >= 0)
+        val helperStart = hostSrc.indexOf("private fun clearSessionTransientState(")
+        assertTrue("ViewerHost must define private fun clearSessionTransientState", helperStart >= 0)
         val logoutStart = hostSrc.indexOf("fun logout()", helperStart)
         assertTrue("ViewerHost must define fun logout()", logoutStart > helperStart)
         val helperBody = hostSrc.substring(helperStart, logoutStart)
@@ -52,6 +52,12 @@ class SessionTeardownAndWorldLifecycleTest {
                 "if (userInitiated)",
                 "userInitiatedLogout = true",
                 "lastDisconnectNotice.value = null",
+                "if (clearTransientUserStores)",
+                "chatDrafts.clearAll()",
+                "scriptEditorDrafts.clear()",
+                "chatSentHistory.clearAll()",
+                "dismissedImThreads.clearAll()",
+                "chatNavigationState.clearAll()",
             ).all { helperBody.contains(it) },
         )
         for (requiredStatement in listOf(
@@ -106,10 +112,11 @@ class SessionTeardownAndWorldLifecycleTest {
             "ViewerHost.switchToSavedAccount must delegate to switchToSavedAccountImpl(profile)",
             hostSrc.contains("fun switchToSavedAccount(profile: SavedAccountProfile) = switchToSavedAccountImpl(profile)"),
         )
-        val switchStart = hostSrc.indexOf("internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile)")
-        assertTrue("ViewerHost must define switchToSavedAccountImpl", switchStart >= 0)
-        val switchEnd = hostSrc.indexOf("\ninternal fun ViewerHost.", switchStart)
-        val switchBody = if (switchEnd > switchStart) hostSrc.substring(switchStart, switchEnd) else hostSrc.substring(switchStart)
+        val switchBody = KotlinPackageSourceLookup.readDeclarationBlock(
+            "viewer-host",
+            "app.linkpoint.viewer",
+            "switchToSavedAccountImpl",
+        )
         assertTrue(
             "switchToSavedAccount() must invoke clearSessionTransientStateBridge(userInitiated = true)",
             switchBody.contains("clearSessionTransientStateBridge(userInitiated = true)"),
@@ -163,8 +170,8 @@ class SessionTeardownAndWorldLifecycleTest {
             "val clearTransientForRelog =",
         )
         assertTrue(
-            "login() must invoke clearSessionTransientState(userInitiated = false) when sessionChanged is true",
-            sessionChangedBody.contains("clearSessionTransientState(userInitiated = false)"),
+            "login() must invoke clearSessionTransientState(userInitiated = false, clearTransientUserStores = true) when sessionChanged is true",
+            sessionChangedBody.contains("clearSessionTransientState(userInitiated = false, clearTransientUserStores = true)"),
         )
     }
 
@@ -327,7 +334,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
         for (requiredWorldTeardown in listOf(
             "session.clearRetainedChat()",
-            "clearSessionTransientState(userInitiated = false)",
+            "clearSessionTransientState(userInitiated = false, clearTransientUserStores = true)",
             "switchActiveGridCache(grid, updateLindenSession = false)",
         )) {
             assertTrue(
@@ -357,12 +364,8 @@ class SessionTeardownAndWorldLifecycleTest {
             "fun reloadAutomationPrefs(",
         )
         assertTrue(
-            "switchActiveGridCache must serialize with gridCacheMutex.withLock",
-            wrapperBody.contains("gridCacheMutex.withLock"),
-        )
-        assertTrue(
-            "switchActiveGridCache must delegate to switchActiveGridCacheLocked",
-            wrapperBody.contains("switchActiveGridCacheLocked("),
+            "switchActiveGridCache must serialize with gridCacheMutex.withLock and delegate to switchActiveGridCacheLocked",
+            listOf("gridCacheMutex.withLock", "switchActiveGridCacheLocked(").all { wrapperBody.contains(it) },
         )
         val switchBody = sliceBetween(
             hostSrc,
@@ -373,7 +376,7 @@ class SessionTeardownAndWorldLifecycleTest {
         for (requiredSync in listOf(
             "updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD",
             "if (updateLindenSession) {\n        session.setActiveGrid(grid)\n    }",
-            "clearSessionTransientStateBridge(userInitiated = false)",
+            "clearSessionTransientStateBridge(userInitiated = false, clearTransientUserStores = true)",
             "backgroundCache.resetPendingWrites()",
             "chatTranslationController.resetSessionState()",
             "mcpPolicy.resetSessionState(reason = \"grid_switch\", clearAuditLog = true)",

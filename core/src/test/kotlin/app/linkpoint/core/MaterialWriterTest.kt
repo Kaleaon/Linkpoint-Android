@@ -16,9 +16,6 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -362,7 +359,7 @@ class MaterialWriterTest {
 
     @Test fun commitFacesMaterialEditBatchesValidFacesInSingleHttpPost() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val modifyCapUrl = "https://sim.test/cap/modify-material-params"
         var modifyReply = successReply()
         val modifyPosts = ArrayList<ByteArray>()
