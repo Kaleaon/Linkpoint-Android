@@ -429,7 +429,7 @@
     <string name="more_outfits_label">アウトフィット、ウェア&amp;シェイプ</string>
     <string name="more_outfits_short">アウトフィット</string>
     <string name="more_outfits_subtitle">外観、添付ファイル、形状</string>
-    <string name="more_parcel_label">土地及び小包のadmin</string>
+    <string name="more_parcel_label">土地と区画の管理</string>
     <string name="more_parcel_subtitle">パーセル情報、メディア、アクセスツール</string>
     <string name="more_performance_deck_label">パフォーマンスデッキ</string>
     <string name="more_performance_deck_subtitle">DJアナウンス、チップジャー、ホストキュー、会場ストリーム</string>
@@ -441,7 +441,7 @@
     <string name="more_settings_label">設定と外観</string>
     <string name="more_settings_subtitle">テーマ、レイアウトパック、グラフィック</string>
     <string name="more_sound_label">音、声、媒体</string>
-    <string name="more_sound_subtitle">オーディオミックス、小包ストリーム&amp;WebRTC</string>
+    <string name="more_sound_subtitle">オーディオミックス、区画ストリーム、WebRTC</string>
     <string name="more_teleport_label">テレポート</string>
     <string name="more_teleport_subtitle">ランドマーク、最近の歴史とSLurl</string>
     <string name="more_transactions_label">取引とL$</string>
@@ -828,7 +828,7 @@
     <string name="parcel_audio_stop">ストップ</string>
     <string name="parcel_audio_stream_card_title">区画オーディオストリーム</string>
     <string name="parcel_audio_url_hidden">区画所有者により非表示</string>
-    <string name="parcel_audio_volume_label">小包の音楽の音量</string>
+    <string name="parcel_audio_volume_label">区画の音楽音量</string>
     <string name="parcel_edit_details_title">区画の詳細を編集</string>
     <string name="parcel_flag_create_objects">オブジェクト作成</string>
     <string name="parcel_flag_edit_terrain">地形編集</string>

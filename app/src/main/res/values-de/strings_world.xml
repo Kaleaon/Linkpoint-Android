@@ -2886,7 +2886,7 @@
     <string name="world_eep_editor_apply_to_region">Bewerben Sie sich für Region</string>
     <string name="world_eep_editor_confirm_apply">Beantragen</string>
     <string name="world_eep_editor_confirm_cancel">Abbrechen</string>
-    <string name="world_eep_editor_confirm_parcel_body">Überschreiben Sie die EEP-Umgebung für das Paket \"%1$s\"? Andere Bewohner dieses Pakets werden diese Änderung sofort sehen.</string>
+    <string name="world_eep_editor_confirm_parcel_body">EEP-Umgebung für die Parzelle \"%1$s\" überschreiben? Andere Bewohner auf dieser Parzelle sehen diese Änderung sofort.</string>
     <string name="world_eep_editor_confirm_parcel_title">Bewerben Sie sich für Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Überschreiben Sie die EEP-Umgebung für die Region \"%1$s\"? Alle Bewohner dieser Region werden diese Änderung sofort sehen.</string>
     <string name="world_eep_editor_confirm_region_title">Bewerben Sie sich für die Region?</string>
@@ -5067,7 +5067,7 @@
     <string name="world_sound_stream_unsupported_url">Nicht unterstützte Stream-URL (muss http:// oder https:// sein)</string>
     <string name="world_sound_streaming_media">Streaming-Medien: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(nur Textur, keine URL)</string>
-    <string name="world_sound_this_parcel_has_no_media">Dieses Paket hat keinen Media Stream.</string>
+    <string name="world_sound_this_parcel_has_no_media">Diese Parzelle hat keinen Medienstream.</string>
     <string name="world_sound_track_copy">Titel kopieren</string>
     <string name="world_sound_track_copy_cd">%1$s kopieren</string>
     <string name="world_sound_track_search">Titel suchen</string>

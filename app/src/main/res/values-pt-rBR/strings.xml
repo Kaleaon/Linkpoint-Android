@@ -3115,10 +3115,10 @@
     <string name="uri_object_im_owner_label">Proprietário</string>
     <string name="uri_object_im_teleport_cta">Teleportar</string>
     <string name="uri_object_im_view_owner">Perfil</string>
-    <string name="uri_parcel_inspector_loading">Carregando detalhes de encomendas…</string>
+    <string name="uri_parcel_inspector_loading">Carregando detalhes da parcela…</string>
     <string name="uri_parcel_inspector_no_description">Sem descrição.</string>
     <string name="uri_parcel_inspector_title">Informação do Parcel</string>
-    <string name="uri_parcel_inspector_unavailable">Os detalhes do pacote não puderam ser carregados.</string>
+    <string name="uri_parcel_inspector_unavailable">Não foi possível carregar os detalhes da parcela.</string>
     <string name="uri_routine_confirm_body">Confirme antes de executar esta rotina acionada por %1$s:</string>
     <string name="uri_routine_confirm_run">Executar rotina</string>
     <string name="uri_routine_confirm_steps_header">Etapas (%1$d)</string>

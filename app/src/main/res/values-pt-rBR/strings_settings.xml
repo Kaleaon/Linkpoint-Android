@@ -2595,7 +2595,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Escolher textura de substituição</string>
     <string name="settings_parcel_admin_media_width">Largura (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Nenhum objeto reportado neste terreno ainda.</string>
-    <string name="settings_parcel_admin_not_authorized">Você não tem permissão para editar este pacote.</string>
+    <string name="settings_parcel_admin_not_authorized">Você não tem permissão para editar esta parcela.</string>
     <string name="settings_parcel_admin_object_owners_title">Proprietários de objetos</string>
     <string name="settings_parcel_admin_objects_section_title">Objetos do terreno e retorno automático</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">Esta região não oferece suporte para ocultar URLs de transmissão de música ou mídia.</string>
@@ -2618,8 +2618,8 @@
     <string name="settings_parcel_admin_pass_price_label">Preço do passe (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Permitir que visitantes paguem uma taxa de entrada para acesso temporário a este terreno.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Vender passes de entrada</string>
-    <string name="settings_parcel_admin_permissions_confirmed">Permissões de encomendas aplicadas (confirmadas pelo simulador).</string>
-    <string name="settings_parcel_admin_readonly_notice">Somente leitura: apenas o proprietário ou oficiais autorizados podem modificar as configurações dos pacotes ou devolver objetos.</string>
+    <string name="settings_parcel_admin_permissions_confirmed">Permissões da parcela aplicadas (confirmadas pelo simulador).</string>
+    <string name="settings_parcel_admin_readonly_notice">Somente leitura: apenas o proprietário da parcela ou oficiais autorizados do grupo podem modificar as configurações da parcela ou devolver objetos.</string>
     <string name="settings_parcel_admin_refresh_owners">Atualizar</string>
     <string name="settings_parcel_admin_reload_server_values">Recarregar valores do servidor</string>
     <string name="settings_parcel_admin_remove_allowed">Remover permitido</string>
@@ -2633,7 +2633,7 @@
     <string name="settings_parcel_admin_return_selected_requested">Solicitada a devolução dos objetos dos proprietários selecionados.</string>
     <string name="settings_parcel_admin_save_parcel_changes">Economize as mudanças de parcel</string>
     <string name="settings_parcel_admin_save_timeout">Atualização enviada, mas ainda não chegou nenhuma confirmação do simulador.</string>
-    <string name="settings_parcel_admin_saved_confirmed">Propriedades de encomendas salvas (confirmadas pelo simulador).</string>
+    <string name="settings_parcel_admin_saved_confirmed">Propriedades da parcela salvas (confirmadas pelo simulador).</string>
     <string name="settings_parcel_admin_saving_changes">Esperando confirmação do simulador…</string>
     <string name="settings_parcel_admin_search_category">Categoria de busca</string>
     <string name="settings_parcel_admin_search_listing_title">Ficha de busca</string>

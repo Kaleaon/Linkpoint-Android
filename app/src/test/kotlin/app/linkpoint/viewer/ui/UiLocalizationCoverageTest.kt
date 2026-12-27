@@ -1568,6 +1568,8 @@ class UiLocalizationCoverageTest {
         """\b(?:white\s+balance|to\s+balance\b|dynamically\s+balances\b|balances?\s+(?:sharpness|frame\s+latency))""",
         RegexOption.IGNORE_CASE,
     )
+    private val parcelBaseRegex = Regex("""\bparcels?\b""", RegexOption.IGNORE_CASE)
+    private val parcelPackageBaseExcludeRegex = Regex("""\b(?:packets?|packages?)\b""", RegexOption.IGNORE_CASE)
 
     private val glossaryRules = listOf(
         // 3D & UI jargon mistranslations
@@ -1784,6 +1786,56 @@ class UiLocalizationCoverageTest {
             basePattern = financialBalanceBaseRegex,
             bannedPattern = Regex("""توازن"""),
             baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        // Postal-package mistranslations for Second Life land parcels across Tier-1 locales
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""paket|päckchen""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-ko",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""소포|택배|꾸러미"""),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""小包|宅配"""),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""包裹|邮包"""),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""\b(?:colis|paquets?)\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""\b(?:paquetes?|encomiendas?)\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_parcel_mistranslation",
+            basePattern = parcelBaseRegex,
+            bannedPattern = Regex("""\b(?:encomendas?|pacotes?)\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = parcelPackageBaseExcludeRegex,
         ),
     )
 
@@ -3106,6 +3158,66 @@ class UiLocalizationCoverageTest {
             )
             assertEquals(
                 "Non-financial balance string should pass for $localeDirName",
+                emptyList<String>(),
+                violations,
+            )
+        }
+    }
+
+    @Test
+    fun semanticQualityValidatorsRejectPostalPackageTermsInLandParcelStrings() {
+        val badCases = listOf(
+            Triple("values-de", "Loading parcel details…", "Angaben zum Ladepaket …"),
+            Triple("values-de", "Waiting for parcel data from the region…", "Warten auf Paketdaten aus der Region…"),
+            Triple("values-ko", "Loading parcel details…", "선적 소포 세부사항…"),
+            Triple("values-ja", "Loading parcel details…", "積み荷の小包の細部…"),
+            Triple("values-zh-rCN", "Loading parcel details…", "正在装入包裹细节…"),
+            Triple("values-fr", "Loading parcel details…", "Chargement des détails du colis…"),
+            Triple("values-es", "Loading parcel details…", "Cargando detalles del paquete…"),
+            Triple("values-pt-rBR", "Loading parcel details…", "Carregando detalhes de encomendas…"),
+            Triple("values-pt-rBR", "You do not have permission to edit this parcel.", "Você não tem permissão para editar este pacote."),
+        )
+        for ((localeDirName, baseText, badLocalizedText) in badCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("sample_parcel" to badLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_parcel" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Expected [glossary_parcel_mistranslation] for $localeDirName",
+                listOf("$localeDirName/strings_settings.xml:string:sample_parcel [glossary_parcel_mistranslation] (\"$badLocalizedText\")"),
+                violations,
+            )
+        }
+
+        val goodCases = listOf(
+            Triple("values-de", "Loading parcel details…", "Parzellendetails werden geladen…"),
+            Triple("values-ko", "Loading parcel details…", "구획 세부 정보 불러오는 중…"),
+            Triple("values-ja", "Loading parcel details…", "区画の詳細を読み込み中…"),
+            Triple("values-zh-rCN", "Loading parcel details…", "正在加载地块详情…"),
+            Triple("values-fr", "Loading parcel details…", "Chargement des détails de la parcelle…"),
+            Triple("values-es", "Loading parcel details…", "Cargando detalles de la parcela…"),
+            Triple("values-pt-rBR", "Loading parcel details…", "Carregando detalhes da parcela…"),
+            // Network packet/package strings mentioning parcels must not trigger false positives.
+            Triple("values-de", "UDP packet rate for parcel updates", "UDP-Paketrate für Parzellenaktualisierungen"),
+            Triple("values-es", "UDP packet rate for parcel updates", "Tasa de paquetes UDP para actualizaciones de la parcela"),
+        )
+        for ((localeDirName, baseText, goodLocalizedText) in goodCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("valid_parcel" to goodLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("valid_parcel" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Valid parcel or packet string should pass for $localeDirName",
                 emptyList<String>(),
                 violations,
             )

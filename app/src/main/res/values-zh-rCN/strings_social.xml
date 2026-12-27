@@ -1945,7 +1945,7 @@
     <plurals name="social_voice_status_group_connected">
         <item quantity="other">分组呼叫已连接 ^ %1$d 活动</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">语音准备(空间包裹频道)</string>
+    <string name="social_voice_status_ready_spatial">语音已就绪（空间地块频道）</string>
     <string name="social_voice_status_ready_webrtc">区域支持 WebRTC 语音</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">空间语音连接 ^ %1$d 活动</item>

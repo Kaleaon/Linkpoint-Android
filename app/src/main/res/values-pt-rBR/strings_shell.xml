@@ -453,7 +453,7 @@
     <string name="more_outfits_label">Roupas, usar &amp; forma</string>
     <string name="more_outfits_short">Roupas</string>
     <string name="more_outfits_subtitle">Olha, anexos e forma.</string>
-    <string name="more_parcel_label">Land &amp; pacote admin</string>
+    <string name="more_parcel_label">Administração de terrenos e parcelas</string>
     <string name="more_parcel_subtitle">Informações, mídia e ferramentas de acesso.</string>
     <string name="more_performance_deck_label">Mesa de performance</string>
     <string name="more_performance_deck_subtitle">Anunciador DJ, pote de gorjetas, falas do host e stream do local</string>
@@ -465,7 +465,7 @@
     <string name="more_settings_label">Configurações e aparência</string>
     <string name="more_settings_subtitle">Temas, layouts e gráficos</string>
     <string name="more_sound_label">Som, voz e mídia</string>
-    <string name="more_sound_subtitle">Mistura de áudio, fluxo de encomendas e WebRTC</string>
+    <string name="more_sound_subtitle">Mixagem de áudio, fluxo da parcela e WebRTC</string>
     <string name="more_teleport_label">Teletransporte</string>
     <string name="more_teleport_subtitle">Marcas, história recente e SLurl</string>
     <string name="more_transactions_label">Transações e L$</string>
@@ -889,7 +889,7 @@
     <string name="parcel_audio_bar_play_cd">Reproduzir música da parcela</string>
     <string name="parcel_audio_bar_retry_cd">Tentar novamente a transmissão de música da parcela</string>
     <string name="parcel_audio_bar_unmuted_state">Com som</string>
-    <string name="parcel_audio_no_stream">Nenhum pacote de música configurado.</string>
+    <string name="parcel_audio_no_stream">Nenhum fluxo de música da parcela configurado</string>
     <string name="parcel_audio_play">Toque.</string>
     <string name="parcel_audio_status_stopped">PARADO</string>
     <string name="parcel_audio_status_streaming_live">AO VIVO</string>

@@ -5258,7 +5258,7 @@
     <string name="world_sound_stream_unsupported_url">URL de stream não compatível (deve ser http:// ou https://)</string>
     <string name="world_sound_streaming_media">Mídia de transmissão: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(somente textura, sem URL)</string>
-    <string name="world_sound_this_parcel_has_no_media">Este pacote não tem transmissão de mídia.</string>
+    <string name="world_sound_this_parcel_has_no_media">Esta parcela não tem transmissão de mídia.</string>
     <string name="world_sound_track_copy">Copiar faixa</string>
     <string name="world_sound_track_copy_cd">Copiar %1$s</string>
     <string name="world_sound_track_search">Pesquisar faixa</string>

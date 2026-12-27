@@ -3115,7 +3115,7 @@
     <string name="uri_object_im_owner_label">Propietario</string>
     <string name="uri_object_im_teleport_cta">Teletransportar</string>
     <string name="uri_object_im_view_owner">Perfil</string>
-    <string name="uri_parcel_inspector_loading">Cargando detalles del paquete…</string>
+    <string name="uri_parcel_inspector_loading">Cargando detalles de la parcela…</string>
     <string name="uri_parcel_inspector_no_description">Sin descripción.</string>
     <string name="uri_parcel_inspector_title">Información del Parcel</string>
     <string name="uri_parcel_inspector_unavailable">Los detalles del Parcel no se pueden cargar.</string>

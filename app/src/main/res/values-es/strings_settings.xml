@@ -1538,7 +1538,7 @@
     <string name="settings_estate_tools_buy_land">Comprar Tierra</string>
     <string name="settings_estate_tools_buy_pass">Comprar Paso · L$ %1$s (%2$s)</string>
     <string name="settings_estate_tools_buy_pass_body">Compra acceso temporal a \"%1$s\" para L$ %2$s (%3$s)? Balance actual: %4$s.</string>
-    <string name="settings_estate_tools_buy_pass_sent">Pase de acceso de paquete comprado para L$ %1$s.</string>
+    <string name="settings_estate_tools_buy_pass_sent">Pase de acceso a la parcela comprado por L$ %1$s.</string>
     <string name="settings_estate_tools_buy_pass_title">Comprar Parcel Access Pass</string>
     <string name="settings_estate_tools_cancel_restart">Cancelar reiniciar</string>
     <string name="settings_estate_tools_choose_group">Elegir grupo</string>
@@ -2549,7 +2549,7 @@
     <string name="settings_parcel_admin_brush_radius">Radio del pincel</string>
     <string name="settings_parcel_admin_brush_size">Tamaño del cepillo: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Pequeño</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">Devuelve todos los objetos de grupo o conjunto de grupo en este paquete de nuevo a los inventarios de sus propietarios. Esto no puede ser deshecho.</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">Devuelve todos los objetos propiedad del grupo o asignados al grupo en esta parcela a los inventarios de sus propietarios. Esta acción no se puede deshacer.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">¿Objetos del grupo de retorno?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Devuelve todos los objetos de esta parcela propiedad de otros residentes de vuelta a los inventarios de sus propietarios. Esto no puede ser deshecho.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">¿Devolver objetos no-owner?</string>
@@ -2595,7 +2595,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Elegir textura de reemplazo</string>
     <string name="settings_parcel_admin_media_width">Anchura (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Aún no se han reportado objetos en esta parcela.</string>
-    <string name="settings_parcel_admin_not_authorized">Usted no tiene permiso para editar este paquete.</string>
+    <string name="settings_parcel_admin_not_authorized">No tienes permiso para editar esta parcela.</string>
     <string name="settings_parcel_admin_object_owners_title">Propietarios de objetos</string>
     <string name="settings_parcel_admin_objects_section_title">Objetos de parcela y devolución automática</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">Esta región no admite ocultar las URL de transmisión de música o medios.</string>
@@ -2618,7 +2618,7 @@
     <string name="settings_parcel_admin_pass_price_label">Precio del pase (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Permite que los visitantes paguen una tarifa de entrada para acceder temporalmente a esta parcela.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Vender pases de entrada</string>
-    <string name="settings_parcel_admin_permissions_confirmed">Permisos de paquete aplicados (confirmados por simulador).</string>
+    <string name="settings_parcel_admin_permissions_confirmed">Permisos de la parcela aplicados (confirmados por el simulador).</string>
     <string name="settings_parcel_admin_readonly_notice">Solo lectura: sólo el propietario de la parcela o los oficiales autorizados del grupo pueden modificar la configuración de la parcela o devolver objetos.</string>
     <string name="settings_parcel_admin_refresh_owners">Actualizar</string>
     <string name="settings_parcel_admin_reload_server_values">Recargar valores del servidor</string>
@@ -2654,7 +2654,7 @@
     <string name="settings_parcel_admin_undo_terrain_requested">Se solicitó deshacer la última edición de terreno.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Usa un canal de voz privado de la parcela en lugar de la voz de la finca</string>
     <string name="settings_parcel_admin_voice_restrict_title">Restringir la voz a esta parcela</string>
-    <string name="settings_parcel_admin_waiting_for_parcel_data_from">Esperando datos de paquetes de la región…</string>
+    <string name="settings_parcel_admin_waiting_for_parcel_data_from">Esperando datos de la parcela de la región…</string>
     <string name="settings_parcel_bounds_area">Área seleccionada: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Área seleccionada: —</string>
     <string name="settings_parcel_bounds_confirm_join_message">¿Unir todas las parcelas adyacentes del mismo propietario que se superponen con el área seleccionada de %1$s m² (O %2$dm, S %3$dm, E %4$dm, N %5$dm) en una sola parcela?</string>

@@ -2595,7 +2595,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Choisir la texture de remplacement</string>
     <string name="settings_parcel_admin_media_width">Largeur (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Aucun objet signalé sur cette parcelle pour le moment.</string>
-    <string name="settings_parcel_admin_not_authorized">Vous n\'avez pas la permission de modifier ce colis.</string>
+    <string name="settings_parcel_admin_not_authorized">Vous n\'avez pas la permission de modifier cette parcelle.</string>
     <string name="settings_parcel_admin_object_owners_title">Propriétaires d\'objets</string>
     <string name="settings_parcel_admin_objects_section_title">Objets de parcelle et retour automatique</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">Cette région ne prend pas en charge le masquage des URL de flux musical ou multimédia.</string>
@@ -2618,8 +2618,8 @@
     <string name="settings_parcel_admin_pass_price_label">Prix du laissez-passer (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Autoriser les visiteurs à payer un droit d\'entrée pour un accès temporaire à cette parcelle.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Vendre des laissez-passer</string>
-    <string name="settings_parcel_admin_permissions_confirmed">Autorisations de colis appliquées (confirmées par simulateur).</string>
-    <string name="settings_parcel_admin_readonly_notice">En lecture seule : seul le propriétaire du colis ou les agents de groupe autorisés peuvent modifier les paramètres du colis ou les objets de retour.</string>
+    <string name="settings_parcel_admin_permissions_confirmed">Autorisations de la parcelle appliquées (confirmées par le simulateur).</string>
+    <string name="settings_parcel_admin_readonly_notice">Lecture seule : seul le propriétaire de la parcelle ou les responsables de groupe autorisés peuvent modifier les paramètres de la parcelle ou renvoyer des objets.</string>
     <string name="settings_parcel_admin_refresh_owners">Actualiser</string>
     <string name="settings_parcel_admin_reload_server_values">Recharger les valeurs du serveur</string>
     <string name="settings_parcel_admin_remove_allowed">Retirer autorisé</string>
@@ -2633,7 +2633,7 @@
     <string name="settings_parcel_admin_return_selected_requested">Renvoi demandé pour les objets des propriétaires sélectionnés.</string>
     <string name="settings_parcel_admin_save_parcel_changes">Enregistrer les changements de parcelle</string>
     <string name="settings_parcel_admin_save_timeout">Mise à jour envoyée, mais aucune confirmation de simulateur n\'est arrivée.</string>
-    <string name="settings_parcel_admin_saved_confirmed">Propriétés enregistrées des colis (confirmées par simulateur).</string>
+    <string name="settings_parcel_admin_saved_confirmed">Propriétés de la parcelle enregistrées (confirmées par le simulateur).</string>
     <string name="settings_parcel_admin_saving_changes">Attendre la confirmation du simulateur…</string>
     <string name="settings_parcel_admin_search_category">Catégorie de recherche</string>
     <string name="settings_parcel_admin_search_listing_title">Fiche de recherche</string>
@@ -2654,7 +2654,7 @@
     <string name="settings_parcel_admin_undo_terrain_requested">Annulation de la dernière modification du terrain demandée.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Utilise un canal vocal privé pour la parcelle au lieu de la voix du domaine</string>
     <string name="settings_parcel_admin_voice_restrict_title">Restreindre la voix à cette parcelle</string>
-    <string name="settings_parcel_admin_waiting_for_parcel_data_from">En attendant les données de colis de la région…</string>
+    <string name="settings_parcel_admin_waiting_for_parcel_data_from">En attente des données de la parcelle depuis la région…</string>
     <string name="settings_parcel_bounds_area">Surface sélectionnée : %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Surface sélectionnée : —</string>
     <string name="settings_parcel_bounds_confirm_join_message">Fusionner toutes les parcelles adjacentes du même propriétaire chevauchant la zone sélectionnée de %1$s m² (O %2$dm, S %3$dm, E %4$dm, N %5$dm) en une seule parcelle ?</string>
