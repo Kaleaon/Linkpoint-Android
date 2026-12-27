@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -65,6 +63,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -73,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilterChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -190,7 +190,6 @@ fun TextureConsoleSheet(
     onCopyText: ((String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val context = LocalContext.current
@@ -283,7 +282,7 @@ fun TextureConsoleSheet(
             val borderColor = if (isFrozen) cs.primary else cs.outlineVariant
             ThemedClickableSurface(
                 onClick = onToggleFreeze,
-                shape = CircleShape,
+                shape = look.chipShape,
                 color = containerColor,
                 border = look.borderStroke(color = borderColor),
                 modifier = Modifier
@@ -524,8 +523,6 @@ fun TextureConsoleSheet(
                         onEvict = { onEvictTexture(entry.id) },
                         monoLabelMedium = monoLabelMedium,
                         monoLabelSmall = monoLabelSmall,
-                        okColor = lp.ok,
-                        warnColor = lp.warn,
                     )
                 }
             }
@@ -544,6 +541,7 @@ private fun TextureConsoleSummaryStrip(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val budget = vramBudgetMb.coerceAtLeast(0)
     val ratio = if (budget > 0) (trackedGpuMb.toFloat() / budget.toFloat()).coerceIn(0f, 1f) else 0f
     val pctText = if (budget > 0) "${(ratio * 100f).roundToInt()}%" else "—"
@@ -582,7 +580,7 @@ private fun TextureConsoleSummaryStrip(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
-                .clip(CircleShape)
+                .clip(look.progressTrackShape)
                 .background(cs.surfaceContainerHighest)
                 .testTag("texture_console_vram_bar"),
         ) {
@@ -591,7 +589,7 @@ private fun TextureConsoleSummaryStrip(
                     modifier = Modifier
                         .fillMaxWidth(ratio)
                         .height(8.dp)
-                        .clip(CircleShape)
+                        .clip(look.progressTrackShape)
                         .background(barBrush),
                 )
             }
@@ -611,6 +609,18 @@ private fun TextureConsoleSummaryStrip(
     }
 }
 
+internal fun textureConsoleStateBadgeTone(state: TextureConsoleStreamState): StatusBadgeTone = when (state) {
+    TextureConsoleStreamState.POOLED_FULL -> StatusBadgeTone.POSITIVE
+
+    TextureConsoleStreamState.POOLED_PREVIEW -> StatusBadgeTone.WARNING
+
+    TextureConsoleStreamState.STREAMING,
+    TextureConsoleStreamState.QUEUED,
+    -> StatusBadgeTone.PRIMARY
+
+    TextureConsoleStreamState.FAILED -> StatusBadgeTone.ERROR
+}
+
 @Composable
 private fun TextureConsoleRowCard(
     entry: TextureConsoleEntry,
@@ -619,24 +629,12 @@ private fun TextureConsoleRowCard(
     onEvict: () -> Unit,
     monoLabelMedium: androidx.compose.ui.text.TextStyle,
     monoLabelSmall: androidx.compose.ui.text.TextStyle,
-    okColor: Color,
-    warnColor: Color,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
 
     val badgeLabel = stateBadgeLabel(entry.streamState)
-    val badgeColor = when (entry.streamState) {
-        TextureConsoleStreamState.POOLED_FULL -> okColor
-
-        TextureConsoleStreamState.POOLED_PREVIEW -> warnColor
-
-        TextureConsoleStreamState.STREAMING,
-        TextureConsoleStreamState.QUEUED,
-        -> cs.primary
-
-        TextureConsoleStreamState.FAILED -> cs.error
-    }
+    val badgeTone = textureConsoleStateBadgeTone(entry.streamState)
 
     val dimText = formatTextureConsoleDimensions(entry)
     val priorityLabel = priorityTierLabel(entry.priorityTier)
@@ -674,20 +672,12 @@ private fun TextureConsoleRowCard(
                         maxLines = 1,
                         modifier = Modifier.testTag("texture_console_row_uuid_${entry.id}"),
                     )
-                    ThemedSurface(
-                        containerColor = badgeColor.copy(alpha = 0.15f),
-                        border = look.borderStroke(color = badgeColor.copy(alpha = 0.4f)),
-                        shape = MaterialTheme.shapes.extraSmall,
+                    ThemedStatusBadge(
+                        label = badgeLabel,
+                        tone = badgeTone,
+                        surface = cs.surfaceContainer,
                         modifier = Modifier.testTag("texture_console_row_state_${entry.id}"),
-                    ) {
-                        Text(
-                            text = badgeLabel,
-                            style = monoLabelSmall,
-                            color = badgeColor,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
+                    )
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(

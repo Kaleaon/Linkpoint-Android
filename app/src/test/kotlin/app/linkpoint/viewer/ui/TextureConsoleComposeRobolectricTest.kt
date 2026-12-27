@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,8 +26,15 @@ import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.world.WorldStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -227,5 +236,110 @@ class TextureConsoleComposeRobolectricTest {
             .performClick()
 
         composeRule.onNodeWithTag("texture_console_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    fun cyberpunkAndHighContrastUseChamferedTokensAndCompactSingleRowBadges() {
+        var observedLook: ResolvedLook? = null
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.Dark,
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = true,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                TextureConsoleSheet(
+                    snapshot = sampleSnapshot(),
+                    trackedGpuMb = 184,
+                    vramBudgetMb = 256,
+                    assetTelemetry = null,
+                    streamerStats = null,
+                    isFrozen = false,
+                    onToggleFreeze = {},
+                    onEvictTexture = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val look = requireNotNull(observedLook)
+        assertEquals(CutCornerShape(4.dp), look.chipShape)
+        assertEquals(CutCornerShape(4.dp), look.progressTrackShape)
+        assertEquals(CutCornerShape(4.dp), look.badgeShape)
+        assertTrue(look.highContrast)
+        assertEquals(2.dp, look.controlBorderWidth)
+
+        composeRule.onNodeWithTag("texture_console_freeze_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("texture_console_vram_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("texture_console_row_state_$fullId").assertIsDisplayed()
+        composeRule.onNodeWithTag("texture_console_row_state_$previewId").assertIsDisplayed()
+        composeRule.onNodeWithTag("texture_console_row_state_$failedId").assertIsDisplayed()
+
+        // UUID, status badge, and VRAM size must stay on one compact row
+        val uuidBounds = composeRule.onNodeWithTag("texture_console_row_uuid_$fullId").getUnclippedBoundsInRoot()
+        val badgeBounds = composeRule.onNodeWithTag("texture_console_row_state_$fullId").getUnclippedBoundsInRoot()
+        val vramBounds = composeRule.onNodeWithTag("texture_console_row_vram_$fullId").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected badge ($badgeBounds) to sit to the right of UUID ($uuidBounds)",
+            badgeBounds.left >= uuidBounds.right,
+        )
+        assertTrue(
+            "Expected VRAM ($vramBounds) to sit to the right of badge ($badgeBounds)",
+            vramBounds.left >= badgeBounds.right,
+        )
+        assertTrue(
+            "Expected UUID ($uuidBounds) and badge ($badgeBounds) to share one row vertically",
+            badgeBounds.top < uuidBounds.bottom && uuidBounds.top < badgeBounds.bottom,
+        )
+    }
+
+    @Test
+    fun rowStateBadgesMeetWcagAaAndHighContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, highContrast = highContrast)
+                val textFloor = ColorContrast.textFloor(highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+                for (state in TextureConsoleStreamState.entries) {
+                    val tone = textureConsoleStateBadgeTone(state)
+                    val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                        tone = tone,
+                        surface = cs.surfaceContainer,
+                        surfaceVariant = cs.surfaceVariant,
+                        onSurface = cs.onSurface,
+                        onSurfaceVariant = cs.onSurfaceVariant,
+                        primary = cs.primary,
+                        error = cs.error,
+                        ok = lp.ok,
+                        warn = lp.warn,
+                        outlineVariant = cs.outlineVariant,
+                        highContrast = highContrast,
+                    )
+                    val tag = "${palette.key}(hc=$highContrast,$state)"
+                    val textRatio = ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground)
+                    val borderOuterRatio = ColorContrast.contrastRatio(colors.borderColor, cs.surfaceContainer)
+                    val borderInnerRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+                    if (textRatio < textFloor - 0.05) {
+                        failures += "$tag text=${"%.2f".format(textRatio)}:1 < $textFloor"
+                    }
+                    if (borderOuterRatio < chromeFloor - 0.05) {
+                        failures += "$tag borderOuter=${"%.2f".format(borderOuterRatio)}:1 < $chromeFloor"
+                    }
+                    if (borderInnerRatio < chromeFloor - 0.05) {
+                        failures += "$tag borderInner=${"%.2f".format(borderInnerRatio)}:1 < $chromeFloor"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "TextureConsoleRowCard badge contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 }

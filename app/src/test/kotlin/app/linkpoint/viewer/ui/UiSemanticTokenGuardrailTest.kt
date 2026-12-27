@@ -4786,4 +4786,102 @@ class UiSemanticTokenGuardrailTest {
             findUngatedMultiButtonRows("components/AdaptiveActionBarPrimitives.kt", clampedSample),
         )
     }
+
+    private val enforceMinWidthFalseRegex = Regex("""\benforceMinWidth\s*=\s*false\b""")
+
+    /**
+     * Narrow ratcheted allowlist for UI preview / decorative hairline surfaces that intentionally
+     * opt out of the High Contrast `controlBorderWidth` (`2.dp`) floor via
+     * `enforceMinWidth = false`. Interactive rows, cards, banners, and controls must not opt out.
+     */
+    private val enforceMinWidthFalseAllowlist = mapOf(
+        "AppearancePicker.kt" to 1,
+        "DeveloperSettingsScreen.kt" to 1,
+    )
+
+    private fun countEnforceMinWidthFalseCalls(lines: List<String>): List<Pair<Int, String>> {
+        val hits = mutableListOf<Pair<Int, String>>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val codeOnly = inlineCommentStripRegex.replace(line, "")
+            if (enforceMinWidthFalseRegex.find(codeOnly) != null) {
+                hits += (idx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    @Test
+    fun noUnexemptedEnforceMinWidthFalseInUi() {
+        val uiDir = resolveUiDir()
+        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
+            relPath to readSourceLines(file)
+        }
+        val violations = evaluateCountRatchetGuardrail(
+            files = files,
+            allowlist = enforceMinWidthFalseAllowlist,
+            allowlistName = "enforceMinWidthFalseAllowlist",
+            itemLabel = "enforceMinWidth = false",
+            hitCounter = { _, lines -> countEnforceMinWidthFalseCalls(lines) },
+        )
+        assertTrue(
+            "Found unexempted enforceMinWidth = false calls under viewer/ui/ " +
+                "(remove enforceMinWidth = false so High Contrast 2.dp controlBorderWidth is enforced):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun enforceMinWidthFalseGuardrailFlagsUnexemptedCallsAndAllowsExemptPreviews() {
+        val offendingFiles = listOf(
+            "SampleRow.kt" to listOf(
+                "ThemedSurface(",
+                "    border = look.borderStroke(color = cs.outlineVariant, width = 1.dp, enforceMinWidth = false),",
+                ") {}",
+            ),
+            "AppearancePicker.kt" to listOf(
+                "previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
+            ),
+            "DeveloperSettingsScreen.kt" to listOf(
+                "LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
+            ),
+        )
+        val violations = evaluateCountRatchetGuardrail(
+            files = offendingFiles,
+            allowlist = enforceMinWidthFalseAllowlist,
+            allowlistName = "enforceMinWidthFalseAllowlist",
+            itemLabel = "enforceMinWidth = false",
+            hitCounter = { _, lines -> countEnforceMinWidthFalseCalls(lines) },
+        )
+        assertEquals(1, violations.size)
+        assertTrue(
+            "Expected SampleRow.kt violation, got: $violations",
+            violations.first().startsWith("SampleRow.kt:2"),
+        )
+
+        val cleanFiles = listOf(
+            "SampleRow.kt" to listOf(
+                "// enforceMinWidth = false in comment is ignored",
+                "ThemedSurface(border = look.borderStroke(color = cs.outlineVariant)) {}",
+            ),
+            "AppearancePicker.kt" to listOf(
+                "previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
+            ),
+            "DeveloperSettingsScreen.kt" to listOf(
+                "LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
+            ),
+        )
+        assertEquals(
+            emptyList<String>(),
+            evaluateCountRatchetGuardrail(
+                files = cleanFiles,
+                allowlist = enforceMinWidthFalseAllowlist,
+                allowlistName = "enforceMinWidthFalseAllowlist",
+                itemLabel = "enforceMinWidth = false",
+                hitCounter = { _, lines -> countEnforceMinWidthFalseCalls(lines) },
+            ),
+        )
+    }
 }

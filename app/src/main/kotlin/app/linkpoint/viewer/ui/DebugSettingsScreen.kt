@@ -518,7 +518,7 @@ private fun DebugSettingRow(
     ThemedSurface(
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = look.borderStroke(color = borderColor, width = 1.dp, enforceMinWidth = false),
+        border = look.borderStroke(color = borderColor),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
