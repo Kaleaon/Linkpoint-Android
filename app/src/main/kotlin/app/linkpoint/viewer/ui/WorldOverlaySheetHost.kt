@@ -927,8 +927,11 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 detent = dockedDetent,
                 viewportHeight = viewportMaxHeight,
             )
+            val dismissDragMinHeightDp = (peekHeightDp - DockedViewportDetentMath.DISMISS_DRAG_THRESHOLD_DP.dp)
+                .coerceAtLeast(0.dp)
+                .coerceAtMost(expandedHeightDp)
             val liveHeightDp = (targetDetentHeight - with(density) { dockedDragDeltaPx.toDp() })
-                .coerceIn(peekHeightDp, expandedHeightDp)
+                .coerceIn(dismissDragMinHeightDp, expandedHeightDp)
             val animatedDockMaxHeight by animateDpAsState(
                 targetValue = targetDetentHeight,
                 label = "world_docked_host_height",

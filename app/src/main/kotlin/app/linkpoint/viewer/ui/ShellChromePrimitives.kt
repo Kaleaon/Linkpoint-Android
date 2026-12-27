@@ -2665,21 +2665,6 @@ private fun AdaptiveRailOverflowButton(
     }
 }
 
-@Composable
-private fun resolveRailScrollContentPadding(
-    basePadding: PaddingValues,
-    overflowClearance: Dp,
-): PaddingValues {
-    if (overflowClearance <= 0.dp) return basePadding
-    val layoutDirection = LocalLayoutDirection.current
-    return PaddingValues(
-        start = basePadding.calculateStartPadding(layoutDirection),
-        top = basePadding.calculateTopPadding(),
-        end = basePadding.calculateEndPadding(layoutDirection),
-        bottom = basePadding.calculateBottomPadding() + overflowClearance,
-    )
-}
-
 /**
  * Shared wide-screen navigation rail container that wraps [ScrollableShellRail] in a [Surface]
  * decorated via [themedChromeSurfaceDecoration] while keeping [safeStartRailPadding] inside the
@@ -2905,12 +2890,6 @@ internal fun ScrollableShellRail(
         } else {
             Modifier
         }
-        val overflowClearance = if (showTopOverflow || showBottomOverflow) {
-            SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT
-        } else {
-            0.dp
-        }
-        val resolvedContentPadding = resolveRailScrollContentPadding(contentPadding, overflowClearance)
         val remainingHeight = if (availableHeight.isSpecified && availableHeight.isFinite) {
             (availableHeight - fitMetrics.totalHeight).coerceAtLeast(0.dp)
         } else {
@@ -2943,7 +2922,7 @@ internal fun ScrollableShellRail(
                         .focusGroup()
                         .then(frostedFadeMaskModifier)
                         .verticalScroll(scrollState)
-                        .padding(resolvedContentPadding)
+                        .padding(contentPadding)
                         .selectableGroup(),
                     verticalArrangement = resolvedArrangement,
                     horizontalAlignment = horizontalAlignment,
@@ -3002,15 +2981,14 @@ internal fun ScrollableShellRail(
                     }
                     railScope.content()
                 }
-                if (showBottomOverflow) {
-                    AdaptiveRailOverflowButton(
-                        isTop = false,
-                        scrollState = scrollState,
-                        fadeColor = overflowFadeColor,
-                        surfaceTreatment = surfaceTreatment,
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
+            }
+            if (showBottomOverflow) {
+                AdaptiveRailOverflowButton(
+                    isTop = false,
+                    scrollState = scrollState,
+                    fadeColor = overflowFadeColor,
+                    surfaceTreatment = surfaceTreatment,
+                )
             }
         }
     }
@@ -3115,11 +3093,6 @@ internal fun AdaptiveM3NavigationRail(
                 }
             }
             val isOverflowing = fitMetrics.requiresScroll || showTopOverflow || showBottomOverflow
-            val overflowClearance = if (showTopOverflow || showBottomOverflow) {
-                SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT
-            } else {
-                0.dp
-            }
             val effectiveAvailableHeight = if (fullAvailableHeight.isSpecified && fullAvailableHeight.isFinite) {
                 (fullAvailableHeight - appliedTopSpacerHeight).coerceAtLeast(0.dp)
             } else {
@@ -3155,7 +3128,7 @@ internal fun AdaptiveM3NavigationRail(
                             .fillMaxHeight()
                             .focusGroup()
                             .verticalScroll(scrollState)
-                            .padding(top = appliedTopSpacerHeight, bottom = overflowClearance)
+                            .padding(top = appliedTopSpacerHeight)
                             .selectableGroup(),
                         verticalArrangement = Arrangement.spacedBy(fitMetrics.itemSpacing),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -3208,14 +3181,13 @@ internal fun AdaptiveM3NavigationRail(
                         }
                         railScope.content()
                     }
-                    if (showBottomOverflow) {
-                        AdaptiveRailOverflowButton(
-                            isTop = false,
-                            scrollState = scrollState,
-                            fadeColor = overflowFadeColor,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
-                    }
+                }
+                if (showBottomOverflow) {
+                    AdaptiveRailOverflowButton(
+                        isTop = false,
+                        scrollState = scrollState,
+                        fadeColor = overflowFadeColor,
+                    )
                 }
             }
         }
