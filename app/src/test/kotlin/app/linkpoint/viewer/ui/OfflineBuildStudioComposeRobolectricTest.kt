@@ -1441,7 +1441,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         ): Cursor? {
             val file = filesByPath[uri.path] ?: return null
             return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
-                addRow(arrayOf<Any>(file.name, file.length()))
+                addRow(arrayOf<Any?>(file.name, file.length()))
             }
         }
 
