@@ -106,7 +106,7 @@ class DebugSettingsScreenTest {
         val initialDrawDistance = host.drawDistanceMeters.value
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 DebugSettingsScreen(host = host)
             }
         }
@@ -152,7 +152,7 @@ class DebugSettingsScreenTest {
         var opened = false
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 DeveloperSettingsScreen(
                     host = app.host,
                     onOpenDebugSettings = { opened = true },
@@ -260,7 +260,7 @@ class DebugSettingsScreenTest {
 
         composeRule.setContent {
             CompositionLocalProvider(LocalUiAudioFeedback provides { recordedSounds += it }) {
-                LinkpointTheme {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
                     DebugSettingsScreen(host = app.host)
                 }
             }
@@ -291,7 +291,7 @@ class DebugSettingsScreenTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.Dark,
+                palette = Palettes.byKey("material_design_dark"),
                 layout = LayoutPacks.CYBERPUNK,
                 highContrastOverride = true,
             ) {

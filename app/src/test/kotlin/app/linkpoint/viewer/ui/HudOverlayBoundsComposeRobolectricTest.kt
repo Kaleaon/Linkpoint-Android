@@ -517,7 +517,7 @@ class HudOverlayBoundsComposeRobolectricTest {
             ) {
                 val densityTokens = LocalLinkpointLook.current.densityTokens
                 val topStripHeightDp = LookResolver
-                    .toolPanelChromeTokensFor(LocalLinkpointLayout.current.navChrome)
+                    .toolPanelChromeFor(LocalLinkpointLayout.current.navChrome)
                     .topStripHeight
                 val chrome = computeMinimapChromeMetrics(
                     overlayWidthDp = 126.dp,
