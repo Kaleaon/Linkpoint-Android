@@ -115,6 +115,20 @@ class MeshOccluderProxyBoxTest {
     }
 
     @Test
+    fun sparseClosedMeshProxyBoxRecordsMaterialSlotSpanFaceCount() {
+        // Single closed box at material slot 3 (e.g. slots 0..2 were NoGeometry): faces.size == 1, slot span == 4.
+        val mesh = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = listOf(closedBoxFace(-0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f, faceIndex = 3)),
+            hasSkin = false,
+            skin = null,
+        )
+        val proxy = MeshOccluderProxyBuilder.buildConservativeInscribedBox(mesh)
+        assertNotNull("Sparse solid closed cube should produce a proxy box", proxy)
+        assertEquals("Proxy faceCount must record material slot span (max faceIndex + 1)", 4, proxy!!.faceCount)
+    }
+
+    @Test
     fun offsetSolidBoxPreservesLocalCenterOffset() {
         val mesh = LlMesh.Decoded(
             lod = "high_lod",
