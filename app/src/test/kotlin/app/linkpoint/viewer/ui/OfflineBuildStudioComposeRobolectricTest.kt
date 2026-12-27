@@ -1618,14 +1618,15 @@ class OfflineBuildStudioComposeRobolectricTest {
             val _ = recoverBtn.performClick()
             composeRule.waitForIdle()
 
-            // Confirmation dialog must appear; cancelling preserves the prim.
+            // Confirmation dialog must appear; cancelling preserves the prim, journal, and dirty state.
             val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_cancel").performClick()
             composeRule.waitForIdle()
             assertEquals(1, controller.state.primsSnapshot().size)
             assertEquals(persistedJournalCount, store.inspectRecovery().journalEntryCount)
+            assertTrue(controller.persistenceState.value.hasUnsavedChanges)
 
-            // Confirming triggers fail-closed recovery, preserving active edits and durable journal.
+            // Confirming discards active session edits, restores the saved project, and shows recovered banner.
             val _ = recoverBtn.performScrollTo()
             val _ = recoverBtn.performClick()
             composeRule.waitForIdle()
@@ -1633,14 +1634,17 @@ class OfflineBuildStudioComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.runOnUiThread { scheduler.runCurrent() }
             composeRule.waitForIdle()
+            val expectedBanner = ApplicationProvider.getApplicationContext<android.content.Context>()
+                .getString(R.string.shell_dest_pfs_recovered, 0, 0)
             val _ = composeRule.onNodeWithTag("offline_build_status_banner")
                 .performScrollTo()
                 .assertIsDisplayed()
-            assertEquals(1, controller.state.primsSnapshot().size)
-            assertEquals(persistedJournalCount, store.inspectRecovery().journalEntryCount)
-            assertNotNull(controller.persistenceState.value.lastErrorMessage)
+                .assertTextContains(expectedBanner)
+            assertEquals(0, controller.state.primsSnapshot().size)
+            assertEquals(0, store.inspectRecovery().journalEntryCount)
+            assertNull(controller.persistenceState.value.lastErrorMessage)
             assertFalse(controller.persistenceState.value.isWorking)
-            assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+            assertFalse(controller.persistenceState.value.hasUnsavedChanges)
         } finally {
             controllerScope.cancel()
             composeRule.runOnUiThread { scheduler.runCurrent() }
