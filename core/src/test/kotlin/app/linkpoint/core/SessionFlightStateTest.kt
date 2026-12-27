@@ -2913,6 +2913,7 @@ class SessionFlightStateTest {
                         rotation = Quat.IDENTITY,
                     ),
                 )
+                assertTrue("sitOn must create pendingSitRequest before walk-to-sit response", s.sitOn(sitTargetId))
                 s.onAvatarSitResponseForTest(
                     Incoming.AvatarSitResponse(
                         targetId = sitTargetId,
