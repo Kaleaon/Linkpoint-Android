@@ -1071,4 +1071,197 @@ class SoftwareOcclusionCullingTest {
         assertEquals(1, opaqueResult.occludedCount)
         assertTrue(101L in opaqueResult.occludedLocalIds)
     }
+
+    @Test
+    fun animeshRootWithSmallScaleUsesSpatialRadiusAndStaysVisibleAboveLowWall() {
+        val scene = SceneStore()
+        val pose = defaultPose()
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+
+        // Low opaque wall at y = 112 (12m ahead), spanning z in [22.5, 26.5].
+        val lowWall = solidBox(700L, Vec3(128f, 112f, 24.5f), Vec3(16f, 0.5f, 4.0f))
+        // Small-scale Animesh root behind the low wall: a 1.0m radius box at z = 25.5 would be
+        // hidden behind the wall, but spatialBoundingRadius (>= 2.8m) protrudes above the wall.
+        val smallAnimeshRoot = solidBox(
+            localId = 701L,
+            pos = Vec3(128f, 124f, 25.5f),
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            sculpt = SculptInfo(UUID(0x7000L, 1L), type = 5),
+            isAnimesh = true,
+        )
+        // Non-Animesh control prim at the exact same position/scale to verify the wall occludes there.
+        val hiddenControlPrim = solidBox(
+            localId = 702L,
+            pos = Vec3(128f, 124f, 25.5f),
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        scene.putForTest(lowWall)
+        scene.putForTest(smallAnimeshRoot)
+        scene.putForTest(hiddenControlPrim)
+
+        val scratch = SharedSceneCuller.Scratch()
+        val config = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = vp,
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 1,
+        )
+        val result = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratch,
+            occlusionConfig = config,
+        )
+
+        val visibleIds = result.candidates.map { it.obj.localId }.toSet()
+        assertTrue("Small Animesh root protruding above low wall must remain visible", 701L in visibleIds)
+        assertFalse("Small Animesh root must not be marked occluded", 701L in result.occludedLocalIds)
+        assertFalse("Static control prim at same position must be occluded by low wall", 702L in visibleIds)
+        assertTrue("Static control prim must be in occludedLocalIds", 702L in result.occludedLocalIds)
+    }
+
+    @Test
+    fun offsetRiggedAnimeshMeshChildAnchorsHiZAtVisibleRootWhileNonMeshChildUsesOwnBounds() {
+        val scene = SceneStore()
+        val pose = defaultPose()
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+
+        // Opaque wall covering the left side (x in [120, 128] at y = 112).
+        val leftWall = solidBox(710L, Vec3(124f, 112f, 25f), Vec3(8f, 0.5f, 10f))
+        // Animesh root stands in the open on the right side (x = 134, y = 124).
+        val animeshRoot = solidBox(
+            localId = 711L,
+            pos = Vec3(134f, 124f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+            sculpt = SculptInfo(UUID(0x7001L, 1L), type = 5),
+            isAnimesh = true,
+        )
+        // Offset rigged mesh child whose own prim world position is (122, 124, 25) behind leftWall.
+        val riggedMeshChild = SimObject(
+            localId = 712L,
+            fullId = UUID(0x7001L, 2L),
+            parentId = animeshRoot.localId,
+            pcode = PCode.PRIM,
+            position = Vec3(-12f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.8f, 0.8f, 0.8f),
+            sculpt = SculptInfo(UUID(0x7001L, 3L), type = 5),
+        )
+        // Non-mesh child prim in the same Animesh linkset at the same hidden offset behind leftWall.
+        val nonMeshChild = SimObject(
+            localId = 713L,
+            fullId = UUID(0x7001L, 4L),
+            parentId = animeshRoot.localId,
+            pcode = PCode.PRIM,
+            position = Vec3(-12f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.8f, 0.8f, 0.8f),
+        )
+        scene.putForTest(leftWall)
+        scene.putForTest(animeshRoot)
+        scene.putForTest(riggedMeshChild)
+        scene.putForTest(nonMeshChild)
+
+        val scratch = SharedSceneCuller.Scratch()
+        val config = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = vp,
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 1,
+        )
+        val result = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratch,
+            occlusionConfig = config,
+        )
+
+        val visibleIds = result.candidates.map { it.obj.localId }.toSet()
+        assertTrue("Visible Animesh root must remain visible", 711L in visibleIds)
+        assertTrue("Offset rigged Animesh mesh child must anchor Hi-Z at visible root", 712L in visibleIds)
+        assertFalse("Offset rigged Animesh mesh child must not be occluded", 712L in result.occludedLocalIds)
+        assertFalse("Non-mesh child prim behind wall should still be occluded at its own position", 713L in visibleIds)
+        assertTrue("Non-mesh child prim behind wall must be in occludedLocalIds", 713L in result.occludedLocalIds)
+    }
+
+    @Test
+    fun fullyOccludedAnimeshBehindTallWallStillCullsNormally() {
+        val scene = SceneStore()
+        val pose = defaultPose()
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+
+        // Tall, wide opaque wall at y = 112 completely covering the Animesh root + 2.8m spatial bounds.
+        val tallWall = solidBox(720L, Vec3(128f, 112f, 25f), Vec3(24f, 0.5f, 16f))
+        val hiddenAnimeshRoot = solidBox(
+            localId = 721L,
+            pos = Vec3(128f, 124f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+            sculpt = SculptInfo(UUID(0x7002L, 1L), type = 5),
+            isAnimesh = true,
+        )
+        val hiddenAnimeshChild = SimObject(
+            localId = 722L,
+            fullId = UUID(0x7002L, 2L),
+            parentId = hiddenAnimeshRoot.localId,
+            pcode = PCode.PRIM,
+            position = Vec3(0.5f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.8f, 0.8f, 0.8f),
+            sculpt = SculptInfo(UUID(0x7002L, 3L), type = 5),
+        )
+        scene.putForTest(tallWall)
+        scene.putForTest(hiddenAnimeshRoot)
+        scene.putForTest(hiddenAnimeshChild)
+
+        val scratch = SharedSceneCuller.Scratch()
+        val config = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = vp,
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 1,
+        )
+        val result = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratch,
+            occlusionConfig = config,
+        )
+
+        val visibleIds = result.candidates.map { it.obj.localId }.toSet()
+        assertTrue("Tall wall must remain visible", 720L in visibleIds)
+        assertFalse("Fully occluded Animesh root behind tall wall must be culled", 721L in visibleIds)
+        assertFalse("Fully occluded Animesh mesh child behind tall wall must be culled", 722L in visibleIds)
+        assertTrue(721L in result.occludedLocalIds)
+        assertTrue(722L in result.occludedLocalIds)
+    }
 }

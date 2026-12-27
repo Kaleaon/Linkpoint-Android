@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -22,8 +23,10 @@ import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.diagnostics.TextureConsoleStreamState
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.WorldStats
@@ -227,5 +230,52 @@ class TextureConsoleComposeRobolectricTest {
             .performClick()
 
         composeRule.onNodeWithTag("texture_console_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    fun lcarsLayoutPackRendersSheetHeaderControlsAndRowsWithAccessibleTags() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedTitle = SettingsThemeStyle.formatTitle(
+            app.getString(R.string.texture_console_title),
+            LayoutPacks.LCARS,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                TextureConsoleSheet(
+                    snapshot = sampleSnapshot(),
+                    trackedGpuMb = 184,
+                    vramBudgetMb = 256,
+                    assetTelemetry = AssetPipelineTelemetry(
+                        textures = AssetFetcherTelemetry(ramHits = 82, diskHits = 14, misses = 4),
+                    ),
+                    streamerStats = TextureStreamerTelemetry(queuedCount = 4, activeCount = 2),
+                    isFrozen = false,
+                    onToggleFreeze = {},
+                    onEvictTexture = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("texture_console_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("texture_console_close_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("texture_console_freeze_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("texture_console_vram_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("texture_console_row_$fullId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("texture_console_row_state_$fullId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("texture_console_copy_$fullId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("texture_console_evict_$fullId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
     }
 }

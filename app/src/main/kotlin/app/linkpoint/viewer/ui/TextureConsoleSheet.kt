@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilterChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
@@ -283,7 +283,7 @@ fun TextureConsoleSheet(
             val borderColor = if (isFrozen) cs.primary else cs.outlineVariant
             ThemedClickableSurface(
                 onClick = onToggleFreeze,
-                shape = CircleShape,
+                shape = look.buttonShape,
                 color = containerColor,
                 border = look.borderStroke(color = borderColor),
                 modifier = Modifier
@@ -544,6 +544,7 @@ private fun TextureConsoleSummaryStrip(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val budget = vramBudgetMb.coerceAtLeast(0)
     val ratio = if (budget > 0) (trackedGpuMb.toFloat() / budget.toFloat()).coerceIn(0f, 1f) else 0f
     val pctText = if (budget > 0) "${(ratio * 100f).roundToInt()}%" else "—"
@@ -582,7 +583,7 @@ private fun TextureConsoleSummaryStrip(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
-                .clip(CircleShape)
+                .clip(look.badgeShape)
                 .background(cs.surfaceContainerHighest)
                 .testTag("texture_console_vram_bar"),
         ) {
@@ -591,7 +592,7 @@ private fun TextureConsoleSummaryStrip(
                     modifier = Modifier
                         .fillMaxWidth(ratio)
                         .height(8.dp)
-                        .clip(CircleShape)
+                        .clip(look.badgeShape)
                         .background(barBrush),
                 )
             }
@@ -646,9 +647,7 @@ private fun TextureConsoleRowCard(
     val metaLine = "$dimText · $priorityLabel · $distText"
 
     ThemedSurface(
-        containerColor = cs.surfaceContainer,
-        border = look.borderStroke(color = cs.outlineVariant),
-        shape = MaterialTheme.shapes.medium,
+        role = ThemedSurfaceRole.CARD,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("texture_console_row_${entry.id}"),
@@ -677,7 +676,7 @@ private fun TextureConsoleRowCard(
                     ThemedSurface(
                         containerColor = badgeColor.copy(alpha = 0.15f),
                         border = look.borderStroke(color = badgeColor.copy(alpha = 0.4f)),
-                        shape = MaterialTheme.shapes.extraSmall,
+                        shape = look.badgeShape,
                         modifier = Modifier.testTag("texture_console_row_state_${entry.id}"),
                     ) {
                         Text(
@@ -723,7 +722,7 @@ private fun TextureConsoleRowCard(
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(look.buttonShape)
                             .audioClickable(role = Role.Button, onClick = onCopyUuid)
                             .semantics(mergeDescendants = true) { contentDescription = copyCd }
                             .testTag("texture_console_copy_${entry.id}"),
@@ -741,7 +740,7 @@ private fun TextureConsoleRowCard(
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(look.buttonShape)
                             .audioClickable(role = Role.Button, onClick = onEvict)
                             .semantics(mergeDescendants = true) { contentDescription = evictCd }
                             .testTag("texture_console_evict_${entry.id}"),
