@@ -273,7 +273,7 @@ internal fun WinampClassicShell(
                     val fallbackStatus = stringResource(R.string.shell_classic_winamp_status_online)
                     val resolvedSubtitle = state.subtitle.trim().ifBlank { fallbackStatus }.uppercase(locale)
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val compactStrip = maxWidth <= 360.dp
+                        val compactStrip = shouldUseCompactStripLayout(maxWidth)
                         val eqBars = if (compactStrip) 4 else 8
                         val eqWidth = if (compactStrip) 24.dp else 52.dp
                         val eqEndPadding = if (compactStrip) 4.dp else 8.dp

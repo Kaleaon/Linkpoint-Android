@@ -54,6 +54,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -592,18 +593,17 @@ internal fun CalendarScreen(
                     ) {
                         Text(stringResource(R.string.event_action_save_to_calendar))
                     }
-                    Row(
+                    AdaptiveActionButtonGroup(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ) { itemModifier ->
                         ThemedButton(
                             onClick = {
                                 val draft = validateAndBuildDraft() ?: return@ThemedButton
                                 reminderDraft = draft
                             },
                             variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .weight(1f)
+                            modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("calendar_remind_me_button"),
                         ) {
@@ -640,8 +640,7 @@ internal fun CalendarScreen(
                                 }
                             },
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
+                            modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("calendar_export_ics_button"),
                         ) {

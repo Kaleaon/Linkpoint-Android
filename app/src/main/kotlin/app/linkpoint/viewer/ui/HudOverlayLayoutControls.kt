@@ -1134,7 +1134,7 @@ private fun HudOverlayLayoutPreview(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(104.dp)
+                .defaultMinSize(minHeight = 104.dp)
                 .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
         ) {
             val frameCornerPx = previewStyle.frameCornerDp.toPx()

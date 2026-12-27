@@ -2203,15 +2203,10 @@ private fun WorldMapCanvasPanel(
                 availableCanvasHeightDp = maxHeight.value,
                 reservedBottomDp = reservedBottomDp,
             )
-            val zoomStackLayout = when {
-                resolvedZoomStackLayout == MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 &&
-                    maxWidth < 224.dp -> MapScreenAccessibility.MapZoomStackLayout.VERTICAL
-
-                resolvedZoomStackLayout == MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 &&
-                    maxWidth < 300.dp -> MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL
-
-                else -> resolvedZoomStackLayout
-            }
+            val zoomStackLayout = resolveMapZoomStackLayoutForWidth(
+                resolvedLayout = resolvedZoomStackLayout,
+                availableWidth = maxWidth,
+            )
             val floatingSearchEndInset = when (zoomStackLayout) {
                 MapScreenAccessibility.MapZoomStackLayout.VERTICAL -> 64.dp
                 MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 -> 112.dp
@@ -2221,8 +2216,10 @@ private fun WorldMapCanvasPanel(
                 MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL -> 62.dp
                 else -> 8.dp
             }
-            val placeFloatingSearchAndHudSideBySide =
-                maxHeight < 220.dp && (maxWidth - 8.dp - floatingSearchEndInset) >= 340.dp
+            val placeFloatingSearchAndHudSideBySide = shouldPlaceMapSearchAndHudSideBySide(
+                availableWidth = maxWidth - 8.dp - floatingSearchEndInset,
+                availableHeight = maxHeight,
+            )
 
             // 2.5. Floating Top-Left Search Overlay (compact portrait) + Grid Coordinate HUD
             val gridHudChip: @Composable (Modifier) -> Unit = { chipModifier ->

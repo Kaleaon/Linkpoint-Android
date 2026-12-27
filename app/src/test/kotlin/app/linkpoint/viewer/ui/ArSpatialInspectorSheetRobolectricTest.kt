@@ -1309,4 +1309,75 @@ class ArSpatialInspectorSheetRobolectricTest {
             host.unregisterActiveRenderEngine(parkedHostRenderer)
         }
     }
+
+    @Test
+    fun imeShrinkingInnerHeightKeepsNonCompactLayoutWhenWindowLayoutClassIsNotCompactHeight() {
+        val subject = ArSpatialInspectorSubject.OfflineBuild(
+            title = "Gazebo Arch",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(4.0f, 4.0f, 2.5f),
+            landImpact = 12,
+        )
+        val regularLayout = classifyWindowLayout(widthDp = 412f, heightDp = 800f, posture = WindowPosture.NORMAL)
+        val compactHeightLayout = classifyWindowLayout(widthDp = 412f, heightDp = 420f, posture = WindowPosture.NORMAL)
+        assertFalse(regularLayout.isCompactHeight)
+        assertTrue(compactHeightLayout.isCompactHeight)
+
+        var innerHeightDp by mutableStateOf(800.dp)
+        var layoutClass by mutableStateOf(regularLayout)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
+                    Box(modifier = Modifier.size(width = 412.dp, height = innerHeightDp)) {
+                        ArSpatialInspectorSheet(
+                            subject = subject,
+                            onDismiss = {},
+                            availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                            initialPermissionGranted = true,
+                            enableNativeRenderer = false,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialBounds = composeRule.onNodeWithTag("ar_spatial_inspector_top_pill")
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        // Simulate an open IME shrinking inner BoxWithConstraints.maxHeight below 480.dp
+        // while the structural WindowLayoutClass remains non-compact.
+        innerHeightDp = 360.dp
+        composeRule.waitForIdle()
+
+        val imeShrunkBounds = composeRule.onNodeWithTag("ar_spatial_inspector_top_pill")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertEquals(
+            "Opening an IME must not flip ArSpatialInspectorSheet horizontal chrome padding when WindowLayoutClass.isCompactHeight is false",
+            initialBounds.left,
+            imeShrunkBounds.left,
+            0.5f,
+        )
+        assertEquals(
+            "Opening an IME must not flip ArSpatialInspectorSheet top chrome padding when WindowLayoutClass.isCompactHeight is false",
+            initialBounds.top,
+            imeShrunkBounds.top,
+            0.5f,
+        )
+
+        // Switching to a genuinely compact-height window class should activate compact chrome padding.
+        layoutClass = compactHeightLayout
+        composeRule.waitForIdle()
+
+        val compactBounds = composeRule.onNodeWithTag("ar_spatial_inspector_top_pill")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "Compact WindowLayoutClass should reduce top chrome padding (initial=${initialBounds.top}, compact=${compactBounds.top})",
+            compactBounds.top < initialBounds.top,
+        )
+    }
 }

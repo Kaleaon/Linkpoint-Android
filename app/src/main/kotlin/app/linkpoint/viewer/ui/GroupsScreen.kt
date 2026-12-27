@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -841,56 +842,61 @@ internal fun PostGroupNoticeDialogContent(
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
             )
-            Row(
+            AdaptiveContentActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                selectedItem?.let { item ->
-                    Icon(
-                        imageVector = sharePickerIconForAssetType(item.assetType),
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Text(
-                    text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("group_post_notice_attachment_name"),
-                )
-                if (selectedItem != null) {
+                content = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        selectedItem?.let { item ->
+                            Icon(
+                                imageVector = sharePickerIconForAssetType(item.assetType),
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Text(
+                            text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .testTag("group_post_notice_attachment_name"),
+                        )
+                    }
+                },
+                actions = {
+                    if (selectedItem != null) {
+                        ThemedButton(
+                            onClick = {
+                                selectedItemId = null
+                                fallbackSelectedItem = null
+                                validationError = null
+                            },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_post_notice_clear_attachment"),
+                        ) {
+                            Text(stringResource(R.string.group_post_notice_clear_attachment))
+                        }
+                    }
                     ThemedButton(
-                        onClick = {
-                            selectedItemId = null
-                            fallbackSelectedItem = null
-                            validationError = null
-                        },
-                        variant = ThemedButtonVariant.TEXT,
+                        onClick = { pickerExpanded = true },
+                        enabled = hasAttachableItems && rlvaAllowsShare,
+                        variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_post_notice_clear_attachment"),
+                            .testTag("group_post_notice_pick_attachment"),
                     ) {
-                        Text(stringResource(R.string.group_post_notice_clear_attachment))
+                        Icon(LinkpointIcons.Comms.Attach, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.group_post_notice_pick_attachment))
                     }
-                }
-                ThemedButton(
-                    onClick = { pickerExpanded = true },
-                    enabled = hasAttachableItems && rlvaAllowsShare,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_post_notice_pick_attachment"),
-                ) {
-                    Icon(LinkpointIcons.Comms.Attach, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.group_post_notice_pick_attachment))
-                }
-            }
+                },
+            )
             if (!rlvaAllowsShare) {
                 ThemedInlineStatusText(
                     text = rlvaShareBlockedMsg,

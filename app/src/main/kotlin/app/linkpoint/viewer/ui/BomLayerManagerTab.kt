@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -364,14 +365,13 @@ fun BomLayerManagerTab(
                     }
                 },
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                AdaptiveActionButtonGroup(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { buttonModifier ->
                     ThemedButton(
                         enabled = canMutateOutfit,
                         onClick = { openPicker(slot = null, category = categoryFilter) },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("bom_open_wardrobe_button"),
+                        modifier = buttonModifier.defaultMinSize(minHeight = 48.dp).testTag("bom_open_wardrobe_button"),
                     ) {
                         Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
@@ -389,7 +389,7 @@ fun BomLayerManagerTab(
                                     status = it.message ?: context.getString(R.string.bom_layer_error_rebake_unavailable)
                                 }
                         },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("bom_rebake_button"),
+                        modifier = buttonModifier.defaultMinSize(minHeight = 48.dp).testTag("bom_rebake_button"),
                     ) {
                         if (isSyncActive) {
                             CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)

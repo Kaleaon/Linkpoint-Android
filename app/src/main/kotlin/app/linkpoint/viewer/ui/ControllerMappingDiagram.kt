@@ -419,7 +419,7 @@ fun VisualGameControllerPanel(
                 .fillMaxWidth()
                 .testTag("visual_controller_diagram"),
         ) {
-            val isWide = !windowLayoutClass.isCompactHeight && maxWidth >= 520.dp
+            val isWide = windowLayoutClass.supportsWideDiagramForContainer(maxWidth)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -721,18 +722,16 @@ fun ObjectBuySheet(
                         .testTag("object_buy_confirm_guard_reason"),
                 )
             }
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = onDismiss,
                     enabled = !submitting,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("object_buy_cancel"),
                     variant = ThemedButtonVariant.OUTLINED,
@@ -798,8 +797,7 @@ fun ObjectBuySheet(
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                     ),
-                    modifier = Modifier
-                        .weight(1.5f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("object_buy_confirm"),
                 ) {

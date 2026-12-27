@@ -1958,7 +1958,7 @@ private fun LslScriptEditorDialogContent(
         },
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-            val useCompactBodyScroll = maxHeight < 280.dp
+            val useCompactBodyScroll = shouldUseCompactScriptEditorBodyScroll(maxHeight)
             Column(
                 modifier = if (useCompactBodyScroll) {
                     Modifier

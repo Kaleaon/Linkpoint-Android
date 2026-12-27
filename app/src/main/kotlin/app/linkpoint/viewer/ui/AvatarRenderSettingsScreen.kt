@@ -179,7 +179,10 @@ internal fun AvatarRenderSettingsScreen(
         val cardPadding = LocalLinkpointDensity.current.cardPadding
         val lookSectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val foldFooterIntoList = maxHeight < 420.dp || currentEffectiveFontScale() >= 1.5f
+            val foldFooterIntoList = shouldFoldSettingsFooterIntoList(
+                availableHeight = maxHeight,
+                effectiveFontScale = currentEffectiveFontScale(),
+            )
             val footerBlock: @Composable (Boolean) -> Unit = { pinned ->
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedHorizontalDivider()

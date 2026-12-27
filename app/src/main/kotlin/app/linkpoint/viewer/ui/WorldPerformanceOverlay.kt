@@ -244,7 +244,7 @@ internal fun WorldPerformanceMonitorOverlay(
     val bodyTextStyle = MaterialTheme.typography.labelSmall
         .withTelemetryTabularMono()
         .scaledForHudOverlay(clampedScale, minMetadataDp)
-    val isCompactBudget = maxHeight != Dp.Unspecified && maxHeight <= 140.dp
+    val isCompactBudget = isCompactHudOverlayHeightBudget(maxHeight)
     val horizontalPad = (10f * clampedScale).dp
     val verticalPad = if (isCompactBudget) 2.dp else (6f * clampedScale).dp
     val rowSpacing = if (isCompactBudget) 2.dp else (3f * clampedScale).dp

@@ -72,6 +72,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -1636,15 +1637,14 @@ private fun RezStudioPlanOutcomeSection(
                     tone = StatusBadgeTone.WARNING,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )
-                Row(
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
+                    horizontalSpacing = density.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = { onResolveConflict(StudioBuildConflictResolution.SKIP_CONFLICTS) },
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_conflict_skip_button"),
                     ) {
@@ -1653,8 +1653,7 @@ private fun RezStudioPlanOutcomeSection(
                     ThemedButton(
                         onClick = { onResolveConflict(StudioBuildConflictResolution.OVERWRITE_REMOTE) },
                         variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_conflict_overwrite_button"),
                     ) {
