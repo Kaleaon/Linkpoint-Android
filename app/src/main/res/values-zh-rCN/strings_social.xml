@@ -1492,6 +1492,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s 无法使用组配置文件 。</string>
     <string name="social_profile_groups_empty">没有列出任何公共团体。</string>
+    <string name="social_profile_groups_empty_title">暂无公开群组</string>
     <string name="social_profile_groups_header">公共团体(%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">磁带检查组</string>
     <string name="social_profile_hidden_from_search">在搜索中隐藏</string>

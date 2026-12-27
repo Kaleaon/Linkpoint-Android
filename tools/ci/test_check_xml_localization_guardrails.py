@@ -636,9 +636,112 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_valid_wear_catalog_and_allowlist_pass_alongside_app(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_valid_repo(root)
+            wear_res_dir = root / "wear/src/main/res"
+            wear_allowlist = root / "wear/src/test/resources/localization/english_passthrough_allowlist.txt"
+            wear_allowlist.parent.mkdir(parents=True, exist_ok=True)
+            wear_allowlist.write_text(
+                "[global]\n"
+                "string:wear_radar_distance_m\n"
+                "[values-de]\n"
+                "string:wear_presence_online\n",
+                encoding="utf-8",
+            )
+            (wear_res_dir / "values").mkdir(parents=True, exist_ok=True)
+            (wear_res_dir / "values/strings.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="wear_presence_online">Online</string>\n'
+                '    <string name="wear_radar_distance_m">%1$d m</string>\n'
+                '    <string name="wear_action_away">Away</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            wear_translations = {
+                "values-es": ("En línea", "%1$d m", "Ausente"),
+                "values-pt-rBR": ("Conectado", "%1$d m", "Ausente"),
+                "values-fr": ("En ligne", "%1$d m", "Absent"),
+                "values-de": ("Online", "%1$d m", "Abwesend"),
+                "values-it": ("In linea", "%1$d m", "Assente"),
+                "values-ru": ("В сети", "%1$d м", "Нет на месте"),
+                "values-ja": ("オンライン", "%1$d m", "離席中"),
+                "values-ko": ("온라인", "%1$d m", "자리 비움"),
+                "values-zh-rCN": ("在线", "%1$d 米", "离开"),
+                "values-ar": ("متصل", "%1$d م", "بعيد"),
+            }
+            for loc, (online, dist, away) in wear_translations.items():
+                loc_dir = wear_res_dir / loc
+                loc_dir.mkdir(parents=True, exist_ok=True)
+                (loc_dir / "strings.xml").write_text(
+                    '<?xml version="1.0" encoding="utf-8"?>\n'
+                    "<resources>\n"
+                    f'    <string name="wear_presence_online">{online}</string>\n'
+                    f'    <string name="wear_radar_distance_m">{dist}</string>\n'
+                    f'    <string name="wear_action_away">{away}</string>\n'
+                    "</resources>\n",
+                    encoding="utf-8",
+                )
+
+            result = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+            self.assertIn(":app=1", result.stdout)
+            self.assertIn(":wear=1", result.stdout)
+
+            # Unallowlisted English passthrough in wear/src/main/res fails.
+            es_xml = wear_res_dir / "values-es/strings.xml"
+            es_xml.write_text(
+                es_xml.read_text(encoding="utf-8").replace("Ausente", "Away"),
+                encoding="utf-8",
+            )
+            passthrough_res = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(passthrough_res.returncode, 0)
+            self.assertIn("[english_passthrough]", passthrough_res.stderr)
+            self.assertIn("wear/src/main/res/values-es/strings.xml:string:wear_action_away", passthrough_res.stderr)
+
+            # Restore es and break ja target script + base (s) + broken placeholder.
+            es_xml.write_text(
+                es_xml.read_text(encoding="utf-8").replace("Away", "Ausente"),
+                encoding="utf-8",
+            )
+            ja_xml = wear_res_dir / "values-ja/strings.xml"
+            ja_xml.write_text(
+                ja_xml.read_text(encoding="utf-8").replace("離席中", "Risekichu"),
+                encoding="utf-8",
+            )
+            script_res = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(script_res.returncode, 0)
+            self.assertIn("[missing_target_script]", script_res.stderr)
+            self.assertIn("wear/src/main/res/values-ja/strings.xml:string:wear_action_away", script_res.stderr)
+
+            # Restore ja and test malformed allowlist entry in wear allowlist.
+            ja_xml.write_text(
+                ja_xml.read_text(encoding="utf-8").replace("Risekichu", "離席中"),
+                encoding="utf-8",
+            )
+            wear_allowlist.write_text(
+                wear_allowlist.read_text(encoding="utf-8") + "malformed_without_prefix\n",
+                encoding="utf-8",
+            )
+            malformed_res = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(malformed_res.returncode, 0)
+            self.assertIn("[allowlist_syntax]", malformed_res.stderr)
+
+    def test_require_wear_fails_when_wear_res_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_valid_repo(root)
+            result = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[missing_catalog]", result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
-        result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1")
+        result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1", "--require-wear")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertIn(":app=", result.stdout)
+        self.assertIn(":wear=", result.stdout)
 
 
 if __name__ == "__main__":

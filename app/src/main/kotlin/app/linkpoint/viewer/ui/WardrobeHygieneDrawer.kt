@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +33,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AudioBackHandler
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -93,7 +93,7 @@ internal fun WardrobeHygieneDrawer(
     val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val backSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
 
-    BackHandler(onBack = onClose)
+    AudioBackHandler(onBack = onClose)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(

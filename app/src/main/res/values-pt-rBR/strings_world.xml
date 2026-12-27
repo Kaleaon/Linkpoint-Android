@@ -563,6 +563,7 @@
     <string name="land_watchdog_dismiss_cd">Dispensar aviso de cota de terreno</string>
     <string name="land_watchdog_edit_lease_title">Editar contrato de aluguel</string>
     <string name="land_watchdog_empty_state">Nenhum aluguel acompanhado ainda. Pague uma caixa de aluguel, receba uma MI de vencimento ou toque em Adicionar aluguel.</string>
+    <string name="land_watchdog_empty_title">Nenhum aluguel monitorado</string>
     <string name="land_watchdog_error_expiry_format">Use YYYY-MM-DD HH:MM para o horário de vencimento.</string>
     <string name="land_watchdog_error_name_required">Informe o nome da caixa de aluguel ou da parcela.</string>
     <string name="land_watchdog_field_box_name">Nome da caixa de aluguel</string>
@@ -3211,6 +3212,10 @@
     <string name="world_gestures_deactivate_cd">Desativar %1$s</string>
     <string name="world_gestures_disabled_banner">Os gestos estão silenciados. Gatilhos de chat e reprodução estão pausados enquanto seus gestos ativos permanecem salvos.</string>
     <string name="world_gestures_done_selecting">Concluir</string>
+    <string name="world_gestures_empty_active_title">Nenhum gesto ativo</string>
+    <string name="world_gestures_empty_inventory_search_title">Nenhuma correspondência no inventário</string>
+    <string name="world_gestures_empty_inventory_title">Nenhum gesto no inventário</string>
+    <string name="world_gestures_empty_search_title">Nenhum gesto correspondente</string>
     <string name="world_gestures_enable_action">Ativar gestos</string>
     <string name="world_gestures_enabled_label">Gestos ativados</string>
     <string name="world_gestures_fallback_name">Gesto %1$s</string>
@@ -3483,6 +3488,7 @@
     <string name="world_inspect_attachments_creator_profile">Perfil do criador</string>
     <string name="world_inspect_attachments_derender_cd">Ocultar %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Ocultar temporariamente</string>
+    <string name="world_inspect_attachments_empty_title">Nenhum anexo vestido</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d anexo</item>
         <item quantity="many">%1$s · %2$s ARC · %3$d anexos</item>
@@ -3493,6 +3499,7 @@
     <string name="world_inspect_attachments_mesh_badge">Malha</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triângulos</string>
     <string name="world_inspect_attachments_no_matches">Nenhum anexo correspondente.</string>
+    <string name="world_inspect_attachments_no_matches_title">Nenhum anexo correspondente</string>
     <string name="world_inspect_attachments_owner_profile">Perfil do proprietário</string>
     <string name="world_inspect_attachments_search_placeholder">Pesquisar anexos ou criadores</string>
     <string name="world_inspect_attachments_sort_attach_point">Ponto de anexo</string>
@@ -3955,7 +3962,10 @@
     <string name="world_map_landmark_saved_pinned">Marco salvo e fixado em Favoritos</string>
     <string name="world_map_landmarks_all">Todos</string>
     <string name="world_map_landmarks_empty">Nenhum marco carregado ainda. Salve sua localização atual ou abra Marcos no Inventário.</string>
+    <string name="world_map_landmarks_empty_favorites">Nenhum marco favorito ainda.</string>
     <string name="world_map_landmarks_empty_filtered">Nenhum marco corresponde a \"%1$s\".</string>
+    <string name="world_map_landmarks_empty_filtered_title">Nenhum marco correspondente</string>
+    <string name="world_map_landmarks_empty_title">Nenhum marco ainda</string>
     <string name="world_map_landmarks_favorites">Favoritos</string>
     <string name="world_map_landmarks_filter">Filtrar marcos…</string>
     <string name="world_map_landmarks_locate">Localizar</string>

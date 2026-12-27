@@ -1556,6 +1556,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Gruppenprofil nicht verfügbar für %1$s.</string>
     <string name="social_profile_groups_empty">Keine öffentlichen Gruppen aufgeführt.</string>
+    <string name="social_profile_groups_empty_title">Keine öffentlichen Gruppen</string>
     <string name="social_profile_groups_header">Öffentliche Gruppen (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">Tippen Sie auf die Inspektionsgruppe</string>
     <string name="social_profile_hidden_from_search">In Suche ausgeblendet</string>

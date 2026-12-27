@@ -563,6 +563,7 @@
     <string name="land_watchdog_dismiss_cd">Ignorer l\'avertissement de quota de terrain</string>
     <string name="land_watchdog_edit_lease_title">Modifier le contrat de location</string>
     <string name="land_watchdog_empty_state">Aucune location suivie pour le moment. Payez une boîte de location, recevez un MI d\'expiration ou appuyez sur Ajouter un bail.</string>
+    <string name="land_watchdog_empty_title">Aucun bail suivi</string>
     <string name="land_watchdog_error_expiry_format">Utilisez YYYY-MM-DD HH:MM pour la date d\'expiration.</string>
     <string name="land_watchdog_error_name_required">Saisissez le nom d\'une boîte de location ou d\'une parcelle.</string>
     <string name="land_watchdog_field_box_name">Nom de la boîte de location</string>
@@ -3211,6 +3212,10 @@
     <string name="world_gestures_deactivate_cd">Désactiver %1$s</string>
     <string name="world_gestures_disabled_banner">Les gestes sont en sourdine. Les déclencheurs de chat et la lecture sont en pause tandis que vos gestes actifs restent enregistrés.</string>
     <string name="world_gestures_done_selecting">Terminer</string>
+    <string name="world_gestures_empty_active_title">Aucun geste actif</string>
+    <string name="world_gestures_empty_inventory_search_title">Aucun résultat dans l\'inventaire</string>
+    <string name="world_gestures_empty_inventory_title">Aucun geste dans l\'inventaire</string>
+    <string name="world_gestures_empty_search_title">Aucun geste correspondant</string>
     <string name="world_gestures_enable_action">Activer les gestes</string>
     <string name="world_gestures_enabled_label">Gestes activés</string>
     <string name="world_gestures_fallback_name">Geste %1$s</string>
@@ -3483,6 +3488,7 @@
     <string name="world_inspect_attachments_creator_profile">Profil du créateur</string>
     <string name="world_inspect_attachments_derender_cd">Masquer %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Masquer temporairement</string>
+    <string name="world_inspect_attachments_empty_title">Aucun accessoire porté</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d objet attaché</item>
         <item quantity="many">%1$s · %2$s ARC · %3$d objets attachés</item>
@@ -3493,6 +3499,7 @@
     <string name="world_inspect_attachments_mesh_badge">Maillage</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triangles</string>
     <string name="world_inspect_attachments_no_matches">Aucun objet attaché correspondant.</string>
+    <string name="world_inspect_attachments_no_matches_title">Aucun accessoire correspondant</string>
     <string name="world_inspect_attachments_owner_profile">Profil du propriétaire</string>
     <string name="world_inspect_attachments_search_placeholder">Rechercher des objets ou créateurs</string>
     <string name="world_inspect_attachments_sort_attach_point">Point d\'attache</string>
@@ -3955,7 +3962,10 @@
     <string name="world_map_landmark_saved_pinned">Repère enregistré et épinglé aux Favoris</string>
     <string name="world_map_landmarks_all">Tous</string>
     <string name="world_map_landmarks_empty">Aucun repère chargé pour l\'instant. Ajoutez votre position actuelle aux favoris ou ouvrez Repères dans l\'inventaire.</string>
+    <string name="world_map_landmarks_empty_favorites">Aucun repère favori pour l\'instant.</string>
     <string name="world_map_landmarks_empty_filtered">Aucun repère ne correspond à \"%1$s\".</string>
+    <string name="world_map_landmarks_empty_filtered_title">Aucun repère correspondant</string>
+    <string name="world_map_landmarks_empty_title">Aucun repère pour l\'instant</string>
     <string name="world_map_landmarks_favorites">Favoris</string>
     <string name="world_map_landmarks_filter">Filtrer les repères…</string>
     <string name="world_map_landmarks_locate">Localiser</string>

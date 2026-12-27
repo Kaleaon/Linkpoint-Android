@@ -25,6 +25,7 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -50,6 +51,36 @@ _ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}")
 _SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=:])spotless(?:Check|Apply)(?=$|[\s'\")])")
 _STOP_FLAG_RE = re.compile(r"(?:^|[\s'\"])--stop(?=$|[\s'\"|;&])")
 _NO_CONFIG_CACHE_RE = re.compile(r"(?:^|[\s'\"])--no-configuration-cache(?=$|[\s'\"|;&])")
+_DRY_RUN_FLAG_RE = re.compile(r"(?:^|[\s'\"])(?:--dry-run|-m)(?=$|[\s'\"|;&])")
+_PROJECT_CACHE_DIR_RE = re.compile(r"(?:^|[\s'\"])--project-cache-dir(?=$|[\s'\"=])")
+
+_GRADLE_FLAGS_WITH_ARG = {
+    "-I",
+    "--init-script",
+    "-x",
+    "--exclude-task",
+    "--project-cache-dir",
+    "-g",
+    "--gradle-user-home",
+    "-p",
+    "--project-dir",
+    "-b",
+    "--build-file",
+    "-c",
+    "--settings-file",
+    "--args",
+    "--tests",
+    "--console",
+    "--warning-mode",
+    "--dependency-verification",
+}
+_SHELL_CONTROL_TOKENS = {"|", "||", "&&", ";", "&", ">", ">>", "<", "2>&1", "1>&2"}
+_ISOLATED_PROJECTS_FALSE_RE = re.compile(
+    r"(?:^|[\s'\"])-Dorg\.gradle\.unsafe\.isolated-projects=false(?=$|[\s'\"|;&])"
+)
+_ISOLATED_PROJECTS_PROP_RE = re.compile(
+    r"^\s*org\.gradle\.unsafe\.isolated-projects\s*=\s*true\s*$"
+)
 
 
 def _strip_gh_expr(expr: str) -> str:
@@ -510,6 +541,178 @@ def find_unguarded_opensim_big_oar_saves(workflow_name: str, workflow: dict) -> 
     return errors
 
 
+def _extract_gradlew_task_tokens(invocation: str) -> list[str]:
+    """Return literal Gradle task tokens invoked by a config-cached ``./gradlew`` command."""
+    if (
+        _NO_CONFIG_CACHE_RE.search(invocation)
+        or _STOP_FLAG_RE.search(invocation)
+        or _DRY_RUN_FLAG_RE.search(invocation)
+        or _PROJECT_CACHE_DIR_RE.search(invocation)
+    ):
+        return []
+
+    try:
+        tokens = shlex.split(invocation, posix=True)
+    except ValueError:
+        tokens = invocation.split()
+
+    gradlew_idx: int | None = None
+    for idx, tok in enumerate(tokens):
+        if tok == "./gradlew" or tok.endswith("/gradlew"):
+            gradlew_idx = idx
+            break
+    if gradlew_idx is None:
+        return []
+
+    tasks: list[str] = []
+    skip_next = False
+    for tok in tokens[gradlew_idx + 1 :]:
+        if skip_next:
+            skip_next = False
+            continue
+        if (
+            tok in _SHELL_CONTROL_TOKENS
+            or tok.startswith(("|", "&", ";", ">", "<"))
+            or re.fullmatch(r"\d*>&\d+", tok)
+        ):
+            break
+        if tok in _GRADLE_FLAGS_WITH_ARG:
+            skip_next = True
+            continue
+        if tok.startswith("-"):
+            continue
+        if "$" in tok or "{{" in tok:
+            continue
+        tasks.append(tok)
+    return tasks
+
+
+def find_config_cache_task_signature_mismatches(
+    workflow_name: str, workflow: dict
+) -> list[str]:
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        steps = job.get("steps") or []
+        config_cache_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and str(step.get("uses") or "") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        if not config_cache_steps:
+            continue
+
+        signature_tokens: set[str] = set()
+        for cc_step in config_cache_steps:
+            with_cfg = cc_step.get("with") or {}
+            raw_sig = str(with_cfg.get("task-signature") or "").strip()
+            signature_tokens.update(raw_sig.split())
+
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            run_script = str(step.get("run") or "")
+            if "./gradlew" not in run_script:
+                continue
+            step_name = str(step.get("name") or "<unnamed>")
+            for invocation in _extract_gradlew_invocations(run_script):
+                invoked_tasks = _extract_gradlew_task_tokens(invocation)
+                missing_tasks = [
+                    task for task in invoked_tasks if task not in signature_tokens
+                ]
+                if missing_tasks:
+                    errors.append(
+                        f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                        f"setup-gradle-config-cache task-signature omits invoked "
+                        f"Gradle task(s): {', '.join(missing_tasks)}"
+                    )
+    return errors
+
+
+def _isolated_projects_enabled(gradle_properties_path: Path | None = None) -> bool:
+    props_path = gradle_properties_path or (REPO_ROOT / "gradle.properties")
+    if not props_path.is_file():
+        return False
+    for raw_line in props_path.read_text(encoding="utf-8").splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith(("#", "!")):
+            continue
+        if _ISOLATED_PROJECTS_PROP_RE.match(stripped):
+            return True
+    return False
+
+
+def _array_disables_isolated_projects(run_script: str, array_name: str) -> bool:
+    override_re = re.compile(
+        rf"\b{re.escape(array_name)}\+=\([^)]*-Dorg\.gradle\.unsafe\.isolated-projects=false"
+    )
+    return bool(override_re.search(run_script))
+
+
+def find_unpaired_no_configuration_cache(
+    workflow_name: str,
+    workflow: dict,
+    *,
+    isolated_projects_enabled: bool | None = None,
+) -> list[str]:
+    if isolated_projects_enabled is None:
+        isolated_projects_enabled = _isolated_projects_enabled()
+    if not isolated_projects_enabled:
+        return []
+
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            step_name = str(step.get("name") or "<unnamed>")
+            run_script = str(step.get("run") or "")
+            if "./gradlew" in run_script:
+                for invocation in _extract_gradlew_invocations(run_script):
+                    if not _NO_CONFIG_CACHE_RE.search(invocation):
+                        continue
+                    if _ISOLATED_PROJECTS_FALSE_RE.search(invocation):
+                        continue
+                    array_vars = _ARRAY_EXPANSION_RE.findall(invocation)
+                    if any(
+                        _array_disables_isolated_projects(run_script, var)
+                        for var in array_vars
+                    ):
+                        continue
+                    errors.append(
+                        f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                        f"./gradlew invocation passes --no-configuration-cache without "
+                        f"-Dorg.gradle.unsafe.isolated-projects=false while gradle.properties "
+                        f"enables org.gradle.unsafe.isolated-projects=true: {invocation}"
+                    )
+            uses = str(step.get("uses") or "").strip()
+            if uses.startswith("gradle/actions/"):
+                with_cfg = step.get("with")
+                if isinstance(with_cfg, dict):
+                    for arg_key, raw_val in with_cfg.items():
+                        val = str(raw_val or "")
+                        if _NO_CONFIG_CACHE_RE.search(val) and not _ISOLATED_PROJECTS_FALSE_RE.search(val):
+                            errors.append(
+                                f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                                f"Gradle action {uses} ({arg_key}) passes --no-configuration-cache "
+                                f"without -Dorg.gradle.unsafe.isolated-projects=false while "
+                                f"gradle.properties enables org.gradle.unsafe.isolated-projects=true"
+                            )
+    return errors
+
+
 def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
     return (
         find_parallel_cache_save_collisions(workflow_name, workflow)
@@ -517,6 +720,8 @@ def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
         + find_unguarded_always_ccache_saves(workflow_name, workflow)
         + find_missing_spotless_opt_outs(workflow_name, workflow)
         + find_unguarded_opensim_big_oar_saves(workflow_name, workflow)
+        + find_config_cache_task_signature_mismatches(workflow_name, workflow)
+        + find_unpaired_no_configuration_cache(workflow_name, workflow)
     )
 
 
@@ -574,10 +779,29 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                                 "${{ github.run_id }}-${{ github.run_attempt }}",
                                 f"{wf_name}:{job_id} must set run-scoped key-suffix for v4 miss-aware config-cache refresh",
                             )
+                            task_signature = str(with_cfg.get("task-signature") or "").strip()
                             self.assertTrue(
-                                str(with_cfg.get("task-signature") or "").strip(),
+                                task_signature,
                                 f"{wf_name}:{job_id} must set a non-empty task-signature for v4 config-cache hashing",
                             )
+                            sig_tokens = set(task_signature.split())
+                            for job_step in job.get("steps") or []:
+                                if not isinstance(job_step, dict):
+                                    continue
+                                step_run = str(job_step.get("run") or "")
+                                if "./gradlew" not in step_run:
+                                    continue
+                                for invocation in _extract_gradlew_invocations(step_run):
+                                    missing_tasks = [
+                                        task
+                                        for task in _extract_gradlew_task_tokens(invocation)
+                                        if task not in sig_tokens
+                                    ]
+                                    self.assertEqual(
+                                        missing_tasks,
+                                        [],
+                                        f"{wf_name}:{job_id} task-signature omits invoked Gradle task(s): {missing_tasks}",
+                                    )
                             raw_path = str(with_cfg.get("path") or "").strip()
                             if raw_path:
                                 path_entries = [
@@ -1253,6 +1477,181 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             },
         ]
         self.assertEqual(find_unguarded_tool_cache_writers("synthetic-safe", safe_steps), [])
+
+    def test_synthetic_config_cache_task_signature_parity(self) -> None:
+        mismatched_wf = {
+            "jobs": {
+                "benchmarks": {
+                    "steps": [
+                        {
+                            "name": "Restore config cache",
+                            "uses": "./.github/actions/setup-gradle-config-cache",
+                            "with": {
+                                "task-signature": ":core:benchmarkTest :app:benchmarkNativeJ2k -Plinkpoint.enableSpotless=false",
+                            },
+                        },
+                        {
+                            "name": "Run benchmarks",
+                            "run": (
+                                "set -euo pipefail\n"
+                                "./gradlew \\\n"
+                                "  :core:benchmarkTest \\\n"
+                                "  :app:benchmarkNativeJ2k \\\n"
+                                "  :app:benchmarkNativeOcclusion \\\n"
+                                "  -Plinkpoint.enableSpotless=false \\\n"
+                                "  --stacktrace 2>&1 | tee build/reports/benchmark-gradle.log || GRADLE_RC=$?\n"
+                            ),
+                        },
+                    ]
+                }
+            }
+        }
+        errors = find_config_cache_task_signature_mismatches("synthetic.yml", mismatched_wf)
+        self.assertEqual(len(errors), 1)
+        self.assertIn(":app:benchmarkNativeOcclusion", errors[0])
+
+        matched_wf = {
+            "jobs": {
+                "benchmarks": {
+                    "steps": [
+                        {
+                            "name": "Restore config cache",
+                            "uses": "./.github/actions/setup-gradle-config-cache",
+                            "with": {
+                                "task-signature": ":core:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeOcclusion -x lintVitalRelease -Plinkpoint.enableSpotless=false",
+                            },
+                        },
+                        {
+                            "name": "Run benchmarks",
+                            "run": (
+                                "set -euo pipefail\n"
+                                "./gradlew --init-script tools/ci/init.gradle.kts \\\n"
+                                "  :core:benchmarkTest \\\n"
+                                "  :app:benchmarkNativeJ2k \\\n"
+                                "  :app:benchmarkNativeOcclusion \\\n"
+                                "  -x lintVitalRelease \\\n"
+                                "  -Plinkpoint.enableSpotless=false \\\n"
+                                "  --stacktrace 2>&1 | tee build/reports/benchmark-gradle.log || GRADLE_RC=$?\n"
+                            ),
+                        },
+                        {
+                            "name": "Dry-run and isolated steps ignored",
+                            "run": (
+                                "./gradlew :app:assembleDebug --no-configuration-cache --dry-run\n"
+                                "./gradlew --project-cache-dir /tmp/iso :app:spotlessCheck\n"
+                                "./gradlew --stop || true\n"
+                            ),
+                        },
+                    ]
+                }
+            }
+        }
+        self.assertEqual(
+            find_config_cache_task_signature_mismatches("synthetic.yml", matched_wf),
+            [],
+        )
+
+    def test_unpaired_no_configuration_cache_fails_and_paired_passes(self) -> None:
+        unpaired_gradlew_wf = {
+            "jobs": {
+                "verify": {
+                    "steps": [
+                        {
+                            "name": "Run GMD",
+                            "run": (
+                                "./gradlew \\\n"
+                                "  :app:pixel6Api34AtdDebugAndroidTest \\\n"
+                                "  --no-configuration-cache \\\n"
+                                "  --no-daemon\n"
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        gradlew_errors = find_unpaired_no_configuration_cache(
+            "synthetic-unpaired-gradlew.yml",
+            unpaired_gradlew_wf,
+            isolated_projects_enabled=True,
+        )
+        self.assertEqual(len(gradlew_errors), 1)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradlew_errors[0])
+        self.assertIn("--no-configuration-cache", gradlew_errors[0])
+
+        # Also rejected via audit_workflow when gradle.properties enables isolated-projects.
+        self.assertTrue(_isolated_projects_enabled())
+        self.assertEqual(
+            len(audit_workflow("synthetic-unpaired-gradlew.yml", unpaired_gradlew_wf)),
+            1,
+        )
+
+        # Disabled gradle.properties skips the pairing requirement.
+        self.assertEqual(
+            find_unpaired_no_configuration_cache(
+                "synthetic-unpaired-gradlew.yml",
+                unpaired_gradlew_wf,
+                isolated_projects_enabled=False,
+            ),
+            [],
+        )
+
+        unpaired_action_wf = {
+            "jobs": {
+                "dep-graph": {
+                    "steps": [
+                        {
+                            "name": "Submit dependency graph",
+                            "uses": "gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb",
+                            "with": {
+                                "additional-arguments": "--no-configuration-cache -Plinkpoint.enableSpotless=false",
+                            },
+                        }
+                    ]
+                }
+            }
+        }
+        action_errors = find_unpaired_no_configuration_cache(
+            "synthetic-unpaired-action.yml",
+            unpaired_action_wf,
+            isolated_projects_enabled=True,
+        )
+        self.assertEqual(len(action_errors), 1)
+        self.assertIn("gradle/actions/dependency-submission", action_errors[0])
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", action_errors[0])
+
+        paired_wf = {
+            "jobs": {
+                "verify": {
+                    "steps": [
+                        {
+                            "name": "Paired gradlew",
+                            "run": (
+                                "./gradlew \\\n"
+                                "  :app:pixel6Api34AtdDebugAndroidTest \\\n"
+                                "  -Dorg.gradle.unsafe.isolated-projects=false \\\n"
+                                "  --no-configuration-cache \\\n"
+                                "  --no-daemon\n"
+                            ),
+                        },
+                        {
+                            "name": "Paired action",
+                            "uses": "gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb",
+                            "with": {
+                                "additional-arguments": "-Dorg.gradle.unsafe.isolated-projects=false --no-configuration-cache",
+                            },
+                        },
+                    ]
+                }
+            }
+        }
+        self.assertEqual(
+            find_unpaired_no_configuration_cache(
+                "synthetic-paired.yml",
+                paired_wf,
+                isolated_projects_enabled=True,
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":
