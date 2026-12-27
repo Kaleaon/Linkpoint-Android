@@ -817,6 +817,7 @@ internal fun Modifier.chromeSurfaceFrame(
             color = resolvePipBoyTacticalAccentColor(
                 accentColor = accentColor,
                 surfaceBackground = containerColor,
+                highContrast = highContrast,
             ),
         )
     } else {
@@ -1177,19 +1178,36 @@ data class PipBoyTelemetryColors(
 )
 
 /**
- * Computes WCAG 2.2 AA (`>= 3.0:1` non-text contrast) colors for Pip-Boy CRT borders and
- * segmented phosphor gauges against [surfaceBackground].
+ * Resolves a contrast-verified `TERMINAL_CRT` panel border color starting from
+ * `accentColor.copy(alpha = 0.78f)` and clamping against [panelSurface] to at least [chromeFloor].
+ */
+internal fun resolveTerminalCrtBorderColor(
+    accentColor: Color,
+    panelSurface: Color,
+    chromeFloor: Double,
+): Color = ColorContrast.resolveInteractiveBorderColor(
+    borderColor = accentColor.copy(alpha = 0.78f),
+    backgrounds = listOf(panelSurface.copy(alpha = 1f)),
+    minRatio = chromeFloor,
+    clampOpaque = true,
+)
+
+/**
+ * Computes WCAG 2.2 contrast-verified (`>= 3.0:1` standard, `>= 4.5:1` High Contrast) colors for
+ * Pip-Boy CRT borders and segmented phosphor gauges against [surfaceBackground].
  */
 fun pipBoyTelemetryColors(
     colorScheme: ColorScheme,
     accentColor: Color = colorScheme.primary,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
+    highContrast: Boolean,
 ): PipBoyTelemetryColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val bg = surfaceBackground.copy(alpha = 1f)
     val contrastedAccent = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val isLight = ColorContrast.relativeLuminance(bg) > 0.35
     val segmentEmptySeed = ColorContrast.blend(
@@ -1200,7 +1218,7 @@ fun pipBoyTelemetryColors(
     val contrastedEmpty = ColorContrast.ensureMinContrast(
         fg = segmentEmptySeed,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return PipBoyTelemetryColors(
         border = contrastedAccent,
@@ -1253,11 +1271,13 @@ fun PipBoySegmentedPhosphorGauge(
 ) {
     if (segmentCount <= 0) return
     val cs = MaterialTheme.colorScheme
-    val colors = remember(cs, accentColor, surfaceBackground) {
+    val highContrast = LocalHighContrastEnabled.current
+    val colors = remember(cs, accentColor, surfaceBackground, highContrast) {
         pipBoyTelemetryColors(
             colorScheme = cs,
             accentColor = accentColor,
             surfaceBackground = surfaceBackground,
+            highContrast = highContrast,
         )
     }
     val clampedFilled = filledSegments.coerceIn(0, segmentCount)
@@ -1324,17 +1344,19 @@ fun ThemedTelemetryCard(
 
     val pipBoyBorderColor = if (isPipBoy) {
         val bg = containerColor.copy(alpha = 1f)
+        val highContrast = look.highContrast
         if (borderColor != null) {
             ColorContrast.ensureMinContrast(
                 fg = borderColor,
                 bg = bg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = ColorContrast.chromeFloor(highContrast),
             )
         } else {
             pipBoyTelemetryColors(
                 colorScheme = cs,
                 accentColor = accentColor,
                 surfaceBackground = bg,
+                highContrast = highContrast,
             ).border
         }
     } else {

@@ -52,6 +52,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
@@ -75,11 +76,12 @@ class StargateCommandShellRobolectricTest {
         isWide: Boolean,
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
+        subtitle: String = "Pegasus Gate · 128,128",
         isCompactHeight: Boolean = false,
         viewportWidthDp: Dp? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Local Chat",
-        subtitle = "Pegasus Gate · 128,128",
+        subtitle = subtitle,
         balance = "L$1,250",
         isWide = isWide,
         isCompactHeight = isCompactHeight,
@@ -154,8 +156,11 @@ class StargateCommandShellRobolectricTest {
             .onNodeWithText("CHV-0${initialSector.chevronNumber} · $initialSectorUpper // LOCKED")
             .assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithText("CHEVRON ${initialSector.chevronNumber} · $initialSectorUpper", substring = true)
+            .onNodeWithText("PEGASUS GATE · 128,128")
             .assertIsDisplayed()
+        composeRule
+            .onNodeWithText("CHEVRON ${initialSector.chevronNumber} · $initialSectorUpper", substring = true)
+            .assertDoesNotExist()
 
         // Selecting a different compact dock tab updates destination and chevron lock readout.
         val targetDestination = NavDestination.COMPACT_ITEMS.first { it != NavDestination.CHAT }
@@ -178,8 +183,90 @@ class StargateCommandShellRobolectricTest {
             .onNodeWithText("CHV-0${updatedSector.chevronNumber} · $updatedSectorUpper // LOCKED")
             .assertIsDisplayed()
         val _ = composeRule
-            .onNodeWithText("CHEVRON ${updatedSector.chevronNumber} · $updatedSectorUpper", substring = true)
+            .onNodeWithText("PEGASUS GATE · 128,128")
             .assertIsDisplayed()
+        composeRule
+            .onNodeWithText("CHEVRON ${updatedSector.chevronNumber} · $updatedSectorUpper", substring = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactDock_blankSubtitleOmitsDuplicateChevronPrefixWhenReadoutIsVisible() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = stargatePack,
+            ) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.STARGATE_COMMAND,
+                    state = makeState(
+                        isWide = false,
+                        selected = NavDestination.CHAT,
+                        onSelect = {},
+                        subtitle = "   ",
+                    ),
+                ) {
+                    Text("Stargate blank subtitle body")
+                }
+            }
+        }
+
+        val sector = StargateChevronSector.forDestination(NavDestination.CHAT)
+        val sectorUpper = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            .getString(sector.labelRes)
+            .uppercase(java.util.Locale.getDefault())
+        val _ = composeRule
+            .onNodeWithText("CHV-0${sector.chevronNumber} · $sectorUpper // LOCKED")
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText("CHEVRON ${sector.chevronNumber}", substring = true)
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithText(sectorUpper)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactDock_fontScale2xDisplaysRegionSubtitleWithoutChevronPrefix() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("stargate_atlantis"),
+                    layout = stargatePack,
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.STARGATE_COMMAND,
+                        state = makeState(
+                            isWide = false,
+                            selected = NavDestination.MORE,
+                            onSelect = {},
+                            subtitle = "Ahern · 128,128",
+                        ),
+                    ) {
+                        Text("Stargate font scale body")
+                    }
+                }
+            }
+
+            val sector = StargateChevronSector.forDestination(NavDestination.MORE)
+            val sectorUpper = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+                .getString(sector.labelRes)
+                .uppercase(java.util.Locale.getDefault())
+            val _ = composeRule
+                .onNodeWithText("CHV-0${sector.chevronNumber} · $sectorUpper // LOCKED")
+                .assertIsDisplayed()
+            val _ = composeRule
+                .onNodeWithText("AHERN · 128,128")
+                .assertIsDisplayed()
+            composeRule
+                .onNodeWithText("CHEVRON ${sector.chevronNumber}", substring = true)
+                .assertDoesNotExist()
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 
     @Test

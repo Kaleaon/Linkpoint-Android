@@ -1583,10 +1583,15 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">估算土地影响（参考）：~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">仅供参考估算；联机后以模拟器 GetObjectCost 为准。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考权重 — 下载：%1$s · 物理：%2$s · 服务器：%3$s</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">与匹配的本地建筑同步</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">将此导入文件绑定到此区域的现有建筑“%1$s”，而不是创建新副本。</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">图元容量不足：方案需要 %1$d 个，地块剩余 %2$d 个。</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">此地块不允许你在此创建对象。</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">生成工作室方案前请先重新连接到区域。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">此工作室方案不包含可生成的图元。</string>
+    <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
+        <item quantity="other">继续前请确认更新世界中的 %1$d 个现有图元。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">链接组跨度（%1$.1f 米）超过允许上限（%2$.0f 米）。</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">链接组图元数量（%1$d）超过允许上限（%2$d）。</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">正在等待你在区域中的位置信息，然后才能生成对象。</string>
@@ -1641,6 +1646,8 @@
     <plurals name="world_build_rez_studio_plan_completed_untracked">
         <item quantity="other">已从同步清单中取消跟踪 %1$d 个已移除的图元。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle">批准原地更新现有对象</string>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">开始前请确认修改此地块上的现有实时图元。</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">覆盖远程更改</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">跳过冲突</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1652,6 +1659,7 @@
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
     <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
+    <string name="world_build_rez_studio_plan_external_import_isolated_notice">导入的 .pfs 文件默认创建新副本，以免覆盖现有的实时建筑。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">查看器会话阻止了生成图元“%1$s”。</string>
     <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
         <item quantity="other">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</item>
@@ -1686,6 +1694,7 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">无效的 .pfs 工作室方案 JSON。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">本地纹理条目缺少有效的 localTextureId UUID。</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">工作室方案包含 %1$d 个图元，超出了允许的最大上限（%2$d 个图元）。</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">根图元索引 %1$d 超出了 %2$d 个图元的范围。</item>
     </plurals>
@@ -1721,12 +1730,17 @@
         <item quantity="other">自上次同步以来，已从此计划中移除 %1$d 个图元。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
+    <string name="world_build_rez_studio_plan_section_external_import">导入的项目标识</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>
     <string name="world_build_rez_studio_plan_section_preflight">地块预检</string>
     <string name="world_build_rez_studio_plan_section_removed_prims">已移除的图元</string>
     <string name="world_build_rez_studio_plan_section_textures">本地纹理</string>
+    <string name="world_build_rez_studio_plan_section_update_in_place">实时对象更新</string>
     <string name="world_build_rez_studio_plan_subtitle">将本地 .pfs 方案直接流式生成到此地块</string>
     <string name="world_build_rez_studio_plan_title">在此生成工作室方案</string>
+    <plurals name="world_build_rez_studio_plan_update_in_place_count">
+        <item quantity="other">世界中的 %1$d 个现有图元将被原地更新。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">上传引用的本地纹理</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">生成前将本地纹理提升为网格资产；否则将剥离合成的本地 UUID。</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
@@ -4204,6 +4218,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">身体</string>
     <string name="world_poser_capture_mode_face">面部</string>
+    <string name="world_poser_capture_model_missing">缺少姿态模型（pose_landmarker.task）。请先在本地下载或配置该模型以启用身体姿态捕捉；手动骨骼摆姿仍可正常使用。</string>
     <string name="world_poser_capture_no_face">未检测到面部表情。请改善光线并正对摄像头。</string>
     <string name="world_poser_capture_no_pose">未检测到清晰的人体姿势。请尝试更好的光线或更完整的拍摄视角。</string>
     <string name="world_poser_capture_paused_low_memory">设备内存不足，已暂停实时相机捕捉。</string>

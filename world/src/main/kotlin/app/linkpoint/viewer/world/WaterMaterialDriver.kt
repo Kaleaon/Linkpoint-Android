@@ -184,7 +184,11 @@ class WaterMaterialDriver(
         waterMi.setParameter("uPlanarReflectionMatrix", MaterialInstance.FloatElement.MAT4, IDENTITY_MATRIX_4X4, 0, 1)
         waterMi.setParameter("uWaveDisplacementScale", DEFAULT_WAVE_DISPLACEMENT_SCALE)
         waterMi.setParameter("uWaterCameraFollow", 0f)
-        waterLitMi?.let { initSurfaceDefaults(it) }
+        materials.registerAerialFogOnlyInstance(waterMi)
+        waterLitMi?.let { litMi ->
+            initSurfaceDefaults(litMi)
+            materials.registerAerialFogOnlyInstance(litMi)
+        }
         initWaveTableUniforms(underwaterMi)
         underwaterMi.setParameter("uTime", 0f)
         underwaterMi.setParameter("uDynamicWaves", 1f)
@@ -416,6 +420,7 @@ class WaterMaterialDriver(
         val litMi = litMat.createInstance()
         waterLitMi = litMi
         initSurfaceDefaults(litMi)
+        materials.registerAerialFogOnlyInstance(litMi)
 
         val normalTex = appliedNormalMapTex?.takeIf { safeTextureNativeObject(it) != 0L }
         val normalTex2 = appliedNormalMap2Tex?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -491,6 +496,7 @@ class WaterMaterialDriver(
     fun detachAndDestroyLitMaterial(entity: Int): Boolean {
         val litMi = waterLitMi ?: return false
         waterLitMi = null
+        materials.unregisterAerialFogOnlyInstance(litMi)
         val decision = shadowState.updateLitMaterialAvailability(
             hasLitMaterial = false,
             isUnderwater = frameState.underwaterApplied,
@@ -908,6 +914,8 @@ class WaterMaterialDriver(
 
     /** Destroy `water.mat`, optional `water_lit.mat`, and `underwater.mat` material instances cleanly. */
     fun destroy() {
+        materials.unregisterAerialFogOnlyInstance(waterMi)
+        waterLitMi?.let { materials.unregisterAerialFogOnlyInstance(it) }
         engine.destroyMaterialInstance(waterMi)
         waterLitMi?.let { engine.destroyMaterialInstance(it) }
         engine.destroyMaterialInstance(underwaterMi)

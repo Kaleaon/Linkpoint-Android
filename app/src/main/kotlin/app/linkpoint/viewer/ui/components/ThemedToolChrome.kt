@@ -327,8 +327,14 @@ internal fun panelChromeStyle(
             look.card == CardStyle.SOFT ->
             resolved.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
 
-        chromeProfile == ChromeProfile.TERMINAL_CRT ->
-            resolved.borderStroke(color = accentColor.copy(alpha = 0.78f), width = pack.borderWidth.coerceAtLeast(1.dp))
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> resolved.borderStroke(
+            color = resolveTerminalCrtBorderColor(
+                accentColor = accentColor,
+                panelSurface = if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
+                chromeFloor = resolved.chromeFloor,
+            ),
+            width = pack.borderWidth.coerceAtLeast(1.dp),
+        )
 
         look.card == CardStyle.CHAMFER -> resolved.borderStroke(
             color = ColorContrast.ensureMinContrast(

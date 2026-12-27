@@ -4431,6 +4431,7 @@ class ViewerHost(
         baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
         maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
         delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
+        monotonicClock = SystemClock::elapsedRealtime,
     )
 
     /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
@@ -19880,6 +19881,9 @@ class ViewerHost(
         uploadBundledAssets: Boolean = true,
         approvedUploadFeeLinden: Int? = null,
         conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        manifestProvenanceToken: String? = null,
+        allowInPlaceUpdates: Boolean = false,
+        replaceExistingItemId: String? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val accountScope = activeAccountKey()
         val result = offlineOutboxStore.enqueueStudioBuildSync(
@@ -19893,6 +19897,9 @@ class ViewerHost(
             uploadBundledAssets = uploadBundledAssets,
             approvedUploadFeeLinden = approvedUploadFeeLinden,
             conflictResolution = conflictResolution,
+            manifestProvenanceToken = manifestProvenanceToken,
+            allowInPlaceUpdates = allowInPlaceUpdates,
+            replaceExistingItemId = replaceExistingItemId,
         )
         if (result is OfflineOutboxResult.Ok) {
             pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
@@ -20064,12 +20071,16 @@ class ViewerHost(
                 accountScope = activeAccountKey(),
                 assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,
             )
-            val preflight = coordinator.evaluatePreflight(project)
+            val manifestProvenance = payload.manifestProvenanceToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let { app.linkpoint.core.scene.StudioBuildManifestProvenance.VerifiedToken(it) }
+                ?: app.linkpoint.core.scene.StudioBuildManifestProvenance.UntrustedExternal
+            val preflight = coordinator.evaluatePreflight(project, provenance = manifestProvenance)
             if (!preflight.canRez) {
                 return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
             }
             val quoteSummary = if (payload.uploadBundledAssets) {
-                val quote = coordinator.quoteAssetUploads(project)
+                val quote = coordinator.quoteAssetUploads(project, provenance = manifestProvenance)
                 val approvedCap = payload.approvedUploadFeeLinden
                 if (quote.totalUploadPrice > 0 && (approvedCap == null || quote.totalUploadPrice > approvedCap)) {
                     return StudioBuildSyncGatewayResult.Failed(
@@ -20088,6 +20099,8 @@ class ViewerHost(
                     prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
                     prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
                     conflictResolution = payload.conflictResolution,
+                    manifestProvenance = manifestProvenance,
+                    approveInPlaceUpdates = payload.allowInPlaceUpdates,
                 )
             ) {
                 is StudioPlanRezOutcome.Completed -> StudioBuildSyncGatewayResult.Completed

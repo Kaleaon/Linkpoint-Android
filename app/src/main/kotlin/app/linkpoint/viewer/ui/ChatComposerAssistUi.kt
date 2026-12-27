@@ -1148,6 +1148,7 @@ internal fun WorldChatBarBanners(
     ChatAutoReplaceUndoBanner(
         edit = autoReplace.pendingUndo,
         onUndo = autoReplace.onUndo,
+        surfaceRole = ThemedSurfaceRole.VIEWPORT_OVERLAY,
     )
 
     if (replyTranslateEnabled) {
@@ -1156,6 +1157,7 @@ internal fun WorldChatBarBanners(
             previewState = outgoingPreview,
             onPickLanguage = onPickLanguage,
             onClose = onCloseReplyTranslate,
+            surfaceRole = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         )
     }
 
