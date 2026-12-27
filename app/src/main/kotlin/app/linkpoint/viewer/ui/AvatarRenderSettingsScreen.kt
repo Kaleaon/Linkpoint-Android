@@ -25,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -42,7 +41,6 @@ import app.linkpoint.viewer.data.AvatarOverrideRecord
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -54,12 +52,13 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioSelectable
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -527,86 +526,30 @@ private fun AvatarRenderOverrideCard(
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                AvatarRenderSegmentButton(
-                    label = stringResource(R.string.world_action_render_override_auto),
-                    selected = currentOverride == AvatarRenderOverride.AUTO,
-                    accentColor = cs.onSurface,
-                    onClick = { onSelectOverride(AvatarRenderOverride.AUTO) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("avatar_render_row_${avatarId}_auto"),
-                )
-                AvatarRenderSegmentButton(
-                    label = stringResource(R.string.world_action_render_override_always_render),
-                    selected = currentOverride == AvatarRenderOverride.ALWAYS_RENDER,
-                    accentColor = cs.primary,
-                    onClick = { onSelectOverride(AvatarRenderOverride.ALWAYS_RENDER) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("avatar_render_row_${avatarId}_always_render"),
-                )
-                AvatarRenderSegmentButton(
-                    label = stringResource(R.string.world_action_render_override_jellydoll),
-                    selected = currentOverride == AvatarRenderOverride.ALWAYS_JELLYDOLL,
-                    accentColor = cs.secondary,
-                    onClick = { onSelectOverride(AvatarRenderOverride.ALWAYS_JELLYDOLL) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("avatar_render_row_${avatarId}_jellydoll"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AvatarRenderSegmentButton(
-    label: String,
-    selected: Boolean,
-    accentColor: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val containerColor = if (selected) accentColor.copy(alpha = 0.16f) else cs.surfaceContainerLow
-    val borderColor = if (selected) accentColor else cs.outlineVariant
-    val textColor = if (selected) accentColor else cs.onSurfaceVariant
-
-    val shape = MaterialTheme.shapes.small
-    ThemedSurface(
-        shape = shape,
-        containerColor = containerColor,
-        contentColor = textColor,
-        border = LocalLinkpointLook.current.borderStroke(
-            color = borderColor,
-            width = LocalLinkpointLook.current.controlBorderWidth,
-        ),
-        useDefaultBorder = false,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(shape)
-            .audioSelectable(
-                selected = selected,
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = AvatarRenderOverride.AUTO,
+                        label = stringResource(R.string.world_action_render_override_auto),
+                        testTag = "avatar_render_row_${avatarId}_auto",
+                    ),
+                    ThemedSegmentedOption(
+                        value = AvatarRenderOverride.ALWAYS_RENDER,
+                        label = stringResource(R.string.world_action_render_override_always_render),
+                        testTag = "avatar_render_row_${avatarId}_always_render",
+                    ),
+                    ThemedSegmentedOption(
+                        value = AvatarRenderOverride.ALWAYS_JELLYDOLL,
+                        label = stringResource(R.string.world_action_render_override_jellydoll),
+                        testTag = "avatar_render_row_${avatarId}_jellydoll",
+                    ),
+                ),
+                selectedValue = currentOverride,
+                onSelect = onSelectOverride,
                 role = Role.RadioButton,
+                fillMaxWidth = true,
+                compact = true,
                 sound = UiInteractionSound.SELECTION_TICK,
-                onClick = onClick,
-            ),
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

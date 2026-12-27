@@ -82,6 +82,8 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.currentLinkpointWindowClass
@@ -141,11 +143,13 @@ internal fun shouldApplySegmentedSubViewBarSurfaceTreatment(
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
 internal val SEGMENTED_OPTION_ICON_SIZE_DP: Dp = 18.dp
+internal val SEGMENTED_OPTION_INDICATOR_SIZE_DP: Dp = 10.dp
 private val SEGMENTED_OPTION_WIDTH_SAFETY_MARGIN_DP: Dp = 1.dp
 
 internal data class SegmentedOptionWidthSpec(
     val textWidthDp: Dp,
     val hasIcon: Boolean = false,
+    val hasLeadingIndicator: Boolean = false,
     val badgeWidthDp: Dp = 0.dp,
 )
 
@@ -167,6 +171,11 @@ internal fun computeSegmentedSelectorWidthBudgetDp(
 ): Dp {
     if (optionSpecs.isEmpty()) return 0.dp
     val maxSegmentWidth = optionSpecs.maxOf { spec ->
+        val indicatorAndGap = if (spec.hasLeadingIndicator) {
+            SEGMENTED_OPTION_INDICATOR_SIZE_DP + compactSpacing
+        } else {
+            0.dp
+        }
         val iconAndGap = if (spec.hasIcon && segStyle != SegStyle.PIVOT) {
             SEGMENTED_OPTION_ICON_SIZE_DP + compactSpacing
         } else {
@@ -179,6 +188,7 @@ internal fun computeSegmentedSelectorWidthBudgetDp(
             0.dp
         }
         horizontalItemPad * 2 +
+            indicatorAndGap +
             iconAndGap +
             promptWidth +
             spec.textWidthDp +
@@ -497,6 +507,8 @@ data class ThemedSegmentedOption<T>(
     val badgeCount: Int = 0,
     val badgeTag: String? = null,
     val icon: ImageVector? = null,
+    val subtitle: String? = null,
+    val leadingIndicatorColor: Color? = null,
 )
 
 internal data class SegmentedSelectorVisualTokens(
@@ -878,6 +890,12 @@ fun <T> ThemedSegmentedSelector(
             letterSpacing = textLetterSpacing,
         )
         val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+        val subtitleBaseStyle = MaterialTheme.typography.labelSmall
+        val subtitleTextStyle = subtitleBaseStyle.copy(
+            fontFamily = look.monoFontFamily,
+            fontSize = metadataFontSize(subtitleBaseStyle.fontSize),
+            lineHeight = metadataLineHeight(subtitleBaseStyle.fontSize, subtitleBaseStyle.lineHeight),
+        )
         val transformedLabels = options.map { option ->
             when {
                 isPipBoy -> option.label.uppercase(currentLocale)
@@ -890,6 +908,7 @@ fun <T> ThemedSegmentedSelector(
             options,
             transformedLabels,
             measuredTextStyle,
+            subtitleTextStyle,
             badgeTextStyle,
             segStyle,
             isPipBoy,
@@ -913,7 +932,7 @@ fun <T> ThemedSegmentedSelector(
                 0.dp
             }
             val specs = options.mapIndexed { idx, option ->
-                val textWidthDp = with(density) {
+                val labelWidthDp = with(density) {
                     textMeasurer.measure(
                         text = transformedLabels[idx],
                         style = measuredTextStyle,
@@ -921,6 +940,17 @@ fun <T> ThemedSegmentedSelector(
                         softWrap = false,
                     ).size.width.toDp()
                 }
+                val subtitleWidthDp = option.subtitle?.let { subtitle ->
+                    with(density) {
+                        textMeasurer.measure(
+                            text = subtitle,
+                            style = subtitleTextStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                        ).size.width.toDp()
+                    }
+                } ?: 0.dp
+                val textWidthDp = maxOf(labelWidthDp, subtitleWidthDp)
                 val badgeLabel = formatBadgeCount(option.badgeCount)
                 val badgeWidthDp = if (badgeLabel != null) {
                     val badgeTextWidthDp = with(density) {
@@ -938,6 +968,7 @@ fun <T> ThemedSegmentedSelector(
                 SegmentedOptionWidthSpec(
                     textWidthDp = textWidthDp,
                     hasIcon = option.icon != null,
+                    hasLeadingIndicator = option.leadingIndicatorColor != null,
                     badgeWidthDp = badgeWidthDp,
                 )
             }
@@ -1253,6 +1284,15 @@ fun <T> ThemedSegmentedSelector(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
+                                    val indicatorColor = option.leadingIndicatorColor
+                                    if (indicatorColor != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(SEGMENTED_OPTION_INDICATOR_SIZE_DP)
+                                                .clip(look.hudStatusIndicatorShape)
+                                                .background(indicatorColor),
+                                        )
+                                    }
                                     val optionIcon = option.icon
                                     if (optionIcon != null && segStyle != SegStyle.PIVOT) {
                                         Icon(
@@ -1262,27 +1302,69 @@ fun <T> ThemedSegmentedSelector(
                                             modifier = Modifier.size(SEGMENTED_OPTION_ICON_SIZE_DP),
                                         )
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (isPipBoy && selected) {
-                                            PipBoyTerminalPromptPrefix(
-                                                glyph = "> ",
+                                    val optionSubtitle = option.subtitle
+                                    if (optionSubtitle != null) {
+                                        Column(
+                                            horizontalAlignment = if (isCompactMetroPivot || segStyle == SegStyle.PIVOT) {
+                                                Alignment.Start
+                                            } else {
+                                                Alignment.CenterHorizontally
+                                            },
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (isPipBoy && selected) {
+                                                    PipBoyTerminalPromptPrefix(
+                                                        glyph = "> ",
+                                                        style = textStyle,
+                                                        fontWeight = textWeight,
+                                                        letterSpacing = textLetterSpacing,
+                                                        color = segFg,
+                                                        testTagValue = option.testTag?.let { "${it}_pipboy_prompt" },
+                                                    )
+                                                }
+                                                Text(
+                                                    text = baseLabel,
+                                                    style = textStyle,
+                                                    fontWeight = textWeight,
+                                                    letterSpacing = textLetterSpacing,
+                                                    color = segFg,
+                                                    maxLines = 1,
+                                                    softWrap = !useScroll,
+                                                    overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Text(
+                                                text = optionSubtitle,
+                                                style = subtitleTextStyle,
+                                                color = segFg.copy(alpha = if (selected) 0.85f else 0.78f),
+                                                maxLines = 1,
+                                                softWrap = !useScroll,
+                                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    } else {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (isPipBoy && selected) {
+                                                PipBoyTerminalPromptPrefix(
+                                                    glyph = "> ",
+                                                    style = textStyle,
+                                                    fontWeight = textWeight,
+                                                    letterSpacing = textLetterSpacing,
+                                                    color = segFg,
+                                                    testTagValue = option.testTag?.let { "${it}_pipboy_prompt" },
+                                                )
+                                            }
+                                            Text(
+                                                text = baseLabel,
                                                 style = textStyle,
                                                 fontWeight = textWeight,
                                                 letterSpacing = textLetterSpacing,
                                                 color = segFg,
-                                                testTagValue = option.testTag?.let { "${it}_pipboy_prompt" },
+                                                maxLines = 1,
+                                                softWrap = !useScroll,
+                                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
                                             )
                                         }
-                                        Text(
-                                            text = baseLabel,
-                                            style = textStyle,
-                                            fontWeight = textWeight,
-                                            letterSpacing = textLetterSpacing,
-                                            color = segFg,
-                                            maxLines = 1,
-                                            softWrap = !useScroll,
-                                            overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                        )
                                     }
                                     if (option.badgeCount > 0) {
                                         LinkpointBadge(count = option.badgeCount, tag = option.badgeTag)
