@@ -814,6 +814,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">Arquivos temporários de exportação COLLADA</string>
     <string name="settings_cache_shared_exports_label">Exportações compartilhadas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiais de shader compilados</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">Painel de gestos</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerários de salto</string>
     <string name="settings_cache_shared_inbound_shares_label">Imagens compartilhadas recebidas</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro de transações L$</string>
@@ -920,7 +921,18 @@
     <string name="settings_chat_behavior_subtitle_bubbles">Balões flutuantes</string>
     <string name="settings_chat_behavior_subtitle_default">Digitação e balões desativados</string>
     <string name="settings_chat_behavior_subtitle_dictation">Envio automático do ditado</string>
+    <string name="settings_chat_behavior_subtitle_font_size">Texto %1$s</string>
+    <string name="settings_chat_behavior_subtitle_timestamps">Horários</string>
+    <string name="settings_chat_behavior_subtitle_timestamps_seconds">Horários (segundos)</string>
     <string name="settings_chat_behavior_subtitle_typing">Indicadores de digitação</string>
+    <string name="settings_chat_display_preview_label">Pré-visualização ao vivo</string>
+    <string name="settings_chat_display_preview_message">Boas-vindas a Linden Village! Nos vemos perto da fonte.</string>
+    <string name="settings_chat_display_section_title">Exibição do chat</string>
+    <string name="settings_chat_font_size_huge">Enorme</string>
+    <string name="settings_chat_font_size_label">Tamanho da fonte do chat</string>
+    <string name="settings_chat_font_size_large">Grande</string>
+    <string name="settings_chat_font_size_medium">Médio</string>
+    <string name="settings_chat_font_size_small">Pequeno</string>
     <string name="settings_chat_play_typing_animation_summary_off">Desativado — o avatar mantém a pose atual ao digitar no chat local</string>
     <string name="settings_chat_play_typing_animation_summary_on">Ativado — reproduzir a animação de digitação do avatar no chat local</string>
     <string name="settings_chat_play_typing_animation_title">Reproduzir animação de digitação</string>
@@ -2729,6 +2741,10 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tons de joia profundos com dourado, prateado, bronze e platina</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temas escuros de alto contraste: telemetria, fósforo e néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_chat_timestamp_seconds_summary">Incluir segundos nos horários das mensagens para depuração de scripts</string>
+    <string name="settings_show_chat_timestamp_seconds_title">Mostrar segundos nos horários</string>
+    <string name="settings_show_chat_timestamps_summary">Exibir horários das mensagens no chat próximo, IM, grupos e conferências</string>
+    <string name="settings_show_chat_timestamps_title">Mostrar horários do chat</string>
     <string name="settings_show_huds_in_mouselook_summary">Manter os HUDs vestidos visíveis e interativos em primeira pessoa, exceto quando bloqueados pelo RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Mostrar HUDs em primeira pessoa</string>
     <string name="settings_sound_3d_ambient">Sons de objetos 3D e ambiente</string>

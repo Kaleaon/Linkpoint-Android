@@ -771,6 +771,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                     activeTool = ActiveWorldTool.COMMAND_PALETTE
                                 },
                                 recessed = hudEditLayoutMode,
+                                suppressAccessoryStrips = hud2dEditLayoutMode || isOneHandedActive,
                                 modifier = Modifier
                                     .then(
                                         if (chatMiniFeedExpanded) {

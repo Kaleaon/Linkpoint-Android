@@ -472,6 +472,8 @@ sealed interface SessionNoticeReason {
     data object RlvaOutfitRestricted : SessionNoticeReason
     data object RlvaShapeRestricted : SessionNoticeReason
     data class RlvaTouchDistanceExceeded(val maxMeters: Float) : SessionNoticeReason
+    data object RlvaTouchRestricted : SessionNoticeReason
+    data object RlvaEditRestricted : SessionNoticeReason
     data class RlvaSitDistanceExceeded(val maxMeters: Float) : SessionNoticeReason
     data class RlvaRemoveWearableRestricted(val wearableType: WearableType) : SessionNoticeReason
     data class RlvaReorderWearableRestricted(val wearableType: WearableType) : SessionNoticeReason

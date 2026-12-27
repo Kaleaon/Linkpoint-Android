@@ -1236,6 +1236,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                 stackableOrderBySlot = committedStackableOrder,
                 guardLayerOrder = wearablesChanged && committedStackableOrder.isNotEmpty(),
                 triggerSync = true,
+                timeoutMs = rlvaCofSyncTimeoutMs,
                 swallowCofErrors = true,
                 mutateLocalState = {
                     if (wearablesChanged) {
@@ -2862,6 +2863,7 @@ internal class ViewerSessionInventoryRlvaHandler(
         with(session) {
             requireConnected()
             if (position == null && rotationXyz == null && scale == null) return
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             circuit!!.send(Messages.multipleObjectUpdate(agentId, sessionId, localId, position, rotationXyz, scale))
             scene.updateObjectLocal(localId) { obj ->
                 obj.copy(
@@ -2880,6 +2882,8 @@ internal class ViewerSessionInventoryRlvaHandler(
     fun editObjectTransformsBatch(updates: List<Messages.ObjectTransformUpdate>) {
         with(session) {
             requireConnected()
+            if (updates.isEmpty()) return
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(updates.map { it.localId })) return
             val packets = Messages.multipleObjectUpdateBatch(agentId, sessionId, updates)
             if (packets.isEmpty()) return
             for (packet in packets) {

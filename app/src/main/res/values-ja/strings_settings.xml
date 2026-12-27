@@ -774,6 +774,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">COLLADA エクスポート一時ファイル</string>
     <string name="settings_cache_shared_exports_label">共有エクスポート</string>
     <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">ジェスチャーサウンドボード</string>
     <string name="settings_cache_shared_hop_itineraries_label">ホップ旅程</string>
     <string name="settings_cache_shared_inbound_shares_label">受信した共有画像</string>
     <string name="settings_cache_shared_linden_ledger_label">L$取引台帳</string>
@@ -874,7 +875,18 @@
     <string name="settings_chat_behavior_subtitle_bubbles">頭上チャット吹き出し</string>
     <string name="settings_chat_behavior_subtitle_default">入力表示・吹き出しオフ</string>
     <string name="settings_chat_behavior_subtitle_dictation">音声入力の自動送信</string>
+    <string name="settings_chat_behavior_subtitle_font_size">文字サイズ: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_timestamps">タイムスタンプ</string>
+    <string name="settings_chat_behavior_subtitle_timestamps_seconds">タイムスタンプ（秒あり）</string>
     <string name="settings_chat_behavior_subtitle_typing">入力インジケーター</string>
+    <string name="settings_chat_display_preview_label">ライブプレビュー</string>
+    <string name="settings_chat_display_preview_message">リンデンビレッジへようこそ！噴水のそばで会いましょう。</string>
+    <string name="settings_chat_display_section_title">チャット表示</string>
+    <string name="settings_chat_font_size_huge">特大</string>
+    <string name="settings_chat_font_size_label">チャット文字サイズ</string>
+    <string name="settings_chat_font_size_large">大</string>
+    <string name="settings_chat_font_size_medium">中</string>
+    <string name="settings_chat_font_size_small">小</string>
     <string name="settings_chat_play_typing_animation_summary_off">オフ — ローカルチャット入力中もアバターは現在のポーズを維持します</string>
     <string name="settings_chat_play_typing_animation_summary_on">オン — ローカルチャット入力中にアバターのタイピングアニメーションを再生します</string>
     <string name="settings_chat_play_typing_animation_title">タイピングアニメーションを再生</string>
@@ -2603,6 +2615,10 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">ゴールド、シルバー、ブロンズ、プラチナと深いジュエルトーン</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">高コントラストのテレメトリ、蛍光体、ネオンのダークテーマ</string>
     <string name="settings_settings_theme_style_v">%1$s・v%2$s</string>
+    <string name="settings_show_chat_timestamp_seconds_summary">スクリプトのデバッグ用にメッセージ時刻に秒を含めます</string>
+    <string name="settings_show_chat_timestamp_seconds_title">タイムスタンプに秒を表示</string>
+    <string name="settings_show_chat_timestamps_summary">周辺チャット、IM、グループ、会議チャットにメッセージ時刻を表示します</string>
+    <string name="settings_show_chat_timestamps_title">チャットタイムスタンプを表示</string>
     <string name="settings_show_huds_in_mouselook_summary">RLVaで制限されていない限り、マウスルック中も装着中のHUDを表示・操作可能にします。</string>
     <string name="settings_show_huds_in_mouselook_title">マウスルック時にHUDを表示</string>
     <string name="settings_sound_3d_ambient">3D オブジェクトと環境音</string>

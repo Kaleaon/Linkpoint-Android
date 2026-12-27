@@ -874,6 +874,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">ملفات التجهيز المؤقتة لتصدير COLLADA</string>
     <string name="settings_cache_shared_exports_label">عمليات التصدير المشتركة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">لوحة الإيماءات</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
     <string name="settings_cache_shared_inbound_shares_label">الصور المشتركة الواردة</string>
     <string name="settings_cache_shared_linden_ledger_label">سجل معاملات &#x2066;L$&#x2069;</string>
@@ -989,7 +990,18 @@
     <string name="settings_chat_behavior_subtitle_bubbles">فقاعات الدردشة العلوية</string>
     <string name="settings_chat_behavior_subtitle_default">الكتابة والفقاعات متوقفة</string>
     <string name="settings_chat_behavior_subtitle_dictation">إرسال الإملاء تلقائياً</string>
+    <string name="settings_chat_behavior_subtitle_font_size">نص %1$s</string>
+    <string name="settings_chat_behavior_subtitle_timestamps">الطوابع الزمنية</string>
+    <string name="settings_chat_behavior_subtitle_timestamps_seconds">الطوابع الزمنية (بالثواني)</string>
     <string name="settings_chat_behavior_subtitle_typing">مؤشرات الكتابة</string>
+    <string name="settings_chat_display_preview_label">معاينة مباشرة</string>
+    <string name="settings_chat_display_preview_message">مرحبا بك في قرية ليندن! نلتقي عند النافورة.</string>
+    <string name="settings_chat_display_section_title">عرض الدردشة</string>
+    <string name="settings_chat_font_size_huge">ضخم</string>
+    <string name="settings_chat_font_size_label">حجم خط الدردشة</string>
+    <string name="settings_chat_font_size_large">كبير</string>
+    <string name="settings_chat_font_size_medium">متوسط</string>
+    <string name="settings_chat_font_size_small">صغير</string>
     <string name="settings_chat_play_typing_animation_summary_off">متوقف — يحتفظ الأفاتار بوضعيته الحالية أثناء الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_play_typing_animation_summary_on">مفعّل — تشغيل حركة الكتابة للأفاتار أثناء الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_play_typing_animation_title">تشغيل حركة الكتابة</string>
@@ -2918,6 +2930,10 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
+    <string name="settings_show_chat_timestamp_seconds_summary">تضمين الثواني في أوقات الرسائل لتصحيح النصوص البرمجية</string>
+    <string name="settings_show_chat_timestamp_seconds_title">إظهار الثواني في الطوابع الزمنية</string>
+    <string name="settings_show_chat_timestamps_summary">عرض أوقات الرسائل في الدردشة القريبة والخاصة والمجموعات والمؤتمرات</string>
+    <string name="settings_show_chat_timestamps_title">إظهار الطوابع الزمنية للدردشة</string>
     <string name="settings_show_huds_in_mouselook_summary">إبقاء شاشات HUD المرتداة مرئية وتفاعلية أثناء منظور الشخص الأول ما لم يمنعها RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">إظهار شاشات HUD في منظور الشخص الأول</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>

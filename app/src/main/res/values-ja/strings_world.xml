@@ -4674,6 +4674,7 @@
     <string name="world_sound_radar_open_mixer">ミキサーを開く</string>
     <string name="world_sound_radar_popover_close_cd">クイック音量コントロールを閉じる</string>
     <string name="world_sound_radar_popover_hint">セッション音声のみ · 外側をタップして閉じる</string>
+    <string name="world_sound_radar_unknown_speaker">アバター %1$s</string>
     <string name="world_sound_recent_tracks_clear">履歴を消去</string>
     <string name="world_sound_recent_tracks_clear_message">この端末に保存されている曲履歴がすべて削除されます。</string>
     <string name="world_sound_recent_tracks_clear_title">最近の再生曲を消去しますか？</string>

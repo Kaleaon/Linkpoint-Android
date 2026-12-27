@@ -90,7 +90,6 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 
@@ -465,14 +464,19 @@ internal fun AppearanceEditorTab(
             !wearableTintsMatch(activeTint, Triple(1f, 1f, 1f))
         )
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val defaultLocale = Locale.getDefault()
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     val textureProjection by produceState(
         initialValue = InventoryTextureProjection(),
         key1 = inv.items,
         key2 = activeLocaleTags,
-        key3 = defaultLocale,
+        key3 = activeLocale,
     ) {
-        value = projectInventoryTexturesOffMainThread(inv.items, Dispatchers.Default)
+        value = projectInventoryTexturesOffMainThread(
+            inv.items,
+            Dispatchers.Default,
+            locale = activeLocale,
+        )
     }
     val inventoryTextures = textureProjection.textures
     val textureNameByAssetId = textureProjection.nameByAssetId
@@ -938,7 +942,7 @@ internal fun AppearanceEditorTab(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = LocaleFormatters.formatSignedMeters(hoverHeight),
+                                text = LocaleFormatters.formatSignedMeters(hoverHeight, locale = activeLocale),
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = cs.primary,
                                 modifier = Modifier.testTag("shape_hover_value"),
@@ -964,7 +968,7 @@ internal fun AppearanceEditorTab(
                             },
                             valueRange = -2.0f..2.0f,
                             unit = SliderValueUnit.METERS,
-                            valueFormatter = { LocaleFormatters.formatSignedMeters(it) },
+                            valueFormatter = { LocaleFormatters.formatSignedMeters(it, locale = activeLocale) },
                             showHeader = false,
                             sliderModifier = Modifier.testTag("shape_hover_slider"),
                         )
