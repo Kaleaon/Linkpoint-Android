@@ -19,13 +19,27 @@ class EditableStudioMesh private constructor(
     private val triangleList: List<Triangle>,
     private val edgeList: List<Edge>,
 ) {
-    data class Edge(val first: Int, val second: Int)
+    data class Edge(
+        val first: Int,
+        val second: Int,
+    )
 
-    data class Triangle(val materialFace: Int, val a: Int, val b: Int, val c: Int)
+    data class Triangle(
+        val materialFace: Int,
+        val a: Int,
+        val b: Int,
+        val c: Int,
+    )
 
-    private data class Surface(val face: MeshFace, val vertexIds: IntArray)
+    private data class Surface(
+        val face: MeshFace,
+        val vertexIds: IntArray,
+    )
 
-    private data class NormalKey(val vertexId: Int, val normal: Vec3)
+    private data class NormalKey(
+        val vertexId: Int,
+        val normal: Vec3,
+    )
 
     val vertexCount: Int get() = positions.size
     val edgeCount: Int get() = edgeList.size
@@ -38,35 +52,53 @@ class EditableStudioMesh private constructor(
     fun triangle(id: Int): Triangle = triangleList[id]
 
     /** Move vertices once, even when a selection contains shared corners from several edges/faces. */
-    fun translateVertices(vertexIds: Collection<Int>, delta: Vec3): EditableStudioMesh {
+    fun translateVertices(
+        vertexIds: Collection<Int>,
+        delta: Vec3,
+    ): EditableStudioMesh {
         require(delta.isFinite()) { "Mesh translation must be finite" }
         val selected = vertexIds.toSet()
         require(selected.all { it in positions.indices }) { "Invalid editable mesh vertex ID" }
         if (selected.isEmpty() || delta == Vec3.ZERO) return this
-        val updated = positions.mapIndexed { index, position ->
-            if (index in selected) (position + delta).also {
-                require(it.isFinite()) { "Mesh vertex position must be finite" }
-            } else {
-                position
+        val updated =
+            positions.mapIndexed { index, position ->
+                if (index in selected) {
+                    (position + delta).also {
+                        require(it.isFinite()) { "Mesh vertex position must be finite" }
+                    }
+                } else {
+                    position
+                }
             }
-        }
         return EditableStudioMesh(originalPositions, updated, surfaces, triangleList, edgeList)
     }
 
-    fun translateEdges(edgeIds: Collection<Int>, delta: Vec3): EditableStudioMesh {
+    fun translateEdges(
+        edgeIds: Collection<Int>,
+        delta: Vec3,
+    ): EditableStudioMesh {
         require(edgeIds.all { it in edgeList.indices }) { "Invalid editable mesh edge ID" }
-        return translateVertices(edgeIds.flatMap { id ->
-            val edge = edgeList[id]
-            listOf(edge.first, edge.second)
-        }, delta)
+        return translateVertices(
+            edgeIds.flatMap { id ->
+                val edge = edgeList[id]
+                listOf(edge.first, edge.second)
+            },
+            delta,
+        )
     }
 
-    fun translateTriangles(triangleIds: Collection<Int>, delta: Vec3): EditableStudioMesh {
+    fun translateTriangles(
+        triangleIds: Collection<Int>,
+        delta: Vec3,
+    ): EditableStudioMesh {
         require(triangleIds.all { it in triangleList.indices }) { "Invalid editable mesh triangle ID" }
-        return translateVertices(triangleIds.flatMap { id ->
-            val triangle = triangleList[id]
-            listOf(triangle.a, triangle.b, triangle.c)
-        }, delta)
+        return translateVertices(
+            triangleIds.flatMap { id ->
+                val triangle = triangleList[id]
+                listOf(triangle.a, triangle.b, triangle.c)
+            },
+            delta,
+        )
     }
 
     /**
@@ -79,15 +111,16 @@ class EditableStudioMesh private constructor(
             return PrimMesh(surfaces.map { it.face.independentCopy() })
         }
         val displacements = positions.zip(originalPositions) { edited, original -> edited - original }
-        val editedPositions = surfaces.map { surface ->
-            FloatArray(surface.face.positions.size).also { out ->
-                for (i in surface.vertexIds.indices) {
-                    val edited = surface.face.positions.vectorAt(i) + displacements[surface.vertexIds[i]]
-                    require(edited.isFinite()) { "Edited mesh vertex position must be finite" }
-                    out.setVector(i, edited)
+        val editedPositions =
+            surfaces.map { surface ->
+                FloatArray(surface.face.positions.size).also { out ->
+                    for (i in surface.vertexIds.indices) {
+                        val edited = surface.face.positions.vectorAt(i) + displacements[surface.vertexIds[i]]
+                        require(edited.isFinite()) { "Edited mesh vertex position must be finite" }
+                        out.setVector(i, edited)
+                    }
                 }
             }
-        }
         val normalSums = HashMap<NormalKey, Vec3>()
         val affectedNormals = HashSet<NormalKey>()
         for ((surfaceIndex, surface) in surfaces.withIndex()) {
@@ -98,9 +131,10 @@ class EditableStudioMesh private constructor(
                 val b = face.indices[offset + 1]
                 val c = face.indices[offset + 2]
                 val geometricNormal = (edited.vectorAt(b) - edited.vectorAt(a)).cross(edited.vectorAt(c) - edited.vectorAt(a))
-                val changed = displacements[surface.vertexIds[a]] != Vec3.ZERO ||
-                    displacements[surface.vertexIds[b]] != Vec3.ZERO ||
-                    displacements[surface.vertexIds[c]] != Vec3.ZERO
+                val changed =
+                    displacements[surface.vertexIds[a]] != Vec3.ZERO ||
+                        displacements[surface.vertexIds[b]] != Vec3.ZERO ||
+                        displacements[surface.vertexIds[c]] != Vec3.ZERO
                 for (i in listOf(a, b, c)) {
                     val key = NormalKey(surface.vertexIds[i], face.normals.vectorAt(i))
                     if (geometricNormal.isFinite()) {
@@ -112,21 +146,23 @@ class EditableStudioMesh private constructor(
                 }
             }
         }
-        return PrimMesh(surfaces.mapIndexed { surfaceIndex, surface ->
-            val face = surface.face
-            val normals = face.normals.copyOf()
-            for (i in surface.vertexIds.indices) {
-                val key = NormalKey(surface.vertexIds[i], face.normals.vectorAt(i))
-                if (key in affectedNormals) {
-                    val sum = normalSums[key] ?: Vec3.ZERO
-                    val length = sum.length()
-                    if (length.isFinite() && length > 1e-12f) {
-                        normals.setVector(i, sum * (1f / length))
+        return PrimMesh(
+            surfaces.mapIndexed { surfaceIndex, surface ->
+                val face = surface.face
+                val normals = face.normals.copyOf()
+                for (i in surface.vertexIds.indices) {
+                    val key = NormalKey(surface.vertexIds[i], face.normals.vectorAt(i))
+                    if (key in affectedNormals) {
+                        val sum = normalSums[key] ?: Vec3.ZERO
+                        val length = sum.length()
+                        if (length.isFinite() && length > 1e-12f) {
+                            normals.setVector(i, sum * (1f / length))
+                        }
                     }
                 }
-            }
-            MeshFace(face.faceIndex, editedPositions[surfaceIndex], normals, face.uvs.copyOf(), face.indices.copyOf())
-        })
+                MeshFace(face.faceIndex, editedPositions[surfaceIndex], normals, face.uvs.copyOf(), face.indices.copyOf())
+            },
+        )
     }
 
     companion object {
@@ -134,14 +170,19 @@ class EditableStudioMesh private constructor(
          * Convert the existing SL prim generator to real editable geometry. Coincident corners
          * are welded together even if they occur in different material or UV faces.
          */
-        fun fromPrim(params: PrimParams, detail: Int = 24): EditableStudioMesh =
-            fromMesh(PrimVolume.build(params, detail), weldCoincidentVertices = true)
+        fun fromPrim(
+            params: PrimParams,
+            detail: Int = 24,
+        ): EditableStudioMesh = fromMesh(PrimVolume.build(params, detail), weldCoincidentVertices = true)
 
         /**
          * Convert an existing unrigged mesh. Welding is optional so disconnected imported shells
          * are not joined unexpectedly; even when welded, per-corner UVs/normals stay separate.
          */
-        fun fromMesh(mesh: PrimMesh, weldCoincidentVertices: Boolean = false): EditableStudioMesh {
+        fun fromMesh(
+            mesh: PrimMesh,
+            weldCoincidentVertices: Boolean = false,
+        ): EditableStudioMesh {
             val vertices = ArrayList<Vec3>()
             val welded = HashMap<Vec3, Int>()
             val surfaces = ArrayList<Surface>()
@@ -159,19 +200,21 @@ class EditableStudioMesh private constructor(
                 }
                 val indices = if (face.indices.isNotEmpty()) face.indices.copyOf() else IntArray(count) { it }
                 require(indices.size % 3 == 0 && indices.all { it in 0 until count }) { "Malformed mesh triangle indices" }
-                val vertexIds = IntArray(count) { i ->
-                    val p = face.positions.vectorAt(i).cleanZero()
-                    if (weldCoincidentVertices) {
-                        welded.getOrPut(p) {
+                val vertexIds =
+                    IntArray(count) { i ->
+                        val p = face.positions.vectorAt(i).cleanZero()
+                        if (weldCoincidentVertices) {
+                            welded.getOrPut(p) {
+                                vertices += p
+                                vertices.lastIndex
+                            }
+                        } else {
                             vertices += p
                             vertices.lastIndex
                         }
-                    } else {
-                        vertices += p
-                        vertices.lastIndex
                     }
-                }
-                surfaces += Surface(MeshFace(face.faceIndex, face.positions.copyOf(), face.normals.copyOf(), face.uvs.copyOf(), indices), vertexIds)
+                surfaces +=
+                    Surface(MeshFace(face.faceIndex, face.positions.copyOf(), face.normals.copyOf(), face.uvs.copyOf(), indices), vertexIds)
                 for (offset in indices.indices step 3) {
                     val a = vertexIds[indices[offset]]
                     val b = vertexIds[indices[offset + 1]]
@@ -189,15 +232,19 @@ class EditableStudioMesh private constructor(
 
         private fun Vec3.isFinite(): Boolean = x.isFinite() && y.isFinite() && z.isFinite()
 
-        private fun Vec3.cleanZero(): Vec3 = Vec3(
-            if (x == 0f) 0f else x,
-            if (y == 0f) 0f else y,
-            if (z == 0f) 0f else z,
-        )
+        private fun Vec3.cleanZero(): Vec3 =
+            Vec3(
+                if (x == 0f) 0f else x,
+                if (y == 0f) 0f else y,
+                if (z == 0f) 0f else z,
+            )
 
         private fun FloatArray.vectorAt(index: Int): Vec3 = Vec3(this[index * 3], this[index * 3 + 1], this[index * 3 + 2])
 
-        private fun FloatArray.setVector(index: Int, p: Vec3) {
+        private fun FloatArray.setVector(
+            index: Int,
+            p: Vec3,
+        ) {
             this[index * 3] = p.x
             this[index * 3 + 1] = p.y
             this[index * 3 + 2] = p.z
