@@ -991,6 +991,7 @@
     <string name="hop_itinerary_name_label">투어 이름</string>
     <string name="hop_itinerary_new_tour">새 투어</string>
     <string name="hop_itinerary_no_stops_hint">즐겨찾기, 랜드마크, 기록, SLURL 입력 또는 캘린더 알림에서 경유지를 추가하세요.</string>
+    <string name="hop_itinerary_no_stops_title">아직 경유지가 없습니다</string>
     <string name="hop_itinerary_progress_summary">방문: %1$d/%2$d · 보류: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">투어 %1$s이(가) 다음 로그인을 위해 대기열에 추가됨 (경유지: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">홉 투어 이름 변경</string>
@@ -1693,6 +1694,9 @@
     <string name="more_profile_subtitle">소개, 추천 장소, 그룹 및 거주민 정보</string>
     <string name="my_environments_active_badge">활성</string>
     <string name="my_environments_empty">로드된 인벤토리 폴더에서 EEP 설정 애셋을 찾을 수 없습니다.</string>
+    <string name="my_environments_empty_filtered">현재 검색어 또는 필터와 일치하는 환경이 없습니다.</string>
+    <string name="my_environments_empty_filtered_title">일치하는 환경이 없습니다</string>
+    <string name="my_environments_empty_title">환경을 찾을 수 없습니다</string>
     <string name="my_environments_error_load_failed">설정 에셋을 불러오지 못했습니다</string>
     <string name="my_environments_filter_all">전체</string>
     <string name="my_environments_filter_day_cycle">일주기</string>

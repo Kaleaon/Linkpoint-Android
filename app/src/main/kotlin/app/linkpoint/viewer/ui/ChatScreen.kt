@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -52,6 +55,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -74,6 +78,7 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchState
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.formatBadgeCount
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
@@ -1436,6 +1441,7 @@ private fun Messages(
     val me = host.session.selfId
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
+    val friendsById = remember(friends) { friends.associateBy { it.id } }
     val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
     val unreadIms = chatUnread.imCounts
     val unreadConferences = chatUnread.conferenceCounts
@@ -1714,17 +1720,78 @@ private fun Messages(
                     for (entryIndex in partitioned.inline) {
                         if (entryIndex < sortedConferences.size) {
                             val conf = sortedConferences[entryIndex]
+                            val confUnreadCount = unreadConferences[conf.sessionId] ?: 0
+                            val confUnreadCd = if (confUnreadCount > 0) {
+                                pluralStringResource(R.plurals.notif_unread_messages_count, confUnreadCount, confUnreadCount)
+                            } else {
+                                null
+                            }
                             ThemedChip(
                                 label = conf.title,
                                 icon = LinkpointIcons.Avatar.NearbyGroup,
                                 selected = conf.sessionId == activeConfId,
                                 role = Role.Tab,
                                 onClick = { chatNavigationState.openConference(conf.sessionId) },
-                                modifier = Modifier.testTag("conference_thread_chip_${conf.sessionId}"),
+                                trailingContent = if (confUnreadCount > 0) {
+                                    {
+                                        LinkpointBadge(
+                                            count = confUnreadCount,
+                                            contentDescription = confUnreadCd,
+                                            tag = "conference_thread_chip_unread_${conf.sessionId}",
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("conference_thread_chip_${conf.sessionId}"),
                             )
                         } else {
                             val thread = threads[entryIndex - sortedConferences.size]
                             val visibleChipName = redactPeerDisplayName(thread.peerName, thread.peerId, me, hideNames, residentFallback)
+                            val sessionKey = me?.let { Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
+                            val imUnreadCount = unreadIms[sessionKey] ?: 0
+                            val imUnreadCd = if (imUnreadCount > 0) {
+                                pluralStringResource(R.plurals.notif_unread_messages_count, imUnreadCount, imUnreadCount)
+                            } else {
+                                null
+                            }
+                            val friend = friendsById[thread.peerId]
+                            val blocked = thread.peerId in mutedIds
+                            val cs = MaterialTheme.colorScheme
+                            val lp = LocalLinkpoint.current
+                            val presenceDotContent: (@Composable () -> Unit)? = if (blocked || friend != null) {
+                                val dotColor = when {
+                                    blocked -> cs.error
+                                    friend?.online == true -> lp.ok
+                                    else -> cs.outlineVariant
+                                }
+                                val dotCd = stringResource(
+                                    when {
+                                        blocked -> R.string.social_people_badge_blocked
+                                        friend?.online == true -> R.string.presence_status_online
+                                        else -> R.string.presence_status_offline
+                                    },
+                                )
+                                val dotTag = when {
+                                    blocked -> "im_thread_chip_presence_blocked_${thread.peerId}"
+                                    friend?.online == true -> "im_thread_chip_presence_online_${thread.peerId}"
+                                    else -> "im_thread_chip_presence_offline_${thread.peerId}"
+                                }
+                                {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(LocalLinkpointLook.current.statusDotShape)
+                                            .background(dotColor)
+                                            .semantics { contentDescription = dotCd }
+                                            .testTag(dotTag),
+                                    )
+                                }
+                            } else {
+                                null
+                            }
                             // Close is a chip sibling: nested clickable merges semantics and could close instead of switch.
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 ThemedChip(
@@ -1733,6 +1800,7 @@ private fun Messages(
                                     } else {
                                         visibleChipName
                                     },
+                                    leadingContent = presenceDotContent,
                                     selected = thread.peerId == id,
                                     role = Role.Tab,
                                     accent = if (thread.hasPendingLure) {
@@ -1743,7 +1811,20 @@ private fun Messages(
                                     onClick = {
                                         openImThread(thread.peerId, thread.peerName)
                                     },
-                                    modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
+                                    trailingContent = if (imUnreadCount > 0) {
+                                        {
+                                            LinkpointBadge(
+                                                count = imUnreadCount,
+                                                contentDescription = imUnreadCd,
+                                                tag = "im_thread_chip_unread_${thread.peerId}",
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("im_thread_chip_${thread.peerId}"),
                                 )
                                 ThemedIconButton(
                                     onClick = { closeImThread(thread.peerId) },
@@ -1765,17 +1846,33 @@ private fun Messages(
                         val overflowActions = partitioned.overflow.map { entryIndex ->
                             if (entryIndex < sortedConferences.size) {
                                 val conf = sortedConferences[entryIndex]
+                                val confUnreadCount = unreadConferences[conf.sessionId] ?: 0
+                                val badgeLabel = formatBadgeCount(confUnreadCount)
+                                val overflowLabel = if (badgeLabel != null) {
+                                    "${LocaleFormatters.isolateBidi(conf.title)} ($badgeLabel)"
+                                } else {
+                                    conf.title
+                                }
                                 OverflowMenuAction(
-                                    label = conf.title,
+                                    label = overflowLabel,
                                     icon = LinkpointIcons.Avatar.NearbyGroup,
                                     testTag = "conference_thread_overflow_${conf.sessionId}",
                                     onClick = { chatNavigationState.openConference(conf.sessionId) },
                                 )
                             } else {
                                 val thread = threads[entryIndex - sortedConferences.size]
+                                val sessionKey = me?.let { Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
+                                val imUnreadCount = unreadIms[sessionKey] ?: 0
                                 val visibleOverflowName = redactPeerDisplayName(thread.peerName, thread.peerId, me, hideNames, residentFallback)
+                                val baseOverflowLabel = imThreadOverflowLabel(visibleOverflowName, thread.hasPendingLure)
+                                val badgeLabel = formatBadgeCount(imUnreadCount)
+                                val overflowLabel = if (badgeLabel != null) {
+                                    "${LocaleFormatters.isolateBidi(baseOverflowLabel)} ($badgeLabel)"
+                                } else {
+                                    baseOverflowLabel
+                                }
                                 OverflowMenuAction(
-                                    label = imThreadOverflowLabel(visibleOverflowName, thread.hasPendingLure),
+                                    label = overflowLabel,
                                     testTag = "im_thread_overflow_${thread.peerId}",
                                     onClick = { openImThread(thread.peerId, thread.peerName) },
                                 )

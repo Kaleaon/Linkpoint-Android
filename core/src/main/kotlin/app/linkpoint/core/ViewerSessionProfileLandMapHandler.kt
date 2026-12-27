@@ -2432,3 +2432,123 @@ internal fun ViewerSession.resetUnreadCounts() {
     _unreadNoticeCount.value = 0
     _unreadGroupNoticeCounts.value = emptyMap()
 }
+
+/**
+ * Lazily start a group chat session on demand (bounded by [MAX_ACTIVE_GROUP_SESSIONS]).
+ * Uses the region's `ChatSessionRequest` capability when advertised, falling back to UDP
+ * `IM_SESSION_GROUP_START` (`dialog = 15`).
+ */
+internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
+    requireConnected()
+    if (groupId == UUID(0, 0)) return
+    var evicted: UUID? = null
+    synchronized(groupSessionOrder) {
+        groupSessionOrder.remove(groupId)
+        groupSessionOrder.add(groupId)
+        if (groupSessionOrder.size > MAX_ACTIVE_GROUP_SESSIONS) {
+            val oldest = groupSessionOrder.iterator().next()
+            groupSessionOrder.remove(oldest)
+            evicted = oldest
+        }
+        _activeGroupSessions.value = groupSessionOrder.toSet()
+    }
+    evicted?.let { oldId ->
+        val _ = startedGroupSessions.remove(oldId)
+        unmarkGroupSessionReady(oldId)
+        _groupChat.update { cur -> if (oldId in cur) cur - oldId else cur }
+        synchronized(groupSessionRosterLock) {
+            if (groupSessionRostersBacking.remove(oldId) != null) {
+                _groupSessionRosters.value = groupSessionRostersBacking.toMap()
+            }
+        }
+        recomputeChatUnreadState()
+        sendGroupSessionIm(oldId, ImDialog.SESSION_LEAVE)
+    }
+    val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
+    val myEpoch = groupSessionEpoch.get()
+    var isUpgrade = false
+    val shouldStart = if (capUrl != null) {
+        val previous = startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING)
+        when (previous) {
+            null -> true
+
+            GroupSessionTransport.UDP_FALLBACK -> {
+                val upgraded = startedGroupSessions.replace(
+                    groupId,
+                    GroupSessionTransport.UDP_FALLBACK,
+                    GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                )
+                if (upgraded) {
+                    unmarkGroupSessionReady(groupId)
+                }
+                isUpgrade = upgraded
+                upgraded
+            }
+
+            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+            GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
+            GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
+            -> false
+        }
+    } else {
+        startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.UDP_FALLBACK) == null
+    }
+    if (!shouldStart) return
+    if (capUrl != null) {
+        scope.launch {
+            try {
+                val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
+                if (groupSessionEpoch.get() != myEpoch || _state.value != ConnectionState.CONNECTED) {
+                    return@launch
+                }
+                if (ok) {
+                    if (
+                        startedGroupSessions.replace(
+                            groupId,
+                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                            GroupSessionTransport.CHAT_SESSION_REQUEST_READY,
+                        )
+                    ) {
+                        markGroupSessionReady(groupId)
+                    }
+                } else {
+                    if (
+                        startedGroupSessions.replace(
+                            groupId,
+                            GroupSessionTransport.CHAT_SESSION_REQUEST_STARTING,
+                            GroupSessionTransport.UDP_FALLBACK_AFTER_CAP_FAILURE,
+                        )
+                    ) {
+                        if (!isUpgrade) {
+                            sendGroupSessionIm(groupId, ImDialog.SESSION_GROUP_START)
+                        }
+                        markGroupSessionReady(groupId)
+                    }
+                }
+            } finally {
+                _groupSessionStartSettledCount.update { it + 1L }
+            }
+        }
+    } else {
+        sendGroupSessionIm(groupId, ImDialog.SESSION_GROUP_START)
+        if (groupSessionEpoch.get() == myEpoch && _state.value == ConnectionState.CONNECTED) {
+            markGroupSessionReady(groupId)
+        }
+        _groupSessionStartSettledCount.update { it + 1L }
+    }
+}
+
+private fun ViewerSession.sendGroupSessionIm(groupId: UUID, dialog: Int) {
+    val activeLogin = login ?: return
+    circuit?.send(
+        Messages.instantMessage(
+            agentId = agentId,
+            sessionId = sessionId,
+            fromName = activeLogin.fullName,
+            toId = groupId,
+            text = "",
+            dialog = dialog,
+            sessionIdForIm = groupId,
+        ),
+    )
+}
