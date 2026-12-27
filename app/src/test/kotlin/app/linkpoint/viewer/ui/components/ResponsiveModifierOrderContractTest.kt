@@ -642,6 +642,128 @@ class ResponsiveModifierOrderContractTest {
     }
 
     @Test
+    fun resolveThemedDialogBaseMaxWidthClampsStandardDialogsAndRespectsOptOuts() {
+        val pressMeasure = 520.dp
+        val standardSpec = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.STANDARD,
+            windowHeightDp = 800.dp,
+        )
+        val tabletStudioSpec = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 1280.dp,
+        )
+        val desktopStudioSpec = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+
+        // STANDARD with explicit maxWidth > 520.dp and default applyReadingMeasure = null clamps to Press 520.dp.
+        assertEquals(
+            520.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 540.dp,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertEquals(
+            520.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 560.dp,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+
+        // Non-editorial layout packs (lookMeasure == null) preserve explicit maxWidth unchanged.
+        assertEquals(
+            540.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 540.dp,
+                applyReadingMeasure = null,
+                lookMeasure = null,
+            ),
+        )
+
+        // Explicit applyReadingMeasure = false preserves wide STANDARD dialog maxWidth under Press.
+        assertEquals(
+            640.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 640.dp,
+                applyReadingMeasure = false,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertEquals(
+            720.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 720.dp,
+                applyReadingMeasure = false,
+                lookMeasure = pressMeasure,
+            ),
+        )
+
+        // CREATIVE_STUDIO preserves wide breakpoint and explicit widths by default under Press.
+        assertEquals(
+            720.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = tabletStudioSpec,
+                maxWidth = null,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertEquals(
+            860.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = desktopStudioSpec,
+                maxWidth = null,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertEquals(
+            640.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = desktopStudioSpec,
+                maxWidth = 640.dp,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+
+        // Explicit applyReadingMeasure = true clamps even CREATIVE_STUDIO when lookMeasure is set.
+        assertEquals(
+            520.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = desktopStudioSpec,
+                maxWidth = null,
+                applyReadingMeasure = true,
+                lookMeasure = pressMeasure,
+            ),
+        )
+
+        // Unspecified maxWidth stays Dp.Unspecified regardless of reading measure.
+        assertEquals(
+            Dp.Unspecified,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = Dp.Unspecified,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+    }
+
+    @Test
     fun adaptiveSheetScrimColorLeavesWorldHudDrawerTransparentAndKeepsOtherScrimsDimmed() {
         val baseScrim = Color.Black
         assertEquals(

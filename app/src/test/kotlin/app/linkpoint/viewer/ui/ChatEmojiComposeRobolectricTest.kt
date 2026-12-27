@@ -35,6 +35,8 @@ import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.EmojiEntry
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.loadChatRecentEmojis
+import app.linkpoint.viewer.data.saveChatRecentEmojis
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
