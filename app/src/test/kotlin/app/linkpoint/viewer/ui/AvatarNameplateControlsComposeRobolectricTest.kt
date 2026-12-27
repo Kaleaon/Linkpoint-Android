@@ -249,6 +249,7 @@ class AvatarNameplateControlsComposeRobolectricTest {
                 Box(modifier = Modifier.fillMaxSize()) {
                     ProjectedWorldLabelOverlay(
                         labelsFlow = labelsFlow,
+                        visible = true,
                         allowAvatarNames = true,
                         allowChatBubbles = true,
                         complexityXRayEnabled = false,
@@ -261,6 +262,6 @@ class AvatarNameplateControlsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertIsDisplayed()
         assertTrue("Expected group title to increase nameplate height ($twoLineH > $singleLineH)", twoLineH > singleLineH)
         assertNotEquals(contactSetBorder, xrayBorder)
-        assertEquals(AvatarComplexitySeverity.CRITICAL, AvatarComplexitySeverity.CRITICAL)
+        assertEquals(AvatarComplexitySeverity.OVER_LIMIT, AvatarComplexitySeverity.OVER_LIMIT)
     }
 }
