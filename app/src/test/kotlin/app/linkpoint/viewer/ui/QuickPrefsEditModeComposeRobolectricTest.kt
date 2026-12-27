@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,10 +22,18 @@ import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastColor
+import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.resolveThemedContainerPrimaryButtonColors
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
-import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,6 +42,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Locale
 
 /**
  * Behavioral Compose Robolectric tests for Quick-Prefs inline Edit Mode, pinned catalog controls,
@@ -317,5 +328,100 @@ class QuickPrefsEditModeComposeRobolectricTest {
         // Restore clean state.
         host.setPrivacyShieldEnabled(false)
         host.resetQuickPrefsLayoutSettings()
+    }
+
+    @Test
+    fun lcarsSweepHeaderEditModeButtonsMeetTouchTargetsAndContrastInNormalMode() {
+        verifyLcarsSweepHeaderEditModeButtons(highContrast = false)
+    }
+
+    @Test
+    fun lcarsSweepHeaderEditModeButtonsMeetTouchTargetsAndContrastInHighContrastMode() {
+        verifyLcarsSweepHeaderEditModeButtons(highContrast = true)
+    }
+
+    private fun verifyLcarsSweepHeaderEditModeButtons(highContrast: Boolean) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetQuickPrefsLayoutSettings()
+
+        var observedHeaderContrastCheckPassed = false
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+                highContrast = highContrast,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val look = LocalLinkpointLook.current
+                val style = panelChromeStyle(
+                    pack = LayoutPacks.LCARS,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    extra = lp,
+                    resolvedLook = look,
+                )
+                val headerContrast = resolvePanelHeaderContainerContrastColor(style)
+                val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)
+                val outlinedBorder = headerContrast?.let {
+                    resolveThemedContainerOutlinedButtonBorder(
+                        borderColor = it,
+                        enabled = true,
+                        isRetroBevel = false,
+                        look = look,
+                        stateTokens = stateTokens,
+                    )
+                }
+                val adaptedPrimary = headerContrast?.let {
+                    resolveThemedContainerPrimaryButtonColors(
+                        containerContrastColor = it,
+                        containerBackgroundColor = style.headerBackground,
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = stateTokens,
+                    )
+                }
+                if (headerContrast != null && outlinedBorder != null && adaptedPrimary != null) {
+                    val expectedChrome = if (highContrast) 4.5 else 3.0
+                    val expectedText = if (highContrast) 7.0 else 4.5
+                    val outlinedBorderColor = (outlinedBorder.brush as SolidColor).value
+                    observedHeaderContrastCheckPassed =
+                        ColorContrast.contrastRatio(outlinedBorderColor, style.headerBackground) >= expectedChrome &&
+                        ColorContrast.contrastRatio(headerContrast, style.headerBackground) >= expectedText &&
+                        ColorContrast.contrastRatio(adaptedPrimary.first, style.headerBackground) >= expectedChrome &&
+                        ColorContrast.contrastRatio(adaptedPrimary.second, adaptedPrimary.first) >= expectedText
+                }
+
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "LCARS HeadStyle.SWEEP header actions must meet chrome & text contrast floors (highContrast=$highContrast)",
+            observedHeaderContrastCheckPassed,
+        )
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_edit_mode_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("quick_prefs_edit_reset_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule
+            .onNodeWithTag("quick_prefs_edit_done_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Tapping Done exits Edit Mode cleanly.
+        val _ = composeRule.onNodeWithTag("quick_prefs_edit_done_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("quick_prefs_edit_mode_toggle").assertIsDisplayed()
     }
 }

@@ -1335,6 +1335,17 @@ fun ThemedToolPanel(
     }
 }
 
+internal fun resolvePanelHeaderContainerContrastColor(style: PanelChromeStyle): Color? = if (
+    !style.useMacAquaPinstripeHeader &&
+    style.headerBackground != Color.Transparent &&
+    style.headerBackground != Color.Unspecified &&
+    style.headerBackground.alpha >= 1f
+) {
+    style.titleColor
+} else {
+    null
+}
+
 @SuppressLint("ModifierParameter")
 @Composable
 internal fun PanelChromeHeader(
@@ -1502,7 +1513,13 @@ internal fun PanelChromeHeader(
                 }
             }
             if (includeInlineActions && headerActions != null) {
-                CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
+                val headerContainerContrast = resolvePanelHeaderContainerContrastColor(style)
+                val headerContainerBg = if (headerContainerContrast != null) style.headerBackground else null
+                CompositionLocalProvider(
+                    LocalContentColor provides style.closeIconTint,
+                    LocalThemedContainerContrastColor provides headerContainerContrast,
+                    LocalThemedContainerBackgroundColor provides headerContainerBg,
+                ) {
                     headerActions()
                 }
             }
@@ -1561,7 +1578,13 @@ internal fun PanelChromeHeader(
                     },
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
+                    val headerContainerContrast = resolvePanelHeaderContainerContrastColor(style)
+                    val headerContainerBg = if (headerContainerContrast != null) style.headerBackground else null
+                    CompositionLocalProvider(
+                        LocalContentColor provides style.closeIconTint,
+                        LocalThemedContainerContrastColor provides headerContainerContrast,
+                        LocalThemedContainerBackgroundColor provides headerContainerBg,
+                    ) {
                         headerActions()
                     }
                 }
