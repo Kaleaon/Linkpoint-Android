@@ -17,9 +17,16 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.mock.MockGrid
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.OtherHttpProxyMode
 import app.linkpoint.core.net.ProxyConfig
 import app.linkpoint.core.net.Socks5AuthMode
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -29,6 +36,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -56,12 +64,12 @@ class ProxySettingsUiRobolectricTest {
         val host = ViewerHost(app)
         try {
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.defaultPalette()) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
                     LoginTopBar(
                         host = host,
                         maxWidth = 600.dp,
                         wrapTopBar = false,
-                        paletteKey = Palettes.defaultPalette().key,
+                        paletteKey = Palettes.ALL.first().key,
                         layoutKey = "default",
                         appLanguageTag = "",
                         onOpenLanguagePicker = {},
@@ -90,13 +98,13 @@ class ProxySettingsUiRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(app)
         try {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
 
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.defaultPalette()) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
                     ConnectionSettingsPanel(
                         host = host,
-                        prefs = host.prefs,
+                        presetGroup = PaletteFamily.ALL,
                         onOpenCacheManager = {},
                     )
                 }
@@ -149,7 +157,7 @@ class ProxySettingsUiRobolectricTest {
             val reloaded = Prefs(app).loadProxyConfig()
             assertEquals(active, reloaded)
         } finally {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
             host.close()
         }
     }
@@ -159,11 +167,11 @@ class ProxySettingsUiRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(app)
         try {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
             var dismissed = false
 
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.defaultPalette()) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
                     ProxySettingsSheet(
                         host = host,
                         onDismiss = { dismissed = true },
@@ -180,7 +188,7 @@ class ProxySettingsUiRobolectricTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("proxy_status_banner").performScrollTo().assertIsDisplayed()
-            assertEquals(ProxyConfig.DIRECT, host.proxyConfig.value)
+            assertEquals(ProxyConfig.DISABLED, host.proxyConfig.value)
             assertEquals(false, dismissed)
         } finally {
             host.close()
@@ -192,30 +200,30 @@ class ProxySettingsUiRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(
             app = app,
-            initialEndpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
-        val mockGrid = app.linkpoint.core.mock.MockGrid().start()
+        val mockGrid = MockGrid().start()
         val closedSocksPort = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
         try {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
-            val loginGrid = app.linkpoint.core.login.Grid("local", "MockGrid", mockGrid.loginUrl)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
+            val loginGrid = Grid("local", "MockGrid", mockGrid.loginUrl)
             kotlinx.coroutines.runBlocking {
-                val login = app.linkpoint.core.login.LoginClient.login(
+                val login = LoginClient.login(
                     host.capabilityHttp,
-                    app.linkpoint.core.login.LoginRequest(
+                    LoginRequest(
                         grid = loginGrid,
                         username = "Proxy Tester",
                         password = "secret",
                         deviceId = "dev-proxy-ui-test",
                     ),
-                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
                 host.session.connect(result = login, grid = loginGrid)
             }
-            assertEquals(app.linkpoint.core.model.ConnectionState.CONNECTED, host.session.state.value)
+            assertEquals(ConnectionState.CONNECTED, host.session.state.value)
 
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.defaultPalette()) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
                     ProxySettingsSheet(
                         host = host,
                         onDismiss = {},
@@ -230,7 +238,7 @@ class ProxySettingsUiRobolectricTest {
 
             composeRule.onNodeWithTag("proxy_save_button").performClick()
 
-            val expectedError = app.getString(app.linkpoint.viewer.R.string.settings_proxy_rebind_failed_banner)
+            val expectedError = app.getString(R.string.settings_proxy_rebind_failed_banner)
             composeRule.waitUntil(timeoutMillis = 10_000L) {
                 composeRule.onAllNodes(androidx.compose.ui.test.hasText(expectedError)).fetchSemanticsNodes().isNotEmpty()
             }
@@ -238,9 +246,9 @@ class ProxySettingsUiRobolectricTest {
             composeRule.onNodeWithTag("proxy_status_banner").performScrollTo().assertIsDisplayed()
             assertTrue(host.proxyConfig.value.socks5Enabled)
             assertEquals(closedSocksPort, host.proxyConfig.value.socks5Port)
-            assertEquals(app.linkpoint.core.model.ConnectionState.CONNECTED, host.session.state.value)
+            assertEquals(ConnectionState.CONNECTED, host.session.state.value)
         } finally {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
             host.close()
             mockGrid.close()
         }
@@ -252,11 +260,11 @@ class ProxySettingsUiRobolectricTest {
         val host = ViewerHost(app)
         var observedLook: ResolvedLook? = null
         try {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.Dark,
+                    palette = Palettes.ALL.first { !it.light },
                     layout = LayoutPacks.CYBERPUNK,
                     highContrastOverride = true,
                 ) {

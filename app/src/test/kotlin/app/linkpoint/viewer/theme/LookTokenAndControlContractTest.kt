@@ -8713,10 +8713,10 @@ class LookTokenAndControlContractTest {
             val extra = buildLinkpointExtraColors(palette, press, scheme)
 
             val standard = LookResolver.resolve(press, scheme, extra, highContrast = false)
-            assertEquals(SwitchControlStyle.EDITORIAL_RULE, standard.switchStyle)
-            assertEquals(CheckboxControlStyle.EDITORIAL_RULE, standard.checkboxStyle)
-            assertEquals(RadioControlStyle.EDITORIAL_SQUARE, standard.radioStyle)
-            assertEquals(SliderThumbStyle.EDITORIAL_MARKER, standard.sliderThumbStyle)
+            assertEquals(SwitchControlStyle.EDITORIAL_RULE, standard.controlProfile.switchStyle)
+            assertEquals(CheckboxControlStyle.EDITORIAL_RULE, standard.controlProfile.checkboxStyle)
+            assertEquals(RadioControlStyle.EDITORIAL_SQUARE, standard.controlProfile.radioStyle)
+            assertEquals(SliderThumbStyle.EDITORIAL_MARKER, standard.controlProfile.sliderThumbStyle)
             assertEquals("${palette.key} PRESS standard controlBorderWidth must be 1.dp", 1.dp, standard.controlBorderWidth)
             assertEquals(
                 "${palette.key} PRESS standard switch/checkbox border width must stay 1.dp",
@@ -8761,8 +8761,8 @@ class LookTokenAndControlContractTest {
         }
         assertTrue("Expected Press to be included in non-frosted packs", LayoutPacks.PRESS in nonFrostedPacks)
 
-        val lightPalette = Palettes.ALL.first { it.isLight }
-        val darkPalette = Palettes.ALL.first { !it.isLight }
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
 
         for (pack in nonFrostedPacks) {
             for (highContrast in listOf(false, true)) {

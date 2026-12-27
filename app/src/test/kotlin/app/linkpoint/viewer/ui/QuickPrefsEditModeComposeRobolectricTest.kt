@@ -23,6 +23,7 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -146,7 +147,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("quick_prefs_add_setting_sheet").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput("Hover Text")
+        composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput("Hover Text")
         composeRule.waitForIdle()
 
         val pinHover = composeRule.onNodeWithTag("quick_prefs_catalog_pin_show_hover_text")
@@ -168,7 +169,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         // Filter by Graphics category and pin Draw Distance.
         val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search_clear").performClick()
         val _ = composeRule
-            .onNodeWithTag("quick_prefs_catalog_filter_${SettingsCategory.GRAPHICS.wireKey}")
+            .onNodeWithTag("quick_prefs_catalog_filter_${SettingsCategory.GRAPHICS_PHOTOTOOLS.wireKey}")
             .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("quick_prefs_catalog_pin_draw_distance_meters").performClick()
@@ -256,8 +257,8 @@ class QuickPrefsEditModeComposeRobolectricTest {
         // Rename draw_distance_meters.
         val _ = composeRule.onNodeWithTag("quick_prefs_edit_pinned_rename_draw_distance_meters").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("quick_prefs_rename_input").performTextClearance()
-        val _ = composeRule.onNodeWithTag("quick_prefs_rename_input").performTextInput("Club Draw")
+        composeRule.onNodeWithTag("quick_prefs_rename_input").performTextClearance()
+        composeRule.onNodeWithTag("quick_prefs_rename_input").performTextInput("Club Draw")
         val _ = composeRule.onNodeWithTag("quick_prefs_rename_save").performClick()
         composeRule.waitForIdle()
         assertEquals(
@@ -303,7 +304,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setShowHoverText(true)
-        host.setPrivacyShieldEnabled(true)
+        host.setPrivacyShieldManualEnabled(true)
         host.updateQuickPrefsLayoutSettings {
             QuickPrefsLayoutSettings.DEFAULT.copy(
                 pinnedControls = listOf(
@@ -328,7 +329,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
             .assertIsNotEnabled()
 
         // Restore clean state.
-        host.setPrivacyShieldEnabled(false)
+        host.setPrivacyShieldManualEnabled(false)
         host.resetQuickPrefsLayoutSettings()
     }
 
@@ -390,7 +391,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
             LinkpointTheme(
                 palette = Palettes.byKey("lcars"),
                 layout = LayoutPacks.LCARS,
-                highContrast = highContrast,
+                highContrastOverride = highContrast,
             ) {
                 val cs = MaterialTheme.colorScheme
                 val lp = LocalLinkpoint.current

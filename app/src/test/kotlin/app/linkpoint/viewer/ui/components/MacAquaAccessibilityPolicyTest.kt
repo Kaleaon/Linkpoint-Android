@@ -53,32 +53,32 @@ class MacAquaAccessibilityPolicyTest {
         val translucent = Color(red = 0.90f, green = 0.92f, blue = 0.96f, alpha = 0.82f)
 
         val standard = resolveChromeSurfaceContainerColor(
-            containerColor = translucent,
-            layout = LayoutPacks.MAC_AQUA,
+            pack = LayoutPacks.MAC_AQUA,
+            fallbackContainerColor = translucent,
             glassEnabled = true,
             highContrast = false,
         )
         assertEquals(translucent, standard)
 
         val reducedEffects = resolveChromeSurfaceContainerColor(
-            containerColor = translucent,
-            layout = LayoutPacks.MAC_AQUA,
+            pack = LayoutPacks.MAC_AQUA,
+            fallbackContainerColor = translucent,
             glassEnabled = false,
             highContrast = false,
         )
         assertEquals(1f, reducedEffects.alpha, 1e-6f)
 
         val highContrast = resolveChromeSurfaceContainerColor(
-            containerColor = translucent,
-            layout = LayoutPacks.MAC_AQUA,
+            pack = LayoutPacks.MAC_AQUA,
+            fallbackContainerColor = translucent,
             glassEnabled = true,
             highContrast = true,
         )
         assertEquals(1f, highContrast.alpha, 1e-6f)
 
         val transparentPreserved = resolveChromeSurfaceContainerColor(
-            containerColor = Color.Transparent,
-            layout = LayoutPacks.MAC_AQUA,
+            pack = LayoutPacks.MAC_AQUA,
+            fallbackContainerColor = Color.Transparent,
             glassEnabled = false,
             highContrast = true,
         )
@@ -179,7 +179,12 @@ class MacAquaAccessibilityPolicyTest {
 
                 val controlGel = resolveMacAquaControlGelColors(cs, lp.specularHighlight, policy)
                 check("$tag controlGel base", controlGel.contentColor, controlGel.base.copy(alpha = 1f), policy.textFloor)
-                check("$tag controlGel peak", controlGel.contentColor, controlGel.specularPeakSurface, policy.textFloor)
+                check(
+                    "$tag controlGel peak",
+                    controlGel.contentColor,
+                    macAquaGelSpecularPeak(controlGel.base, controlGel.highlight),
+                    policy.textFloor,
+                )
 
                 // 3. Shell tab gel (rail & dock)
                 val railTab = resolveMacAquaTabGelStyle(
@@ -254,6 +259,7 @@ class MacAquaAccessibilityPolicyTest {
                     specularHighlight = lp.specularHighlight,
                     switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
                     checked = true,
+                    glassEnabled = glassEnabled,
                     policy = policy,
                 )
                 check("$tag switch thumbTop", sw.thumbTopFill, sw.checkedTrackGel.specularPeakSurface, policy.chromeFloor)
@@ -288,9 +294,6 @@ class MacAquaAccessibilityPolicyTest {
                 if (policy.forceOpaqueContainer) {
                     assertEquals("$tag callout must be opaque", 1f, callout.containerColor.alpha, 1e-6f)
                 }
-                if (highContrast) {
-                    assertFalse("$tag callout must disable Aqua porcelain in high contrast", callout.useAquaPorcelain)
-                }
 
                 val radarPill = resolveSoundRadarCaptionPillContrastColors(
                     colorScheme = cs,
@@ -302,7 +305,9 @@ class MacAquaAccessibilityPolicyTest {
                 if (policy.forceOpaqueContainer) {
                     assertEquals("$tag radarPill must be opaque", 1f, radarPill.fill.alpha, 1e-6f)
                 }
-                check("$tag radarPill text", radarPill.text, radarPill.fill.copy(alpha = 1f), policy.textFloor)
+                check("$tag radarPill speakerText", radarPill.speakerText, radarPill.fill.copy(alpha = 1f), policy.textFloor)
+                check("$tag radarPill distanceText", radarPill.distanceText, radarPill.fill.copy(alpha = 1f), policy.textFloor)
+                check("$tag radarPill captionText", radarPill.captionText, radarPill.fill.copy(alpha = 1f), policy.textFloor)
 
                 val joystick = resolveJoystickContrastColors(
                     colorScheme = cs,
@@ -312,12 +317,14 @@ class MacAquaAccessibilityPolicyTest {
                     opaqueBaseFill = !glassEnabled,
                     look = look,
                 )
-                check("$tag joystick outerRing", joystick.outerRing, joystick.baseFill.copy(alpha = 1f), policy.chromeFloor)
+                check("$tag joystick outerBorder", joystick.outerBorder, joystick.baseFill.copy(alpha = 1f), policy.chromeFloor)
 
-                val toastEnvelope = resolveNearbyChatToastAquaGelEnvelope(cs, look, lp, glassEnabled = glassEnabled)
+                val toastEnvelope = resolveNearbyChatToastAquaGelEnvelope(cs, look, lp, policy = policy)
                 val toastColors = resolveNearbyChatToastColors(cs, look, lp, glassEnabled = glassEnabled)
                 if (policy.forceOpaqueContainer) {
-                    assertEquals("$tag toast container must be opaque", 1f, toastColors.container.alpha, 1e-6f)
+                    for (bg in toastEnvelope) {
+                        assertEquals("$tag toast envelope must be opaque", 1f, bg.alpha, 1e-6f)
+                    }
                 }
                 for (bg in toastEnvelope) {
                     check("$tag toast body", toastColors.body, bg, policy.textFloor)

@@ -205,8 +205,8 @@ class LocalMeshManagerSheetComposeRobolectricTest {
             reportedSize = 20L * 1024L * 1024L,
             payloadFile = null,
         )
-        val _ = Robolectric.buildContentProvider(FakeSafMeshProvider::class.java, authority)
-            .create()
+        val _ = Robolectric.buildContentProvider(FakeSafMeshProvider::class.java)
+            .create(android.content.pm.ProviderInfo().apply { this.authority = authority })
         FakeSafMeshProvider.registry[authority] = provider
         try {
             val uri = "content://$authority/document/too_big.glb".toUri()
@@ -236,7 +236,8 @@ class LocalMeshManagerSheetComposeRobolectricTest {
                 reportedSize = payload.size.toLong(),
                 payloadFile = tempFile,
             )
-            val _ = Robolectric.buildContentProvider(FakeSafMeshProvider::class.java, exactAuthority).create()
+            val _ = Robolectric.buildContentProvider(FakeSafMeshProvider::class.java)
+                .create(android.content.pm.ProviderInfo().apply { this.authority = exactAuthority })
             FakeSafMeshProvider.registry[exactAuthority] = exactProvider
             try {
                 val res = readSafMeshBytes(ctx, "content://$exactAuthority/exact.dae".toUri(), maxBytes = 2048L)
@@ -256,7 +257,8 @@ class LocalMeshManagerSheetComposeRobolectricTest {
                 reportedSize = null,
                 payloadFile = tempFile,
             )
-            val _ = Robolectric.buildContentProvider(FakeSafMeshProvider::class.java, unknownAuthority).create()
+            val _ = Robolectric.buildContentProvider(FakeSafMeshProvider::class.java)
+                .create(android.content.pm.ProviderInfo().apply { this.authority = unknownAuthority })
             FakeSafMeshProvider.registry[unknownAuthority] = unknownProvider
             try {
                 val res = readSafMeshBytes(ctx, "content://$unknownAuthority/unknown.dae".toUri(), maxBytes = 512L)
@@ -273,7 +275,8 @@ class LocalMeshManagerSheetComposeRobolectricTest {
                 reportedSize = 256L,
                 payloadFile = tempFile,
             )
-            val _ = Robolectric.buildContentProvider(FakeSafMeshProvider::class.java, underAuthority).create()
+            val _ = Robolectric.buildContentProvider(FakeSafMeshProvider::class.java)
+                .create(android.content.pm.ProviderInfo().apply { this.authority = underAuthority })
             FakeSafMeshProvider.registry[underAuthority] = underProvider
             try {
                 val res = readSafMeshBytes(ctx, "content://$underAuthority/under.dae".toUri(), maxBytes = 512L)
@@ -296,7 +299,8 @@ class LocalMeshManagerSheetComposeRobolectricTest {
             reportedSize = 24L * 1024L * 1024L,
             payloadFile = null,
         )
-        val _ = Robolectric.buildContentProvider(FakeSafMeshProvider::class.java, authority).create()
+        val _ = Robolectric.buildContentProvider(FakeSafMeshProvider::class.java)
+            .create(android.content.pm.ProviderInfo().apply { this.authority = authority })
         FakeSafMeshProvider.registry[authority] = provider
         try {
             val uriStr = "content://$authority/document/giant.glb"

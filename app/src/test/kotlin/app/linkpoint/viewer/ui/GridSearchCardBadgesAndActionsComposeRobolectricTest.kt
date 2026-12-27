@@ -211,13 +211,10 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "events")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                GridSearchScreen(
-                    host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.EVENTS,
-                )
+                GridSearchScreen(host = app.host)
             }
         }
 
@@ -258,13 +255,10 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "groups")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                GridSearchScreen(
-                    host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.GROUPS,
-                )
+                GridSearchScreen(host = app.host)
             }
         }
 
@@ -300,13 +294,10 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "groups")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                GridSearchScreen(
-                    host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.GROUPS,
-                )
+                GridSearchScreen(host = app.host)
             }
         }
 
@@ -341,13 +332,10 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "classifieds")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                GridSearchScreen(
-                    host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.CLASSIFIEDS,
-                )
+                GridSearchScreen(host = app.host)
             }
         }
 

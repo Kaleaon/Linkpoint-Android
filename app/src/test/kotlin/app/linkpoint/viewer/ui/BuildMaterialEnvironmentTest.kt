@@ -12,13 +12,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.MinimalRgbaPngCodec
-import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -26,7 +25,6 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,12 +134,12 @@ class BuildMaterialEnvironmentTest {
     fun offlineBuildStudioWithNonNullHostHidesScannerAndUploadButtons() {
         val state = OfflineBuildStudioState()
         val prim = state.createPrim()
-        val pngBytes = MinimalRgbaPngCodec.encodeRgbaBottomUp(
+        val pngBytes = MinimalRgbaPngCodec.encodePng(
+            rgbaBottomUp = ByteArray(2 * 2 * 4) { 255.toByte() },
             width = 2,
             height = 2,
-            rgbaBottomUp = ByteArray(2 * 2 * 4) { 255.toByte() },
         )
-        val localEntry = host.studioLocalAssetStore.registerLocalTexture(
+        val (localEntry, _) = host.studioLocalAssetStore.register(
             displayName = "offline_swatch.png",
             width = 2,
             height = 2,
@@ -149,7 +147,7 @@ class BuildMaterialEnvironmentTest {
             hasAlpha = true,
             pngBytes = pngBytes,
         )
-        val _ = state.applyLocalTexture(prim.localId, faceIndex = 0, textureId = localEntry.id)
+        val _ = state.updateFaceAppearance(prim.localId, 0) { it.copy(textureId = localEntry.id) }
 
         try {
             composeRule.setContent {
@@ -195,30 +193,35 @@ class BuildMaterialEnvironmentTest {
     @Test
     fun offlineSwatchSamplingAndPbrCommitRetainPfsBaseMaterialWithoutTouchingHostFetchers() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         val pfsMatId = UUID.fromString("22222222-3333-4444-5555-666666666666")
         val pfsMaterial = GltfMaterial(metallicFactor = 0.85f, roughnessFactor = 0.25f)
-        state.registerBaseMaterial(pfsMatId, pfsMaterial)
+        val projectBaseMaterials = mapOf(pfsMatId to pfsMaterial)
 
         val prim = state.createPrim()
-        state.applyMaterial(prim.localId, faceIndex = 0, materialId = pfsMatId)
+        state.scene.putForTest(prim.copy(materialIds = listOf(pfsMatId)))
         val liveObj = requireNotNull(state.scene.get(prim.localId))
 
         val swatchSession = BuildStudioMaterialSwatchSession()
         val recordedPrevPbr = mutableListOf<BuildPbrMaterialSnapshot>()
         val offlineEnv = BuildMaterialEnvironment.Offline(
-            projectBaseMaterialProvider = state::baseMaterialForId,
+            projectBaseMaterialProvider = projectBaseMaterials::get,
         )
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioTextureTab(
-                        backend = state.backend,
+                        backend = backend,
                         selectedObject = liveObj,
                         effectiveSelectedIds = listOf(liveObj.localId),
                         isTextureTabActive = true,
                         initialFaceIndex = 0,
-                        extendedFields = BuildStudioExtendedFields.from(liveObj, state.scene),
+                        extendedFields = createBuildStudioExtendedFields(
+                            restoredSnapshot = null,
+                            baselineObject = liveObj,
+                            inspectInfo = null,
+                        ),
                         historyRevision = 0,
                         copiedFace = null,
                         onCopiedFaceChange = {},
@@ -245,8 +248,8 @@ class BuildMaterialEnvironmentTest {
         composeRule.waitForIdle()
         val saved = swatchSession.swatches.value.singleOrNull()
         assertNotNull("Expected swatch to be saved from offline face", saved)
-        assertEquals(pfsMatId, saved?.baseMaterialId)
-        assertEquals(pfsMaterial, saved?.baseMaterial)
+        assertEquals(pfsMatId, saved?.pbrBaseMaterialId)
+        assertTrue("Expected swatch to retain PBR base material", saved?.hasPbr == true)
 
         // Switch to PBR mode and apply base material edit; verify undo snapshot retained .pfs material
         val _ = composeRule.onNodeWithTag("build_texture_mode_pbr").performScrollTo().performClick()
@@ -254,7 +257,7 @@ class BuildMaterialEnvironmentTest {
         val _ = composeRule.onNodeWithTag("build_pbr_double_sided").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue("Expected PBR edit to record undo snapshot", recordedPrevPbr.isNotEmpty())
-        assertEquals(pfsMaterial, recordedPrevPbr.first().baseMaterials[pfsMatId])
+        assertEquals(pfsMatId, recordedPrevPbr.first().baseMaterialIds[0])
 
         // Host live fetchers were never populated or mutated
         assertNull(host.materials.peek(pfsMatId))
@@ -264,6 +267,7 @@ class BuildMaterialEnvironmentTest {
     @Test
     fun offlineMeshPrimResolvesFaceCountFromOfflineMeshPeek() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         val meshAssetId = UUID.fromString("33333333-4444-5555-6666-777777777777")
         val decodedMesh = makeDecodedMesh(faceCount = 3)
         val meshObj = SimObject(
@@ -272,10 +276,11 @@ class BuildMaterialEnvironmentTest {
             position = Vec3(128f, 128f, 25f),
             scale = Vec3(1f, 1f, 1f),
             rotation = Quat.IDENTITY,
-            prim = PrimParams(sculptType = SculptKind.MESH, sculptTexture = meshAssetId),
-            textures = TextureEntry(FaceAppearance(), emptyMap()),
+            params = PrimParams(),
+            sculpt = SculptInfo(assetId = meshAssetId, type = 5),
+            textures = TextureEntry(OfflineBuildStudioState.defaultFaceAppearance(), emptyMap()),
         )
-        state.scene.put(meshObj)
+        state.scene.putForTest(meshObj)
 
         assertNull("Host mesh fetcher should not have the offline mesh", host.meshes.peek(meshAssetId))
 
@@ -287,12 +292,16 @@ class BuildMaterialEnvironmentTest {
             LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioTextureTab(
-                        backend = state.backend,
+                        backend = backend,
                         selectedObject = meshObj,
                         effectiveSelectedIds = listOf(meshObj.localId),
                         isTextureTabActive = true,
                         initialFaceIndex = 0,
-                        extendedFields = BuildStudioExtendedFields.from(meshObj, state.scene),
+                        extendedFields = createBuildStudioExtendedFields(
+                            restoredSnapshot = null,
+                            baselineObject = meshObj,
+                            inspectInfo = null,
+                        ),
                         historyRevision = 0,
                         copiedFace = null,
                         onCopiedFaceChange = {},
@@ -319,9 +328,10 @@ class BuildMaterialEnvironmentTest {
     @Test
     fun liveMaterialEnvironmentRendersScannerCardAndUploadButton() {
         val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
         val rgba = ByteArray(2 * 2 * 4) { 255.toByte() }
-        val pngBytes = MinimalRgbaPngCodec.encodeRgbaBottomUp(width = 2, height = 2, rgbaBottomUp = rgba)
-        val liveEntry = host.session.localTextures.registerLocalTexture(
+        val pngBytes = MinimalRgbaPngCodec.encodePng(rgbaBottomUp = rgba, width = 2, height = 2)
+        val (liveEntry, _) = host.session.localTextures.register(
             displayName = "live_preview.png",
             width = 2,
             height = 2,
@@ -329,19 +339,20 @@ class BuildMaterialEnvironmentTest {
             hasAlpha = true,
             pngBytes = pngBytes,
         )
+        val liveFace = OfflineBuildStudioState.defaultFaceAppearance().copy(textureId = liveEntry.id)
         val liveObj = SimObject(
             localId = 99L,
             fullId = UUID.randomUUID(),
             position = Vec3(128f, 128f, 25f),
             scale = Vec3(1f, 1f, 1f),
             rotation = Quat.IDENTITY,
-            prim = PrimParams(),
+            params = PrimParams(),
             textures = TextureEntry(
-                defaultFace = FaceAppearance(textureId = liveEntry.id),
-                perFace = mapOf(0 to FaceAppearance(textureId = liveEntry.id)),
+                default = liveFace,
+                faces = mapOf(0 to liveFace),
             ),
         )
-        state.scene.put(liveObj)
+        state.scene.putForTest(liveObj)
 
         try {
             composeRule.setContent {
@@ -349,12 +360,16 @@ class BuildMaterialEnvironmentTest {
                     val liveEnv = rememberLiveBuildMaterialEnvironment(host)
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         BuildStudioTextureTab(
-                            backend = state.backend,
+                            backend = backend,
                             selectedObject = liveObj,
                             effectiveSelectedIds = listOf(liveObj.localId),
                             isTextureTabActive = true,
                             initialFaceIndex = 0,
-                            extendedFields = BuildStudioExtendedFields.from(liveObj, state.scene),
+                            extendedFields = createBuildStudioExtendedFields(
+                                restoredSnapshot = null,
+                                baselineObject = liveObj,
+                                inspectInfo = null,
+                            ),
                             historyRevision = 0,
                             copiedFace = null,
                             onCopiedFaceChange = {},

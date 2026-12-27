@@ -420,8 +420,8 @@ class AppearanceTexturePreviewComposeRobolectricTest {
                 .performScrollToNode(hasTestTag("appearance_tint_pick_button"))
             val _ = composeRule.onNodeWithTag("appearance_tint_pick_button").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
-            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("#FF40FF")
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("#FF40FF")
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_tint_picker_confirm").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) {
