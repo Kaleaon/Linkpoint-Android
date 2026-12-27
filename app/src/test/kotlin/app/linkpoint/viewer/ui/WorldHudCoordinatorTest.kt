@@ -2660,6 +2660,9 @@ class WorldHudCoordinatorTest {
             showArPassthroughHud: Boolean = false,
             hasSelectedPick: Boolean = false,
             dockedBottomSheetActive: Boolean = false,
+            hasQuickTouchBanner: Boolean = false,
+            buildFaceDropperActive: Boolean = false,
+            hasVerticalClearance: Boolean = true,
         ): Boolean = shouldShowHudMacroStrip(
             zenMode = zenMode,
             anyOverlayOpen = anyOverlayOpen,
@@ -2673,6 +2676,9 @@ class WorldHudCoordinatorTest {
             showArPassthroughHud = showArPassthroughHud,
             hasSelectedPick = hasSelectedPick,
             dockedBottomSheetActive = dockedBottomSheetActive,
+            hasQuickTouchBanner = hasQuickTouchBanner,
+            buildFaceDropperActive = buildFaceDropperActive,
+            hasVerticalClearance = hasVerticalClearance,
         )
 
         assertTrue(show())
@@ -2689,6 +2695,65 @@ class WorldHudCoordinatorTest {
         assertFalse(show(showArPassthroughHud = true))
         assertFalse(show(hasSelectedPick = true))
         assertFalse(show(dockedBottomSheetActive = true))
+        assertFalse(show(hasQuickTouchBanner = true))
+        assertFalse(show(buildFaceDropperActive = true))
+        assertFalse(show(hasVerticalClearance = false))
+    }
+
+    @Test
+    fun resolveHudMacroStripBottomPaddingAddsSeatedClearanceOnlyWhenSeated() {
+        val basePadding = 86.dp
+        assertEquals(
+            basePadding,
+            resolveHudMacroStripBottomPadding(
+                bottomCenterBandBottomPadding = basePadding,
+                isSeated = false,
+            ),
+        )
+        assertEquals(
+            basePadding + HUD_SEATED_STAND_BUTTON_CLEARANCE,
+            resolveHudMacroStripBottomPadding(
+                bottomCenterBandBottomPadding = basePadding,
+                isSeated = true,
+            ),
+        )
+        assertEquals(
+            HUD_SEATED_STAND_BUTTON_CLEARANCE,
+            resolveHudMacroStripBottomPadding(
+                bottomCenterBandBottomPadding = (-12).dp,
+                isSeated = true,
+            ),
+        )
+    }
+
+    @Test
+    fun hasHudMacroStripVerticalClearanceSuppressesWhenSeatedElevationCollidesWithTopChrome() {
+        val topClearance = 66.dp
+        val stripHeight = resolveHudMacroStripFallbackDimensions(macroStripScale = 1.40f).heightDp
+        val seatedBottomPadding = resolveHudMacroStripBottomPadding(
+            bottomCenterBandBottomPadding = 200.dp,
+            isSeated = true,
+        )
+
+        // Short 320dp viewport: 320 - 66 - 256 = 0dp < 78.4dp -> must suppress.
+        assertFalse(
+            hasHudMacroStripVerticalClearance(
+                viewportHeightDp = 320.dp,
+                topClearanceDp = topClearance,
+                macroStripBottomPaddingDp = seatedBottomPadding,
+                macroStripHeightDp = stripHeight,
+            ),
+        )
+
+        // Tall 800dp viewport: 800 - 66 - 256 = 478dp >= 78.4dp -> fits cleanly.
+        assertTrue(
+            hasHudMacroStripVerticalClearance(
+                viewportHeightDp = 800.dp,
+                topClearanceDp = topClearance,
+                macroStripBottomPaddingDp = seatedBottomPadding,
+                macroStripHeightDp = stripHeight,
+            ),
+        )
     }
 
     @Test
@@ -3060,6 +3125,59 @@ class WorldHudCoordinatorTest {
             "Custom 2D cluster $minimapBounds must not overlap visible macro strip obstacle $portraitMacroBounds",
             minimapBounds.overlaps(portraitMacroBounds),
         )
+    }
+
+    @Test
+    fun computeHudMacroStripBoundsScalesFallbackDimensionsAndEnforcesMinimumTouchTarget() {
+        // At 1.40x on a wide viewport: 380 * 1.40 = 532dp wide, 48 * 1.40 + 8 * 1.40 = 78.4dp tall.
+        val wideScaledBounds = computeHudMacroStripBounds(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            bottomPaddingDp = 142.dp,
+            macroStripScale = 1.40f,
+        )
+        assertEquals(532f, wideScaledBounds.width, 0.01f)
+        assertEquals(78.4f, wideScaledBounds.height, 0.01f)
+        assertEquals(768f - 142f, wideScaledBounds.bottom, 0.01f)
+
+        // At 1.40x on a narrow phone viewport: width clamps to available width (412 - 24 = 388dp).
+        val narrowScaledBounds = computeHudMacroStripBounds(
+            viewportWidthDp = 412.dp,
+            viewportHeightDp = 892.dp,
+            bottomPaddingDp = 142.dp,
+            macroStripScale = 1.40f,
+        )
+        assertEquals(388f, narrowScaledBounds.width, 0.01f)
+        assertEquals(78.4f, narrowScaledBounds.height, 0.01f)
+
+        // At 0.75x: width scales to 285dp, height enforces 48dp button minimum + 6dp row padding = 54dp.
+        val compactScaledBounds = computeHudMacroStripBounds(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            bottomPaddingDp = 142.dp,
+            macroStripScale = 0.75f,
+        )
+        assertEquals(285f, compactScaledBounds.width, 0.01f)
+        assertEquals(54f, compactScaledBounds.height, 0.01f)
+
+        // Out-of-range scales clamp to [0.75f, 1.40f].
+        val clampedHigh = computeHudMacroStripBounds(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            bottomPaddingDp = 142.dp,
+            macroStripScale = 2.0f,
+        )
+        assertEquals(532f, clampedHigh.width, 0.01f)
+        assertEquals(78.4f, clampedHigh.height, 0.01f)
+
+        val clampedLow = computeHudMacroStripBounds(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            bottomPaddingDp = 142.dp,
+            macroStripScale = 0.25f,
+        )
+        assertEquals(285f, clampedLow.width, 0.01f)
+        assertEquals(54f, clampedLow.height, 0.01f)
     }
 
     @Test
@@ -6198,5 +6316,115 @@ class WorldHudCoordinatorTest {
         )
         assertFalse("1280dp banner must not overlap minimap", banner1280.overlaps(minimap1280))
         assertFalse("1280dp hop itinerary must not overlap minimap", hop1280.overlaps(minimap1280))
+    }
+
+    @Test
+    fun minimapChromeMetricsAccountForTopStripHeightAndStackNarrowComfortableBottomControls() {
+        val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
+        val comfortable = LookResolver.densityTokensFor(DensityProfile.COMFORTABLE)
+
+        // Non-zero topStripHeightDp (PIP_BOY = 2dp, TOP_PIVOT / SWISS_GRID = 4dp) is added to expanded chrome,
+        // while negative or unspecified values clamp to 0dp.
+        val base196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            topStripHeightDp = 0.dp,
+        )
+        val pipBoy196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            topStripHeightDp = 2.dp,
+        )
+        val topPivot196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            topStripHeightDp = 4.dp,
+        )
+        val negativeStrip196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            topStripHeightDp = (-4).dp,
+        )
+        val unspecifiedStrip196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            topStripHeightDp = Dp.Unspecified,
+        )
+        assertEquals(base196.expandedChromeWithoutHintDp + 2.dp, pipBoy196.expandedChromeWithoutHintDp)
+        assertEquals(base196.expandedChromeWithHintDp + 2.dp, pipBoy196.expandedChromeWithHintDp)
+        assertEquals(base196.expandedChromeWithoutHintDp + 4.dp, topPivot196.expandedChromeWithoutHintDp)
+        assertEquals(base196.expandedChromeWithHintDp + 4.dp, topPivot196.expandedChromeWithHintDp)
+        assertEquals(base196.expandedChromeWithoutHintDp, negativeStrip196.expandedChromeWithoutHintDp)
+        assertEquals(base196.expandedChromeWithoutHintDp, unspecifiedStrip196.expandedChromeWithoutHintDp)
+        assertFalse(base196.stackBottomControls)
+
+        // Under DensityProfile.COMFORTABLE, narrow widths (120dp floor and 126dp at 0.75x) stack bottom controls
+        // and add bottomChipHeightDp + compactSpacing (48 + 8 = 56dp) to expandedChromeWithoutHintDp,
+        // whereas standard 168dp and 196dp widths at 1.0x stay side-by-side.
+        val comfortable120 = computeMinimapChromeMetrics(
+            overlayWidthDp = 120.dp,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        val comfortable126 = computeMinimapChromeMetrics(
+            overlayWidthDp = 126.dp,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        val comfortable168 = computeMinimapChromeMetrics(
+            overlayWidthDp = 168.dp,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        val comfortable196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        assertTrue("120dp COMFORTABLE must stack bottom controls", comfortable120.stackBottomControls)
+        assertTrue("126dp COMFORTABLE must stack bottom controls", comfortable126.stackBottomControls)
+        assertFalse("168dp COMFORTABLE at 1.0x must keep side-by-side bottom controls", comfortable168.stackBottomControls)
+        assertFalse("196dp COMFORTABLE at 1.0x must keep side-by-side bottom controls", comfortable196.stackBottomControls)
+
+        // At 126dp COMFORTABLE + 4dp top strip:
+        // topStrip(4) + outerPad(24) + stackedHeader(16 + 6 + 48 = 70) + gaps(16) + 2*bottomChip(96) + stackGap(8) = 218dp
+        assertEquals(218.dp, comfortable126.expandedChromeWithoutHintDp)
+        assertEquals(comfortable126.expandedChromeWithoutHintDp, comfortable120.expandedChromeWithoutHintDp)
+
+        // computeMinimapBudget drops the hint line first and collapses to pill when available height
+        // cannot fit HUD_MINIMAP_MIN_CANVAS + expandedChromeWithoutHintDp.
+        val minExpanded = HUD_MINIMAP_MIN_CANVAS + comfortable126.expandedChromeWithoutHintDp
+        val expandedNoHint = computeMinimapBudget(
+            viewportWidthDp = 360.dp,
+            availableHeightDp = minExpanded,
+            scale = 0.75f,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        assertFalse(expandedNoHint.collapsedToPill)
+        assertFalse(expandedNoHint.showHintLine)
+        assertEquals(HUD_MINIMAP_MIN_CANVAS, expandedNoHint.canvasSizeDp)
+        assertEquals(minExpanded, expandedNoHint.totalHeightDp)
+
+        val collapsedBudget = computeMinimapBudget(
+            viewportWidthDp = 360.dp,
+            availableHeightDp = minExpanded - 1.dp,
+            scale = 0.75f,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        assertTrue(collapsedBudget.collapsedToPill)
+        assertFalse(collapsedBudget.showHintLine)
     }
 }

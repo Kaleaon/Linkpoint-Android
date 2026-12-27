@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import baseline_common
 import verify_thermal_stability_report as verifier
 
 
@@ -85,6 +86,7 @@ def _valid_report(
         "suiteName": "ThermalStabilityInstrumentationTest",
         "backend": backend,
         "deviceSdkInt": 34,
+        "workloadContract": baseline_common.build_report_workload_contract("teleport-churn"),
         "phases": [
             _valid_phase(
                 "nominal",
@@ -477,6 +479,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 "deviceSdkInt": 34,
                 "executionProfile": "software_emulator",
                 "isSoftwareEmulator": True,
+                "workloadContract": baseline_common.build_report_workload_contract("teleport-churn"),
                 "phases": [
                     _valid_phase(
                         "nominal",
@@ -2135,6 +2138,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             "executionProfile": "physical_device",
             "viewportWidthPx": 1080,
             "viewportHeightPx": 2400,
+            "workloadContract": baseline_common.build_report_workload_contract("dense-pbr"),
             "workload": {
                 "textureSizePx": 512,
                 "primTexturesPerRegion": 32,
@@ -2412,6 +2416,71 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 any("usedSoftwareGlFallback=None" in e for e in missing_live_errors),
                 missing_live_errors,
             )
+
+    def test_workload_contract_validation_for_reports_live_soak_and_baselines(self) -> None:
+        # 1. Thermal stability report missing workloadContract fails.
+        no_contract = _valid_report("filament")
+        no_contract.pop("workloadContract", None)
+        _, no_contract_errors = verifier.validate_report_payload(no_contract, "no_contract.json")
+        self.assertTrue(any("workloadContract" in e for e in no_contract_errors), no_contract_errors)
+
+        # 2. Thermal stability report with wrong tierId fails.
+        wrong_tier = _valid_report("filament")
+        wrong_tier["workloadContract"] = baseline_common.build_report_workload_contract("dense-pbr")
+        _, wrong_tier_errors = verifier.validate_report_payload(wrong_tier, "wrong_tier.json")
+        self.assertTrue(any("workloadContract.tierId" in e for e in wrong_tier_errors), wrong_tier_errors)
+
+        # 3. Live soak report missing workloadContract or wrong tierFingerprint fails.
+        live_no_contract = self._valid_live_soak_report("filament-vulkan")
+        live_no_contract.pop("workloadContract", None)
+        _, live_missing_errors = verifier.validate_live_soak_report_payload(
+            live_no_contract, "live_no_contract.json"
+        )
+        self.assertTrue(any("workloadContract" in e for e in live_missing_errors), live_missing_errors)
+
+        live_bad_fp = self._valid_live_soak_report("filament-vulkan")
+        live_bad_fp["workloadContract"]["tierFingerprint"] = "f" * 64
+        _, live_fp_errors = verifier.validate_live_soak_report_payload(live_bad_fp, "live_bad_fp.json")
+        self.assertTrue(any("tierFingerprint" in e for e in live_fp_errors), live_fp_errors)
+
+        # 4. Baseline validation enforces workloadContract and pendingCalibration.
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        baseline_doc = verifier.load_baseline(baseline_path)
+        assert baseline_doc is not None
+
+        no_base_contract = json.loads(json.dumps(baseline_doc))
+        no_base_contract.pop("workloadContract", None)
+        with self.assertRaisesRegex(ValueError, "workloadContract"):
+            verifier.validate_baseline_document(no_base_contract, "no_base_contract.json")
+
+        canonical = baseline_common.load_canonical_workload_contract()
+        stale_pending = json.loads(json.dumps(baseline_doc))
+        stale_pending["workloadContract"]["manifestSha256"] = "0" * 64
+        stale_pending["workloadContract"]["pendingCalibration"] = {
+            "reason": "Stale target",
+            "targetManifestSha256": "3" * 64,
+            "targetTierFingerprints": {
+                "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                "dense-pbr": canonical["tierFingerprints"]["dense-pbr"],
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "is stale"):
+            verifier.validate_baseline_document(stale_pending, "stale_pending.json")
+
+        redundant_pending = json.loads(json.dumps(baseline_doc))
+        redundant_pending["workloadContract"] = baseline_common.build_baseline_workload_contract(
+            ("teleport-churn", "dense-pbr")
+        )
+        redundant_pending["workloadContract"]["pendingCalibration"] = {
+            "reason": "Should be removed once refreshed",
+            "targetManifestSha256": canonical["manifestSha256"],
+            "targetTierFingerprints": {
+                "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                "dense-pbr": canonical["tierFingerprints"]["dense-pbr"],
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
+            verifier.validate_baseline_document(redundant_pending, "redundant_pending.json")
 
 
 if __name__ == "__main__":
