@@ -499,6 +499,46 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_rejects_hallucinated_desktop_mnemonics_and_allows_maturity_and_unit_tags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_zh_all", "All", "values-zh-rCN", "全部( A)"),
+                ("bad_zh_group_everyone", "Group &amp; Everyone", "values-zh-rCN", "组( E)"),
+                ("bad_zh_fullwidth_mnemonic", "Camera &amp; Hover", "values-zh-rCN", "相机高频（ H）"),
+            ]
+            for name, base_text, target_locale, bad_text in bad_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            good_cases = [
+                ("good_zh_adult", "Adult (A)", "values-zh-rCN", "成人 (A)"),
+                ("good_zh_general", "General (G)", "values-zh-rCN", "大众 (G)"),
+                ("good_zh_moderate", "Moderate (M)", "values-zh-rCN", "适度 (M)"),
+                ("good_ja_meters", "Near Clip (m)", "values-ja", "ニアクリップ（m）"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[hallucinated_desktop_mnemonic]", result.stderr)
+            for name, _, target_locale, _ in bad_cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+            for name, _, target_locale, _ in good_cases:
+                self.assertNotIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1")
         self.assertEqual(result.returncode, 0, msg=result.stderr)

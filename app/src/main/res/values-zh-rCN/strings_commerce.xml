@@ -281,7 +281,7 @@
     <string name="commerce_linden_payment_modal_quick_amounts">快捷金额</string>
     <string name="commerce_linden_payment_modal_recipient">收件人</string>
     <string name="commerce_linden_payment_modal_recipient_uuid">收款人 UUID</string>
-    <string name="commerce_linden_payment_modal_refresh">刷新( R)</string>
+    <string name="commerce_linden_payment_modal_refresh">刷新</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">居民转账</string>
     <string name="commerce_linden_payment_modal_review_amount">核对 %1$s</string>
     <string name="commerce_linden_payment_modal_review_payment">核对付款</string>
@@ -531,7 +531,7 @@
     <string name="enum_classified_category_shopping">购物</string>
     <string name="enum_classified_category_special_attraction">特色景点</string>
     <string name="enum_classified_category_wanted">求购/征集</string>
-    <string name="enum_grid_search_land_type_all">全部( A)</string>
+    <string name="enum_grid_search_land_type_all">全部</string>
     <string name="enum_grid_search_land_type_auction">拍卖</string>
     <string name="enum_grid_search_land_type_estate">私人领地</string>
     <string name="enum_grid_search_land_type_mainland">主大陆</string>

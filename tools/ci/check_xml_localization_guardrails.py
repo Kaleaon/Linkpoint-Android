@@ -114,6 +114,9 @@ SENTENCE_TERMINATOR_RE = re.compile(r"[.!?。！？؟]+")
 SENTENCE_WORD_CHAR_RE = re.compile(r"[\w\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]")
 ARABIC_HALLUCINATED_ALIF_PREFIX_RE = re.compile(r"^\s*\(أ\)")
 BASE_LETTER_A_PREFIX_RE = re.compile(r"^\s*\([Aa]\)")
+HALLUCINATED_DESKTOP_MNEMONIC_RE = re.compile(
+    r"[(\uFF08](?:\s+[A-Za-z]\s*|\s*[A-Za-z]\s+)[)\uFF09]"
+)
 FREE_SPACE_OR_ORBIT_BASE_RE = re.compile(r"\bfree\s+(?:orbit|storage|disk|space)\b", re.IGNORECASE)
 HEADROOM_BASE_RE = re.compile(r"\bheadroom\b", re.IGNORECASE)
 ARABIC_EJECT_OR_KICK_BASE_RE = re.compile(r"\b(?:eject|kick)\w*\b", re.IGNORECASE)
@@ -364,6 +367,18 @@ def check_glossary_and_prefix_violations(
                 category="arabic_hallucinated_alif_prefix",
                 location=location,
                 detail=f'hallucinated Arabic "(أ)" prefix ("{localized_text}")',
+            )
+        )
+
+    if (
+        HALLUCINATED_DESKTOP_MNEMONIC_RE.search(localized_text) is not None
+        and HALLUCINATED_DESKTOP_MNEMONIC_RE.search(base_text) is None
+    ):
+        found.append(
+            LocalizationViolation(
+                category="hallucinated_desktop_mnemonic",
+                location=location,
+                detail=f'hallucinated desktop mnemonic token in "{localized_text}" (base="{base_text}")',
             )
         )
 

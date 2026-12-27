@@ -175,7 +175,7 @@
     <string name="enum_cache_bucket_streaming_description">Media3 地块音视频流、HLS 分片与媒体缓冲</string>
     <string name="enum_cache_bucket_textures">纹理</string>
     <string name="enum_cache_bucket_textures_description">压缩的 J2C/JP2 场景、化身、天空与界面纹理</string>
-    <string name="enum_controls_section_filter_all">全部( A)</string>
+    <string name="enum_controls_section_filter_all">全部</string>
     <string name="enum_controls_section_filter_bindings">操作列表</string>
     <string name="enum_controls_section_filter_controller">可视化手柄</string>
     <string name="enum_controls_section_filter_tuning">灵敏度与摇杆轴</string>
@@ -229,7 +229,7 @@
     <string name="enum_graphics_settings_tab_mesh_avatars">网格与化身</string>
     <string name="enum_joystick_horizontal_mode_strafe">左右平移</string>
     <string name="enum_joystick_horizontal_mode_turn">向左 / 向右转</string>
-    <string name="enum_layer_manager_category_all">全部( A)</string>
+    <string name="enum_layer_manager_category_all">全部</string>
     <string name="enum_layer_manager_category_attachments">附着物</string>
     <string name="enum_layer_manager_category_body_parts">身体部位</string>
     <string name="enum_layer_manager_category_bom">BoM 图层</string>
@@ -282,7 +282,7 @@
     <string name="enum_movement_control_style_dpad_short_label">D-Pad</string>
     <string name="enum_movement_control_style_joystick">触控摇杆</string>
     <string name="enum_movement_control_style_joystick_short_label">摇杆</string>
-    <string name="enum_palette_family_all">全部( A)</string>
+    <string name="enum_palette_family_all">全部</string>
     <string name="enum_palette_family_console_amber">控制台与琥珀</string>
     <string name="enum_palette_family_daylight">日光</string>
     <string name="enum_palette_family_dynamic">动态</string>
@@ -683,7 +683,7 @@
     <string name="settings_cache_chart_inactive_grids_label">其他网格</string>
     <string name="settings_cache_confirm_clear_bucket_message">删除 %1$s 中的所有缓存文件。 资产将视需要重新下载 。</string>
     <string name="settings_cache_confirm_clear_bucket_title">清除 %1$s 缓存?</string>
-    <string name="settings_cache_confirm_switch_root_action">切换擦拭( W)</string>
+    <string name="settings_cache_confirm_switch_root_action">切换并清除</string>
     <string name="settings_cache_confirm_switch_root_message">将缓存移动到 %1$s 清除活性流缓冲并删除之前的缓存根目录.</string>
     <string name="settings_cache_confirm_switch_root_title">切换缓存位置并擦除旧根 ?</string>
     <string name="settings_cache_disk_pressure_healthy">磁盘可用空间充足（剩余 %1$s）。</string>
@@ -916,7 +916,7 @@
     <string name="settings_connection_max_bandwidth_title">最大带宽</string>
     <string name="settings_connection_open_cache_manager">打开高级缓存管理器</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
-    <string name="settings_connection_panel_title">连接背景( B)</string>
+    <string name="settings_connection_panel_title">连接与后台</string>
     <string name="settings_connection_subtitle_battery_optimized">电池优化</string>
     <string name="settings_connection_subtitle_battery_restricted">电池受限</string>
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
@@ -994,7 +994,7 @@
     <string name="settings_controller_mapping_currently_owner">（当前 %1$s）</string>
     <string name="settings_controller_mapping_custom_summary">自定义按键映射 — 点击图示中的任意手柄按键即可编辑或互换。</string>
     <string name="settings_controller_mapping_dia_actions">行动</string>
-    <string name="settings_controller_mapping_dia_all">全部( A)</string>
+    <string name="settings_controller_mapping_dia_all">全部</string>
     <string name="settings_controller_mapping_dia_bind">装入 %1$s</string>
     <string name="settings_controller_mapping_dia_clear_pad">清除页</string>
     <string name="settings_controller_mapping_dia_d_pad">D-PAD</string>
@@ -1788,7 +1788,7 @@
     <plurals name="settings_lovense_found_toys">
         <item quantity="other">找到 %1$d 个玩具：%2$s</item>
     </plurals>
-    <string name="settings_lovense_hide_control_sheet">隐藏控件 Panic 停止( P)</string>
+    <string name="settings_lovense_hide_control_sheet">隐藏控制与紧急停止</string>
     <string name="settings_lovense_host_label">伴行主机(127.0.0.1或局域网IP)</string>
     <string name="settings_lovense_http_port_label">HTTP 端口</string>
     <string name="settings_lovense_https_port_label">HTTPS 端口</string>
@@ -2051,9 +2051,9 @@
     <string name="settings_outfit_bom_dialogs_outfit_name">外接名称</string>
     <string name="settings_outfit_bom_dialogs_rebake">复选</string>
     <string name="settings_outfit_bom_dialogs_rebaking">重生时…</string>
-    <string name="settings_outfit_bom_dialogs_rename">重命名( E)</string>
+    <string name="settings_outfit_bom_dialogs_rename">重命名</string>
     <string name="settings_outfit_bom_dialogs_rename_outfit">重命名外接点</string>
-    <string name="settings_outfit_bom_dialogs_save_and_wear_shape">保存并穿戴( W)</string>
+    <string name="settings_outfit_bom_dialogs_save_and_wear_shape">保存并穿戴</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">保存当前外观</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">保存外配对</string>
     <string name="settings_outfit_bom_dialogs_save_shape_desc">创建一个新的可修改的形状,在身体部件中可以穿戴,佩戴,并请求一个服务器-Side外观烤制.</string>

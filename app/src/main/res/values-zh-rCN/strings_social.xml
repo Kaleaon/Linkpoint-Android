@@ -259,7 +259,7 @@
     <string name="enum_abuse_report_category_land_encroachment_trees">土地 &gt; 侵占 &gt; 树木/植物</string>
     <string name="enum_abuse_report_category_other">其他</string>
     <string name="enum_abuse_report_category_wagering_gambling">赌博 / 博彩</string>
-    <string name="enum_inventory_asset_filter_all">全部( A)</string>
+    <string name="enum_inventory_asset_filter_all">全部</string>
     <string name="enum_inventory_asset_filter_animations">动画</string>
     <string name="enum_inventory_asset_filter_clothing">服装</string>
     <string name="enum_inventory_asset_filter_landmarks">地标</string>
@@ -267,7 +267,7 @@
     <string name="enum_inventory_asset_filter_objects">物体</string>
     <string name="enum_inventory_asset_filter_settings">环境设置</string>
     <string name="enum_inventory_asset_filter_textures">纹理</string>
-    <string name="enum_inventory_view_mode_all">全部( A)</string>
+    <string name="enum_inventory_view_mode_all">全部</string>
     <string name="enum_inventory_view_mode_recent">近期</string>
     <string name="enum_link_service_web">网页</string>
     <string name="enum_local_chat_range_say_placeholder">在本地聊天中发言…</string>
@@ -1011,9 +1011,9 @@
     <string name="social_info_add_to_client_side_ao">添加到客户端- Side AO…</string>
     <string name="social_info_add_to_outfit">添加到 Outfit</string>
     <string name="social_info_add_to_outfit_desc">添加可穿戴和附件而不去掉当前装束</string>
-    <string name="social_info_all">全部( A)</string>
+    <string name="social_info_all">全部</string>
     <string name="social_info_assign_to_stand_walk_run">指派到站、走、跑、飞、坐或其他AO槽</string>
-    <string name="social_info_attach_wear_clothing_body_parts">用此文件夹替换当前服装附件( A)</string>
+    <string name="social_info_attach_wear_clothing_body_parts">用此文件夹替换当前服装与附件</string>
     <string name="social_info_attached_badge">已附着</string>
     <string name="social_info_back_to_groups">返回群组列表</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · 当前文件夹</string>
@@ -1052,10 +1052,10 @@
     <string name="social_info_empty_lost_and_found_2">清空失物招领</string>
     <string name="social_info_empty_lost_and_found_3">清空失物招领…</string>
     <string name="social_info_empty_trash">空回收站吗 ?</string>
-    <string name="social_info_empty_trash_2">空回收站( E)</string>
+    <string name="social_info_empty_trash_2">清空回收站</string>
     <string name="social_info_empty_trash_3">空回收站…</string>
     <string name="social_info_export_ics">导出.ics</string>
-    <string name="social_info_filter_all">全部( A)</string>
+    <string name="social_info_filter_all">全部</string>
     <string name="social_info_filter_destination_folders">过滤目标文件夹</string>
     <string name="social_info_filter_destination_folders_2">过滤目标文件夹…</string>
     <string name="social_info_folder_actions">文件夹操作</string>
@@ -1112,7 +1112,7 @@
     <string name="social_info_notice_parcel_eep_failed">地块 EEP 更新失败。</string>
     <string name="social_info_notice_restored_env">已恢复共享区域/地块环境。</string>
     <string name="social_info_notice_restored_item">已将“%1$s”恢复到 %2$s。</string>
-    <string name="social_info_open_theme_layout_studio">打开主题布局工作室( B)</string>
+    <string name="social_info_open_theme_layout_studio">打开主题与布局工作室</string>
     <plurals name="social_info_outfit_added_items">
         <item quantity="other">已从“%2$s”添加 %1$d 件装扮。</item>
     </plurals>
@@ -1137,7 +1137,7 @@
     <string name="social_info_remove_from_current_outfit">从当前装束中脱下</string>
     <string name="social_info_remove_from_current_outfit_desc">脱下此文件夹中已穿戴的衣物、附件和手势</string>
     <string name="social_info_remove_from_layer">从 %1$s 删除</string>
-    <string name="social_info_rename">重命名( E)</string>
+    <string name="social_info_rename">重命名</string>
     <string name="social_info_rename_folder_title">重命名文件夹</string>
     <string name="social_info_rename_item_title">重命名物品</string>
     <string name="social_info_required_body_part_cannot_be">没有替换就无法去除必需的机体部件</string>
@@ -1146,7 +1146,7 @@
     <string name="social_info_save">保存</string>
     <string name="social_info_save_attachment">保存附件</string>
     <string name="social_info_saved_to_inventory">保存到库存</string>
-    <string name="social_info_search_loaded_folders_items">搜索已装入的文件夹项目( R)…</string>
+    <string name="social_info_search_loaded_folders_items">搜索已加载的文件夹与物品…</string>
     <string name="social_info_search_results">搜索结果</string>
     <string name="social_info_set_tag">设为头衔</string>
     <string name="social_info_take_box">收回盒子</string>
@@ -1317,8 +1317,8 @@
     <string name="social_presence_and_logs_monitor">监控</string>
     <string name="social_presence_and_logs_monitoring">监控中</string>
     <string name="social_presence_and_logs_open_conversation">打开对话</string>
-    <string name="social_presence_and_logs_presence_auto_response">存在自动响应( A)</string>
-    <string name="social_presence_and_logs_presence_switch_alt">存在和切换替代( S)</string>
+    <string name="social_presence_and_logs_presence_auto_response">在线状态与自动回复</string>
+    <string name="social_presence_and_logs_presence_switch_alt">在线状态与切换备用账号</string>
     <string name="social_presence_and_logs_search_transcripts">搜索记录</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">与 Remember 一起签名, 以在此添加账户以快速切换 。</string>
     <string name="social_presence_and_logs_stored_lines">%1$s- %2$s 已储存线路</string>

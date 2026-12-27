@@ -1422,7 +1422,7 @@
     <string name="world_area_search_refresh">刷新</string>
     <string name="world_area_search_scripted">脚本</string>
     <string name="world_area_search_search_name_hover_text_owner">搜索名称 悬空文本 拥有者 UUID…</string>
-    <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象( A)</string>
+    <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象与化身</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="other">已选择 %1$d 项</item>
     </plurals>
@@ -2147,7 +2147,7 @@
     <string name="world_build_studio_pbr_alpha_cutoff">阿尔法截断</string>
     <string name="world_build_studio_pbr_alpha_mask">遮罩</string>
     <string name="world_build_studio_pbr_alpha_opaque">不透明</string>
-    <string name="world_build_studio_pbr_alpha_rendering">阿尔法渲染( R)</string>
+    <string name="world_build_studio_pbr_alpha_rendering">透明通道与渲染</string>
     <string name="world_build_studio_pbr_apply">应用</string>
     <string name="world_build_studio_pbr_apply_base_prompt">从库存中选择一个基质材料,或粘贴上面的基质材料UUID,以解锁PBR的超接控制.</string>
     <string name="world_build_studio_pbr_apply_material">应用材料</string>
@@ -2476,7 +2476,7 @@
     <string name="world_build_studio_twist">扭曲</string>
     <string name="world_build_studio_twist_begin">扭曲起点</string>
     <string name="world_build_studio_unlocked_status">对象已解锁</string>
-    <string name="world_build_studio_update_name_description">更新名称描述( D)</string>
+    <string name="world_build_studio_update_name_description">更新名称与描述</string>
     <string name="world_build_studio_viewport_eyedropper_cd">从 3D 视口取色</string>
     <string name="world_build_studio_viewport_eyedropper_label">视口</string>
     <string name="world_build_studio_viewport_eyedropper_unavailable">当前无法获取视口快照。</string>
@@ -2496,7 +2496,7 @@
     <string name="world_cam_section_mode">相机模式</string>
     <string name="world_cam_section_presets">角度预设</string>
     <string name="world_cam_sheet_close_cd">关闭相机控制</string>
-    <string name="world_cam_sheet_title">相机高频( H)</string>
+    <string name="world_cam_sheet_title">相机与悬停</string>
     <string name="world_cam_state_following">正在跟随 %1$s</string>
     <string name="world_cam_state_orbit">自由环绕已启用</string>
     <string name="world_cam_state_pan">镜头平移已启用</string>
@@ -3387,7 +3387,7 @@
     <string name="world_lsl_script_editor_reset">重设</string>
     <string name="world_lsl_script_editor_retry">重试</string>
     <string name="world_lsl_script_editor_running">运行</string>
-    <string name="world_lsl_script_editor_save_compile">保存编译( C)</string>
+    <string name="world_lsl_script_editor_save_compile">保存并编译</string>
     <string name="world_lsl_script_editor_saving">正在保存…</string>
     <string name="world_lsl_script_editor_signature_hint_cd">参数签名：%1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
@@ -3396,10 +3396,10 @@
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">编译失败( %1$d 错误)</item>
     </plurals>
-    <string name="world_lsl_script_editor_status_compiled_inventory">编译后保存到库存( S)</string>
-    <string name="world_lsl_script_editor_status_compiled_running">已编译的干净运行( R)</string>
+    <string name="world_lsl_script_editor_status_compiled_inventory">已编译并保存至库存</string>
+    <string name="world_lsl_script_editor_status_compiled_running">编译成功并正在运行</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">编译干净( 已停止)</string>
-    <string name="world_lsl_script_editor_status_compiling">正在编译上传脚本( U)…</string>
+    <string name="world_lsl_script_editor_status_compiling">正在编译并上传脚本…</string>
     <string name="world_lsl_script_editor_status_inventory">库存脚本 · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">已发送脚本重置</string>
     <string name="world_lsl_script_editor_status_running">· %1$s 运行中</string>
@@ -3445,7 +3445,7 @@
     <string name="world_map_friend_dismiss">开除</string>
     <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · 网格 %4$s, %5$s</string>
     <string name="world_map_friend_locating">将 %1$s 定位在地图上…</string>
-    <string name="world_map_friend_refresh">刷新( R)</string>
+    <string name="world_map_friend_refresh">刷新</string>
     <string name="world_map_friend_teleport">传送到 %1$s</string>
     <string name="world_map_friend_unavailable">%1$s已下线或没有共享地图位置.</string>
     <string name="world_map_fwd">福德语Name</string>
@@ -4501,7 +4501,7 @@
     <string name="world_shared_media_detail_face">媒体面</string>
     <string name="world_shared_media_detail_home_url">主页 URL</string>
     <string name="world_shared_media_detail_state">媒体状态</string>
-    <string name="world_shared_media_details_heading">对象和媒体细节( M)</string>
+    <string name="world_shared_media_details_heading">对象与媒体详情</string>
     <string name="world_shared_media_dismiss_banner_cd">关闭状态提示</string>
     <string name="world_shared_media_error_domain_blocked">已被媒体过滤器拦截。请在声音设置中管理允许的网站。</string>
     <string name="world_shared_media_error_domain_pending">正在等待您批准从此域名加载媒体。</string>
@@ -4679,7 +4679,7 @@
     <string name="world_sound_spatial_status_unsupported">需要支持空间音频的 Android 13 及以上版本（当前使用立体声回退）。</string>
     <string name="world_sound_state_paused">已暂停</string>
     <string name="world_sound_state_playing">正在播放</string>
-    <string name="world_sound_state_stopped">停止( E)</string>
+    <string name="world_sound_state_stopped">已停止</string>
     <string name="world_sound_stereo_test">立体声 左→右 测试</string>
     <string name="world_sound_stop_media">停止媒体</string>
     <string name="world_sound_stream_access_denied_http">流访问被拒绝 (HTTP %1$d)</string>
@@ -4945,7 +4945,7 @@
     <string name="world_world_ao_cancel">取消</string>
     <string name="world_world_ao_choose_which_locomotion_slot_this">选择此动画覆盖的哪个运动槽 :</string>
     <string name="world_world_ao_create">创建</string>
-    <string name="world_world_ao_done">完成( E)</string>
+    <string name="world_world_ao_done">完成</string>
     <string name="world_world_ao_e_g_formal_club_casual">例如,正式的、俱乐部的、临时的</string>
     <string name="world_world_ao_filter_animations">过滤动画</string>
     <string name="world_world_ao_filter_notecards">过滤便条卡</string>

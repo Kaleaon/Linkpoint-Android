@@ -1559,6 +1559,7 @@ class UiLocalizationCoverageTest {
     // Regexes intentionally kept 1:1 with tools/ci/check_xml_localization_guardrails.py.
     private val arabicHallucinatedAlifPrefixRegex = Regex("""^\s*\(أ\)""")
     private val baseLetterAPrefixRegex = Regex("""^\s*\([Aa]\)""")
+    private val hallucinatedDesktopMnemonicRegex = Regex("""[(\uFF08](?:\s+[A-Za-z]\s*|\s*[A-Za-z]\s+)[)\uFF09]""")
     private val freeSpaceOrOrbitBaseRegex = Regex("""\bfree\s+(?:orbit|storage|disk|space)\b""", RegexOption.IGNORE_CASE)
     private val headroomBaseRegex = Regex("""\bheadroom\b""", RegexOption.IGNORE_CASE)
     private val arabicEjectOrKickBaseRegex = Regex("""\b(?:eject|kick)\w*\b""", RegexOption.IGNORE_CASE)
@@ -2135,6 +2136,13 @@ class UiLocalizationCoverageTest {
             if (rule.bannedPattern.find(localizedText) != null) {
                 violations += "$localeDirName/$fileName:$resourceLabel [${rule.category}] (\"$localizedText\")"
             }
+        }
+
+        // 14. Hallucinated spaced desktop mnemonic tokens absent from base English text
+        if (hallucinatedDesktopMnemonicRegex.find(localizedText) != null &&
+            hallucinatedDesktopMnemonicRegex.find(baseText) == null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [hallucinated_desktop_mnemonic] (\"$localizedText\")"
         }
     }
 
@@ -6243,5 +6251,63 @@ class UiLocalizationCoverageTest {
         // Wi-Fi encryption warning in pt-rBR and es must have all 3 sentences.
         assertTrue(countSentences(loadString("values-pt-rBR", "strings_shell.xml", "shell_more_add_this_login_url_as")) >= 3)
         assertTrue(countSentences(loadString("values-es", "strings_shell.xml", "shell_more_add_this_login_url_as")) >= 3)
+    }
+
+    @Test
+    fun semanticQualityValidatorsFlagHallucinatedDesktopMnemonicsAndAllowMaturityAndUnitTags() {
+        val zhBadViolations = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings.xml",
+            localizedStrings = mapOf(
+                "all_mnemonic" to "全部( A)",
+                "group_mnemonic" to "组( E)",
+                "fullwidth_mnemonic" to "相机高频（ H）",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "all_mnemonic" to "All",
+                "group_mnemonic" to "Group & Everyone",
+                "fullwidth_mnemonic" to "Camera & Hover",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertTrue(zhBadViolations.any { "[hallucinated_desktop_mnemonic]" in it && "all_mnemonic" in it })
+        assertTrue(zhBadViolations.any { "[hallucinated_desktop_mnemonic]" in it && "group_mnemonic" in it })
+        assertTrue(zhBadViolations.any { "[hallucinated_desktop_mnemonic]" in it && "fullwidth_mnemonic" in it })
+
+        val zhGoodViolations = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings_commerce.xml",
+            localizedStrings = mapOf(
+                "maturity_adult" to "成人 (A)",
+                "maturity_general" to "大众 (G)",
+                "maturity_moderate" to "适度 (M)",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "maturity_adult" to "Adult (A)",
+                "maturity_general" to "General (G)",
+                "maturity_moderate" to "Moderate (M)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), zhGoodViolations)
+
+        val jaGoodViolations = findSemanticQualityViolations(
+            localeDirName = "values-ja",
+            fileName = "strings_world.xml",
+            localizedStrings = mapOf(
+                "near_clip_meters" to "ニアクリップ（m）",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "near_clip_meters" to "Near Clip (m)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), jaGoodViolations)
     }
 }
