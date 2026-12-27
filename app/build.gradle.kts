@@ -277,7 +277,7 @@ val skipNativeBuild =
 if (skipNativeBuild) {
     val blockedSkipNativeTaskPattern =
         Regex(
-            """^(?:assemble|bundle|package(?!.*Resources$)|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
+            """^(?:assemble|bundle(?!.*ClassesTo(?:Compile|Runtime)Jar$)|package(?!(?:.*Resources$|.*UnitTestForUnitTest$))|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
         )
     tasks.configureEach {
         if (blockedSkipNativeTaskPattern.containsMatchIn(name)) {
