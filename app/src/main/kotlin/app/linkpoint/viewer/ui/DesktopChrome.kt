@@ -145,6 +145,10 @@ private val DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT = 1200.dp
 private val DESKTOP_TASKBAR_CAM_HUD_RESERVE = 120.dp
 private val DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD = 48.dp
 private val DESKTOP_TASKBAR_WIDE_BREAKPOINT = 1024.dp
+private val DESKTOP_CHAT_INPUT_FLOOR_WIDTH = 140.dp
+private val DESKTOP_TASKBAR_DOCK_FLOOR_WIDTH = 160.dp
+private val DESKTOP_WIN95_START_BASE_WIDTH = 72.dp
+private val DESKTOP_WIN95_START_TEXT_GROWTH_PER_SCALE = 44.dp
 private val DESKTOP_MENU_STARGATE_READOUT_BREAKPOINT = 960.dp
 private val DESKTOP_MENU_STARGATE_MEDIUM_BREAKPOINT = 700.dp
 private val DESKTOP_MENU_STARGATE_STRIP_WIDE_WIDTH = 96.dp
@@ -200,25 +204,59 @@ internal data class DesktopTaskbarWidthCaps(
 )
 
 /**
+ * Computes the horizontal taskbar width reserve required by an optional leading Start button,
+ * Frutiger Aero Start orb, or caller-supplied `leadingContent` slot (including its trailing
+ * `Row` item spacing gap).
+ */
+internal fun resolveDesktopTaskbarLeadingControlReserve(
+    hasCustomLeadingContent: Boolean,
+    isFrutigerAero: Boolean,
+    isWin95Classic: Boolean,
+    fontScale: Float = 1f,
+    itemSpacing: Dp = 0.dp,
+): Dp {
+    val gap = itemSpacing.coerceAtLeast(0.dp)
+    return when {
+        hasCustomLeadingContent -> DESKTOP_MIN_TARGET_SIZE + gap
+
+        isFrutigerAero -> DESKTOP_MIN_TARGET_SIZE + gap
+
+        isWin95Classic ->
+            DESKTOP_WIN95_START_BASE_WIDTH +
+                ((fontScale - 1f).coerceAtLeast(0f) * DESKTOP_WIN95_START_TEXT_GROWTH_PER_SCALE.value).dp +
+                gap
+
+        else -> 0.dp
+    }
+}
+
+/**
  * Computes responsive width caps for the unweighted Nearby Chat form and dock buttons strip in
  * [DesktopTaskbar] so the weighted floater-pills strip always retains visible width while all
  * eight default dock buttons fit cleanly at `1024.dp` (including floating-margin themes such as
  * Mac Aqua whose inner width is `1000.dp`).
+ *
+ * When [leadingControlReserve] is positive (e.g. Win95 Start button, Frutiger Aero Start orb, or
+ * custom `leadingContent`), it is deducted before computing `dockMaxWidth`, and any shortfall once
+ * `dockMaxWidth` reaches its `160.dp` floor reduces `chatMaxWidth` down to the `140.dp` floor
+ * before allowing the floater-pills reserve to drop below [DESKTOP_FLOATER_PILLS_MIN_WIDTH].
  */
 internal fun resolveDesktopTaskbarWidthCaps(
     taskbarWidth: Dp,
     fontScale: Float = 1f,
     extraHorizontalInset: Dp = 0.dp,
+    leadingControlReserve: Dp = 0.dp,
 ): DesktopTaskbarWidthCaps {
     val effectiveTaskbarWidth = (taskbarWidth - extraHorizontalInset.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
-    val chatMinWidth = if (effectiveTaskbarWidth >= DESKTOP_TASKBAR_WIDE_BREAKPOINT) {
+    val normalizedLeadingReserve = leadingControlReserve.coerceAtLeast(0.dp)
+    val baseChatMinWidth = if (effectiveTaskbarWidth >= DESKTOP_TASKBAR_WIDE_BREAKPOINT) {
         DESKTOP_CHAT_INPUT_MIN_WIDTH
     } else {
-        (effectiveTaskbarWidth * 0.24f).coerceIn(140.dp, DESKTOP_CHAT_INPUT_MIN_WIDTH)
+        (effectiveTaskbarWidth * 0.24f).coerceIn(DESKTOP_CHAT_INPUT_FLOOR_WIDTH, DESKTOP_CHAT_INPUT_MIN_WIDTH)
     }
     val chatWidthRatio = DESKTOP_CHAT_INPUT_MIN_WIDTH.value / DESKTOP_TASKBAR_WIDE_BREAKPOINT.value
-    val chatMaxWidth = (effectiveTaskbarWidth * chatWidthRatio)
-        .coerceIn(160.dp, DESKTOP_CHAT_INPUT_MAX_WIDTH)
+    val baseChatMaxWidth = (effectiveTaskbarWidth * chatWidthRatio)
+        .coerceIn(DESKTOP_TASKBAR_DOCK_FLOOR_WIDTH, DESKTOP_CHAT_INPUT_MAX_WIDTH)
     val floaterPillsReserve = when {
         effectiveTaskbarWidth >= DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT -> DESKTOP_FLOATER_PILLS_WIDE_RESERVE
 
@@ -235,13 +273,20 @@ internal fun resolveDesktopTaskbarWidthCaps(
     }
     val camHudReserve = DESKTOP_TASKBAR_CAM_HUD_RESERVE +
         ((fontScale - 1f).coerceAtLeast(0f) * 60f).dp
-    val dockMaxWidth = (
-        effectiveTaskbarWidth -
-            chatMaxWidth -
-            floaterPillsReserve -
-            camHudReserve -
-            DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD
-        ).coerceAtLeast(160.dp)
+    val rawDockBudget = effectiveTaskbarWidth -
+        normalizedLeadingReserve -
+        baseChatMaxWidth -
+        floaterPillsReserve -
+        camHudReserve -
+        DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD
+    val dockShortfall = if (normalizedLeadingReserve > 0.dp) {
+        (DESKTOP_TASKBAR_DOCK_FLOOR_WIDTH - rawDockBudget).coerceAtLeast(0.dp)
+    } else {
+        0.dp
+    }
+    val chatMaxWidth = (baseChatMaxWidth - dockShortfall).coerceAtLeast(DESKTOP_CHAT_INPUT_FLOOR_WIDTH)
+    val chatMinWidth = baseChatMinWidth.coerceAtMost(chatMaxWidth)
+    val dockMaxWidth = rawDockBudget.coerceAtLeast(DESKTOP_TASKBAR_DOCK_FLOOR_WIDTH)
     return DesktopTaskbarWidthCaps(
         chatMinWidth = chatMinWidth,
         chatMaxWidth = chatMaxWidth,
@@ -1382,10 +1427,18 @@ internal fun DesktopTaskbar(
                         verticalPadding = taskbarVerticalPadding,
                     )
                     val extraCapsuleHorizontalInset = (taskbarHorizontalPadding - baseTaskbarHorizontalPadding).coerceAtLeast(0.dp) * 2
+                    val leadingControlReserve = resolveDesktopTaskbarLeadingControlReserve(
+                        hasCustomLeadingContent = leadingContent != null,
+                        isFrutigerAero = isFrutigerAero,
+                        isWin95Classic = isWin95Classic,
+                        fontScale = fontScale,
+                        itemSpacing = density.listSpacing,
+                    )
                     val widthCaps = resolveDesktopTaskbarWidthCaps(
                         taskbarWidth = maxWidth,
                         fontScale = fontScale,
                         extraHorizontalInset = extraCapsuleHorizontalInset,
+                        leadingControlReserve = leadingControlReserve,
                     )
                     Row(
                         modifier = Modifier
@@ -1473,18 +1526,35 @@ internal fun DesktopTaskbar(
                             )
                         }
 
+                        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                        val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
+                        val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
+                        val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
+                            colorScheme = cs,
+                            look = look,
+                            surfaceTreatment = state.look.surfaceTreatment,
+                            fadeColor = barContainerColor,
+                            glassEnabled = glassEnabled,
+                        )
+
                         // 2. Open & minimized floater window pills
                         val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                         val openFloaters = remember(desktop.floaters) {
                             desktop.floaters.filter { it.isOpen }
                         }
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(rememberScrollState())
-                                .testTag("desktop_taskbar_floater_pills"),
-                            verticalAlignment = Alignment.CenterVertically,
+                        DesktopTaskbarOverflowStrip(
+                            containerModifier = Modifier.weight(1f),
+                            fillStripWidth = true,
                             horizontalArrangement = dockHorizontalArrangement,
+                            isRtl = isRtl,
+                            useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                            dividerColor = cs.outline,
+                            ruleWidth = overflowRuleWidth,
+                            chevronTint = overflowChevronTint,
+                            barContainerColor = barContainerColor,
+                            stripTestTag = "desktop_taskbar_floater_pills",
+                            startChevronTestTag = "desktop_taskbar_floater_pills_overflow_start",
+                            endChevronTestTag = "desktop_taskbar_floater_pills_overflow_end",
                         ) {
                             openFloaters.forEach { floater ->
                                 val stateKey = when {
@@ -1544,124 +1614,146 @@ internal fun DesktopTaskbar(
                         }
 
                         // 4. 8 default dock buttons from the 12-item CBTN palette
-                        val dockScrollState = rememberScrollState()
-                        val canScrollDockBackward by remember(dockScrollState) {
-                            derivedStateOf { dockScrollState.canScrollBackward }
-                        }
-                        val canScrollDockForward by remember(dockScrollState) {
-                            derivedStateOf { dockScrollState.canScrollForward }
-                        }
-                        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                        val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
-                        val dockOverflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
-                        val dockOverflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
-                            colorScheme = cs,
-                            look = look,
-                            surfaceTreatment = state.look.surfaceTreatment,
-                            fadeColor = barContainerColor,
-                            glassEnabled = glassEnabled,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .widthIn(max = widthCaps.dockMaxWidth)
-                                .desktopDockFlatOverflowEdgeDividers(
-                                    showStart = canScrollDockBackward,
-                                    showEnd = canScrollDockForward,
-                                    enabled = useFlatWireframeOverflowChrome,
-                                    dividerColor = cs.outline,
-                                    dividerWidth = dockOverflowRuleWidth,
-                                ),
-                            contentAlignment = Alignment.CenterStart,
+                        DesktopTaskbarOverflowStrip(
+                            containerModifier = Modifier.widthIn(max = widthCaps.dockMaxWidth),
+                            fillStripWidth = false,
+                            horizontalArrangement = dockHorizontalArrangement,
+                            isRtl = isRtl,
+                            useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                            dividerColor = cs.outline,
+                            ruleWidth = overflowRuleWidth,
+                            chevronTint = overflowChevronTint,
+                            barContainerColor = barContainerColor,
+                            stripTestTag = "desktop_taskbar_dock_buttons",
+                            startChevronTestTag = "desktop_taskbar_dock_overflow_start",
+                            endChevronTestTag = "desktop_taskbar_dock_overflow_end",
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .desktopDockEdgeFadeMask(
-                                        showStart = canScrollDockBackward,
-                                        showEnd = canScrollDockForward,
-                                        useFlatWireframeChrome = useFlatWireframeOverflowChrome,
+                            desktop.dockButtons.forEach { btn ->
+                                val dockSound = resolveDesktopDockButtonSound(
+                                    buttonId = btn.id,
+                                    isDesktopFloatersMode = isDesktopFloatersMode,
+                                )
+                                DesktopTaskbarToggleButton(
+                                    accessibleLabel = stringResource(btn.id.contentDescriptionRes),
+                                    active = btn.active,
+                                    enabled = btn.enabled,
+                                    onClick = { desktop.onDockButtonClick(btn.id) },
+                                    shape = controlShape,
+                                    activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
+                                    sound = dockSound,
+                                    modifier = Modifier
+                                        .linkpointBringIntoViewOnFocus()
+                                        .testTag("desktop_dock_btn_${btn.id.id}"),
+                                ) { contentColor ->
+                                    Text(
+                                        text = stringResource(btn.id.labelRes),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = look.monoFontFamily,
+                                            fontSize = metadataFontSize(10.sp),
+                                            lineHeight = metadataLineHeight(10.sp, 14.sp),
+                                        ),
+                                        fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
+                                        color = contentColor,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                    .horizontalScroll(dockScrollState)
-                                    .testTag("desktop_taskbar_dock_buttons"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = dockHorizontalArrangement,
-                            ) {
-                                desktop.dockButtons.forEach { btn ->
-                                    val dockSound = resolveDesktopDockButtonSound(
-                                        buttonId = btn.id,
-                                        isDesktopFloatersMode = isDesktopFloatersMode,
-                                    )
-                                    DesktopTaskbarToggleButton(
-                                        accessibleLabel = stringResource(btn.id.contentDescriptionRes),
-                                        active = btn.active,
-                                        enabled = btn.enabled,
-                                        onClick = { desktop.onDockButtonClick(btn.id) },
-                                        shape = controlShape,
-                                        activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
-                                        sound = dockSound,
-                                        modifier = Modifier
-                                            .linkpointBringIntoViewOnFocus()
-                                            .testTag("desktop_dock_btn_${btn.id.id}"),
-                                    ) { contentColor ->
-                                        Text(
-                                            text = stringResource(btn.id.labelRes),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = look.monoFontFamily,
-                                                fontSize = metadataFontSize(10.sp),
-                                                lineHeight = metadataLineHeight(10.sp, 14.sp),
-                                            ),
-                                            fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
-                                            color = contentColor,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
                                 }
-                            }
-                            if (canScrollDockBackward) {
-                                Icon(
-                                    imageVector = if (isRtl) LinkpointIcons.Nav.ChevronRight else LinkpointIcons.Nav.ChevronLeft,
-                                    contentDescription = null,
-                                    tint = dockOverflowChevronTint,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .then(
-                                            if (useFlatWireframeOverflowChrome) {
-                                                Modifier
-                                                    .padding(start = dockOverflowRuleWidth)
-                                                    .background(barContainerColor.copy(alpha = 1f))
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .size(14.dp)
-                                        .testTag("desktop_taskbar_dock_overflow_start"),
-                                )
-                            }
-                            if (canScrollDockForward) {
-                                Icon(
-                                    imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
-                                    contentDescription = null,
-                                    tint = dockOverflowChevronTint,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .then(
-                                            if (useFlatWireframeOverflowChrome) {
-                                                Modifier
-                                                    .padding(end = dockOverflowRuleWidth)
-                                                    .background(barContainerColor.copy(alpha = 1f))
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .size(14.dp)
-                                        .testTag("desktop_taskbar_dock_overflow_end"),
-                                )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DesktopTaskbarOverflowStrip(
+    containerModifier: Modifier,
+    fillStripWidth: Boolean,
+    horizontalArrangement: Arrangement.Horizontal,
+    isRtl: Boolean,
+    useFlatWireframeOverflowChrome: Boolean,
+    dividerColor: Color,
+    ruleWidth: Dp,
+    chevronTint: Color,
+    barContainerColor: Color,
+    stripTestTag: String,
+    startChevronTestTag: String,
+    endChevronTestTag: String,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val scrollState = rememberScrollState()
+    val canScrollBackward by remember(scrollState) {
+        derivedStateOf { scrollState.canScrollBackward }
+    }
+    val canScrollForward by remember(scrollState) {
+        derivedStateOf { scrollState.canScrollForward }
+    }
+    Box(
+        modifier = containerModifier.desktopDockFlatOverflowEdgeDividers(
+            showStart = canScrollBackward,
+            showEnd = canScrollForward,
+            enabled = useFlatWireframeOverflowChrome,
+            dividerColor = dividerColor,
+            dividerWidth = ruleWidth,
+        ),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            modifier = Modifier
+                .then(if (fillStripWidth) Modifier.fillMaxWidth() else Modifier)
+                .desktopDockEdgeFadeMask(
+                    showStart = canScrollBackward,
+                    showEnd = canScrollForward,
+                    useFlatWireframeChrome = useFlatWireframeOverflowChrome,
+                )
+                .horizontalScroll(scrollState)
+                .testTag(stripTestTag),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = horizontalArrangement,
+            content = content,
+        )
+        if (canScrollBackward) {
+            Icon(
+                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronRight else LinkpointIcons.Nav.ChevronLeft,
+                contentDescription = null,
+                tint = chevronTint,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .then(
+                        if (useFlatWireframeOverflowChrome) {
+                            Modifier
+                                .padding(start = ruleWidth)
+                                .background(barContainerColor.copy(alpha = 1f))
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .size(14.dp)
+                    .testTag(startChevronTestTag),
+            )
+        }
+        if (canScrollForward) {
+            Icon(
+                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
+                contentDescription = null,
+                tint = chevronTint,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .then(
+                        if (useFlatWireframeOverflowChrome) {
+                            Modifier
+                                .padding(end = ruleWidth)
+                                .background(barContainerColor.copy(alpha = 1f))
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .size(14.dp)
+                    .testTag(endChevronTestTag),
+            )
         }
     }
 }
