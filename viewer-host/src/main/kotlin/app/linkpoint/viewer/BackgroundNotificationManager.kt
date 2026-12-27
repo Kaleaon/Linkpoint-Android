@@ -62,28 +62,6 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
-/** Per-category Android notification channel revision and custom tone URI configuration. */
-data class BackgroundNotificationChannelConfig(
-    val revision: Int = 1,
-    val toneUri: String? = null,
-) {
-    val normalizedRevision: Int get() = revision.coerceAtLeast(1)
-}
-
-/**
- * Builds a [BackgroundNotificationChannelConfig] provider backed by persisted [Prefs] channel
- * revisions and tone URIs so cold-start and background callers stay in sync without initializing
- * [ViewerHost].
- */
-fun backgroundNotificationChannelConfigProvider(
-    prefs: Prefs,
-): (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig = { channel ->
-    BackgroundNotificationChannelConfig(
-        revision = prefs.notificationChannelRevision(channel.channelId),
-        toneUri = prefs.notificationToneUri(channel.channelId),
-    )
-}
-
 /** Deep-link target destinations encoded into background notification [PendingIntent]s. */
 enum class NotificationDestination(val wireValue: String) {
     PRIVATE_IM("private_im"),
@@ -1613,6 +1591,7 @@ class BackgroundNotificationManager constructor(
     private val isPrivacyShieldActive: () -> Boolean = { false },
     private val canShowNames: () -> Boolean = { true },
     private val canSendIm: (UUID?) -> Boolean = { true },
+    private val canReceiveIm: (UUID?) -> Boolean = { true },
     private val canShowLocation: () -> Boolean = { true },
     private val chatFlow: StateFlow<List<ChatEntry>> = session.chat,
     private val reconnectRestoreWatermarkFlow: StateFlow<ReconnectRestoreWatermark> =
@@ -1666,6 +1645,7 @@ class BackgroundNotificationManager constructor(
         isPrivacyShieldActive: () -> Boolean = { false },
         canShowNames: () -> Boolean = { true },
         canSendIm: (UUID?) -> Boolean = { true },
+        canReceiveIm: (UUID?) -> Boolean = { true },
         canShowLocation: () -> Boolean = { true },
         beforeInitialChannelRegistration: (() -> Unit)? = null,
         notifyVipFriendIm: StateFlow<Boolean> = MutableStateFlow(true),
@@ -1710,6 +1690,7 @@ class BackgroundNotificationManager constructor(
         isPrivacyShieldActive = isPrivacyShieldActive,
         canShowNames = canShowNames,
         canSendIm = canSendIm,
+        canReceiveIm = canReceiveIm,
         canShowLocation = canShowLocation,
         beforeInitialChannelRegistration = beforeInitialChannelRegistration,
         notifyVipFriendIm = notifyVipFriendIm,
@@ -2259,6 +2240,7 @@ class BackgroundNotificationManager constructor(
         val fromSelf = session.selfId != null && entry.fromId == session.selfId
         when (entry.kind) {
             ChatKind.IM -> {
+                if (!shouldAllowIncomingImNotification(entry.fromId ?: entry.sessionId, entry.fromName, canReceiveIm)) return
                 if (isVipIm) {
                     if (!isKeywordMatch && !notifyVipFriendIm.value) return
                 } else {
@@ -2378,6 +2360,7 @@ class BackgroundNotificationManager constructor(
         if (appInForeground.value || session.doNotDisturb.value) return
         val senderId = entry.fromId
         if (senderId != null && senderId in mutedIdsProvider()) return
+        if (!shouldAllowIncomingGroupOrConferenceNotification(sessionId, senderId, entry.fromName, canReceiveIm)) return
         val classification = AlertEventClassifier.classifyConferenceChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
         val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
         if (!isKeywordMatch && !notifyPrivateIm.value) return
@@ -2431,6 +2414,7 @@ class BackgroundNotificationManager constructor(
         if (isGroupMuted(groupId)) return
         val senderId = entry.fromId
         if (senderId != null && senderId in mutedIdsProvider()) return
+        if (!shouldAllowIncomingGroupOrConferenceNotification(groupId, senderId, entry.fromName, canReceiveIm)) return
         val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
         val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
         if (!isKeywordMatch && !notifyGroupChat.value) return

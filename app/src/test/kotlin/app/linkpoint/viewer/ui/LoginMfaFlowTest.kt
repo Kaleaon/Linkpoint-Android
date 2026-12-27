@@ -433,8 +433,16 @@ class LoginMfaFlowTest {
 
     @Test
     fun loginScreenStreamlinesTopBarBugReportButtonAndInlineHelpers() {
-        val direct = File("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
-        val loginSrc = (if (direct.exists()) direct else File("app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")).readText()
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+        ).joinToString("\n") { name ->
+            val direct = File("src/main/kotlin/app/linkpoint/viewer/ui/$name")
+            (if (direct.exists()) direct else File("app/src/main/kotlin/app/linkpoint/viewer/ui/$name")).readText()
+        }
 
         assertFalse("Top bar must not render login_mcp_button", loginSrc.contains("login_mcp_button"))
         assertTrue("StartupOverlay.MCP_AGENT navigation must remain supported", loginSrc.contains("StartupOverlay.MCP_AGENT"))

@@ -347,7 +347,7 @@ private fun Prefs.decodeRlvaTrustPolicy(raw: String?): RlvaTrustPolicy {
     if (parts.size < 3) {
         return RlvaTrustPolicy.forPreset(preset)
     }
-    val allowNonOwner = parts[1].trim() == "1" || parts[1].trim().equals("true", ignoreCase = true)
+    val allowNonOwner = preset == RlvaTrustPreset.FURNITURE_SAFE && (parts[1].trim() == "1" || parts[1].trim().equals("true", ignoreCase = true))
     val categoriesPart = parts[2].trim()
     val categories = if (categoriesPart.isEmpty()) {
         emptySet()

@@ -114,6 +114,7 @@ import app.linkpoint.viewer.data.notifyWorldAlerts
 import app.linkpoint.viewer.data.performanceMonitorEnabled
 import app.linkpoint.viewer.data.playTypingAnimation
 import app.linkpoint.viewer.data.predictiveTexturePreloading
+import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.quickTouchEnabled
 import app.linkpoint.viewer.data.radarAlertChatRange
 import app.linkpoint.viewer.data.radarAlertDrawDistance
@@ -328,6 +329,7 @@ class ViewerHostSettingsBackupController(
         val reloadedHudLayout = prefs.hudOverlayLayoutSettings
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
         host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
+        host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings
         val _ = host.multiHudState.setGlobalLayout(
             globalScale = reloadedHudLayout.globalScale,
             paddingH = reloadedHudLayout.horizontalPadding,

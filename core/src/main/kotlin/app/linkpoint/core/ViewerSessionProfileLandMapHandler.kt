@@ -2197,11 +2197,12 @@ internal class ViewerSessionProfileLandMapHandler(
             val t = text.trim()
             if (t.isEmpty()) return
             recordUserActivity()
-            setImTyping(toId, false)
-            val sid = Messages.imSessionId(agentId, toId)
             val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
                 ?: names[toId]?.takeIf { it.isNotBlank() }
                 ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
+            if (!RlvaImGate.checkSendImOrNotice(this, toId, resolvedPeer)) return
+            setImTyping(toId, false)
+            val sid = Messages.imSessionId(agentId, toId)
             val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
             if (chunks.isEmpty()) return
             val emittedEntryIds = HashSet<Long>(chunks.size)
@@ -2260,11 +2261,7 @@ internal class ViewerSessionProfileLandMapHandler(
             if (toId == agentId) return
             val shouldSend = synchronized(outgoingTypingLock) {
                 if (typing) {
-                    if (!typingSettingsBacking.sendImTypingIndicators) {
-                        false
-                    } else {
-                        outgoingImTypingPeers.add(toId)
-                    }
+                    if (!typingSettingsBacking.sendImTypingIndicators || !RlvaImGate.canSendIm(rlva, toId, names[toId])) false else outgoingImTypingPeers.add(toId)
                 } else {
                     outgoingImTypingPeers.remove(toId)
                 }

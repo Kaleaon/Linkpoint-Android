@@ -47,31 +47,6 @@ var Prefs.scriptDebugClearOnClose: Boolean
     get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
     set(v) = sp.edit { putBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
 
-/** Enable the Firestorm-compatible LSL preprocessor on script preview, save, and bulk recompile. */
-var Prefs.lslPreprocessorEnabled: Boolean
-    get() = sp.getBoolean(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, v) }
-
-/** Strip unreachable top-level globals and user functions during LSL preprocessing. */
-var Prefs.lslPreprocOptimizer: Boolean
-    get() = sp.getBoolean(Prefs.KEY_LSL_PREPROC_OPTIMIZER, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_LSL_PREPROC_OPTIMIZER, v) }
-
-/** Enable Firestorm-compatible `switch()` statement lowering during LSL preprocessing. */
-var Prefs.lslPreprocSwitch: Boolean
-    get() = sp.getBoolean(Prefs.KEY_LSL_PREPROC_SWITCH, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_LSL_PREPROC_SWITCH, v) }
-
-/** Enable Firestorm-compatible lazy-list (`list[idx]`, `list[idx] = val`) lowering during LSL preprocessing. */
-var Prefs.lslPreprocLazyLists: Boolean
-    get() = sp.getBoolean(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, v) }
-
-/** Optional persisted Android SAF tree URI used to resolve local `#include` files. */
-var Prefs.lslPreprocLocalIncludeUri: String
-    get() = sp.getString(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, "") ?: ""
-    set(v) = sp.edit { putString(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, v.trim()) }
-
 /** Post notifications for incoming inventory offers while backgrounded. */
 var Prefs.notifyInventoryOffers: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, true)

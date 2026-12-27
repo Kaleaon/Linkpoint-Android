@@ -84,19 +84,7 @@ class RlvaUiGatesTest {
                 File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
+            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
 
             else -> listOf(file)
         }
@@ -138,7 +126,13 @@ class RlvaUiGatesTest {
         assertTrue("PhototoolsDrawer must check canSetEnvironment()", phototools.contains("canSetEnvironment()"))
         assertTrue("PhototoolsDrawer must expose phototools_rlva_env_locked tag", phototools.contains("phototools_rlva_env_locked"))
 
-        val peopleScreens = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val peopleScreens = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { readAppSource("app/linkpoint/viewer/ui/$it") }
         assertTrue("PeopleScreens must check canShowNames()", peopleScreens.contains("canShowNames()"))
         assertTrue("PeopleScreens must check canShowLocation()", peopleScreens.contains("canShowLocation()"))
 

@@ -35,11 +35,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.getLastLogoffEpochSec
-import app.linkpoint.viewer.data.inventoryLayoutMode
-import app.linkpoint.viewer.data.inventoryLayoutModeOverride
-import app.linkpoint.viewer.data.reduceMotionEnabled
-import app.linkpoint.viewer.data.rlvaEnabled
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
@@ -1316,10 +1312,14 @@ fun InventoryScreen(
                 hasInlineErrorBanner ||
                 uiState.bulkFailureDetails.isNotEmpty()
         }
-        val leadingHeaderItemCount = if (isPipBoyTerminal || filterState.tab == InventoryTab.MARKETPLACE) {
-            0
-        } else {
-            classicInventoryLeadingHeaderItemCount(
+        val leadingHeaderItemCount = when {
+            filterState.tab == InventoryTab.MARKETPLACE -> 0
+
+            isPipBoyTerminal -> pipBoyInventoryLeadingHeaderItemCount(
+                hasQuickRecents = quickRecentItems.isNotEmpty(),
+            )
+
+            else -> classicInventoryLeadingHeaderItemCount(
                 hasStatusBanners = hasStatusBanners,
                 hasQuickRecents = quickRecentItems.isNotEmpty(),
                 scrollStickyToolbarInsideList = scrollStickyToolbarInsideList,
@@ -1435,6 +1435,7 @@ fun InventoryScreen(
                         inventoryClipboard = inventoryClipboard,
                         selectedTargets = selectedTargets,
                         bulkCaps = bulkCaps,
+                        quickRecentItems = quickRecentItems,
                         activeSubView = activeSubView,
                         clearActiveSelection = ::clearActiveSelection,
                         clearSearchAndFilters = ::clearSearchAndFilters,

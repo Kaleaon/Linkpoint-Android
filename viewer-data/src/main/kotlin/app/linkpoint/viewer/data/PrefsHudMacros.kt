@@ -30,17 +30,6 @@ fun Prefs.saveMultiHudState(
     }
 }
 
-fun Prefs.clearMultiHudState(
-    avatarId: UUID,
-    gridScope: String = activeGridCacheKey,
-) {
-    val scope = resolveGridScope(gridScope)
-    val key = multiHudStateKey(avatarId, scope)
-    sp.edit {
-        remove(key)
-    }
-}
-
 private fun Prefs.multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "${Prefs.KEY_MULTI_HUD_STATE_PREFIX}${resolvedGridScope}_$avatarId"
 
 /**
@@ -68,17 +57,6 @@ fun Prefs.saveHudTapMacros(
     }
 }
 
-fun Prefs.clearHudTapMacros(
-    avatarId: UUID,
-    gridScope: String = activeGridCacheKey,
-) {
-    val scope = resolveGridScope(gridScope)
-    val key = hudTapMacrosKey(avatarId, scope)
-    sp.edit {
-        remove(key)
-    }
-}
-
 /**
  * Saved roleplay character personas per avatar UUID, scoped per grid.
  * Encoded as a versioned bounded JSON payload via [RoleplayPersonaCodec].
@@ -101,17 +79,6 @@ fun Prefs.saveRoleplayPersonas(
     val key = roleplayPersonasKey(avatarId, scope)
     sp.edit {
         putString(key, RoleplayPersonaCodec.encode(state))
-    }
-}
-
-fun Prefs.clearRoleplayPersonas(
-    avatarId: UUID,
-    gridScope: String = activeGridCacheKey,
-) {
-    val scope = resolveGridScope(gridScope)
-    val key = roleplayPersonasKey(avatarId, scope)
-    sp.edit {
-        remove(key)
     }
 }
 
@@ -236,14 +203,6 @@ private fun Prefs.encodeChatTranslationAutoThreadIds(ids: Set<String>): String =
     .mapNotNull { it.trim().takeIf { id -> id.isNotEmpty() } }
     .sorted()
     .joinToString(",")
-
-/**
- * Persisted per-group mute and timed snooze rules (indefinite or epoch-millisecond expiry),
- * scoped per grid. Until-relog snoozes are intentionally kept in memory only.
- */
-var Prefs.groupChatMuteRules: Map<UUID, PersistedGroupSilence>
-    get() = loadGroupChatMuteRules()
-    set(v) = saveGroupChatMuteRules(v)
 
 fun Prefs.loadGroupChatMuteRules(
     gridScope: String = activeGridCacheKey,

@@ -625,12 +625,6 @@ fun Prefs.saveContactSets(
     }
 }
 
-fun Prefs.clearContactSets(accountScope: String) {
-    val safeScope = ChatLogStore.sanitizeKey(accountScope)
-    if (safeScope.isEmpty()) return
-    sp.edit { remove("${Prefs.KEY_CONTACT_SETS_V1_PREFIX}$safeScope") }
-}
-
 /** Per-account Unix epoch second when the previous session ended, or null if none recorded. */
 fun Prefs.getLastLogoffEpochSec(accountScope: String): Long? {
     val safeScope = ChatLogStore.sanitizeKey(accountScope)

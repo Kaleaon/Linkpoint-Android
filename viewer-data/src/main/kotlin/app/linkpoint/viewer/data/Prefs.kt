@@ -1632,10 +1632,6 @@ class Prefs(
             }
         }
 
-    /**
-     * Saved per-HUD scale, pan offset, and manual-hide overrides per avatar UUID, scoped per grid.
-     * Encoded as a versioned LRU-bounded JSON payload via [MultiHudStateCodec].
-     */
     // ---- Local MCP Server & Phase 1 Studio Preferences (delegated to PrefsMcpStudio.kt) ----
     var mcpEnabled: Boolean
         get() = readMcpEnabled()
@@ -1785,10 +1781,6 @@ class Prefs(
     var poseStandSelectedStance: String
         get() = sp.getString(KEY_POSE_STAND_SELECTED_STANCE, "t_pose") ?: "t_pose"
         set(v) = sp.edit { putString(KEY_POSE_STAND_SELECTED_STANCE, v) }
-
-    var cameraBookmarksJson: String
-        get() = sp.getString("phototools_camera_bookmarks_json", "[]") ?: "[]"
-        set(v) = sp.edit { putString("phototools_camera_bookmarks_json", v) }
 
     var cinematicLookJson: String
         get() = sp.getString("phototools_cinematic_look_json", "") ?: ""

@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -106,6 +107,9 @@ class UpdateController(
 
     @Volatile
     private var activeDownloadFile: File? = null
+
+    @Volatile
+    private var downloadJob: Job? = null
 
     val isAutoCheckSuppressed: Boolean
         get() = autoCheckSuppressed
@@ -338,8 +342,23 @@ class UpdateController(
         }
     }
 
+    /**
+     * Cancel an in-flight download: the partial APK is deleted and the flow
+     * returns to [UpdateUiState.Available] so the user can retry, skip, or
+     * dismiss. No-op unless a download is actually running.
+     */
+    fun cancelDownload() {
+        val current = _state.value as? UpdateUiState.Downloading ?: return
+        downloadJob?.cancel()
+        downloadJob = null
+        activeDownloadFile?.let { partial -> val _ = runCatching { partial.delete() } }
+        activeDownloadFile = null
+        _state.value = UpdateUiState.Available(current.release, currentVersion().versionName)
+    }
+
     /** Download + verify the release APK, then ask before installing it. */
     fun downloadAndInstall(release: ReleaseInfo) {
+        if (_state.value is UpdateUiState.Downloading) return
         clearNotificationState()
         val asset =
             release.apk ?: run {
@@ -351,7 +370,7 @@ class UpdateController(
                 return
             }
         _state.value = UpdateUiState.Downloading(release, 0L, asset.sizeBytes)
-        val _ = scope.launch {
+        downloadJob = scope.launch {
             val dir = updatesDir()
             val dest =
                 runCatching {
@@ -390,7 +409,7 @@ class UpdateController(
                 try {
                     checker.download(asset, dest) { downloaded, total ->
                         val pct = if (total > 0) (downloaded * 100 / total).toInt() else 0
-                        if (pct != lastPercent) {
+                        if (pct != lastPercent && _state.value is UpdateUiState.Downloading) {
                             lastPercent = pct
                             _state.value = UpdateUiState.Downloading(release, downloaded, total)
                         }
@@ -398,6 +417,7 @@ class UpdateController(
                 } finally {
                     activeDownloadFile = null
                 }
+            downloadJob = null
             result.fold(
                 onSuccess = { file ->
                     // Signer gate (TeleFlip parity): the downloaded APK must
@@ -417,6 +437,11 @@ class UpdateController(
                     }
                 },
                 onFailure = { e ->
+                    // A user cancel already moved the state back to Available;
+                    // never overwrite it with a failure notice.
+                    if (e is CancellationException || _state.value !is UpdateUiState.Downloading) {
+                        return@fold
+                    }
                     val detail =
                         (e as? UpdateDownloadException)?.let { downloadDetail(it.kind) }
                             ?: e.message
