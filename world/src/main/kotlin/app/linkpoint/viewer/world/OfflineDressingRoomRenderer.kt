@@ -26,6 +26,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -580,6 +581,8 @@ data class OfflineClassicBodyFaceDecision(
     val textureId: UUID?,
     val masked: Boolean,
     val cutoff: Float,
+    val shader: WorldRenderOptimization.FilamentFaceShader = WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+    val useSubsurface: Boolean = false,
 )
 
 fun resolveOfflineClassicBodyFace(
@@ -588,6 +591,10 @@ fun resolveOfflineClassicBodyFace(
     appearance: AvatarAppearanceState?,
     avatarObjectTextures: TextureEntry?,
     decodedTextures: Map<UUID, TextureData>,
+    faceIndex: Int = AvatarBodyMesh.FACE_UPPER,
+    allowLit: Boolean = true,
+    allowOpaqueSubsurface: Boolean = false,
+    allowMaskedSubsurface: Boolean = false,
 ): OfflineClassicBodyFaceDecision {
     if (isBomHidden) {
         return OfflineClassicBodyFaceDecision(
@@ -595,6 +602,8 @@ fun resolveOfflineClassicBodyFace(
             textureId = null,
             masked = false,
             cutoff = CLASSIC_ALPHA_MASK_CUTOFF,
+            shader = WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+            useSubsurface = false,
         )
     }
     val resolved = AvatarAppearanceResolver.resolveTexture(
@@ -608,6 +617,8 @@ fun resolveOfflineClassicBodyFace(
             textureId = null,
             masked = false,
             cutoff = CLASSIC_ALPHA_MASK_CUTOFF,
+            shader = WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+            useSubsurface = false,
         )
     }
     val texData = resolved.textureId?.let { decodedTextures[it] }
@@ -617,14 +628,43 @@ fun resolveOfflineClassicBodyFace(
             textureId = null,
             masked = false,
             cutoff = CLASSIC_ALPHA_MASK_CUTOFF,
+            shader = WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+            useSubsurface = false,
         )
     }
+    val masked = texData?.hasAlpha == true
+    val shader = when {
+        allowLit && masked -> WorldRenderOptimization.FilamentFaceShader.MASKED_LIT
+        allowLit -> WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT
+        masked -> WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK
+        else -> WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE
+    }
+    val useSubsurface = allowLit &&
+        isClassicAvatarSkinFace(faceIndex) &&
+        if (masked) allowMaskedSubsurface else allowOpaqueSubsurface
     return OfflineClassicBodyFaceDecision(
         skip = false,
         textureId = resolved.textureId,
-        masked = texData?.hasAlpha == true,
+        masked = masked,
         cutoff = CLASSIC_ALPHA_MASK_CUTOFF,
+        shader = shader,
+        useSubsurface = useSubsurface,
     )
+}
+
+/**
+ * Marks the offline dressing room scheduler dirty when the studio lighting preset changes.
+ * On hardware-lit backends only Filament lights need updating; on unlit software fallbacks the
+ * scene must also rebuild so unlit face materials re-bake the new lighting struct.
+ */
+internal fun markOfflineLightingPresetDirty(
+    frameScheduler: DressingRoomFrameScheduler,
+    litMaterialSupported: Boolean,
+) {
+    frameScheduler.markLightingDirty()
+    if (!litMaterialSupported) {
+        frameScheduler.markSceneDirty()
+    }
 }
 
 /**
@@ -1642,7 +1682,7 @@ class OfflineDressingRoomRenderer(
     override fun setLightingPreset(preset: DressingRoomLightingPreset) {
         if (lightingPreset == preset) return
         lightingPreset = preset
-        frameScheduler.markLightingDirty()
+        markOfflineLightingPresetDirty(frameScheduler, litMaterialSupported)
     }
 
     /**
@@ -2021,9 +2061,18 @@ class OfflineDressingRoomRenderer(
             isRiggedLookup = isRiggedLookup,
         )
 
-        // 1. Classic system avatar body faces (respecting BoM hiding and classic alpha wearables).
+        // 1. Classic system avatar body faces (respecting BoM hiding, classic alpha wearables, and lit skin shading).
         val bodyFaces = avatarRenderer.buildAvatarBodyFaces(hydrated.avatarLocalId, fallbackScaleZ)
         val bodyTransform = composeTrsMatrix(Vec3.ZERO, Quat.IDENTITY, 1f)
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val allowOpaqueSubsurface = WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+            tierPolicy = tierPolicy,
+            materialReady = mats.isAvatarSkinSssReady,
+        )
+        val allowMaskedSubsurface = WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+            tierPolicy = tierPolicy,
+            materialReady = mats.isAvatarSkinSssMaskReady,
+        )
         bodyFaces.forEachIndexed { faceIdx, gpuFace ->
             val bakedSlot = AvatarBodyMesh.FACE_TO_BAKED_SLOT.getOrNull(faceIdx)
             val isBomHidden = bakedSlot != null && avatarRenderer.isClassicSlotHidden(hydrated.avatarLocalId, bakedSlot)
@@ -2037,30 +2086,82 @@ class OfflineDressingRoomRenderer(
                 appearance = appearance,
                 avatarObjectTextures = avatarObj.textures,
                 decodedTextures = decodedTextures,
+                faceIndex = faceIdx,
+                allowLit = litMaterialSupported,
+                allowOpaqueSubsurface = allowOpaqueSubsurface,
+                allowMaskedSubsurface = allowMaskedSubsurface,
             )
             if (decision.skip) {
                 gpuFace.destroy(engine)
                 return@forEachIndexed
             }
             val gpuTex = decision.textureId?.let { uploadedTextures.colorTexture(it) }
-            val mi = mats.face(
-                app = DEFAULT_FACE_APPEARANCE,
-                texture = gpuTex,
-                blend = false,
-                light = lighting,
-                doubleSided = false,
-                outputLinear = postProcessingSupported,
-                masked = decision.masked,
-                cutoff = decision.cutoff,
-                baseTextureRequiresShaderSrgbDecode = uploadedTextures.colorRequiresShaderSrgbDecode,
-            )
+            val baseNeedsSrgbDecode = gpuTex != null && uploadedTextures.colorRequiresShaderSrgbDecode
+            val mi = when (decision.shader) {
+                WorldRenderOptimization.FilamentFaceShader.HIDDEN -> {
+                    gpuFace.destroy(engine)
+                    return@forEachIndexed
+                }
+
+                WorldRenderOptimization.FilamentFaceShader.MASKED_LIT -> if (decision.useSubsurface) {
+                    mats.faceAvatarSkinSubsurfaceMasked(
+                        app = DEFAULT_FACE_APPEARANCE,
+                        texture = gpuTex,
+                        pbr = LitMaterial.AVATAR_SKIN_PBR,
+                        cutoff = decision.cutoff,
+                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    )
+                } else {
+                    mats.faceLitMasked(
+                        app = DEFAULT_FACE_APPEARANCE,
+                        texture = gpuTex,
+                        pbr = LitMaterial.AVATAR_SKIN_PBR,
+                        cutoff = decision.cutoff,
+                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    )
+                }
+
+                WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT -> if (decision.useSubsurface) {
+                    mats.faceAvatarSkinSubsurface(
+                        app = DEFAULT_FACE_APPEARANCE,
+                        texture = gpuTex,
+                        pbr = LitMaterial.AVATAR_SKIN_PBR,
+                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    )
+                } else {
+                    mats.faceLit(
+                        app = DEFAULT_FACE_APPEARANCE,
+                        texture = gpuTex,
+                        pbr = LitMaterial.AVATAR_SKIN_PBR,
+                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    )
+                }
+
+                WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+                WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+                WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+                WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+                WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+                -> mats.face(
+                    app = DEFAULT_FACE_APPEARANCE,
+                    texture = gpuTex,
+                    blend = false,
+                    light = lighting,
+                    doubleSided = false,
+                    outputLinear = postProcessingSupported,
+                    masked = decision.masked,
+                    cutoff = decision.cutoff,
+                    baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                )
+            }
+            val shadowFlags = resolveStudioFaceShadowFlags(decision.shader)
             addRenderableFace(
                 sc = sc,
                 gpuFace = gpuFace,
                 mi = mi,
                 transform = bodyTransform,
-                castShadows = true,
-                receiveShadows = true,
+                castShadows = shadowFlags.castShadows,
+                receiveShadows = shadowFlags.receiveShadows,
             )
         }
 
