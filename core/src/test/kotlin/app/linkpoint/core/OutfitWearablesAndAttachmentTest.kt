@@ -4079,8 +4079,8 @@ class OutfitWearablesAndAttachmentTest {
 
                 val peak = maxConcurrent.get()
                 assertTrue(
-                    "Expected concurrency in 2..${ViewerSession.GESTURE_FETCH_CONCURRENCY}, got $peak",
-                    peak in 2..ViewerSession.GESTURE_FETCH_CONCURRENCY,
+                    "Expected concurrency in 2..${GESTURE_FETCH_CONCURRENCY}, got $peak",
+                    peak in 2..GESTURE_FETCH_CONCURRENCY,
                 )
 
                 val loadedEmissions = emissions.filter { list -> list.any { it.loaded } }
@@ -4203,8 +4203,8 @@ class OutfitWearablesAndAttachmentTest {
                 assertEquals(loginGestures.map { it.first }, loaded.map { it.itemId })
                 val peak = maxConcurrent.get()
                 assertTrue(
-                    "Expected concurrency in 2..${ViewerSession.GESTURE_FETCH_CONCURRENCY}, got $peak",
-                    peak in 2..ViewerSession.GESTURE_FETCH_CONCURRENCY,
+                    "Expected concurrency in 2..${GESTURE_FETCH_CONCURRENCY}, got $peak",
+                    peak in 2..GESTURE_FETCH_CONCURRENCY,
                 )
                 assertEquals(gestureCount, requestCounts.size)
                 for ((assetId, count) in requestCounts) {

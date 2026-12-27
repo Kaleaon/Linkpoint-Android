@@ -923,7 +923,6 @@ private fun readThemeTextFromUri(context: Context, uri: Uri, maxBytes: Int): Res
  */
 @Composable
 internal fun AppearanceStudioLauncherCard(
-    currentLayoutKey: String,
     currentPaletteKey: String,
     crtEffectsEnabled: Boolean,
     onOpenStudio: () -> Unit,
@@ -937,10 +936,9 @@ internal fun AppearanceStudioLauncherCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val activePalette = Palettes.byKey(currentPaletteKey)
-    val activeLayout = LayoutPacks.byKey(currentLayoutKey)
+    val activeLayout = LocalLinkpointLayout.current
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
-    val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val highContrast = LocalHighContrastEnabled.current
     val reducedMotion = rememberReducedMotionEnabled()
@@ -1024,7 +1022,6 @@ internal fun AppearanceStudioLauncherCard(
         }
         ThemedButton(
             onClick = onOpenStudio,
-            shape = buttonShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)

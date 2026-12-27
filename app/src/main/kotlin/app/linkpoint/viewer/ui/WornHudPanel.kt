@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -65,7 +66,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -860,7 +860,10 @@ internal fun WornHudPanel(
         if (detachedHuds.isNotEmpty()) {
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Text(
-                text = "${stringResource(R.string.world_hud_detached_section).uppercase(Locale.getDefault())} (${detachedHuds.size})",
+                text = "${stringResource(R.string.world_hud_detached_section).uppercase(
+                    LocalConfiguration.current.locales.get(0)
+                        ?: LocaleFormatters.defaultLocale(),
+                )} (${detachedHuds.size})",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurfaceVariant,

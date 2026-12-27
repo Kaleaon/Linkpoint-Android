@@ -69,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LcarsCodeBadge
+import app.linkpoint.viewer.ui.components.LcarsDecorativeText
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
@@ -568,6 +569,7 @@ internal fun LcarsSplitFrameShell(
                                         endCapWidth = lcars.sweepEndCapWidth,
                                         endCapShape = look.navIndicatorShape,
                                         showSweepBar = !isWorldMode,
+                                        elbowLabelTestTag = "shell_lcars_elbow_label",
                                         modifier = Modifier
                                             .padding(
                                                 horizontal = frameHorizontalPadding,
@@ -675,6 +677,7 @@ internal fun LcarsSplitFrameShell(
                                             endCapWidth = lcars.sweepEndCapWidth,
                                             endCapShape = look.navIndicatorShape,
                                             showLeadingElbow = showLeadingElbow,
+                                            elbowLabelTestTag = "shell_lcars_elbow_label",
                                             modifier = Modifier
                                                 .padding(
                                                     horizontal = frameHorizontalPadding,
@@ -1039,7 +1042,7 @@ internal fun LcarsSplitFrameShell(
                                                                     .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_active_indicator"),
                                                             )
                                                         }
-                                                        Text(
+                                                        LcarsDecorativeText(
                                                             text = shortLabel.uppercase(activeLocale),
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
@@ -1047,6 +1050,8 @@ internal fun LcarsSplitFrameShell(
                                                             maxLines = if (railScope.fitMetrics.compressionPass > 0) 1 else 2,
                                                             softWrap = true,
                                                             overflow = TextOverflow.Ellipsis,
+                                                            testTagValue = "lcars_subview_${subViewKey.lowercase()}_${entry.id}_label",
+                                                            recordDecorativeLabel = true,
                                                             modifier = Modifier.weight(1f),
                                                         )
                                                         if (badgeLabel != null) {
@@ -1059,24 +1064,27 @@ internal fun LcarsSplitFrameShell(
                                                                     .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp)
                                                                     .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_badge"),
                                                             ) {
-                                                                Text(
+                                                                LcarsDecorativeText(
                                                                     text = badgeLabel,
                                                                     style = MaterialTheme.typography.labelSmall,
                                                                     fontWeight = FontWeight.Bold,
                                                                     color = segColors.badgeForeground,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
+                                                                    recordDecorativeLabel = true,
                                                                 )
                                                             }
                                                         }
                                                         if (!isSlimRail && entry.code.isNotBlank()) {
-                                                            Text(
+                                                            LcarsDecorativeText(
                                                                 text = entry.code,
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 fontWeight = FontWeight.Bold,
                                                                 color = segCodeColor,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis,
+                                                                testTagValue = "lcars_subview_${subViewKey.lowercase()}_${entry.id}_code",
+                                                                recordDecorativeLabel = true,
                                                             )
                                                         }
                                                     }
@@ -1103,11 +1111,13 @@ internal fun LcarsSplitFrameShell(
                                             .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                         contentAlignment = Alignment.BottomEnd,
                                     ) {
-                                        Text(
+                                        LcarsDecorativeText(
                                             text = stringResource(R.string.shell_root_47_ok),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = lcarsColors.lowerSpineForeground,
+                                            testTagValue = "shell_lcars_lower_spine_terminator",
+                                            recordDecorativeLabel = true,
                                         )
                                     }
                                 } else if (terminatorHeight > 0.dp) {

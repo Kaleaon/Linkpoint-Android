@@ -73,10 +73,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,6 +109,8 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
+import app.linkpoint.viewer.ui.components.LcarsDecorativeText
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -992,11 +996,13 @@ internal fun FloaterWindowFrame(
                                     .clip(chrome.elbowBadge.shape)
                                     .background(chrome.elbowBadge.background, chrome.elbowBadge.shape)
                                     .padding(horizontal = elbowBadgeHorizontalPadding)
-                                    .semantics(mergeDescendants = true) {}
-                                    .testTag("floater_elbow_badge_$panelId"),
+                                    .clearAndSetSemantics {
+                                        testTag = "floater_elbow_badge_$panelId"
+                                        this[LcarsDecorativeLabelKey] = chrome.elbowBadge.label
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
+                                LcarsDecorativeText(
                                     text = chrome.elbowBadge.label,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
