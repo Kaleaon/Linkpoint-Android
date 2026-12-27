@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.ActiveGesture
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.data.GestureTileStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -739,7 +741,11 @@ private fun CreateSoundboardPackDialog(
 internal fun WorldQuickSoundboardStripHost(
     host: ViewerHost,
     modifier: Modifier = Modifier,
+    barMinHeight: Dp = HUD_MIN_TOUCH_TARGET,
+    recessed: Boolean = false,
+    suppressed: Boolean = false,
 ) {
+    if (suppressed) return
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()
     val revision by host.gestureSoundboardStore.revision.collectAsStateWithLifecycle()
@@ -777,6 +783,8 @@ internal fun WorldQuickSoundboardStripHost(
         onHide = {
             val _ = host.gestureSoundboardStore.setQuickStripVisible(accountScope, false)
         },
+        barMinHeight = barMinHeight,
+        recessed = recessed,
         modifier = modifier,
     )
 }
@@ -788,16 +796,24 @@ internal fun WorldQuickSoundboardStrip(
     onPlayActive: (ActiveGesture) -> Unit,
     onHide: () -> Unit,
     modifier: Modifier = Modifier,
+    barMinHeight: Dp = HUD_MIN_TOUCH_TARGET,
+    recessed: Boolean = false,
 ) {
     if (gestures.isEmpty()) return
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val cs = MaterialTheme.colorScheme
+    val resolvedChipMinSize = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val surfaceColor = if (recessed) {
+        cs.hudRecessedOverlaySurface(look)
+    } else {
+        cs.hudOverlaySurface(look)
+    }
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = MaterialTheme.shapes.medium,
-        containerColor = cs.hudOverlaySurface(look),
+        containerColor = surfaceColor,
         contentColor = cs.onSurface,
         modifier = modifier
             .fillMaxWidth()
@@ -848,7 +864,7 @@ internal fun WorldQuickSoundboardStrip(
                             )
                         },
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minWidth = resolvedChipMinSize, minHeight = resolvedChipMinSize)
                             .semantics {
                                 if (isFavorite) {
                                     stateDescription = favoriteStateDescription
@@ -861,6 +877,7 @@ internal fun WorldQuickSoundboardStrip(
             ThemedIconButton(
                 onClick = onHide,
                 modifier = Modifier
+                    .defaultMinSize(minWidth = resolvedChipMinSize, minHeight = resolvedChipMinSize)
                     .minimumInteractiveComponentSize()
                     .testTag("world_quick_soundboard_hide"),
             ) {
