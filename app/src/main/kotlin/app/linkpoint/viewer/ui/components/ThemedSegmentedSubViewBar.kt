@@ -1182,7 +1182,8 @@ fun <T> ThemedSegmentedSelector(
                         )
                         val isAeroFill = !isPipBoy &&
                             segStyle == SegStyle.FILL &&
-                            look.navChrome == NavChrome.FRUTIGER_AERO
+                            look.navChrome == NavChrome.FRUTIGER_AERO &&
+                            look.surfaceTreatment == SurfaceTreatment.GLOSS
                         val segmentFillModifier = when {
                             isPipBoy -> Modifier.background(segBg)
 

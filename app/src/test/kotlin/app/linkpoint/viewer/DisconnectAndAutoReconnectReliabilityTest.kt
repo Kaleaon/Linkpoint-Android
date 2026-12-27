@@ -286,7 +286,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
         assertTrue(kickBlock.contains("if (notice.kicked)"))
         assertTrue(kickBlock.contains("userWantsConnected = false"))
         assertTrue(kickBlock.contains("autoReconnectController.cancel()"))
-        assertTrue(kickBlock.contains("stopViewerService()"))
+        assertTrue(kickBlock.contains("stopSessionForegroundService("))
 
         // Requirement 5: login() retains remember and scheduleAutoReconnect() reuses it instead of hardcoding true.
         assertTrue(hostSrc.contains("retainedRemember = remember"))

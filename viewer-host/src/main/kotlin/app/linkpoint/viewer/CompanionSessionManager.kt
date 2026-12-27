@@ -25,6 +25,7 @@ import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
+import app.linkpoint.core.trimLocalMeshes
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1043,6 +1044,7 @@ class CompanionSessionManager(
             entry.session.trimNavigationCaches(tier)
             val _ = entry.session.trimInventoryMemory(aggressive = aggressive)
             val _ = entry.session.trimLocalTextures(aggressive = aggressive)
+            val _ = entry.session.trimLocalMeshes(aggressive = aggressive)
             if (aggressive) {
                 entry.session.settingsAssets.trimMemory()
                 entry.session.scene.trimRecentAvatarAnimations()
@@ -1124,6 +1126,23 @@ class CompanionSessionManager(
                     firstEmission = false
                 } else {
                     publishSnapshot()
+                }
+            }
+        }
+
+        val _ = entry.sessionScope.launch {
+            var firstEmission = true
+            entry.session.isAgentPaused.collect {
+                if (firstEmission) {
+                    firstEmission = false
+                } else {
+                    val shouldPublish = synchronized(lock) {
+                        companions[entry.accountScope] === entry &&
+                            entry.connectionState == ConnectionState.CONNECTED
+                    }
+                    if (shouldPublish) {
+                        publishSnapshot()
+                    }
                 }
             }
         }

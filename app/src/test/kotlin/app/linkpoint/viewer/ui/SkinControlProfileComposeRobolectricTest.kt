@@ -2027,4 +2027,89 @@ class SkinControlProfileComposeRobolectricTest {
             expectedSliderThumb = 3.dp,
         )
     }
+
+    @Test
+    fun frutigerAeroControlsRenderInNormalNonGlassAndHighContrastModes() {
+        val palette = Palettes.byKey("aero")
+        var glassEnabled by mutableStateOf(true)
+        var highContrast by mutableStateOf(false)
+        var checked by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.FRUTIGER_AERO,
+                    highContrastOverride = highContrast,
+                ) {
+                    capturedLook = LocalLinkpointLook.current
+                    Column {
+                        SkinSwitchIndicator(checked = checked, enabled = true)
+                        SkinCheckboxIndicator(checked = checked, enabled = true)
+                        SkinRadioIndicator(selected = checked, enabled = true)
+                    }
+                }
+            }
+        }
+
+        val aeroTags = listOf("skin_switch_aero", "skin_checkbox_aero", "skin_radio_aero")
+
+        // 1. Normal glossed mode (glassEnabled = true, highContrast = false)
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                glassEnabled = true
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(1.dp, requireNotNull(capturedLook).controlBorderWidth)
+            for (tag in aeroTags) {
+                val node = composeRule.onNodeWithTag(tag)
+                val bounds = node.assertExists().getBoundsInRoot()
+                assertTrue("normal(checked=$state) $tag width > 0.dp", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("normal(checked=$state) $tag height > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
+            }
+        }
+
+        // 2. Non-glass fallback (glassEnabled = false, highContrast = false): opaque fill + 1.dp controlBorderWidth
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                glassEnabled = false
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(1.dp, requireNotNull(capturedLook).controlBorderWidth)
+            for (tag in aeroTags) {
+                val node = composeRule.onNodeWithTag(tag)
+                val bounds = node.assertExists().getBoundsInRoot()
+                assertTrue("non-glass(checked=$state) $tag width > 0.dp", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("non-glass(checked=$state) $tag height > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
+                val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                assertEquals("non-glass(checked=$state) $tag border width", 1.dp, widths.firstOrNull())
+            }
+        }
+
+        // 3. High-contrast mode (highContrast = true, both glassEnabled = true and false): opaque fill + 2.dp border
+        for (glass in listOf(true, false)) {
+            for (state in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    glassEnabled = glass
+                    highContrast = true
+                    checked = state
+                }
+                composeRule.waitForIdle()
+                assertEquals(2.dp, requireNotNull(capturedLook).controlBorderWidth)
+                for (tag in aeroTags) {
+                    val node = composeRule.onNodeWithTag(tag)
+                    val bounds = node.assertExists().getBoundsInRoot()
+                    assertTrue("high-contrast(glass=$glass, checked=$state) $tag width > 0.dp", (bounds.right - bounds.left) > 0.dp)
+                    assertTrue("high-contrast(glass=$glass, checked=$state) $tag height > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
+                    val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                    assertEquals("high-contrast(glass=$glass, checked=$state) $tag border width", 2.dp, widths.firstOrNull())
+                }
+            }
+        }
+    }
 }

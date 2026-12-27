@@ -981,4 +981,94 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             shouldApplySegmentedSubViewBarSurfaceTreatment(skeuomorphLook, segStyle = SegStyle.TEXT),
         )
     }
+
+    @Test
+    fun darkSharpBevelSnackbarUsesDarkGunmetalSurfaceWithRaisedBevelPolarityAndContrast() {
+        val winampPalette = Palettes.byKey("winamp_classic")
+        val winampCs = buildLinkpointColorScheme(winampPalette, LayoutPacks.WINAMP)
+        val winampExtra = buildLinkpointExtraColors(winampPalette, LayoutPacks.WINAMP)
+
+        for (highContrast in listOf(false, true)) {
+            val look = LookResolver.resolve(
+                layout = LayoutPacks.WINAMP,
+                colorScheme = winampCs,
+                extraColors = winampExtra,
+                highContrast = highContrast,
+            )
+            val style = resolveLinkpointSnackbarStyle(look = look, colorScheme = winampCs, pack = LayoutPacks.WINAMP)
+            val mode = if (highContrast) "high-contrast" else "normal"
+
+            assertEquals(
+                "WINAMP ($mode) snackbar must use surfaceContainerHigh (#222835)",
+                Color(0xFF222835),
+                style.containerColor,
+            )
+            assertEquals(
+                "WINAMP ($mode) snackbar containerColor must match colorScheme.surfaceContainerHigh",
+                winampCs.surfaceContainerHigh,
+                style.containerColor,
+            )
+
+            val bevel = resolveBevel3DColors(
+                isLight = winampPalette.light,
+                specularHighlight = ColorContrast.specularHighlightFor(winampCs),
+                surfaceBright = winampCs.surfaceBright,
+                scrim = winampCs.scrim,
+            )
+            val compositedOuterLight = bevel.outerLight.compositeOver(style.containerColor)
+            val compositedOuterDark = bevel.outerDark.compositeOver(style.containerColor)
+            val containerLum = ColorContrast.relativeLuminance(style.containerColor)
+            assertTrue(
+                "WINAMP ($mode) composited outerLight must be brighter than containerColor",
+                ColorContrast.relativeLuminance(compositedOuterLight) > containerLum,
+            )
+            assertTrue(
+                "WINAMP ($mode) composited outerDark must be darker than containerColor",
+                ColorContrast.relativeLuminance(compositedOuterDark) < containerLum,
+            )
+
+            val minFloor = if (highContrast) ColorContrast.WCAG_AAA_TEXT else ColorContrast.WCAG_AA_TEXT
+            assertTrue(
+                "WINAMP ($mode) snackbar message contrast must meet $minFloor:1",
+                ColorContrast.contrastRatio(style.contentColor, style.containerColor) >= minFloor,
+            )
+            assertTrue(
+                "WINAMP ($mode) snackbar action contrast must meet $minFloor:1",
+                ColorContrast.contrastRatio(style.actionContentColor, style.containerColor) >= minFloor,
+            )
+        }
+
+        // Fallback to surface when surfaceContainerHigh is unspecified or transparent
+        val normalWinampLook = LookResolver.resolve(LayoutPacks.WINAMP, winampCs, winampExtra)
+        val unspecifiedFallback = resolveLinkpointSnackbarStyle(
+            look = normalWinampLook,
+            colorScheme = winampCs.copy(surfaceContainerHigh = Color.Unspecified),
+            pack = LayoutPacks.WINAMP,
+        )
+        assertEquals(winampCs.surface, unspecifiedFallback.containerColor)
+        val transparentFallback = resolveLinkpointSnackbarStyle(
+            look = normalWinampLook,
+            colorScheme = winampCs.copy(surfaceContainerHigh = Color.Transparent),
+            pack = LayoutPacks.WINAMP,
+        )
+        assertEquals(winampCs.surface, transparentFallback.containerColor)
+
+        // Light sharp-bevel (WIN95 + retro_os) and non-bevel packs keep inverseSurface
+        val preservedCases = listOf(
+            Palettes.byKey("retro_os") to LayoutPacks.WIN95,
+            winampPalette to LayoutPacks.M3_EXPRESSIVE,
+            winampPalette to LayoutPacks.METRO,
+        )
+        for ((palette, pack) in preservedCases) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val style = resolveLinkpointSnackbarStyle(look = look, colorScheme = cs, pack = pack)
+            assertEquals(
+                "${palette.key} x ${pack.key} snackbar must keep inverseSurface",
+                cs.inverseSurface,
+                style.containerColor,
+            )
+        }
+    }
 }

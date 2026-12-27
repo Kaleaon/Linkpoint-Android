@@ -32,7 +32,12 @@ internal fun resolveMoreHubChromeConfig(
 ): MoreHubChromeConfig {
     val navChrome = layout.navChrome
     val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-    val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO && glassEnabled
+    val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        !look.highContrast &&
+        glassEnabled
+    val promoteAeroOpaque = look.highContrast &&
+        (navChrome == NavChrome.FRUTIGER_AERO || look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS)
     val sectionCardBorder =
         if (
             isFrosted ||
@@ -51,13 +56,22 @@ internal fun resolveMoreHubChromeConfig(
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
             isFrosted || aeroGlossActive -> Color.Transparent
-            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
+
+            look.surfaceTreatment == SurfaceTreatment.FROSTED || promoteAeroOpaque -> {
+                if (look.cardSurface != Color.Transparent) look.cardSurface.copy(alpha = 1f) else look.cardSurface
+            }
+
             else -> look.cardSurface
         },
         tileSurfaceColor = when {
             isFrosted -> look.tileSurface.copy(alpha = FROSTED_MORE_TILE_FILL_ALPHA)
+
             aeroGlossActive -> Color.Transparent
-            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
+
+            look.surfaceTreatment == SurfaceTreatment.FROSTED || promoteAeroOpaque -> {
+                if (look.tileSurface != Color.Transparent) look.tileSurface.copy(alpha = 1f) else look.tileSurface
+            }
+
             else -> look.tileSurface
         },
         sectionSurfaceColor = when {
@@ -77,9 +91,18 @@ internal fun resolveMoreHubChromeConfig(
         sectionCardBorder = sectionCardBorder,
         topRuleWidth = topRuleStyle.topRuleWidth,
         topRuleColor = if (topRuleStyle.topRuleWidth > 0.dp) topRuleStyle.ruleColor else Color.Transparent,
-        useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && glassEnabled,
+        useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS &&
+            look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+            !look.highContrast &&
+            glassEnabled,
         useAeroTileGloss = aeroGlossActive,
         profileGlossCornerRadius = layout.cornerMedium,
         tileGlossCornerRadius = layout.cornerMedium,
     )
 }
+
+internal fun resolveMoreSectionAppliesSurfaceTreatment(
+    isFrosted: Boolean,
+    navChrome: NavChrome,
+    hubChrome: MoreHubChromeConfig,
+): Boolean = !isFrosted && navChrome != NavChrome.SKEUOMORPH && !hubChrome.useAeroTileGloss

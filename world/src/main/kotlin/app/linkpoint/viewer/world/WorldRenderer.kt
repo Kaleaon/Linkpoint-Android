@@ -785,7 +785,7 @@ class WorldRenderer(
 
     protected override fun backendNearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = avatarRenderer.nearbyComplexityReports()
 
-    protected override fun drawnFaceCount(localId: Long): Int? = drawn[localId]?.faces?.size
+    protected override fun drawnFaceCount(localId: Long): Int? = drawn[localId]?.faces?.let { LlMesh.faceSlotCountOf(it) { face -> face.faceIndex } }
 
     protected override fun isDrawnRiggedAttachment(localId: Long): Boolean = drawn[localId]?.isRiggedAttachment == true
 
