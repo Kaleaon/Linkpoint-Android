@@ -196,10 +196,10 @@ class OkHttpViewerHttpProxyTest {
                             out.write(byteArrayOf(Socks5Protocol.VERSION, Socks5Protocol.REP_SUCCEEDED, 0x00, Socks5Protocol.ATYP_IPV4, 127, 0, 0, 1, 0, 0))
                             out.flush()
                             val t1 = thread(isDaemon = true) {
-                                runCatching { sock.getInputStream().copyTo(upstream.getOutputStream()) }
-                                runCatching { upstream.shutdownOutput() }
+                                val _ = runCatching { sock.getInputStream().copyTo(upstream.getOutputStream()) }
+                                val _ = runCatching { upstream.shutdownOutput() }
                             }
-                            runCatching { upstream.getInputStream().copyTo(sock.getOutputStream()) }
+                            val _ = runCatching { upstream.getInputStream().copyTo(sock.getOutputStream()) }
                             t1.join(1_000L)
                         }
                     }
