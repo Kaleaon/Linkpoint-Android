@@ -2324,7 +2324,6 @@ internal class ViewerSessionGroupNotecardHandler(
                     unsyncedWearablesSkipped = true
                     continue
                 }
-                val layerName = slot.rlvaName
                 val existingList = updatedWearables[slot].orEmpty()
                 val resolvedAssetId = item.assetId?.takeUnless { it == Messages.NULL_UUID }
                 val matchingExisting = existingList.firstOrNull { it.itemId == item.id }
@@ -2342,7 +2341,7 @@ internal class ViewerSessionGroupNotecardHandler(
                 )
                 if (!slot.allowsMultipleLayers) {
                     val replacedInSlot = existingList.map { it.itemId }.filter { it != item.id }
-                    if (!rlva.canAddOutfit(layerName) || (replacedInSlot.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+                    if (!attachmentRlvaGate.canWearWearable(slot, listOf(rawItem.id, item.id), replacedInSlot).isAllowed) {
                         rlvaBlocked = true
                         continue
                     }
@@ -2367,7 +2366,7 @@ internal class ViewerSessionGroupNotecardHandler(
                     appliedWearableEntries += slot to rawItem
                     appliedWearables += item
                 } else {
-                    if (!rlva.canAddOutfit(layerName)) {
+                    if (!attachmentRlvaGate.canWearWearable(slot, listOf(rawItem.id, item.id)).isAllowed) {
                         rlvaBlocked = true
                         continue
                     }

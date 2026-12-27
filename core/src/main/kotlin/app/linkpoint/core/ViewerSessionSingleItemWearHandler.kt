@@ -811,10 +811,13 @@ internal class ViewerSessionSingleItemWearHandler(
                 }
                 val slot = resolveWearableSlot(cofItem, inv)
                 if (slot != null) {
-                    if (!rlva.canRemoveOutfit(slot.rlvaName)) {
-                        val msg = "Removing ${slot.label} is restricted by RLVa"
-                        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot)))
-                        return OutfitActionResult.BlockedByRlva(msg)
+                    val removeDecision = attachmentRlvaGate.canRemoveWearable(
+                        slot,
+                        listOfNotNull(itemId, unwrappedId, cofItem.id, cofItem.assetId),
+                    )
+                    if (removeDecision is AttachmentRlvaGate.Decision.Blocked) {
+                        _notices.tryEmit(ViewerNotice.Error(removeDecision.reason, typedReason = removeDecision.typedReason))
+                        return OutfitActionResult.BlockedByRlva(removeDecision.reason)
                     }
                     val removedItemIds = if (slot.allowsMultipleLayers) {
                         setOfNotNull(itemId, cofItem.id, cofItem.assetId, unwrappedId)

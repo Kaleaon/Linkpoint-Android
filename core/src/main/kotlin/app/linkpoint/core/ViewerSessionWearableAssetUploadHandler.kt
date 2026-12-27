@@ -921,8 +921,19 @@ internal class ViewerSessionWearableAssetUploadHandler(
     /** Check RLVa restrictions governing shape edits and replacement. */
     private fun checkRlvaShapePermission(): String? {
         with(session) {
-            if (!rlva.canModifyOutfit() || !rlva.canAddOutfit("shape") || !rlva.canRemoveOutfit("shape")) {
-                return "Shape changes are restricted by RLVa"
+            val shapeIds = buildList {
+                wornWearables.value[WearableType.SHAPE].orEmpty().forEach { add(it.itemId) }
+                wornShapeItem()?.let { item ->
+                    add(item.id)
+                }
+            }
+            val decision = attachmentRlvaGate.canModifyWearable(WearableType.SHAPE, shapeIds)
+            if (decision is AttachmentRlvaGate.Decision.Blocked) {
+                return if (decision.typedReason == SessionNoticeReason.RlvaOutfitRestricted) {
+                    "Shape changes are restricted by RLVa"
+                } else {
+                    decision.reason
+                }
             }
             return null
         }
@@ -1303,10 +1314,13 @@ internal class ViewerSessionWearableAssetUploadHandler(
     fun canSaveWearableInPlace(wearableType: WearableType, itemId: UUID? = null): Boolean {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED || circuit == null) return false
-            if (resolveWornWearable(wearableType, itemId) == null) return false
+            val worn = resolveWornWearable(wearableType, itemId) ?: return false
             if (!canModifyWearable(wearableType, itemId)) return false
-            val layerName = wearableType.rlvaName
-            return rlva.canModifyOutfit() && rlva.canAddOutfit(layerName) && rlva.canRemoveOutfit(layerName)
+            val loadedItem = findLoadedWornItem(wearableType, itemId)
+            return attachmentRlvaGate.canModifyWearable(
+                wearableType,
+                listOfNotNull(itemId, worn.itemId, loadedItem?.id),
+            ).isAllowed
         }
     }
 
@@ -1335,11 +1349,13 @@ internal class ViewerSessionWearableAssetUploadHandler(
             if (!invItem.canModify || !wearable.permissions.isModifiable) {
                 throw IllegalStateException("\"${invItem.name}\" is no-modify. Use $saveAction instead.")
             }
-            val layerName = wearableType.rlvaName
-            if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(layerName) || !rlva.canRemoveOutfit(layerName)) {
-                val msg = "Outfit changes are restricted by RLVa"
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
-                throw IllegalStateException(msg)
+            val modifyDecision = attachmentRlvaGate.canModifyWearable(
+                wearableType,
+                listOfNotNull(itemId, worn.itemId, invItem.id),
+            )
+            if (modifyDecision is AttachmentRlvaGate.Decision.Blocked) {
+                _notices.tryEmit(ViewerNotice.Error(modifyDecision.reason, typedReason = modifyDecision.typedReason))
+                throw IllegalStateException(modifyDecision.reason)
             }
 
             val targetItemId = invItem.id
@@ -1437,12 +1453,20 @@ internal class ViewerSessionWearableAssetUploadHandler(
     ): WornWearable = with(session) {
         runSessionAppearanceSave { markTerminalState ->
             requireConnected()
-            val layerName = wearableType.rlvaName
             val existingInSlot = resolveWornWearable(wearableType, itemId)
-            if (!rlva.canAddOutfit(layerName) || (existingInSlot != null && !rlva.canRemoveOutfit(layerName))) {
-                val msg = "Outfit changes are restricted by RLVa"
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
-                throw IllegalStateException(msg)
+            val replacedItemIds = if (existingInSlot != null) {
+                listOfNotNull(existingInSlot.itemId, itemId)
+            } else {
+                emptyList()
+            }
+            val wearDecision = attachmentRlvaGate.canWearWearable(
+                slot = wearableType,
+                incomingItemIds = emptyList(),
+                replacedItemIds = replacedItemIds,
+            )
+            if (wearDecision is AttachmentRlvaGate.Decision.Blocked) {
+                _notices.tryEmit(ViewerNotice.Error(wearDecision.reason, typedReason = wearDecision.typedReason))
+                throw IllegalStateException(wearDecision.reason)
             }
 
             val cleanName = newName.trim().ifBlank { "${wearable.name.ifBlank { wearableType.label }} (Copy)" }.take(63)
