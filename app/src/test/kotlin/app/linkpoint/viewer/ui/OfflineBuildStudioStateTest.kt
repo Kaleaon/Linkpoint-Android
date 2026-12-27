@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -21,7 +23,10 @@ import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -30,6 +35,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 import java.util.UUID
 import kotlin.math.abs
 
@@ -1604,5 +1610,97 @@ class OfflineBuildStudioStateTest {
         val undone = state.undo()
         assertEquals(OfflineSceneEditKind.POSITION, undone?.kind)
         assertEquals(128f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+    }
+
+    @Test
+    fun selectFaceUpdatesSelectedFaceIndexAndNormalizesNegativeToAllFaces() {
+        val state = OfflineBuildStudioState()
+        assertEquals(OfflineBuildStudioState.ALL_FACES_INDEX, state.selectedFaceIndex)
+
+        state.selectFace(2)
+        assertEquals(2, state.selectedFaceIndex)
+
+        state.selectFace(0)
+        assertEquals(0, state.selectedFaceIndex)
+
+        state.selectFace(-3)
+        assertEquals(OfflineBuildStudioState.ALL_FACES_INDEX, state.selectedFaceIndex)
+    }
+
+    @Test
+    fun buildFallbackPrimforgeProjectPreservesPbrMaterialsResolvedLookupPbrTexturesAndNonTextureAssets() = runTest {
+        val tempDir = Files.createTempDirectory("fallback-primforge-project").toFile()
+        try {
+            val state = OfflineBuildStudioState()
+            val store = StudioLocalAssetStore(
+                projectDir = tempDir,
+                pngCodec = MinimalRgbaPngCodec,
+            )
+            val rgba = ByteArray(2 * 2 * 4) { (-1).toByte() }
+            val (primDiffuseEntry, _) = store.register(
+                displayName = "prim-diffuse.png",
+                width = 2,
+                height = 2,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+                pngBytes = ByteArray(0),
+            )
+            val (pbrBaseColorEntry, _) = store.register(
+                displayName = "pbr-base.png",
+                width = 2,
+                height = 2,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+                pngBytes = ByteArray(0),
+            )
+            val retainedMatId = UUID.randomUUID()
+            val lookupMatId = UUID.randomUUID()
+            val meshAssetId = UUID.randomUUID()
+
+            val prim = state.createPrim(OfflinePrimShapePreset.BOX)
+            val _ = state.updateFaceAppearance(prim.localId, 0) {
+                it.copy(textureId = primDiffuseEntry.id)
+            }
+            state.scene.updateObjectLocal(prim.localId) {
+                it.copy(materialIds = listOf(retainedMatId, lookupMatId))
+            }
+
+            val retainedMaterial = GltfMaterial(
+                baseColorTexture = TextureSlot(assetId = pbrBaseColorEntry.id),
+                metallicFactor = 0.8f,
+            )
+            val lookupMaterial = GltfMaterial(
+                roughnessFactor = 0.25f,
+            )
+            val meshAsset = PfsBundledAsset(
+                id = meshAssetId,
+                extension = "llmesh",
+                bytes = byteArrayOf(1, 2, 3, 4),
+                kind = PfsAssetKind.MESH,
+            )
+
+            val project = buildFallbackPrimforgeProject(
+                projectName = "FallbackParityTest",
+                state = state,
+                textureStore = store,
+                retainedPbrMaterials = mapOf(retainedMatId to retainedMaterial),
+                retainedNonTextureAssets = mapOf(meshAssetId to meshAsset),
+                baseMaterialLookup = { id -> if (id == lookupMatId) lookupMaterial else null },
+            )
+
+            assertEquals("FallbackParityTest", project.manifest.projectName)
+            assertEquals(1, project.prims.size)
+            assertEquals(setOf(retainedMatId, lookupMatId), project.pbrMaterials.keys)
+            assertEquals(retainedMaterial, project.pbrMaterials[retainedMatId])
+            assertEquals(lookupMaterial, project.pbrMaterials[lookupMatId])
+            assertTrue(project.assets.containsKey(meshAssetId))
+            assertTrue(project.assets.containsKey(primDiffuseEntry.id))
+            assertTrue(project.assets.containsKey(pbrBaseColorEntry.id))
+            assertEquals(PfsAssetKind.MESH, project.assets[meshAssetId]?.kind)
+            assertEquals(PfsAssetKind.TEXTURE, project.assets[primDiffuseEntry.id]?.kind)
+            assertEquals(PfsAssetKind.TEXTURE, project.assets[pbrBaseColorEntry.id]?.kind)
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
     }
 }
