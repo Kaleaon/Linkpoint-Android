@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.data.Prefs
@@ -19,7 +20,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 import java.util.UUID
 
 /**
@@ -29,22 +29,11 @@ import java.util.UUID
  */
 class OutboundChatQueueIntegrationTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-            File("../app/src/main/kotlin/$relativePath"),
-            File("../viewer-host/src/main/kotlin/$relativePath"),
-            File("viewer-host/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun viewerHostOwnsQueueFlushesOnConnectedAndClearsOnLogoutOrTeardown() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ViewerHost must expose session-scoped outboundChatQueue",
@@ -70,7 +59,7 @@ class OutboundChatQueueIntegrationTest {
 
     @Test
     fun viewerHostScopesQueueByGridAndAccountAndClearsOnGridTransitions() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ViewerHost.flushOutboundChatQueueOnConnect must pass currentGridKey and currentAccountId",
@@ -178,11 +167,7 @@ class OutboundChatQueueIntegrationTest {
 
     @Test
     fun chatScreenRendersQueuedBubblesWithTapToCancelAndQueuesWhileReconnecting() {
-        val chatSrc = listOf(
-            "app/linkpoint/viewer/ui/ChatScreen.kt",
-            "app/linkpoint/viewer/ui/ChatRichContent.kt",
-            "app/linkpoint/viewer/ui/GroupsChat.kt",
-        ).joinToString("\n") { readAppSource(it) }
+        val chatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "ChatScreen must collect host.outboundChatQueue.pendingMessages",
@@ -206,8 +191,8 @@ class OutboundChatQueueIntegrationTest {
 
     @Test
     fun directReplyReceiverAndPosterWireSessionScopeAndStaleSessionHandling() {
-        val receiverSrc = readAppSource("app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt")
-        val notifSrc = readAppSource("app/linkpoint/viewer/BackgroundNotificationManager.kt")
+        val receiverSrc = loadPackage("viewer-host", "app.linkpoint.viewer.notifications")
+        val notifSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ChatDirectReplyReceiver must check host.canQueueOutboundChat()",

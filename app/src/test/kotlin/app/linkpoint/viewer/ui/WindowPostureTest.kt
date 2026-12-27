@@ -10,22 +10,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowLayoutInfo
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class WindowPostureTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private class FakeFoldingFeature(
         override val state: FoldingFeature.State,
@@ -944,23 +939,23 @@ class WindowPostureTest {
 
     @Test
     fun rootAndCockpitWireWindowManagerPostureObserverAndMovableWorldViewport() {
-        val postureSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WindowPosture.kt")
+        val postureSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(postureSrc.contains("WindowInfoTracker"))
         assertTrue(postureSrc.contains("windowLayoutInfo(activity)"))
         assertTrue(postureSrc.contains("LocalWindowPosture"))
 
-        val scaffoldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/FoldableTwoPaneScaffold.kt")
+        val scaffoldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(scaffoldSrc.contains("SplitCockpitMode.TABLETOP"))
         assertTrue(scaffoldSrc.contains("SplitCockpitMode.BOOK"))
         assertTrue(scaffoldSrc.contains("posture_hinge_spacer"))
 
-        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(rootSrc.contains("LocalWindowPosture provides windowPosture"))
         assertTrue(rootSrc.contains("resolveSplitCockpitMode("))
         assertTrue(rootSrc.contains("FoldableTwoPaneScaffold("))
         assertTrue(rootSrc.contains("R.string.shell_root_open_bottom_cockpit"))
 
-        val cockpitSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt")
+        val cockpitSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(cockpitSrc.contains("LocalWindowPosture.current"))
         assertTrue(cockpitSrc.contains("R.string.shell_root_collapse_bottom_cockpit"))
         assertTrue(cockpitSrc.contains("R.string.shell_root_collapse_side_cockpit"))
