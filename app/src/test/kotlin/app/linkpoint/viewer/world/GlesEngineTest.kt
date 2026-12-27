@@ -844,7 +844,7 @@ class GlesEngineTest {
     fun glesPbrAndShadowPipelineContractsAreWiredEndToEnd() {
         val probe = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
         val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val envPasses = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val envPasses = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesShadowPasses.kt")
         val diagnostics = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesSceneDiagnostics.kt")
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
 

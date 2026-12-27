@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
@@ -142,7 +142,7 @@ class GriefGuardComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                val abuseTarget by host.abuseReportTarget.collectAsState()
+                val abuseTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
                 GriefGuardQuarantineTraySheet(
                     panicShield = GriefPanicShieldState(active = true),
                     griefGuardState = guardState,

@@ -40,7 +40,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -309,7 +308,7 @@ internal fun PhototoolsLookTabContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = preset.name,
                 selected = cinematicLook == preset.settings,
                 onClick = { host.applySavedLookPreset(preset) },
@@ -375,19 +374,19 @@ internal fun PhototoolsLookTabContent(
                 } else {
                     R.string.world_phototools_passthrough_switch_camera_rear
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(lensLabelRes),
                     onClick = onToggleCameraPassthroughLens,
                     modifier = Modifier.testTag("phototools_passthrough_switch_camera"),
                 )
                 if (cameraPassthroughState.isArCoreActive) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.world_phototools_arcore_reset_anchor),
                         onClick = onResetArCoreAnchor,
                         modifier = Modifier.testTag("phototools_arcore_reset_anchor"),
                     )
                 } else {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.world_phototools_passthrough_recenter),
                         onClick = onRecenterCameraPassthrough,
                         modifier = Modifier.testTag("phototools_passthrough_recenter"),

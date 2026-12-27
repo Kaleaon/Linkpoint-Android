@@ -2360,31 +2360,6 @@ class Prefs(
         get() = sp.getBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
         set(v) = sp.edit { putBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
 
-    /** Enable the Firestorm-compatible LSL preprocessor on script preview, save, and bulk recompile. */
-    var lslPreprocessorEnabled: Boolean
-        get() = sp.getBoolean(KEY_LSL_PREPROCESSOR_ENABLED, false)
-        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROCESSOR_ENABLED, v) }
-
-    /** Strip unreachable top-level globals and user functions during LSL preprocessing. */
-    var lslPreprocOptimizer: Boolean
-        get() = sp.getBoolean(KEY_LSL_PREPROC_OPTIMIZER, false)
-        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_OPTIMIZER, v) }
-
-    /** Enable Firestorm-compatible `switch()` statement lowering during LSL preprocessing. */
-    var lslPreprocSwitch: Boolean
-        get() = sp.getBoolean(KEY_LSL_PREPROC_SWITCH, false)
-        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_SWITCH, v) }
-
-    /** Enable Firestorm-compatible lazy-list (`list[idx]`, `list[idx] = val`) lowering during LSL preprocessing. */
-    var lslPreprocLazyLists: Boolean
-        get() = sp.getBoolean(KEY_LSL_PREPROC_LAZY_LISTS, false)
-        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_LAZY_LISTS, v) }
-
-    /** Optional persisted Android SAF tree URI used to resolve local `#include` files. */
-    var lslPreprocLocalIncludeUri: String
-        get() = sp.getString(KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, "") ?: ""
-        set(v) = sp.edit { putString(KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, v.trim()) }
-
     /** Post notifications for incoming inventory offers while backgrounded. */
     var notifyInventoryOffers: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_INVENTORY_OFFERS, true)
@@ -3188,17 +3163,6 @@ class Prefs(
         }
     }
 
-    fun clearMultiHudState(
-        avatarId: UUID,
-        gridScope: String = activeGridCacheKey,
-    ) {
-        val scope = resolveGridScope(gridScope)
-        val key = multiHudStateKey(avatarId, scope)
-        sp.edit {
-            remove(key)
-        }
-    }
-
     private fun multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_MULTI_HUD_STATE_PREFIX}${resolvedGridScope}_$avatarId"
 
     /**
@@ -3226,17 +3190,6 @@ class Prefs(
         }
     }
 
-    fun clearHudTapMacros(
-        avatarId: UUID,
-        gridScope: String = activeGridCacheKey,
-    ) {
-        val scope = resolveGridScope(gridScope)
-        val key = hudTapMacrosKey(avatarId, scope)
-        sp.edit {
-            remove(key)
-        }
-    }
-
     /**
      * Saved roleplay character personas per avatar UUID, scoped per grid.
      * Encoded as a versioned bounded JSON payload via [RoleplayPersonaCodec].
@@ -3259,17 +3212,6 @@ class Prefs(
         val key = roleplayPersonasKey(avatarId, scope)
         sp.edit {
             putString(key, RoleplayPersonaCodec.encode(state))
-        }
-    }
-
-    fun clearRoleplayPersonas(
-        avatarId: UUID,
-        gridScope: String = activeGridCacheKey,
-    ) {
-        val scope = resolveGridScope(gridScope)
-        val key = roleplayPersonasKey(avatarId, scope)
-        sp.edit {
-            remove(key)
         }
     }
 
@@ -3394,14 +3336,6 @@ class Prefs(
         .mapNotNull { it.trim().takeIf { id -> id.isNotEmpty() } }
         .sorted()
         .joinToString(",")
-
-    /**
-     * Persisted per-group mute and timed snooze rules (indefinite or epoch-millisecond expiry),
-     * scoped per grid. Until-relog snoozes are intentionally kept in memory only.
-     */
-    var groupChatMuteRules: Map<UUID, PersistedGroupSilence>
-        get() = loadGroupChatMuteRules()
-        set(v) = saveGroupChatMuteRules(v)
 
     fun loadGroupChatMuteRules(
         gridScope: String = activeGridCacheKey,
@@ -4131,12 +4065,6 @@ class Prefs(
         }
     }
 
-    fun clearContactSets(accountScope: String) {
-        val safeScope = ChatLogStore.sanitizeKey(accountScope)
-        if (safeScope.isEmpty()) return
-        sp.edit { remove("$KEY_CONTACT_SETS_V1_PREFIX$safeScope") }
-    }
-
     /** Per-account Unix epoch second when the previous session ended, or null if none recorded. */
     fun getLastLogoffEpochSec(accountScope: String): Long? {
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
@@ -4513,10 +4441,6 @@ class Prefs(
     var poseStandSelectedStance: String
         get() = sp.getString(KEY_POSE_STAND_SELECTED_STANCE, "t_pose") ?: "t_pose"
         set(v) = sp.edit { putString(KEY_POSE_STAND_SELECTED_STANCE, v) }
-
-    var cameraBookmarksJson: String
-        get() = sp.getString("phototools_camera_bookmarks_json", "[]") ?: "[]"
-        set(v) = sp.edit { putString("phototools_camera_bookmarks_json", v) }
 
     var cinematicLookJson: String
         get() = sp.getString("phototools_cinematic_look_json", "") ?: ""
