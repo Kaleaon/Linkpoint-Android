@@ -129,14 +129,16 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                         .heightIn(min = dockBarHeight)
                         .testTag("shell_lcars_bar"),
                 ) {
-                    val density = LocalLinkpointDensity.current
                     val barHorizontalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)
                     val interTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
-                    val lcarsTabHorizontalPadding = density.microSpacing
-                    val barVerticalPadding = if (isWorldMode) {
+                    val lcarsTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing
+                    val lcarsBarVerticalPadding = if (isWorldMode) {
                         LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING
                     } else {
-                        (spacingUnit * 0.45f).coerceIn(density.microSpacing, density.compactSpacing)
+                        (spacingUnit * 0.45f).coerceIn(
+                            LocalLinkpointDensity.current.microSpacing,
+                            LocalLinkpointDensity.current.compactSpacing,
+                        )
                     }
                     val lcarsTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                     val effectiveNavBarWidth = resolveLcarsEffectiveNavBarWidth(
@@ -160,7 +162,7 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                             modifier = navBarModifier,
                             contentPadding = PaddingValues(
                                 horizontal = barHorizontalPadding,
-                                vertical = barVerticalPadding,
+                                vertical = lcarsBarVerticalPadding,
                             ),
                             horizontalArrangement = Arrangement.spacedBy(interTabSpacing),
                             scrollHorizontalArrangement = Arrangement.spacedBy(interTabSpacing),

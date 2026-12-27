@@ -760,7 +760,7 @@ internal fun ManualBugReportExportActions(state: DiagnosticsSectionsState) {
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Download, contentDescription = null)
-                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.shell_bug_report_save_to_downloads))
             }
             ThemedButton(
