@@ -507,8 +507,13 @@
     <string name="hud_layout_edit_2d_banner_title">تعديل تخطيط HUD ثنائي الأبعاد</string>
     <string name="hud_layout_edit_2d_button">تعديل تخطيط HUD ثنائي الأبعاد</string>
     <string name="hud_layout_edit_2d_handle_cd">مقبض سحب %1$s في عمود الشبكة %2$d، الصف %3$d</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">لا يمكن تحريك %1$s لأسفل أكثر</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">لا يمكن تحريك %1$s لليسار أكثر</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">لا يمكن تحريك %1$s لليمين أكثر</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">لا يمكن تحريك %1$s لأعلى أكثر</string>
     <string name="hud_layout_edit_2d_nudge_down">نقل %1$s للأسفل بمقدار خلية شبكة واحدة</string>
     <string name="hud_layout_edit_2d_nudge_left">نقل %1$s لليسار بمقدار خلية شبكة واحدة</string>
+    <string name="hud_layout_edit_2d_nudge_moved">تم نقل %1$s إلى العمود %2$d، الصف %3$d في الشبكة</string>
     <string name="hud_layout_edit_2d_nudge_right">نقل %1$s لليمين بمقدار خلية شبكة واحدة</string>
     <string name="hud_layout_edit_2d_nudge_up">نقل %1$s للأعلى بمقدار خلية شبكة واحدة</string>
     <string name="hud_layout_edit_2d_reset_button">إعادة تعيين مواضع %1$s</string>
@@ -5305,6 +5310,10 @@
     <string name="world_quick_prefs_audio_section">الصوت والنغمات</string>
     <string name="world_quick_prefs_audio_ui_chimes">نغمات الواجهة</string>
     <string name="world_quick_prefs_audio_world">العالم</string>
+    <string name="world_quick_prefs_avatar_group_titles">ألقاب المجموعات</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">مؤقتًا</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">إيقاف</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">تشغيل</string>
     <string name="world_quick_prefs_avatar_nameplates">لوحات أسماء الصور الرمزية</string>
     <string name="world_quick_prefs_ban_lines_collision">عند الاصطدام</string>
     <string name="world_quick_prefs_ban_lines_hide">إخفاء</string>

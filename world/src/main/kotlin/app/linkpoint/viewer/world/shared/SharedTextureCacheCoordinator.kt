@@ -256,6 +256,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     )
 
     private val assetBytes = HashMap<TextureCacheKey, Long>()
+    private val assetHasAlpha = HashMap<TextureCacheKey, Boolean>()
     private val residentBytesById = ConcurrentHashMap<UUID, Long>()
     private val residentInfoById = ConcurrentHashMap<UUID, ResidentTextureInfo>()
     private val evictedTextureCount = java.util.concurrent.atomic.AtomicLong(0L)
@@ -371,6 +372,9 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     private fun hasAnyMediaResident(id: UUID): Boolean = mediaTextures.containsKey(MediaTextureKey(id, TextureColorSpace.SRGB)) ||
         mediaTextures.containsKey(MediaTextureKey(id, TextureColorSpace.LINEAR))
+
+    private fun hasAnyMediaResidentConcurrent(id: UUID): Boolean = residentMediaKeys.contains(MediaTextureKey(id, TextureColorSpace.SRGB)) ||
+        residentMediaKeys.contains(MediaTextureKey(id, TextureColorSpace.LINEAR))
 
     private fun isUsageCompatible(data: TextureData, requestedUsage: TextureUsage): Boolean {
         if (data.usage == requestedUsage) return true
@@ -757,6 +761,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                 uploaded = uploaded,
                 byteSize = b,
                 markUsedThisFrame = !isPrefetchTier,
+                hasAlpha = entry.data.hasAlpha,
                 width = entry.data.width,
                 height = entry.data.height,
             )
@@ -799,11 +804,17 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     /**
      * Thread-safe, lock-free lookup of whether a currently resident GPU texture for [id]
-     * contains an alpha channel, or `null` when [id] is not resident or the backend does not
-     * report alpha metadata.
+     * contains an alpha channel.
+     *
+     * Returns `null` for [FaceAppearance.NULL_ID], non-media BoM sentinels, and non-resident
+     * textures (fail-closed), `true` (or the backend-reported value) for resident media textures,
+     * and the backend-reported or decoded `hasAlpha` flag for resident asset textures. Safe to
+     * call from background culling threads.
      */
     fun peekHasAlpha(id: UUID): Boolean? {
         if (id == FaceAppearance.NULL_ID) return null
+        if (hasAnyMediaResidentConcurrent(id)) return residentHasAlphaById[id] ?: true
+        if (AvatarTextureSlots.isBomSentinel(id)) return null
         return residentHasAlphaById[id]
     }
 
@@ -811,21 +822,20 @@ class SharedTextureCacheCoordinator<T : Any>(
         var foundOpaque = false
         for (cs in TextureColorSpace.entries) {
             val media = mediaTextures[MediaTextureKey(id, cs)] ?: continue
-            when (backend.hasAlpha(media)) {
+            when (backend.hasAlpha(media) ?: true) {
                 true -> {
                     residentHasAlphaById[id] = true
                     return
                 }
 
                 false -> foundOpaque = true
-
-                null -> Unit
             }
         }
         if (!AvatarTextureSlots.isBomSentinel(id)) {
             for (variant in ASSET_KEY_VARIANTS) {
-                val tex = textures[TextureCacheKey(id, variant.colorSpace, variant.usage, variant.allowCompactRgb565)] ?: continue
-                when (backend.hasAlpha(tex)) {
+                val key = TextureCacheKey(id, variant.colorSpace, variant.usage, variant.allowCompactRgb565)
+                val tex = textures[key] ?: continue
+                when (backend.hasAlpha(tex) ?: assetHasAlpha[key]) {
                     true -> {
                         residentHasAlphaById[id] = true
                         return
@@ -885,9 +895,17 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
     }
 
-    internal fun insertResidentAssetForTest(id: UUID, texture: T, byteSize: Long) {
+    internal fun setHasAlphaForTest(id: UUID, hasAlpha: Boolean?) {
+        if (hasAlpha == null) {
+            val _ = residentHasAlphaById.remove(id)
+        } else {
+            residentHasAlphaById[id] = hasAlpha
+        }
+    }
+
+    internal fun insertResidentAssetForTest(id: UUID, texture: T, byteSize: Long, hasAlpha: Boolean? = null) {
         val key = TextureCacheKey(id, TextureColorSpace.LINEAR, TextureUsage.LINEAR_DATA, allowCompactRgb565 = true)
-        recordResident(key, texture, byteSize, markUsedThisFrame = false)
+        recordResident(key, texture, byteSize, markUsedThisFrame = false, hasAlpha = hasAlpha)
     }
 
     fun warmPreviewMip(
@@ -969,6 +987,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                 uploaded = uploaded,
                 byteSize = b,
                 markUsedThisFrame = false,
+                hasAlpha = mip.hasAlpha,
                 width = mip.width,
                 height = mip.height,
             )
@@ -1105,6 +1124,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                                     uploaded = uploadedFull,
                                     byteSize = fullBytes,
                                     markUsedThisFrame = true,
+                                    hasAlpha = fullData.hasAlpha,
                                     width = fullData.width,
                                     height = fullData.height,
                                 )
@@ -1130,6 +1150,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                     uploaded = uploaded,
                     byteSize = b,
                     markUsedThisFrame = true,
+                    hasAlpha = data.hasAlpha,
                     width = data.width,
                     height = data.height,
                 )
@@ -1164,6 +1185,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             uploaded = uploaded,
             byteSize = b,
             markUsedThisFrame = true,
+            hasAlpha = data.hasAlpha,
             width = data.width,
             height = data.height,
         )
@@ -1173,6 +1195,7 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     private fun evictResident(key: TextureCacheKey) {
         val removed = textures.remove(key) ?: return
+        val _ = assetHasAlpha.remove(key)
         val bytes = assetBytes.remove(key) ?: lru.bytesOf(LruEntryKey.Asset(key))
         adjustResidentBytes(key.id, -bytes)
         lru.remove(LruEntryKey.Asset(key))
@@ -1193,6 +1216,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         uploaded: T,
         byteSize: Long,
         markUsedThisFrame: Boolean,
+        hasAlpha: Boolean? = null,
         width: Int = 0,
         height: Int = 0,
     ) {
@@ -1200,6 +1224,12 @@ class SharedTextureCacheCoordinator<T : Any>(
         val prevBytes = assetBytes.put(key, clampedBytes) ?: 0L
         adjustResidentBytes(key.id, clampedBytes - prevBytes)
         textures[key] = uploaded
+        val resolvedAlpha = backend.hasAlpha(uploaded) ?: hasAlpha
+        if (resolvedAlpha != null) {
+            assetHasAlpha[key] = resolvedAlpha
+        } else {
+            val _ = assetHasAlpha.remove(key)
+        }
         refreshResidentHasAlpha(key.id)
         val previewMip = backend.isPreviewMip(uploaded)
         if (!previewMip) {
@@ -1246,6 +1276,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         val prevAssetBytes = assetBytes.put(key, clampedNewBytes) ?: 0L
         adjustResidentBytes(key.id, clampedNewBytes - prevAssetBytes)
         textures[key] = upgraded
+        assetHasAlpha[key] = backend.hasAlpha(upgraded) ?: fullData.hasAlpha
         refreshResidentHasAlpha(key.id)
         val upgradedPreviewMip = backend.isPreviewMip(upgraded)
         if (!upgradedPreviewMip) {
@@ -1501,6 +1532,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             is LruEntryKey.Asset -> {
                 val key = victim.key
                 val removed = textures.remove(key)
+                val _ = assetHasAlpha.remove(key)
                 val freedBytes = assetBytes.remove(key) ?: 0L
                 adjustResidentBytes(key.id, -freedBytes)
                 if (removed != null) {
@@ -1747,6 +1779,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         clearFailedEvents()
         val evicted = textures.entries.toList()
         textures.clear()
+        assetHasAlpha.clear()
         residentFullKeys.clear()
         val it = residentFullIds.iterator()
         while (it.hasNext()) {
@@ -1790,11 +1823,12 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
         textures.clear()
         assetBytes.clear()
+        assetHasAlpha.clear()
         residentBytesById.clear()
+        residentHasAlphaById.clear()
         residentInfoById.clear()
         residentFullKeys.clear()
         residentFullIds.clear()
-        residentHasAlphaById.clear()
         lru.clear()
         if (destroyBackendResources) {
             for (t in mediaTextures.values) backend.destroyOnTeardown(t)

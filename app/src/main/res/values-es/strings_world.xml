@@ -489,8 +489,13 @@
     <string name="hud_layout_edit_2d_banner_title">Editando diseño del HUD 2D</string>
     <string name="hud_layout_edit_2d_button">Editar diseño del HUD 2D</string>
     <string name="hud_layout_edit_2d_handle_cd">Control de arrastre de %1$s en la columna %2$d, fila %3$d de la cuadrícula</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">No se puede mover %1$s más abajo</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">No se puede mover %1$s más a la izquierda</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">No se puede mover %1$s más a la derecha</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">No se puede mover %1$s más arriba</string>
     <string name="hud_layout_edit_2d_nudge_down">Mover %1$s una celda de cuadrícula hacia abajo</string>
     <string name="hud_layout_edit_2d_nudge_left">Mover %1$s una celda de cuadrícula hacia la izquierda</string>
+    <string name="hud_layout_edit_2d_nudge_moved">%1$s movido a la columna %2$d, fila %3$d de la cuadrícula</string>
     <string name="hud_layout_edit_2d_nudge_right">Mover %1$s una celda de cuadrícula hacia la derecha</string>
     <string name="hud_layout_edit_2d_nudge_up">Mover %1$s una celda de cuadrícula hacia arriba</string>
     <string name="hud_layout_edit_2d_reset_button">Restablecer posiciones (%1$s)</string>
@@ -4777,6 +4782,10 @@
     <string name="world_quick_prefs_audio_section">Audio y tonos</string>
     <string name="world_quick_prefs_audio_ui_chimes">Tonos de la interfaz</string>
     <string name="world_quick_prefs_audio_world">Mundo</string>
+    <string name="world_quick_prefs_avatar_group_titles">Títulos de grupo</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Breve</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Desactivado</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">Activado</string>
     <string name="world_quick_prefs_avatar_nameplates">Placas de nombre de avatares</string>
     <string name="world_quick_prefs_ban_lines_collision">Al colisionar</string>
     <string name="world_quick_prefs_ban_lines_hide">Ocultar</string>

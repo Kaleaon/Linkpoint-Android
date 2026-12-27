@@ -922,10 +922,10 @@ class VoiceForegroundServiceAndCallNotificationTest {
             serviceDismissIdx < nmCancelIdx,
         )
 
-        val viewerHostSrc = File(
-            repoRoot(),
+        val viewerHostSrc = listOf(
             "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-        ).readText()
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostAudioVoiceCollectors.kt",
+        ).joinToString("\n") { File(repoRoot(), it).readText() }
         val bgBranch = viewerHostSrc.substringAfter("IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {")
             .substringBefore("IncomingCallAlertMode.NONE -> {")
         assertTrue("ViewerHost must capture showIncomingCall result", bgBranch.contains("val posted = withContext(Dispatchers.IO) {") && bgBranch.contains("VoiceCallNotifications.showIncomingCall("))

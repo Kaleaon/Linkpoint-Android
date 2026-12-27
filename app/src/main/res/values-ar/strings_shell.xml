@@ -187,7 +187,7 @@
     <string name="dest_offline_grid_pfs_title">مشروع PrimForge (.pfs)</string>
     <string name="dest_teleport_go">انتقال فوري</string>
     <string name="dest_teleport_slurl_label">المنطقة، SLurl، أو المنطقة/x/y/z</string>
-    <string name="dest_transactions_subtitle">الرصيد الحي</string>
+    <string name="dest_transactions_subtitle">الرصيد المباشر وسجل تحويلات الجلسة</string>
     <string name="dest_transactions_title">معاملات &#x2066;L$&#x2069;</string>
     <string name="dev_open_grid_console">فتح وحدة قياس الشبكة</string>
     <string name="dev_open_offline_grid">فتح بيئة الشبكة المحلية دون اتصال</string>
