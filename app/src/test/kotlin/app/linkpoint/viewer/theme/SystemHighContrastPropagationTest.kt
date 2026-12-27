@@ -12,6 +12,8 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.resolveRadialPieSliceColors
@@ -1226,6 +1228,128 @@ class SystemHighContrastPropagationTest {
             assertContrast("paper/PRIMARY onSurface", paperHc.onSurface, composited, HIGH_CONTRAST_TEXT_FLOOR)
             assertContrast("paper/PRIMARY onSurfaceVariant", paperHc.onSurfaceVariant, composited, HIGH_CONTRAST_TEXT_FLOOR)
             assertContrast("paper/PRIMARY primary", paperHc.primary, composited, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+    }
+
+    @Test
+    fun pipBoyRuntimeTokensAndTacticalAccentMeetHighContrastFloorsAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val id = "${palette.key}×${LayoutPacks.PIP_BOY.key}"
+            val defaultScheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+            val defaultExtra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, defaultScheme)
+            val defaultTokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = defaultScheme,
+                isLight = defaultExtra.isLight,
+                trackOutline = defaultExtra.trackOutline,
+            )
+            val explicitFalseTokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = defaultScheme,
+                isLight = defaultExtra.isLight,
+                trackOutline = defaultExtra.trackOutline,
+                highContrast = false,
+            )
+            assertEquals("$id highContrast=false runtime tokens must match default", defaultTokens, explicitFalseTokens)
+
+            val defaultAccent = resolvePipBoyTacticalAccentColor(
+                accentColor = defaultScheme.primary,
+                surfaceBackground = defaultScheme.background,
+            )
+            val explicitFalseAccent = resolvePipBoyTacticalAccentColor(
+                accentColor = defaultScheme.primary,
+                surfaceBackground = defaultScheme.background,
+                highContrast = false,
+            )
+            assertEquals("$id highContrast=false tactical accent must match default", defaultAccent, explicitFalseAccent)
+
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, hcScheme, highContrast = true)
+            val hcLook = LookResolver.resolve(
+                layout = LayoutPacks.PIP_BOY,
+                colorScheme = hcScheme,
+                extra = hcExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = true,
+            )
+            val hcTokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = hcScheme,
+                isLight = hcExtra.isLight,
+                trackOutline = hcExtra.trackOutline,
+                highContrast = true,
+            )
+
+            val bg = hcScheme.background.copy(alpha = 1f)
+            for ((label, border) in listOf(
+                "incomingRowBorder" to hcTokens.incomingRowBorder,
+                "outgoingHistoricalRowBorder" to hcTokens.outgoingHistoricalRowBorder,
+                "outgoingLiveRowBorder" to hcTokens.outgoingLiveRowBorder,
+                "composerBorder" to hcTokens.composerBorder,
+            )) {
+                assertContrast(
+                    "$id $label/background",
+                    ColorContrast.compositeOver(border, bg),
+                    bg,
+                    HIGH_CONTRAST_CHROME_FLOOR,
+                )
+            }
+
+            val chromeSurfaces = listOf(
+                "background" to bg,
+                "surface" to hcScheme.surface.copy(alpha = 1f),
+                "surfaceContainerLow" to hcScheme.surfaceContainerLow.copy(alpha = 1f),
+            )
+            for ((label, tokenColor) in listOf(
+                "inactiveBorder" to hcTokens.inactiveBorder,
+                "sectionDivider" to hcTokens.sectionDivider,
+                "telemetryIdleBar" to hcTokens.telemetryIdleBar,
+                "badgeBorder" to hcTokens.badgeBorder,
+            )) {
+                for ((surfName, surf) in chromeSurfaces) {
+                    assertContrast(
+                        "$id $label/$surfName",
+                        ColorContrast.compositeOver(tokenColor, surf),
+                        surf,
+                        HIGH_CONTRAST_CHROME_FLOOR,
+                    )
+                }
+            }
+
+            for ((surfName, surf) in listOf(
+                "background" to bg,
+                "incomingHistoricalRowFill" to hcTokens.incomingHistoricalRowFill,
+                "outgoingHistoricalRowFill" to hcTokens.outgoingHistoricalRowFill,
+                "outgoingLiveRowFill" to hcTokens.outgoingLiveRowFill,
+            )) {
+                assertContrast("$id timestampLiveColor/$surfName", hcTokens.timestampLiveColor, surf, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id timestampHistoricalColor/$surfName", hcTokens.timestampHistoricalColor, surf, HIGH_CONTRAST_TEXT_FLOOR)
+            }
+
+            val hcGaugeTint = hcScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = true)
+            for ((surfName, surf) in chromeSurfaces) {
+                val cellBg = ColorContrast.compositeOver(hcGaugeTint, surf)
+                assertContrast("$id linkGaugeEmptyBar/$surfName", hcTokens.linkGaugeEmptyBar, cellBg, HIGH_CONTRAST_CHROME_FLOOR)
+            }
+
+            val haloOpaque = hcTokens.scopeHalo.copy(alpha = 1f)
+            assertContrast("$id scopeCardinalTick/scopeHalo", hcTokens.scopeCardinalTick, haloOpaque, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id scopeMinorTick/scopeHalo", hcTokens.scopeMinorTick, haloOpaque, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id scopeCrosshair/scopeHalo", hcTokens.scopeCrosshair, haloOpaque, HIGH_CONTRAST_CHROME_FLOOR)
+
+            for ((surfName, surf) in listOf(
+                "background" to bg,
+                "surfaceContainerLow" to hcScheme.surfaceContainerLow.copy(alpha = 1f),
+                "panelSurface" to hcLook.panelSurface.copy(alpha = 1f),
+                "viewportOverlaySurface" to hcLook.viewportOverlaySurface.copy(alpha = 1f),
+            )) {
+                val accent = resolvePipBoyTacticalAccentColor(
+                    accentColor = hcScheme.primary,
+                    surfaceBackground = surf,
+                    highContrast = true,
+                )
+                assertContrast("$id tacticalAccent/$surfName", accent, surf, HIGH_CONTRAST_CHROME_FLOOR)
+            }
         }
     }
 }

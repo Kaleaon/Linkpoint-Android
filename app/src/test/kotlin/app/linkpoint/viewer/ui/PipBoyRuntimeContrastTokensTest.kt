@@ -130,6 +130,151 @@ class PipBoyRuntimeContrastTokensTest {
     }
 
     @Test
+    fun allPalettesMeetPipBoyHighContrastRuntimeTokensAndTacticalAccentFloors() {
+        for (palette in Palettes.ALL) {
+            val defaultCs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+            val defaultLp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, defaultCs)
+            val defaultTokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = defaultCs,
+                isLight = defaultLp.isLight,
+                trackOutline = defaultLp.trackOutline,
+            )
+            val explicitFalseTokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = defaultCs,
+                isLight = defaultLp.isLight,
+                trackOutline = defaultLp.trackOutline,
+                highContrast = false,
+            )
+            assertEquals(
+                "${palette.key} highContrast=false runtime tokens must match default bit-for-bit",
+                defaultTokens,
+                explicitFalseTokens,
+            )
+
+            val defaultAccent = resolvePipBoyTacticalAccentColor(
+                accentColor = defaultCs.primary,
+                surfaceBackground = defaultCs.background,
+            )
+            val explicitFalseAccent = resolvePipBoyTacticalAccentColor(
+                accentColor = defaultCs.primary,
+                surfaceBackground = defaultCs.background,
+                highContrast = false,
+            )
+            assertEquals(
+                "${palette.key} highContrast=false tactical accent must match default bit-for-bit",
+                defaultAccent,
+                explicitFalseAccent,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = true)
+            val hcLp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(LayoutPacks.PIP_BOY, hcCs, hcLp, highContrast = true)
+            val hcTokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = hcCs,
+                isLight = hcLp.isLight,
+                trackOutline = hcLp.trackOutline,
+                highContrast = true,
+            )
+            val bg = hcCs.background.copy(alpha = 1f)
+
+            for ((label, border) in listOf(
+                "incomingRowBorder" to hcTokens.incomingRowBorder,
+                "outgoingHistoricalRowBorder" to hcTokens.outgoingHistoricalRowBorder,
+                "outgoingLiveRowBorder" to hcTokens.outgoingLiveRowBorder,
+                "composerBorder" to hcTokens.composerBorder,
+            )) {
+                val ratio = ColorContrast.contrastRatio(ColorContrast.compositeOver(border, bg), bg)
+                assertTrue(
+                    "${palette.key} high-contrast $label contrast $ratio < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}",
+                    ratio >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+            }
+
+            val chromeSurfaces = listOf(
+                "background" to bg,
+                "surface" to hcCs.surface.copy(alpha = 1f),
+                "surfaceContainerLow" to hcCs.surfaceContainerLow.copy(alpha = 1f),
+            )
+            for ((label, chromeColor) in listOf(
+                "inactiveBorder" to hcTokens.inactiveBorder,
+                "sectionDivider" to hcTokens.sectionDivider,
+                "telemetryIdleBar" to hcTokens.telemetryIdleBar,
+                "badgeBorder" to hcTokens.badgeBorder,
+            )) {
+                for ((surfaceLabel, surfaceColor) in chromeSurfaces) {
+                    val ratio = ColorContrast.contrastRatio(
+                        ColorContrast.compositeOver(chromeColor, surfaceColor),
+                        surfaceColor,
+                    )
+                    assertTrue(
+                        "${palette.key} high-contrast $label contrast $ratio < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME} over $surfaceLabel",
+                        ratio >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                    )
+                }
+            }
+
+            for (surface in listOf(
+                bg,
+                hcTokens.incomingHistoricalRowFill,
+                hcTokens.outgoingHistoricalRowFill,
+                hcTokens.outgoingLiveRowFill,
+            )) {
+                val liveRatio = ColorContrast.contrastRatio(hcTokens.timestampLiveColor, surface)
+                assertTrue(
+                    "${palette.key} high-contrast timestampLiveColor contrast $liveRatio < ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
+                    liveRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                val historicalRatio = ColorContrast.contrastRatio(hcTokens.timestampHistoricalColor, surface)
+                assertTrue(
+                    "${palette.key} high-contrast timestampHistoricalColor contrast $historicalRatio < ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
+                    historicalRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+            }
+
+            val hcGaugeTint = hcCs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = true)
+            for ((surfaceLabel, backdrop) in chromeSurfaces) {
+                val cellBg = ColorContrast.compositeOver(hcGaugeTint, backdrop)
+                val emptyContrast = ColorContrast.contrastRatio(hcTokens.linkGaugeEmptyBar, cellBg)
+                assertTrue(
+                    "${palette.key} high-contrast linkGaugeEmptyBar contrast $emptyContrast < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME} over $surfaceLabel",
+                    emptyContrast >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+            }
+
+            val haloOpaque = hcTokens.scopeHalo.copy(alpha = 1f)
+            for ((label, stroke) in listOf(
+                "scopeCardinalTick" to hcTokens.scopeCardinalTick,
+                "scopeMinorTick" to hcTokens.scopeMinorTick,
+                "scopeCrosshair" to hcTokens.scopeCrosshair,
+            )) {
+                val haloContrast = ColorContrast.contrastRatio(stroke, haloOpaque)
+                assertTrue(
+                    "${palette.key} high-contrast $label contrast $haloContrast < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}",
+                    haloContrast >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+            }
+
+            for (surface in listOf(
+                bg,
+                hcCs.surfaceContainerLow.copy(alpha = 1f),
+                hcLook.panelSurface.copy(alpha = 1f),
+                hcLook.viewportOverlaySurface.copy(alpha = 1f),
+            )) {
+                val bracketAccent = resolvePipBoyTacticalAccentColor(
+                    accentColor = hcCs.primary,
+                    surfaceBackground = surface,
+                    highContrast = true,
+                )
+                val ratio = ColorContrast.contrastRatio(bracketAccent, surface)
+                assertTrue(
+                    "${palette.key} high-contrast tactical accent contrast $ratio < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}",
+                    ratio >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+            }
+        }
+    }
+
+    @Test
     fun pipBoyMapTerrainScrimAdaptsToLuminanceWithoutBreakingDarkDefault() {
         val darkBg = Color(0xFF021207)
         val lightBg = Color(0xFFF5F2E6)

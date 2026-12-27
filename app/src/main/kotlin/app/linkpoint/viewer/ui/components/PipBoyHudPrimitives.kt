@@ -47,9 +47,9 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.JoystickContrastColors
@@ -157,11 +157,8 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     trackOutline: Color = colorScheme.outlineVariant,
     highContrast: Boolean = false,
 ): PipBoyRuntimeContrastTokens {
-    val chromeFloor = if (highContrast) {
-        LookResolver.HIGH_CONTRAST_CHROME_FLOOR
-    } else {
-        ColorContrast.WCAG_AA_CHROME
-    }
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val textFloor = ColorContrast.textFloor(highContrast)
     val bg = colorScheme.background.copy(alpha = 1f)
     val surface = colorScheme.surface.copy(alpha = 1f)
     val primary = colorScheme.primary.copy(alpha = 1f)
@@ -211,12 +208,12 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     val timestampLiveColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = primary,
         backgrounds = timestampSurfaces,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val timestampHistoricalColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(bg, primary, if (isLight) 0.85f else 0.72f),
         backgrounds = timestampSurfaces,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
 
     val gaugeTint = colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
@@ -524,16 +521,18 @@ internal fun DrawScope.drawPipBoyMapScopeOverlay(
 }
 
 /**
- * Resolves a WCAG 2.1 AA (`>= 3.0:1` non-text contrast) phosphor accent color for Pip-Boy
- * tactical panel brackets, dividers, and header telemetry rules over [surfaceBackground].
+ * Resolves a contrast-verified (`>= 3.0:1` standard, `>= 4.5:1` when [highContrast] is enabled)
+ * phosphor accent color for Pip-Boy tactical panel brackets, dividers, and header telemetry rules
+ * over [surfaceBackground].
  */
 internal fun resolvePipBoyTacticalAccentColor(
     accentColor: Color,
     surfaceBackground: Color,
+    highContrast: Boolean = false,
 ): Color = ColorContrast.ensureMinContrast(
     fg = accentColor,
     bg = surfaceBackground.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = ColorContrast.chromeFloor(highContrast),
 )
 
 /**
@@ -570,17 +569,20 @@ internal fun PipBoyHeaderTelemetryRule(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+    val highContrast = LocalHighContrastEnabled.current
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val opaqueSurface = surfaceBackground.copy(alpha = 1f)
     val resolvedAccent = resolvePipBoyTacticalAccentColor(
         accentColor = accentColor,
         surfaceBackground = opaqueSurface,
+        highContrast = highContrast,
     )
     val dimAccent = ColorContrast.ensureMinContrast(
         fg = if (accentColor == cs.primary) {
@@ -593,7 +595,7 @@ internal fun PipBoyHeaderTelemetryRule(
             )
         },
         bg = opaqueSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = ColorContrast.chromeFloor(highContrast),
     )
     Canvas(modifier = modifier) {
         if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
