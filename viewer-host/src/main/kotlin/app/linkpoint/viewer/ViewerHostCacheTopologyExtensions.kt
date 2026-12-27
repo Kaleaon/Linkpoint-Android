@@ -112,7 +112,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         resetStreamingCache = true,
         audioMode = ViewerHost.StreamingCacheResetAudioMode.FULL_RELEASE,
         afterMainTeardown = {
-            clearSessionTransientStateBridge(userInitiated = false)
+            clearSessionTransientStateBridge(userInitiated = false, clearTransientUserStores = true)
             webViewStorage.onGridSwitched(targetKey)
         },
     ) {

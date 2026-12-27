@@ -454,12 +454,13 @@ class UiEffectsPolicyTest {
     @Test
     fun decorativeAnimationsAndOverlaysRespectPowerGatingContracts() {
         val shaders = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val themeShaders = loadPackage("viewer-theme", "app.linkpoint.viewer.ui.components")
         val winampStart = shaders.indexOf("fun WinampEqVisualizer(")
         val winampEnd = shaders.indexOf("fun MacAquaTrafficLights(")
         assertTrue("Expected WinampEqVisualizer before MacAquaTrafficLights", winampStart in 0 until winampEnd)
         val winampBody = shaders.substring(winampStart, winampEnd)
         assertTrue("WinampEqVisualizer must check LocalDecorativeMotionAllowed", winampBody.contains("LocalDecorativeMotionAllowed.current"))
-        assertTrue("liquidGlassSurface must guard RuntimeShader behind glassEnabled", shaders.contains("if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)"))
+        assertTrue("liquidGlassSurface must guard RuntimeShader behind glassEnabled", themeShaders.contains("if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)"))
 
         val statePrimitives = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val shimmerStart = statePrimitives.indexOf("fun rememberSkeletonShimmerAlpha(")
