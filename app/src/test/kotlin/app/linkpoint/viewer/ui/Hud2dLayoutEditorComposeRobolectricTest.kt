@@ -2465,4 +2465,111 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         }
         assertTrue("Expected live VOICE_CAPTIONS to report non-zero height", liveCaptionHeightPx > 0)
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun talkBackAndDpadDirectionalNudgeClearsSiblingObstacleAndAnnouncesBlockedEdge() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val viewportWidthDp = 390.dp
+        val viewportHeightDp = 844.dp
+        val minimapPos = Hud2dClusterPosition(0f, 1f / 6f) // (0,1)
+        var perfLagPos by mutableStateOf(Hud2dClusterPosition(0f, 2f / 6f)) // (0,2)
+        val committedPositions = mutableListOf<Hud2dClusterPosition>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val settings = HudOverlayLayoutSettings.DEFAULT
+                    .withClusterPosition(Hud2dClusterId.MINIMAP, minimapPos)
+                    .withClusterPosition(Hud2dClusterId.PERF_LAG, perfLagPos)
+                val clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        widthDp = 140f,
+                        heightDp = 120f,
+                        customPosition = minimapPos,
+                    ),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = Hud2dClusterId.PERF_LAG,
+                        widthDp = 120f,
+                        heightDp = 56f,
+                        customPosition = perfLagPos,
+                    ),
+                )
+                val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    layoutSettings = settings,
+                )
+                val solved = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = clusters,
+                    layoutSettings = settings,
+                )
+                val previewContext = WorldHudSlotLayout.Hud2dDragPreviewContext(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    safeArea = safeArea,
+                    clusters = clusters,
+                    resolvedSiblingBounds = solved.mapValues { (_, v) -> v.bounds },
+                    layoutSettings = settings,
+                )
+                val perfPlacement = solved.getValue(Hud2dClusterId.PERF_LAG)
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.PERF_LAG,
+                        editMode = true,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = settings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        resolvedBoundsOverride = perfPlacement.bounds,
+                        resolvedSnappedPositionOverride = perfPlacement.snappedPosition,
+                        dragPreviewContext = previewContext,
+                        onCommitPosition = { _, pos ->
+                            committedPositions += pos
+                            perfLagPos = pos
+                        },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 120.dp, height = 56.dp))
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val handleNode = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.PERF_LAG.key}")
+        val customActions = handleNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val nudgeUp = customActions.firstOrNull { it.label.contains("up", ignoreCase = true) }
+        assertNotNull("Expected TalkBack nudge-up custom action", nudgeUp)
+
+        // 1. TalkBack nudge UP jumps PERF_LAG from (0,2) over MINIMAP at (0,1) to (0,0) and announces coordinates.
+        composeRule.runOnIdle {
+            assertTrue(nudgeUp!!.action())
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, committedPositions.size)
+        assertEquals(0 to 0, committedPositions.last().cellIndices())
+        val perfLabel = context.getString(R.string.hud_layout_cluster_perf_lag_label)
+        val statusNode = composeRule.onNodeWithTag("world_hud_2d_nudge_status_${Hud2dClusterId.PERF_LAG.key}")
+        val _ = statusNode.assertContentDescriptionEquals(
+            context.getString(R.string.hud_layout_edit_2d_nudge_moved, perfLabel, 0, 0),
+        )
+
+        // 2. D-pad Left at column 0 does NOT commit and announces blocked-left feedback.
+        val _ = handleNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = handleNode.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = handleNode.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertEquals("Blocked nudge must not invoke onCommitPosition", 1, committedPositions.size)
+        val _ = statusNode.assertContentDescriptionEquals(
+            context.getString(R.string.hud_layout_edit_2d_nudge_blocked_left, perfLabel),
+        )
+    }
 }

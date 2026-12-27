@@ -1001,7 +1001,7 @@ class McpSessionBridgeImpl(
         ): InventoryItem? {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return null
-            val candidates = ArrayList<InventoryItem>()
+            val candidates = ArrayList<Pair<InventoryItem, Int>>()
             for ((folderId, folderItems) in inv.items) {
                 if (inv.isLibraryFolder(folderId)) continue
                 if (isTrashFolderOrDescendant(inv, folderId)) continue
@@ -1012,31 +1012,25 @@ class McpSessionBridgeImpl(
                     if (inv.isItemOrTargetInTrash(item)) continue
                     val inCurrentOutfit = folderInCurrentOutfit || inv.isItemInCurrentOutfit(item)
                     if (!includeCurrentOutfit && inCurrentOutfit) continue
-                    if (inCurrentOutfit && item.assetType == ViewerSession.AT_LINK_FOLDER) continue
-                    if (item.name.contains(trimmed, ignoreCase = true)) {
-                        candidates.add(item)
-                    }
+                    if (item.assetType == ViewerSession.AT_LINK_FOLDER) continue
+                    if (!item.name.contains(trimmed, ignoreCase = true)) continue
+                    val effectiveType = inv.effectiveAssetType(item)
+                    if (effectiveType != 5 && effectiveType != 6 && effectiveType != 13 && effectiveType != 49 && effectiveType != ViewerSession.AT_LINK) continue
+                    candidates.add(item to effectiveType)
                 }
             }
             if (candidates.isEmpty()) return null
             return candidates.minWith(
-                compareBy<InventoryItem>(
-                    { item ->
-                        if (preferredWornItemIds.isEmpty()) {
-                            0
-                        } else if (isWornInventoryMatch(inv, item, preferredWornItemIds)) {
-                            0
-                        } else {
-                            1
-                        }
-                    },
-                    { if (it.name.trim().equals(trimmed, ignoreCase = true)) 0 else 1 },
-                    { if (inv.isItemInCurrentOutfit(it)) 1 else 0 },
-                    { it.name.lowercase(Locale.ROOT) },
-                    { it.name },
-                    { it.id.toString() },
+                compareBy<Pair<InventoryItem, Int>>(
+                    { (item, _) -> if (preferredWornItemIds.isEmpty() || isWornInventoryMatch(inv, item, preferredWornItemIds)) 0 else 1 },
+                    { (item, _) -> if (item.name.trim().equals(trimmed, ignoreCase = true)) 0 else 1 },
+                    { (_, effectiveType) -> if (effectiveType == ViewerSession.AT_LINK) 1 else 0 },
+                    { (item, _) -> if (inv.isItemInCurrentOutfit(item)) 1 else 0 },
+                    { (item, _) -> item.name.lowercase(Locale.ROOT) },
+                    { (item, _) -> item.name },
+                    { (item, _) -> item.id.toString() },
                 ),
-            )
+            ).first
         }
 
         fun resolveDetachItemByQuery(

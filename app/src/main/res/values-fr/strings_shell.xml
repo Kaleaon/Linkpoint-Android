@@ -166,7 +166,7 @@
     <string name="dest_offline_grid_pfs_title">Projet PrimForge (.pfs)</string>
     <string name="dest_teleport_go">Téléportation</string>
     <string name="dest_teleport_slurl_label">Région, SLurl, ou Région/x/y/z</string>
-    <string name="dest_transactions_subtitle">Journal de transfert de l\'équilibre et de la session en direct</string>
+    <string name="dest_transactions_subtitle">Solde en direct et journal des transferts de la session</string>
     <string name="dest_transactions_title">Opérations L$</string>
     <string name="dev_open_grid_console">Console de télémétrie ouverte en réseau</string>
     <string name="dev_open_offline_grid">Ouvrir la boîte à sable hors ligne Grid</string>
@@ -1792,6 +1792,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_password_not_saved_disclosure">Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont pas enregistrés sur cet appareil.</string>
     <string name="shell_login_password_optional">Mot de passe (facultatif)</string>
     <string name="shell_login_password_saved_disclosure">Les mots de passe enregistrés et les empreintes MFA sont chiffrés au repos dans Android Keystore et envoyés uniquement à la grille sélectionnée.</string>
+    <string name="shell_login_proxy">Proxy</string>
     <string name="shell_login_qr_destination_set">Destination définie : %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Connectez-vous pour ouvrir l\'invitation de groupe scannée.</string>
     <string name="shell_login_qr_mcp_hint">Les codes QR MCP sont scannés par votre client IA externe.</string>

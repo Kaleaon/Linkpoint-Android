@@ -187,13 +187,18 @@ class WaterFogMaterialTest {
     }
 
     @Test fun planeGateAndEyeTermsInAllFoggedMaterials() {
+        val requiredTerms = listOf(
+            "plane gate" to "fragPos.z > materialParams.uWaterHeight",
+            "es" to "float es = -view.z;",
+            "e0" to "float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);",
+            "entry mix" to "mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight))",
+            "path clamp" to "float l = max(depth, 0.1);",
+            "fog colour linearised" to "srgbToLinear(materialParams.uWaterFogColor)",
+        )
         for ((name, src) in foggedMaterials) {
-            assertTrue("$name: plane gate", src.contains("fragPos.z > materialParams.uWaterHeight"))
-            assertTrue("$name: es", src.contains("float es = -view.z;"))
-            assertTrue("$name: e0", src.contains("float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);"))
-            assertTrue("$name: entry mix", src.contains("mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight))"))
-            assertTrue("$name: path clamp", src.contains("float l = max(depth, 0.1);"))
-            assertTrue("$name: fog colour linearised", src.contains("srgbToLinear(materialParams.uWaterFogColor)"))
+            for ((label, snippet) in requiredTerms) {
+                assertTrue("$name: $label", src.contains(snippet))
+            }
         }
     }
 
@@ -246,11 +251,9 @@ class WaterFogMaterialTest {
     @Test fun maskedAndLitBlendFogLiveInsideMaterialWithCorrectPostLightingBlending() {
         // Filament strips any custom `void postLighting(...)` fragment function;
         // underwater fog must execute inside `material(inout MaterialInputs)`.
-        assertFalse("prim_lit.mat must not define uninvoked postLighting()", opaqueLit.contains("void postLighting("))
-        assertFalse("prim_lit_mask.mat must not define uninvoked postLighting()", masked.contains("void postLighting("))
-        assertFalse("prim_lit_blend.mat must not define uninvoked postLighting()", litBlend.contains("void postLighting("))
-        assertFalse("prim_lit_blend_2pass.mat must not define uninvoked postLighting()", litBlend2Pass.contains("void postLighting("))
-        assertFalse("terrain.mat must not define uninvoked postLighting()", terrain.contains("void postLighting("))
+        for ((name, src) in spectralFoggedMaterials) {
+            assertFalse("$name must not define uninvoked postLighting()", src.contains("void postLighting("))
+        }
 
         // Opaque lit, masked lit, and terrain: postLightingBlending : transparent
         // blends `post.rgb + lit.rgb * (1 - post.a)` = `(lit + postAdd) * D + fogAdd`.
@@ -493,36 +496,39 @@ class WaterFogMaterialTest {
     }
 
     @Test fun waterSurfacesIncludeAerialFogAndRegisterWithMaterials() {
+        val requiredWaterSnippets = listOf(
+            "declares uAerialFogParams" to "{ type : float4, name : uAerialFogParams }",
+            "declares uAerialFogColor" to "{ type : float3, name : uAerialFogColor }",
+            "declares uAerialFogInscatterColor" to "{ type : float3, name : uAerialFogInscatterColor }",
+            "declares uAerialFogLightDirPower" to "{ type : float4, name : uAerialFogLightDirPower }",
+            "evaluates pbr_aerial_fog.glsl from vWorld.xyz" to "vec3 fragPos = vWorld.xyz;",
+            "evaluates shared aerial fog density gate" to "if (aerialDensity > 1e-5)",
+        )
         for (name in listOf("water.mat", "water_lit.mat")) {
             val expanded = mat(name)
             val parsed = MatFileParser.parse(expanded)
-            assertTrue("$name declares uAerialFogParams", expanded.contains("{ type : float4, name : uAerialFogParams }"))
-            assertTrue("$name declares uAerialFogColor", expanded.contains("{ type : float3, name : uAerialFogColor }"))
-            assertTrue("$name declares uAerialFogInscatterColor", expanded.contains("{ type : float3, name : uAerialFogInscatterColor }"))
-            assertTrue("$name declares uAerialFogLightDirPower", expanded.contains("{ type : float4, name : uAerialFogLightDirPower }"))
-            assertTrue("$name evaluates pbr_aerial_fog.glsl from vWorld.xyz", expanded.contains("vec3 fragPos = vWorld.xyz;"))
-            assertTrue("$name evaluates shared aerial fog density gate", expanded.contains("if (aerialDensity > 1e-5)"))
-            assertTrue("$name filters unused Filament view fog variant", "fog" in parsed.variantFilter)
-            assertFalse("$name keeps ssr unfiltered", "ssr" in parsed.variantFilter)
+            for ((label, snippet) in requiredWaterSnippets) {
+                assertTrue("$name $label", expanded.contains(snippet))
+            }
+            assertTrue("$name filters unused Filament view fog variant", parsed.variantFilter.any { it == "fog" })
+            assertFalse("$name keeps ssr unfiltered", parsed.variantFilter.any { it == "ssr" })
         }
 
         val driverSrc = worldSource("WaterMaterialDriver.kt")
-        assertTrue(
-            "WaterMaterialDriver must register waterMi in aerialFogOnlyInstances",
-            driverSrc.contains("materials.registerAerialFogOnlyInstance(waterMi)"),
+        val requiredDriverCalls = listOf(
+            "WaterMaterialDriver must register waterMi in aerialFogOnlyInstances" to
+                "materials.registerAerialFogOnlyInstance(waterMi)",
+            "WaterMaterialDriver must register waterLitMi in aerialFogOnlyInstances" to
+                "materials.registerAerialFogOnlyInstance(litMi)",
+            "WaterMaterialDriver must unregister waterMi before destruction" to
+                "materials.unregisterAerialFogOnlyInstance(waterMi)",
+            "WaterMaterialDriver must unregister waterLitMi before destruction" to
+                "materials.unregisterAerialFogOnlyInstance(litMi)",
+            "WaterMaterialDriver must unregister nullable waterLitMi before destruction" to
+                "waterLitMi?.let { materials.unregisterAerialFogOnlyInstance(it) }",
         )
-        assertTrue(
-            "WaterMaterialDriver must register waterLitMi in aerialFogOnlyInstances",
-            driverSrc.contains("materials.registerAerialFogOnlyInstance(litMi)"),
-        )
-        assertTrue(
-            "WaterMaterialDriver must unregister waterMi before destruction",
-            driverSrc.contains("materials.unregisterAerialFogOnlyInstance(waterMi)"),
-        )
-        assertTrue(
-            "WaterMaterialDriver must unregister waterLitMi before destruction",
-            driverSrc.contains("materials.unregisterAerialFogOnlyInstance(litMi)") &&
-                driverSrc.contains("waterLitMi?.let { materials.unregisterAerialFogOnlyInstance(it) }"),
-        )
+        for ((message, call) in requiredDriverCalls) {
+            assertTrue(message, driverSrc.contains(call))
+        }
     }
 }

@@ -43,6 +43,8 @@ import java.util.concurrent.atomic.AtomicLong
  *   the appearance editor session.
  * - Cancels stale composite jobs per baked channel if the user selects another texture before a
  *   prior decode finishes.
+ * - Fails closed without committing a partial composite if any contributing worn wearable or
+ *   required texture fails to fetch or convert.
  */
 class AppearanceBomPreviewCoordinator(
     private val scope: CoroutineScope,
@@ -84,6 +86,11 @@ class AppearanceBomPreviewCoordinator(
         val assetId: UUID?,
     )
 
+    private sealed interface LayerInputCollectionOutcome {
+        data class Ready(val inputs: List<AvatarLayerCompositor.LayerInput>) : LayerInputCollectionOutcome
+        data object Failed : LayerInputCollectionOutcome
+    }
+
     /**
      * Trigger an off-thread BoM composite preview for the baked channel affected by [teIndex]
      * (any of the 34 slots in [AvatarTextureSlots.WEARABLE_SLOTS]).
@@ -121,15 +128,7 @@ class AppearanceBomPreviewCoordinator(
         debounceMs: Long = 0L,
     ) {
         if (wearableTypes.isEmpty()) return
-        val loadingByBakedIndex = LinkedHashMap<Int, LinkedHashSet<Int>>()
-        for (wearableType in wearableTypes) {
-            for (slot in AvatarTextureSlots.wearableSlotsFor(wearableType)) {
-                val _ = loadingByBakedIndex
-                    .getOrPut(slot.bakedIndex) { LinkedHashSet() }
-                    .add(slot.teIndex)
-            }
-        }
-        for ((bakedIndex, loadingIndices) in loadingByBakedIndex) {
+        for ((bakedIndex, loadingIndices) in loadingSlotsByBakedIndex(wearableTypes)) {
             val bakedLayer = BakedTextureLayer.fromBakeIndex(bakedIndex) ?: continue
             scheduleComposite(
                 bakedLayer = bakedLayer,
@@ -137,6 +136,44 @@ class AppearanceBomPreviewCoordinator(
                 debounceMs = debounceMs,
             )
         }
+    }
+
+    /**
+     * Reconcile BoM preview overrides for [wearableTypes] on editor re-entry, scheduling only
+     * baked channels that do not already hold an active owned preview in [ownedPreviewIds] and
+     * [localTextures] (or an in-flight composite job).
+     */
+    fun reconcileMissingPreviews(wearableTypes: Collection<WearableType>) {
+        if (wearableTypes.isEmpty()) return
+        for ((bakedIndex, loadingIndices) in loadingSlotsByBakedIndex(wearableTypes)) {
+            val bakedLayer = BakedTextureLayer.fromBakeIndex(bakedIndex) ?: continue
+            if (hasActiveOwnedPreview(bakedLayer.textureEntrySlot)) continue
+            scheduleComposite(
+                bakedLayer = bakedLayer,
+                loadingTeIndices = loadingIndices,
+            )
+        }
+    }
+
+    /**
+     * Observe [draftState] and clear all owned BoM preview overrides whenever
+     * [BodyShapeEditorState.dirtySlots] becomes empty while this coordinator still holds owned
+     * previews or in-flight composite jobs (for example, on `selfId` changes, `reset`,
+     * `onDiscardAll`, `onRevert`, or undoing the last dirty edit).
+     */
+    fun attachDraftLifecycleObserver(draftState: StateFlow<BodyShapeEditorState>) {
+        val _ = scope.launch {
+            draftState.collect { state ->
+                if (state.dirtySlots.isEmpty() && hasOwnedPreviews()) {
+                    clearAll()
+                }
+            }
+        }
+    }
+
+    /** Return true if this coordinator currently holds any owned preview IDs or active jobs. */
+    fun hasOwnedPreviews(): Boolean = synchronized(lock) {
+        ownedPreviewIds.isNotEmpty() || activeJobs.isNotEmpty()
     }
 
     /**
@@ -235,12 +272,17 @@ class AppearanceBomPreviewCoordinator(
                 val wornSnapshot = wornWearablesProvider()
                 val editorSnapshot = editorStateProvider()
                 val boundedSize = previewSize.coerceIn(16, AvatarLayerCompositor.MAX_BAKE_SIZE)
-                val inputs = collectLayerInputs(
-                    bakedLayer = bakedLayer,
-                    wornWearables = wornSnapshot,
-                    editorState = editorSnapshot,
-                    targetSize = boundedSize,
-                )
+                val inputs = when (
+                    val outcome = collectLayerInputs(
+                        bakedLayer = bakedLayer,
+                        wornWearables = wornSnapshot,
+                        editorState = editorSnapshot,
+                        targetSize = boundedSize,
+                    )
+                ) {
+                    is LayerInputCollectionOutcome.Ready -> outcome.inputs
+                    LayerInputCollectionOutcome.Failed -> return@launch
+                }
                 ensureActive()
 
                 val rgbaTopDown = AvatarLayerCompositor.compositeToRgba(
@@ -288,7 +330,7 @@ class AppearanceBomPreviewCoordinator(
         wornWearables: Map<WearableType, List<WornWearable>>,
         editorState: BodyShapeEditorState,
         targetSize: Int,
-    ): List<AvatarLayerCompositor.LayerInput> {
+    ): LayerInputCollectionOutcome {
         val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
         for (wearableType in bakedLayer.contributingWearables) {
             val slotsForType = bakedLayer.textureSlotsFor(wearableType)
@@ -298,7 +340,8 @@ class AppearanceBomPreviewCoordinator(
             val resolvedWearables = ArrayList<LLWearable>()
             if (wornList.isNotEmpty()) {
                 for (worn in wornList) {
-                    val wearable = resolveWearable(wearableType, worn, editorState) ?: continue
+                    val wearable = resolveWearable(wearableType, worn, editorState)
+                        ?: return LayerInputCollectionOutcome.Failed
                     val _ = resolvedWearables.add(wearable)
                 }
             } else {
@@ -330,10 +373,11 @@ class AppearanceBomPreviewCoordinator(
                         }
                         continue
                     }
-                    val decoded = awaitTexture(texId, targetSize) ?: continue
+                    val decoded = awaitTexture(texId, targetSize)
+                        ?: return LayerInputCollectionOutcome.Failed
                     val topDownImage = withContext(computeDispatcher) {
                         textureDataToTopDownJ2kImage(decoded, targetSize)
-                    } ?: continue
+                    } ?: return LayerInputCollectionOutcome.Failed
                     val _ = inputs.add(
                         AvatarLayerCompositor.LayerInput(
                             image = topDownImage,
@@ -346,7 +390,7 @@ class AppearanceBomPreviewCoordinator(
                 }
             }
         }
-        return inputs
+        return LayerInputCollectionOutcome.Ready(inputs)
     }
 
     private suspend fun resolveWearable(
@@ -483,6 +527,30 @@ class AppearanceBomPreviewCoordinator(
         val ownedId = synchronized(lock) { ownedPreviewIds[bakedSlot] }
         val currentBinding = localTextures.bomBindingForSlot(bakedSlot)?.localTextureId
         return currentBinding != null && currentBinding != ownedId
+    }
+
+    private fun hasActiveOwnedPreview(bakedSlot: Int): Boolean {
+        val (ownedId, hasActiveJob) = synchronized(lock) {
+            ownedPreviewIds[bakedSlot] to (activeJobs[bakedSlot]?.isActive == true)
+        }
+        if (hasActiveJob) return true
+        if (ownedId == null) return false
+        val currentBinding = localTextures.bomBindingForSlot(bakedSlot)?.localTextureId
+        return currentBinding == ownedId && localTextures.resolveBomOverride(bakedSlot) == ownedId
+    }
+
+    private fun loadingSlotsByBakedIndex(
+        wearableTypes: Collection<WearableType>,
+    ): Map<Int, Set<Int>> {
+        val loadingByBakedIndex = LinkedHashMap<Int, LinkedHashSet<Int>>()
+        for (wearableType in wearableTypes) {
+            for (slot in AvatarTextureSlots.wearableSlotsFor(wearableType)) {
+                val _ = loadingByBakedIndex
+                    .getOrPut(slot.bakedIndex) { LinkedHashSet() }
+                    .add(slot.teIndex)
+            }
+        }
+        return loadingByBakedIndex
     }
 
     private fun hasOtherDirtyWearableForBakedSlot(
