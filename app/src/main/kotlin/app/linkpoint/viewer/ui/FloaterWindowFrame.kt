@@ -52,7 +52,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -73,10 +72,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,6 +108,8 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
+import app.linkpoint.viewer.ui.components.LcarsDecorativeText
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -724,7 +727,7 @@ internal fun FloaterWindowFrame(
         ) {
             Column(modifier = containerSizeModifier) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
-                val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
+                val titlebarFocusShape = chrome.titleBarFocusShape
                 val wc = look.desktopAdaptation.windowChrome
                 val titleBarCornerRadius = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
                     (if (shaded) layout.cornerSmall else layout.cornerLarge).coerceAtLeast(0.dp)
@@ -852,7 +855,6 @@ internal fun FloaterWindowFrame(
                             dragged = isMoving,
                             drawBorder = false,
                         )
-                        .padding(chrome.titleBarPadding)
                         .linkpointDpadCapture(
                             shape = titlebarFocusShape,
                             onCapturedKeyEvent = { event ->
@@ -944,7 +946,8 @@ internal fun FloaterWindowFrame(
                                 }
                             }
                         }
-                        .testTag("floater_titlebar_$panelId"),
+                        .testTag("floater_titlebar_$panelId")
+                        .padding(chrome.titleBarPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(chrome.titleBarGap),
                 ) {
@@ -974,11 +977,13 @@ internal fun FloaterWindowFrame(
                                 .clip(chrome.elbowBadge.shape)
                                 .background(chrome.elbowBadge.background, chrome.elbowBadge.shape)
                                 .padding(horizontal = elbowBadgeHorizontalPadding)
-                                .semantics(mergeDescendants = true) {}
-                                .testTag("floater_elbow_badge_$panelId"),
+                                .clearAndSetSemantics {
+                                    testTag = "floater_elbow_badge_$panelId"
+                                    this[LcarsDecorativeLabelKey] = chrome.elbowBadge.label
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
+                            LcarsDecorativeText(
                                 text = chrome.elbowBadge.label,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,

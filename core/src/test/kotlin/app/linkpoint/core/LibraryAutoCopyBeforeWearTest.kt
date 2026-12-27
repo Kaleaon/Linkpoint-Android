@@ -1397,7 +1397,7 @@ class LibraryAutoCopyBeforeWearTest {
         val allLibItems = libWearables + libAttachments + libGestures
         val copiedIdsBySource = allLibItems.associate { it.id.toString() to UUID.randomUUID() }
 
-        val maxConcurrency = ViewerSession.LIBRARY_OUTFIT_COPY_CONCURRENCY
+        val maxConcurrency = LIBRARY_OUTFIT_COPY_CONCURRENCY
         val inFlight = AtomicInteger(0)
         val peakInFlight = AtomicInteger(0)
         val batchBarrierReached = CompletableDeferred<Unit>()

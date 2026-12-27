@@ -20,6 +20,7 @@ import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.data.applyGraphicsSnapshot
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import kotlinx.coroutines.CancellationException
@@ -761,17 +762,17 @@ class ViewerHostMcpController(
         host.selectAoSet(snapshot.aoActiveSetId)
         host.setAoEnabled(snapshot.aoEnabled)
         if (snapshot.skyPreset.equals("Region", ignoreCase = true) && snapshot.skyActiveAssetId == null) {
-            host.useSharedEnvironment()
+            host.auroraWeather.useSharedEnvironment()
         } else {
-            host.setPhototoolsSkyPreset(
+            host.auroraWeather.setPhototoolsSkyPreset(
                 preset = snapshot.skyPreset,
                 azimuthDeg = snapshot.skyAzimuthDeg,
                 elevationDeg = snapshot.skyElevationDeg,
                 activeAssetId = snapshot.skyActiveAssetId,
             )
         }
-        host.updateWeatherSettings(snapshot.weather)
-        host.updateCinematicLook(snapshot.cinematicLook)
+        host.auroraWeather.updateWeatherSettings(snapshot.weather)
+        host.auroraWeather.updateCinematicLook(snapshot.cinematicLook)
         host.setPrivacyShieldManualEnabled(snapshot.privacyShieldManualEnabled)
     }
 

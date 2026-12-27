@@ -1961,7 +1961,7 @@ class GroupAndOffersTest {
                 expiredDeclineClockReadBeforePacket.get(),
             )
 
-            nowMs.addAndGet(ViewerSession.PENDING_DECLINED_OFFER_TTL_MS + 1_000L)
+            nowMs.addAndGet(PENDING_DECLINED_OFFER_TTL_MS + 1_000L)
             sim.injectUpdateCreateInventoryItem(
                 itemId = expiredItemId,
                 parentFolderId = objectsFolder,
@@ -2611,7 +2611,7 @@ class GroupAndOffersTest {
             s.declineOffer(offer)
             lookupStarted.await()
             // Advance clock beyond the 60s TTL while the lookup is still in flight.
-            nowMs.addAndGet(ViewerSession.PENDING_DECLINED_OFFER_TTL_MS + 10_000L)
+            nowMs.addAndGet(PENDING_DECLINED_OFFER_TTL_MS + 10_000L)
             val _ = releaseResponse.complete(Unit)
 
             val movedItem = sim.activitySignal.awaitValue(what = "slow offline item moved to trash") {

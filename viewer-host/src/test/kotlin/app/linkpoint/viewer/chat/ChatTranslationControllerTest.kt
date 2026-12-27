@@ -33,6 +33,7 @@ private class FakeChatTranslationEngine : ChatTranslationEngine {
     var clearCacheCalls = 0
     var releaseTranslatorsCalls = 0
     val trimMemoryCalls = mutableListOf<Boolean>()
+    val updateLimitsCalls = mutableListOf<Pair<Int, Int>>()
     var lastAllowDownload: Boolean? = null
     var lastRequireWifi: Boolean? = null
     var onTranslate: (suspend (text: String, targetLanguage: String, allowDownload: Boolean) -> TranslationResult?)? = null
@@ -101,6 +102,13 @@ private class FakeChatTranslationEngine : ChatTranslationEngine {
 
     override fun releaseTranslators() {
         releaseTranslatorsCalls++
+    }
+
+    override fun updateLimits(
+        maxCachedTranslators: Int,
+        maxCacheEntries: Int,
+    ) {
+        updateLimitsCalls += maxCachedTranslators to maxCacheEntries
     }
 
     override fun close() = Unit
@@ -830,5 +838,79 @@ class ChatTranslationControllerTest {
         assertEquals(0L, controller.reclaimableStorageBytes())
         assertEquals(packSize, controller.externalStorageSnapshot().sharedBytes)
         assertEquals(0L, controller.externalStorageSnapshot().sharedReclaimableBytes)
+    }
+
+    @Test
+    fun updateLimitsPrunesEldestNonLoadingStatesAndAutoIdsWhilePreservingLoading() = runTest {
+        val engine = FakeChatTranslationEngine()
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            maxMessageStates = 5,
+        )
+        assertEquals(5, controller.currentMaxMessageStates)
+
+        for (id in 1L..3L) {
+            controller.autoTranslateIncoming(
+                conversationId = "local",
+                messageId = id,
+                rawText = "Hola $id",
+                isOutgoing = false,
+            )
+        }
+        advanceUntilIdle()
+
+        val inFlightGate = CompletableDeferred<TranslationResult>()
+        engine.onTranslate = { text, _, _ ->
+            if (text == "Hola 4") inFlightGate.await() else null
+        }
+        controller.translateMessage(
+            messageId = 4L,
+            rawText = "Hola 4",
+            conversationId = "local",
+        )
+        runCurrent()
+        assertTrue(controller.messageStates.value[4L] is MessageTranslationState.Loading)
+
+        controller.autoTranslateIncoming(
+            conversationId = "local",
+            messageId = 5L,
+            rawText = "Hola 5",
+            isOutgoing = false,
+        )
+        runCurrent()
+        assertEquals(5, controller.messageStates.value.size)
+        assertEquals(4, controller.autoTranslatedIdCount())
+
+        controller.updateLimits(
+            maxLiveTranslators = 2,
+            translationCacheMaxEntries = 64,
+            maxMessageStates = 2,
+        )
+
+        assertEquals(2, controller.currentMaxMessageStates)
+        assertEquals(listOf(2 to 64), engine.updateLimitsCalls)
+        assertEquals(2, controller.messageStates.value.size)
+        assertTrue("In-flight Loading entry must be preserved", controller.messageStates.value[4L] is MessageTranslationState.Loading)
+        assertTrue("Most recent Translated entry must be preserved", controller.messageStates.value[5L] is MessageTranslationState.Translated)
+        assertNull(controller.messageStates.value[1L])
+        assertNull(controller.messageStates.value[2L])
+        assertNull(controller.messageStates.value[3L])
+        assertEquals(2, controller.autoTranslatedIdCount())
+
+        // In-flight translation completes cleanly after limit downgrade.
+        val _ = inFlightGate.complete(TranslationResult.Translated("[es->en] Hola 4", "es", "en"))
+        advanceUntilIdle()
+        assertTrue(controller.messageStates.value[4L] is MessageTranslationState.Translated)
+
+        // Upward reclassification raises the cap without clearing existing states.
+        controller.updateLimits(
+            maxLiveTranslators = 4,
+            translationCacheMaxEntries = 128,
+            maxMessageStates = 10,
+        )
+        assertEquals(10, controller.currentMaxMessageStates)
+        assertEquals(listOf(2 to 64, 4 to 128), engine.updateLimitsCalls)
+        assertEquals(2, controller.messageStates.value.size)
     }
 }

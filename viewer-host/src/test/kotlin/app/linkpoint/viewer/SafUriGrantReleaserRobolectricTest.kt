@@ -8,7 +8,16 @@ import android.content.UriPermission
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.scene.LocalMeshBudgetExceededException
+import app.linkpoint.core.scene.LocalMeshRegistry
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.putObjectLocal
 import app.linkpoint.viewer.data.DebugSettingResetResult
 import app.linkpoint.viewer.data.DebugSettingWriteResult
 import app.linkpoint.viewer.data.Prefs
@@ -25,6 +34,7 @@ import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
 import app.linkpoint.viewer.mediaaudio.MediaAudioPluralsKey
 import app.linkpoint.viewer.mediaaudio.MediaAudioResourceProvider
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
+import app.linkpoint.viewer.world.WorldRenderEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -32,12 +42,15 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
@@ -211,7 +224,8 @@ class SafUriGrantReleaserRobolectricTest {
         val _ = host.session.localMeshes.updateBudget(maxEntries = 2, maxTotalBytes = singleEntryBytes * 3L)
         val reloadedId = host.session.localMeshes.activeEntries.value.last().id
         val _ = host.session.localMeshes.updateBudget(maxEntries = 2, maxTotalBytes = e3.residentBytes + e1.residentBytes)
-        val largerDae = (String(minimalColladaBytes(), Charsets.UTF_8) + "\n<!-- " + "x".repeat(4096) + " -->").toByteArray(Charsets.UTF_8)
+        val extraBytes = (e3.residentBytes / 2L).coerceIn(64L, 512L).toInt()
+        val largerDae = (String(minimalColladaBytes(), Charsets.UTF_8) + "\n<!-- " + "x".repeat(extraBytes) + " -->").toByteArray(Charsets.UTF_8)
         val _ = host.localMeshController.reloadLocalMesh(reloadedId, sourceBytes = largerDae)
         assertFalse("Evicted entry URI must be released on reloadLocalMesh", hasPersistedReadGrant(uri3))
         assertTrue(hasPersistedReadGrant(uri1))
@@ -347,6 +361,10 @@ class SafUriGrantReleaserRobolectricTest {
         // Verify SecurityException and IllegalArgumentException from ContentResolver are swallowed safely
         val throwingUri = "content://app.linkpoint.test.saf/throws".toUri()
         val throwingApp = object : Application() {
+            init {
+                attachBaseContext(app)
+            }
+
             private val fakeResolver = object : ContentResolver(app) {
                 override fun getPersistedUriPermissions(): List<UriPermission> = app.contentResolver.persistedUriPermissions
 
@@ -571,5 +589,167 @@ class SafUriGrantReleaserRobolectricTest {
         assertFalse("Original tone grant A must be released even when first rotation is superseded", hasPersistedReadGrant(uriA))
         assertFalse("Superseded intermediate tone grant B must be released", hasPersistedReadGrant(uriB))
         assertTrue("Latest tone grant C must remain persisted", hasPersistedReadGrant(uriC))
+    }
+
+    private fun registerEvictionRecordingEngine(
+        host: ViewerHost,
+        evictedMeshIds: MutableList<UUID>,
+    ): WorldRenderEngine {
+        val engine = Proxy.newProxyInstance(
+            WorldRenderEngine::class.java.classLoader,
+            arrayOf(WorldRenderEngine::class.java),
+        ) { _, method, args ->
+            if (method.name == "evictMeshes" && args != null && args.isNotEmpty()) {
+                @Suppress("UNCHECKED_CAST")
+                val ids = args[0] as Collection<UUID>
+                val _ = evictedMeshIds.addAll(ids)
+            }
+            when (method.returnType) {
+                Boolean::class.javaPrimitiveType -> false
+                Int::class.javaPrimitiveType -> 0
+                Long::class.javaPrimitiveType -> 0L
+                Float::class.javaPrimitiveType -> 0f
+                Double::class.javaPrimitiveType -> 0.0
+                else -> null
+            }
+        } as WorldRenderEngine
+        host.activeRenderEngineRegistry.register(engine, trimPriorEnginesTier = null)
+        return engine
+    }
+
+    @Test
+    fun runtimeTierDowngradeShrinksLocalMeshesRestoresSceneEvictsGpuAndReleasesSafGrants() {
+        val host = createHost("saf_mesh_tier_downgrade_test")
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+        val evictedGpuMeshes = ArrayList<UUID>()
+        val engine = registerEvictionRecordingEngine(host, evictedGpuMeshes)
+        try {
+            val originalSculpt = SculptInfo(UUID.randomUUID(), LocalMeshRegistry.SCULPT_TYPE_MESH)
+            val uris = (1..6).map { i -> "content://app.linkpoint.test.saf/document/tier_$i.dae".toUri() }
+            uris.forEach(::persistReadGrant)
+            val entries = uris.mapIndexed { idx, uri ->
+                val entry = host.localMeshController.registerLocalMesh(
+                    displayName = "Tier$idx",
+                    sourceBytes = minimalColladaBytes(),
+                    sourceFileName = "tier_$idx.dae",
+                    sourceUriString = uri.toString(),
+                )
+                host.session.scene.putObjectLocal(
+                    SimObject(
+                        localId = 500L + idx,
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.PRIM,
+                        position = Vec3(1f, 1f, 1f),
+                        scale = Vec3(1f, 1f, 1f),
+                        sculpt = originalSculpt,
+                    ),
+                )
+                assertTrue(host.localMeshController.applyLocalMeshOverride(500L + idx, entry.id))
+                entry
+            }
+            evictedGpuMeshes.clear()
+
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+            assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, host.session.localMeshes.maxEntries)
+            assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES, host.session.localMeshes.maxTotalBytes)
+            assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, host.session.localMeshes.size)
+            assertEquals(listOf(entries[0].id, entries[1].id), evictedGpuMeshes)
+            assertEquals(originalSculpt, host.session.scene.get(500L)?.sculpt)
+            assertEquals(originalSculpt, host.session.scene.get(501L)?.sculpt)
+            assertFalse("Evicted mesh 0 SAF grant must be released", hasPersistedReadGrant(uris[0]))
+            assertFalse("Evicted mesh 1 SAF grant must be released", hasPersistedReadGrant(uris[1]))
+            assertTrue("Retained mesh 2 SAF grant must remain persisted", hasPersistedReadGrant(uris[2]))
+            assertTrue("Retained mesh 5 SAF grant must remain persisted", hasPersistedReadGrant(uris[5]))
+        } finally {
+            host.activeRenderEngineRegistry.unregister(engine)
+        }
+    }
+
+    @Test
+    fun trimMemoryNormalAndAggressiveTrimLocalMeshesRestoreSceneEvictGpuAndReleaseSafGrants() {
+        val host = createHost("saf_mesh_trim_memory_test")
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        val evictedGpuMeshes = ArrayList<UUID>()
+        val engine = registerEvictionRecordingEngine(host, evictedGpuMeshes)
+        try {
+            val originalSculpt = SculptInfo(UUID.randomUUID(), LocalMeshRegistry.SCULPT_TYPE_MESH)
+            val uris = (1..4).map { i -> "content://app.linkpoint.test.saf/document/trim_$i.dae".toUri() }
+            uris.forEach(::persistReadGrant)
+            val entries = uris.mapIndexed { idx, uri ->
+                val entry = host.localMeshController.registerLocalMesh(
+                    displayName = "Trim$idx",
+                    sourceBytes = minimalColladaBytes(),
+                    sourceFileName = "trim_$idx.dae",
+                    sourceUriString = uri.toString(),
+                )
+                host.session.scene.putObjectLocal(
+                    SimObject(
+                        localId = 600L + idx,
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.PRIM,
+                        position = Vec3(1f, 1f, 1f),
+                        scale = Vec3(1f, 1f, 1f),
+                        sculpt = originalSculpt,
+                    ),
+                )
+                assertTrue(host.localMeshController.applyLocalMeshOverride(600L + idx, entry.id))
+                entry
+            }
+            evictedGpuMeshes.clear()
+
+            host.trimMemory(MemoryTrimTier.NORMAL)
+
+            assertEquals(2, host.session.localMeshes.size)
+            assertEquals(listOf(entries[0].id, entries[1].id), evictedGpuMeshes)
+            assertEquals(originalSculpt, host.session.scene.get(600L)?.sculpt)
+            assertEquals(originalSculpt, host.session.scene.get(601L)?.sculpt)
+            assertFalse("Normal-trimmed mesh 0 SAF grant must be released", hasPersistedReadGrant(uris[0]))
+            assertFalse("Normal-trimmed mesh 1 SAF grant must be released", hasPersistedReadGrant(uris[1]))
+            assertTrue("Retained mesh 2 SAF grant must remain persisted", hasPersistedReadGrant(uris[2]))
+            assertTrue("Retained mesh 3 SAF grant must remain persisted", hasPersistedReadGrant(uris[3]))
+
+            evictedGpuMeshes.clear()
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+            assertEquals(0, host.session.localMeshes.size)
+            assertEquals(listOf(entries[2].id, entries[3].id), evictedGpuMeshes)
+            assertEquals(originalSculpt, host.session.scene.get(602L)?.sculpt)
+            assertEquals(originalSculpt, host.session.scene.get(603L)?.sculpt)
+            assertFalse("Aggressive-trimmed mesh 2 SAF grant must be released", hasPersistedReadGrant(uris[2]))
+            assertFalse("Aggressive-trimmed mesh 3 SAF grant must be released", hasPersistedReadGrant(uris[3]))
+        } finally {
+            host.activeRenderEngineRegistry.unregister(engine)
+        }
+    }
+
+    @Test
+    fun registerAndReloadLocalMeshFailFastBeforeParsingOversizedSource() {
+        val host = createHost("saf_mesh_fail_fast_test")
+        val entry = host.localMeshController.registerLocalMesh(
+            displayName = "Valid",
+            sourceBytes = minimalColladaBytes(),
+            sourceFileName = "valid.dae",
+        )
+        val _ = host.session.localMeshes.updateBudget(maxEntries = 4, maxTotalBytes = 1024L)
+        val oversizedGarbage = ByteArray(2048) { 0x33 }
+
+        val registerEx = assertThrows(LocalMeshBudgetExceededException::class.java) {
+            val _ = host.localMeshController.registerLocalMesh(
+                displayName = "Huge",
+                sourceBytes = oversizedGarbage,
+                sourceFileName = "huge.dae",
+            )
+        }
+        assertEquals(1024L, registerEx.maxBytes)
+
+        val reloadEx = assertThrows(LocalMeshBudgetExceededException::class.java) {
+            val _ = host.localMeshController.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = oversizedGarbage,
+                sourceFileName = "huge.dae",
+            )
+        }
+        assertEquals(1024L, reloadEx.maxBytes)
     }
 }

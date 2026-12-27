@@ -3395,6 +3395,7 @@
     <string name="world_local_mesh_empty_body">Tippe auf Mesh hinzufügen, um eine .dae-, .gltf- oder .glb-Datei lokal kostenlos anzuzeigen.</string>
     <string name="world_local_mesh_empty_title">Keine lokalen Meshes geladen</string>
     <string name="world_local_mesh_entry_hint">Zeige .dae-, .gltf- oder .glb-Meshes kostenlos lokal auf diesem Objekt an.</string>
+    <string name="world_local_mesh_file_too_large">Die Mesh-Datei überschreitet das lokale Vorschau-Limit dieses Geräts von %1$d MB.</string>
     <string name="world_local_mesh_load_failed">Die ausgewählte Mesh-Datei konnte nicht gelesen werden.</string>
     <string name="world_local_mesh_lod_assigned_status">%1$s-LOD zugewiesen: %2$s</string>
     <string name="world_local_mesh_lod_high">Hoch</string>

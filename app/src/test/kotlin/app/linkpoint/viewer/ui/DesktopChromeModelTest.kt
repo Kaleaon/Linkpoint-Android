@@ -18,6 +18,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -47,6 +48,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import kotlin.math.sqrt
 
 class DesktopChromeModelTest {
 
@@ -2159,6 +2161,107 @@ class DesktopChromeModelTest {
                 30f,
                 (base.dockMaxWidth - os15x.dockMaxWidth).value,
                 0.01f,
+            )
+        }
+    }
+
+    @Test
+    fun resolveCapsuleEndcapHorizontalInset_clearsAll30DensityAndHeightCombinationsWithoutClipping() {
+        val barHeights = listOf(48.dp, 52.dp, 56.dp, 60.dp, 64.dp)
+        val capsulePacks = listOf(LayoutPacks.ORBITAL, LayoutPacks.LIQUID_GLASS)
+        val nonCapsulePacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.WIN95,
+            LayoutPacks.STARGATE,
+        )
+
+        var testedCombinations = 0
+        for (densityProfile in DensityProfile.entries) {
+            val tokens = LookResolver.densityTokensFor(densityProfile)
+            for (barHeight in barHeights) {
+                val radius = barHeight.value / 2.0
+                for ((verticalPadding, basePadding) in listOf(
+                    0.dp to tokens.listSpacing,
+                    2.dp to tokens.textButtonHorizontalPadding,
+                )) {
+                    testedCombinations++
+                    val v = verticalPadding.value.toDouble().coerceIn(0.0, radius)
+                    val exactClearance = radius - sqrt(v * (2.0 * radius - v))
+                    val inset = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                        barHeight = barHeight,
+                        verticalPadding = verticalPadding,
+                    )
+                    assertTrue(
+                        "Endcap inset $inset must clear exact arc $exactClearance for height=$barHeight v=$verticalPadding",
+                        inset.value >= exactClearance - 1e-4,
+                    )
+                    for (pack in capsulePacks) {
+                        val resolved = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+                            layout = pack.copy(densityProfile = densityProfile),
+                            basePadding = basePadding,
+                            barHeight = barHeight,
+                            verticalPadding = verticalPadding,
+                        )
+                        assertTrue(
+                            "Capsule pack ${pack.key} ($densityProfile, height=$barHeight, v=$verticalPadding) padding $resolved must be >= $exactClearance",
+                            resolved.value >= exactClearance - 1e-4,
+                        )
+                        assertTrue(
+                            "Capsule pack ${pack.key} padding $resolved must be >= basePadding $basePadding",
+                            resolved >= basePadding,
+                        )
+                    }
+                    for (pack in nonCapsulePacks) {
+                        val resolved = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+                            layout = pack.copy(densityProfile = densityProfile),
+                            basePadding = basePadding,
+                            barHeight = barHeight,
+                            verticalPadding = verticalPadding,
+                        )
+                        assertEquals(
+                            "Non-capsule pack ${pack.key} must retain basePadding",
+                            basePadding,
+                            resolved,
+                        )
+                    }
+                }
+            }
+        }
+        assertEquals(30, testedCombinations)
+        assertEquals(24.dp, LookResolver.resolveCapsuleEndcapHorizontalInset(barHeight = 48.dp, verticalPadding = 0.dp))
+        assertEquals(16.dp, LookResolver.resolveCapsuleEndcapHorizontalInset(barHeight = 52.dp, verticalPadding = 2.dp))
+        assertEquals(32.dp, LookResolver.resolveCapsuleEndcapHorizontalInset(barHeight = 64.dp, verticalPadding = 0.dp))
+    }
+
+    @Test
+    fun resolveDesktopTaskbarWidthCaps_accountsForExtraCapsuleHorizontalInsetAt1024Dp() {
+        val scenarios = listOf(
+            // Orbital at 1024.dp viewport (1000.dp inner width) across Compact/Standard/Comfortable
+            Triple(1000.dp, 20.dp, 412.dp),
+            Triple(1000.dp, 16.dp, 426.dp),
+            Triple(1000.dp, 12.dp, 440.dp),
+            // Liquid Glass at 1024.dp viewport (996.dp inner width, Comfortable)
+            Triple(996.dp, 12.dp, 440.dp),
+        )
+        for ((innerWidth, extraInset, minDockNeeded) in scenarios) {
+            val caps = resolveDesktopTaskbarWidthCaps(
+                taskbarWidth = innerWidth,
+                fontScale = 1f,
+                extraHorizontalInset = extraInset,
+            )
+            assertTrue(
+                "chatMinWidth (${caps.chatMinWidth}) must not exceed chatMaxWidth (${caps.chatMaxWidth})",
+                caps.chatMinWidth <= caps.chatMaxWidth,
+            )
+            assertTrue(
+                "dockMaxWidth (${caps.dockMaxWidth}) must fit 8 dock buttons (>= $minDockNeeded) at innerWidth=$innerWidth extraInset=$extraInset",
+                caps.dockMaxWidth >= minDockNeeded,
+            )
+            val remainingForPills = innerWidth - extraInset - caps.chatMaxWidth - caps.dockMaxWidth - 120.dp - 48.dp
+            assertTrue(
+                "Remaining floater pills reserve ($remainingForPills) must be >= $DESKTOP_FLOATER_PILLS_MIN_WIDTH at innerWidth=$innerWidth extraInset=$extraInset",
+                remainingForPills >= DESKTOP_FLOATER_PILLS_MIN_WIDTH - 0.01.dp,
             )
         }
     }

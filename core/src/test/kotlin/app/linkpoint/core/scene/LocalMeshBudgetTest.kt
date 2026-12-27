@@ -1,10 +1,20 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.applyLocalMeshOverride
+import app.linkpoint.core.createTestViewerSession
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.reloadLocalMesh
+import app.linkpoint.core.trimLocalMeshes
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class LocalMeshBudgetTest {
     @Test
@@ -132,5 +142,138 @@ class LocalMeshBudgetTest {
         ).first
         assertTrue(withCustom.residentBytes > 4000L)
         assertTrue(withCustom.residentBytes <= roomy.maxTotalBytes)
+    }
+
+    private fun noopHttp(): Http = object : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+    }
+
+    @Test
+    fun applyDeviceTierDowngradeShrinksLocalMeshRegistryAndRestoresBoundSceneObjects() = runTest {
+        val session = createTestViewerSession(http = noopHttp(), scope = backgroundScope, deviceTier = DeviceTier.STANDARD)
+        val decoded = mapOf("high_lod" to LlMesh.Decoded("high_lod", emptyList(), false))
+        val triangles = mapOf(MeshLodTier.HIGH to 1)
+        val originalSculpt = SculptInfo(UUID.randomUUID(), LocalMeshRegistry.SCULPT_TYPE_MESH)
+
+        val entries = (1..6).map { i ->
+            val entry = session.localMeshes.register(
+                displayName = "Mesh$i",
+                sourceFileName = "mesh$i.dae",
+                sourceBytes = ByteArray(32),
+                decodedLods = decoded,
+                lodTriangleCounts = triangles,
+            ).first
+            session.scene.putObjectLocal(
+                SimObject(
+                    localId = 100L + i,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.PRIM,
+                    position = Vec3(1f, 2f, 3f),
+                    scale = Vec3(1f, 1f, 1f),
+                    sculpt = originalSculpt,
+                ),
+            )
+            assertTrue(session.applyLocalMeshOverride(100L + i, entry.id))
+            entry
+        }
+        assertEquals(6, session.localMeshes.size)
+
+        session.applyDeviceTier(DeviceTier.CONSTRAINED)
+
+        assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, session.localMeshes.maxEntries)
+        assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES, session.localMeshes.maxTotalBytes)
+        assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, session.localMeshes.size)
+        // Oldest two entries (1 and 2) were evicted and their bound scene objects restored.
+        assertNull(session.localMeshes.get(entries[0].id))
+        assertNull(session.localMeshes.get(entries[1].id))
+        assertEquals(originalSculpt, session.scene.get(101L)?.sculpt)
+        assertEquals(originalSculpt, session.scene.get(102L)?.sculpt)
+        // Newest four entries remain active.
+        assertNotNull(session.localMeshes.get(entries[5].id))
+        assertEquals(entries[5].id, session.scene.get(106L)?.sculpt?.assetId)
+    }
+
+    @Test
+    fun trimLocalMeshesEvictsHalfOnNormalAndClearsAllOnAggressiveWithSceneRestore() = runTest {
+        val session = createTestViewerSession(http = noopHttp(), scope = backgroundScope, deviceTier = DeviceTier.CONSTRAINED)
+        val decoded = mapOf("high_lod" to LlMesh.Decoded("high_lod", emptyList(), false))
+        val triangles = mapOf(MeshLodTier.HIGH to 1)
+        val originalSculpt = SculptInfo(UUID.randomUUID(), LocalMeshRegistry.SCULPT_TYPE_MESH)
+
+        val entries = (1..4).map { i ->
+            val entry = session.localMeshes.register(
+                displayName = "Trim$i",
+                sourceFileName = "trim$i.dae",
+                sourceBytes = ByteArray(32),
+                decodedLods = decoded,
+                lodTriangleCounts = triangles,
+            ).first
+            session.scene.putObjectLocal(
+                SimObject(
+                    localId = 200L + i,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.PRIM,
+                    position = Vec3(1f, 2f, 3f),
+                    scale = Vec3(1f, 1f, 1f),
+                    sculpt = originalSculpt,
+                ),
+            )
+            assertTrue(session.applyLocalMeshOverride(200L + i, entry.id))
+            entry
+        }
+
+        val normalEvicted = session.trimLocalMeshes(aggressive = false)
+        assertEquals(listOf(entries[0].id, entries[1].id), normalEvicted)
+        assertEquals(2, session.localMeshes.size)
+        assertEquals(originalSculpt, session.scene.get(201L)?.sculpt)
+        assertEquals(originalSculpt, session.scene.get(202L)?.sculpt)
+
+        val aggressiveEvicted = session.trimLocalMeshes(aggressive = true)
+        assertEquals(listOf(entries[2].id, entries[3].id), aggressiveEvicted)
+        assertEquals(0, session.localMeshes.size)
+        assertEquals(originalSculpt, session.scene.get(203L)?.sculpt)
+        assertEquals(originalSculpt, session.scene.get(204L)?.sculpt)
+    }
+
+    @Test
+    fun reloadLocalMeshFailsFastWithBudgetExceededBeforeParsingOversizedBytes() = runTest {
+        val session = createTestViewerSession(http = noopHttp(), scope = backgroundScope, deviceTier = DeviceTier.CONSTRAINED)
+        val _ = session.localMeshes.updateBudget(maxEntries = 4, maxTotalBytes = 1024L)
+        val decoded = mapOf("high_lod" to LlMesh.Decoded("high_lod", emptyList(), false))
+        val triangles = mapOf(MeshLodTier.HIGH to 1)
+        val entry = session.localMeshes.register(
+            displayName = "Small",
+            sourceFileName = "small.dae",
+            sourceBytes = ByteArray(32),
+            decodedLods = decoded,
+            lodTriangleCounts = triangles,
+        ).first
+
+        // Unparseable garbage bytes exceeding maxTotalBytes must fail with LocalMeshBudgetExceededException
+        // before MeshUploadEncoder.parseModel() runs.
+        val oversizedGarbage = ByteArray(2048) { 0x5A }
+        val ex = assertThrows(LocalMeshBudgetExceededException::class.java) {
+            val _ = session.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = oversizedGarbage,
+                sourceFileName = "huge.dae",
+            )
+        }
+        assertEquals(1024L, ex.maxBytes)
+        assertEquals(0L, session.localMeshes.get(entry.id)?.contentVersion)
     }
 }

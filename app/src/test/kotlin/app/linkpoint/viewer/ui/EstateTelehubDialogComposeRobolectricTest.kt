@@ -56,7 +56,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -454,8 +453,8 @@ class EstateTelehubDialogComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h800dp")
     fun compactWidthAnd200PercentFontScaleStackTelehubActionsWithoutTruncation() {
+        RuntimeEnvironment.setQualifiers("w320dp-h800dp")
         RuntimeEnvironment.setFontScale(2.0f)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val _ = configureSession(

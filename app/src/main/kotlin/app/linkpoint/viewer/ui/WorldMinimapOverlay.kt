@@ -27,10 +27,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,8 +50,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -73,20 +75,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
-import androidx.core.graphics.createBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelOverlayGrid
 import app.linkpoint.core.model.RegionInfo
-import app.linkpoint.core.parcel.ParcelOverlayColors
-import app.linkpoint.core.parcel.ParcelOverlayFlags
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
 import app.linkpoint.core.scene.AltitudeRelation
 import app.linkpoint.core.scene.MiniMapAvatarPip
@@ -143,6 +141,7 @@ import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
@@ -150,7 +149,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import app.linkpoint.core.parcel.ParcelOverlayGrid as ParcelOverlayRenderGrid
 
 internal object MinimapAccessibility {
     const val REGION_CENTER_COORD = 128f
@@ -466,115 +464,10 @@ internal class MinimapPerfProbe {
     var radarCanvasDraws: Int = 0
     var parcelGridRenders: Int = 0
     var parcelOverlayDraws: Int = 0
+    var parcelOverlayClears: Int = 0
 }
 
 internal val LocalMinimapPerfProbe = staticCompositionLocalOf<MinimapPerfProbe?> { null }
-
-internal data class ParcelOverlayCacheKey(
-    val version: Int,
-    val receivedChunkMask: Int,
-    val showLandOwners: Boolean,
-    val showPropertyLines: Boolean,
-    val zoomScaleBucket: Int,
-    val widthPx: Int,
-    val heightPx: Int,
-)
-
-internal class MinimapParcelOverlayCache {
-    private val propertyLineColor = Color(ParcelOverlayColors.toArgb(ParcelOverlayColors.PROPERTY_LINE, alphaOverride = 0.92f))
-    private val ownershipPalette = Array(6) { code ->
-        Color(ParcelOverlayColors.toArgb(ParcelOverlayColors.ownershipRgba(code), alphaOverride = 0.36f))
-    }
-    private val drawScope = CanvasDrawScope()
-    private var cachedKey: ParcelOverlayCacheKey? = null
-    private var cachedBitmap: ImageBitmap? = null
-
-    var renderCount: Int = 0
-        private set
-
-    fun getOrRender(
-        snapshot: ParcelOverlaySnapshot,
-        showLandOwners: Boolean,
-        showPropertyLines: Boolean,
-        zoomScale: Float,
-        widthPx: Int,
-        heightPx: Int,
-        density: Density,
-        layoutDirection: LayoutDirection,
-        onGridRender: (() -> Unit)? = null,
-    ): ImageBitmap? {
-        if (widthPx <= 0 || heightPx <= 0) return null
-        val safeScale = zoomScale.coerceAtLeast(0.5f)
-        val key = ParcelOverlayCacheKey(
-            version = snapshot.version,
-            receivedChunkMask = snapshot.receivedChunkMask,
-            showLandOwners = showLandOwners,
-            showPropertyLines = showPropertyLines,
-            zoomScaleBucket = (safeScale * 100f).roundToInt(),
-            widthPx = widthPx,
-            heightPx = heightPx,
-        )
-        if (key == cachedKey && cachedBitmap != null) {
-            return cachedBitmap
-        }
-        val bitmap = createBitmap(widthPx, heightPx).asImageBitmap()
-        val canvas = androidx.compose.ui.graphics.Canvas(bitmap)
-        val w = widthPx.toFloat()
-        val h = heightPx.toFloat()
-        val gridSize = ParcelOverlayRenderGrid.GRID_SIZE
-        val cellW = w / gridSize
-        val cellH = h / gridSize
-        val strokePx = (1.25f / safeScale).coerceIn(0.6f, 2.5f)
-        drawScope.draw(
-            density = density,
-            layoutDirection = layoutDirection,
-            canvas = canvas,
-            size = Size(w, h),
-        ) {
-            for (cy in 0 until gridSize) {
-                val top = (gridSize - 1 - cy) * cellH
-                val bottom = top + cellH
-                for (cx in 0 until gridSize) {
-                    val cell = snapshot.cellAt(cx, cy)
-                    val left = cx * cellW
-                    if (showLandOwners && snapshot.receivedChunkMask != 0) {
-                        val code = ParcelOverlayFlags.ownershipCode(cell)
-                        if (code in ownershipPalette.indices) {
-                            drawRect(
-                                color = ownershipPalette[code],
-                                topLeft = Offset(left, top),
-                                size = Size(cellW, cellH),
-                            )
-                        }
-                    }
-                    if (showPropertyLines) {
-                        if (ParcelOverlayFlags.hasWestLine(cell)) {
-                            drawLine(
-                                color = propertyLineColor,
-                                start = Offset(left, top),
-                                end = Offset(left, bottom),
-                                strokeWidth = strokePx,
-                            )
-                        }
-                        if (ParcelOverlayFlags.hasSouthLine(cell)) {
-                            drawLine(
-                                color = propertyLineColor,
-                                start = Offset(left, bottom),
-                                end = Offset(left + cellW, bottom),
-                                strokeWidth = strokePx,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        renderCount++
-        onGridRender?.invoke()
-        cachedKey = key
-        cachedBitmap = bitmap
-        return bitmap
-    }
-}
 
 private data class QuantizedSelfPos(
     val x: Int,
@@ -657,6 +550,8 @@ fun WorldMinimapOverlay(
     onOpenWorldMap: () -> Unit = {},
     onSelectPin: ((MiniMapSpatialPin) -> Unit)? = null,
     onLongPressDropPin: ((x: Float, y: Float) -> Unit)? = null,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    trimSignalFlow: StateFlow<Long>? = null,
 ) {
     val selfPosState = rememberUpdatedState(selfPos)
     val cameraYawRadState = rememberUpdatedState(cameraYawRad)
@@ -719,6 +614,8 @@ fun WorldMinimapOverlay(
         onOpenWorldMap = onOpenWorldMap,
         onSelectPin = onSelectPin,
         onLongPressDropPin = onLongPressDropPin,
+        deviceTier = deviceTier,
+        trimSignalFlow = trimSignalFlow,
     )
 }
 
@@ -787,6 +684,8 @@ fun WorldMinimapOverlay(
     onOpenWorldMap: () -> Unit = {},
     onSelectPin: ((MiniMapSpatialPin) -> Unit)? = null,
     onLongPressDropPin: ((x: Float, y: Float) -> Unit)? = null,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    trimSignalFlow: StateFlow<Long>? = null,
 ) {
     if (!state.visible || !rlvaCanShowMinimap) return
     val perfProbe = LocalMinimapPerfProbe.current
@@ -1346,6 +1245,20 @@ fun WorldMinimapOverlay(
                     }
                     if (parcelOverlaySnapshot != null && parcelOverlaySnapshot.hasData && (showLandOwners || showPropertyLines)) {
                         val parcelOverlayCache = remember { MinimapParcelOverlayCache() }
+                        var trimEpoch by remember { mutableIntStateOf(0) }
+                        DisposableEffect(parcelOverlayCache) {
+                            onDispose {
+                                parcelOverlayCache.clear()
+                                perfProbe?.let { it.parcelOverlayClears++ }
+                            }
+                        }
+                        LaunchedEffect(trimSignalFlow, parcelOverlayCache) {
+                            trimSignalFlow?.drop(1)?.collect {
+                                parcelOverlayCache.clear()
+                                perfProbe?.let { it.parcelOverlayClears++ }
+                                trimEpoch++
+                            }
+                        }
                         val zoomScale = MiniMapNavigation.REGION_SIZE_METERS / state.zoom.spanMeters
                         Box(
                             modifier = backdropModifier
@@ -1353,20 +1266,30 @@ fun WorldMinimapOverlay(
                                 .drawWithCache {
                                     val widthPx = size.width.roundToInt()
                                     val heightPx = size.height.roundToInt()
-                                    val cachedBitmap = parcelOverlayCache.getOrRender(
-                                        snapshot = parcelOverlaySnapshot,
-                                        showLandOwners = showLandOwners,
-                                        showPropertyLines = showPropertyLines,
-                                        zoomScale = zoomScale,
-                                        widthPx = widthPx,
-                                        heightPx = heightPx,
-                                        density = this,
-                                        layoutDirection = layoutDirection,
-                                        onGridRender = { perfProbe?.let { it.parcelGridRenders++ } },
-                                    )
+                                    val cachedBitmap = if (trimEpoch >= 0) {
+                                        parcelOverlayCache.getOrRender(
+                                            snapshot = parcelOverlaySnapshot,
+                                            showLandOwners = showLandOwners,
+                                            showPropertyLines = showPropertyLines,
+                                            zoomScale = zoomScale,
+                                            widthPx = widthPx,
+                                            heightPx = heightPx,
+                                            density = this,
+                                            layoutDirection = layoutDirection,
+                                            deviceTier = deviceTier,
+                                            onGridRender = { perfProbe?.let { it.parcelGridRenders++ } },
+                                        )
+                                    } else {
+                                        null
+                                    }
                                     onDrawBehind {
                                         perfProbe?.let { it.parcelOverlayDraws++ }
-                                        if (cachedBitmap != null && widthPx > 0 && heightPx > 0) {
+                                        if (
+                                            cachedBitmap != null &&
+                                            !cachedBitmap.asAndroidBitmap().isRecycled &&
+                                            widthPx > 0 &&
+                                            heightPx > 0
+                                        ) {
                                             drawImage(
                                                 image = cachedBitmap,
                                                 dstSize = IntSize(widthPx, heightPx),
