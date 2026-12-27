@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -62,11 +61,11 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
@@ -658,7 +657,7 @@ private fun FriendsHeaderSection(
                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.social_people_add_friend))
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(
                     if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
                 ),
@@ -669,7 +668,7 @@ private fun FriendsHeaderSection(
             )
             Box {
                 val currentSortLabel = stringResource(sortOrder.labelRes)
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_people_friends_sort_button, currentSortLabel),
                     icon = Icons.AutoMirrored.Filled.Sort,
                     active = sortOrder != FriendSortOrder.STATUS,
@@ -677,7 +676,7 @@ private fun FriendsHeaderSection(
                     onClick = { onSortMenuExpandedChange(true) },
                     trailingContent = {
                         Icon(
-                            imageVector = Icons.Filled.ArrowDropDown,
+                            imageVector = LinkpointIcons.Nav.ArrowDropDown,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1043,7 +1042,7 @@ private fun FriendListCard(
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_people_perm_short_online),
                         checked = onlineGranted,
                         enabled = isConnected,
@@ -1057,7 +1056,7 @@ private fun FriendListCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTagForPersonId("friend_row_perm_online", friend.id),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_people_perm_short_map),
                         checked = mapGranted,
                         enabled = isConnected,
@@ -1071,7 +1070,7 @@ private fun FriendListCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTagForPersonId("friend_row_perm_map", friend.id),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_people_perm_short_edit),
                         checked = modifyGranted,
                         accent = cs.secondary,
@@ -1100,7 +1099,7 @@ private fun FriendListCard(
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = messageLabel,
                         icon = LinkpointIcons.Comms.ChatThread,
                         active = friend.online == true,
@@ -1116,7 +1115,7 @@ private fun FriendListCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTagForPersonId("friend_row_im", friend.id),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = offerTpLabel,
                         icon = LinkpointIcons.World.LocationPlace,
                         enabled = isConnected && friend.id != selfId,
@@ -1130,7 +1129,7 @@ private fun FriendListCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTagForPersonId("friend_row_offer_tp", friend.id),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = profileLabel,
                         icon = LinkpointIcons.Avatar.Profile,
                         enabled = friend.name != null,
@@ -1144,7 +1143,7 @@ private fun FriendListCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTagForPersonId("friend_row_profile", friend.id),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = payLabel,
                         icon = LinkpointIcons.World.Currency,
                         enabled = friend.id != selfId,

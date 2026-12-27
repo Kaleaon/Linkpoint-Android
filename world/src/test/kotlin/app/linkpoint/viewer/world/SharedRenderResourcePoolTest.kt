@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
@@ -64,37 +65,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Engine and lifecycle wiring checks across both renderers and [ViewerHost].
  */
 class SharedRenderResourcePoolTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(
-            File(relPath),
-            File("app", relPath),
-            File("../app", relPath),
-            File("world", relPath),
-            File("viewer-host", relPath),
-            File("../viewer-host", relPath),
-        )
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun sampleTexture(
         dim: Int,
@@ -463,15 +434,15 @@ class SharedRenderResourcePoolTest {
 
     @Test
     fun bothEnginesAndHostWireSharedRenderResourcePoolAcrossSwaps() {
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val probe = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gpuTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/GpuTextures.kt")
-        val geometry = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Geometry.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val glesTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
-        val glesGeom = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesGeometryCache.kt")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val probe = loadPackage("world", "app.linkpoint.viewer.world")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gpuTex = loadPackage("world", "app.linkpoint.viewer.world")
+        val geometry = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val glesTex = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val glesGeom = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         assertTrue(
             "ViewerHost must own sharedRenderPool",
@@ -538,7 +509,7 @@ class SharedRenderResourcePoolTest {
             glesGeom.contains("fun uploadPacked("),
         )
 
-        val streamerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedTextureStreamer.kt")
+        val streamerSrc = loadPackage("world", "app.linkpoint.viewer.world.shared")
         assertFalse(
             "SharedTextureStreamer must borrow top-down slabs from textureStagingPool without ByteBuffer.allocateDirect",
             streamerSrc.contains("ByteBuffer.allocateDirect"),
@@ -709,13 +680,14 @@ class SharedRenderResourcePoolTest {
 
     @Test
     fun bothBackendsUploadVisibleTexturesBeforeDrawCalls() {
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gpuTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/GpuTextures.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val glesTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
-        val glesEnv = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gpuTex = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val glesTex = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val glesEnv = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val glesHud = loadPackage("world", "app.linkpoint.viewer.world.gles")
         val preloadCoordinator =
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
+            loadPackage("world", "app.linkpoint.viewer.world.shared")
 
         // Filament backend async stream & pre-draw upload wiring
         assertTrue(
@@ -792,8 +764,8 @@ class SharedRenderResourcePoolTest {
                 ),
         )
 
-        val hudPreIdx = glesEnv.indexOf("// Pre-upload HUD textures")
-        val hudClearIdx = glesEnv.indexOf("GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)")
+        val hudPreIdx = glesHud.indexOf("// Pre-upload HUD textures")
+        val hudClearIdx = glesHud.indexOf("GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)")
         assertTrue("GLES HUD pass must pre-upload HUD textures before drawing", hudPreIdx in 1 until hudClearIdx)
     }
 

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.DensityProfile
@@ -10,7 +11,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import kotlin.math.PI
 
 /**
@@ -24,54 +24,7 @@ import kotlin.math.PI
  */
 class WorldHudSlotArchitectureTest {
 
-    private fun appSource(relativePath: String): String {
-        val candidates = listOf(
-            File("app/src/main/kotlin/$relativePath"),
-            File("viewer-host/src/main/kotlin/$relativePath"),
-            File("../viewer-host/src/main/kotlin/$relativePath"),
-            File("src/main/kotlin/$relativePath"),
-            File("viewer-data/src/main/kotlin/$relativePath"),
-            File("../viewer-data/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldCamFlyActionCluster.kt"),
-                File(file.parentFile, "WorldMovementPadOverlay.kt"),
-                File(file.parentFile, "WorldDockedOverlayBand.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldToolsMenuSheet.kt"),
-                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
-                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldToolsMenuSheet.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun thumbstickPlacementRoundTripsAndDefaultsToLeft() {
@@ -427,7 +380,7 @@ class WorldHudSlotArchitectureTest {
 
     @Test
     fun worldScreenAppliesSafeDrawingInsetsUnconditionallyAndRemovesDuplicateControls() {
-        val src = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "WorldScreen must apply WindowInsets.safeDrawing unconditionally to the HUD container",
             src.contains("WindowInsets.safeDrawing"),
@@ -466,7 +419,7 @@ class WorldHudSlotArchitectureTest {
 
     @Test
     fun quickPrefsDrawerRemovesDuplicatedMovementFlightHoverAndCameraSectionsAndAddsThumbstickPlacement() {
-        val src = appSource("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "QuickPrefsDrawer must expose Thumbstick Placement controls",
             src.contains("quick_prefs_thumbstick_"),
@@ -491,9 +444,9 @@ class WorldHudSlotArchitectureTest {
 
     @Test
     fun thumbstickPlacementIsPersistedInPrefsAndViewerHost() {
-        val prefsSrc = appSource("app/linkpoint/viewer/data/Prefs.kt")
-        val hostSrc = appSource("app/linkpoint/viewer/ViewerHost.kt")
-        val rootSrc = appSource("app/linkpoint/viewer/ui/Root.kt")
+        val prefsSrc = loadPackage("viewer-data", "app.linkpoint.viewer.data")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "Prefs must persist thumbstick_placement",
@@ -511,7 +464,7 @@ class WorldHudSlotArchitectureTest {
 
     @Test
     fun worldScreenExposesThumbZoneAlwaysRunAndJoystickHorizontalModeTogglesWithGuards() {
-        val src = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
         val padSection = src
             .substringAfter("Accessible >= 48dp Movement Pad")
             .substringBefore("internal fun shouldTriggerTapStepPulse(")
@@ -564,9 +517,9 @@ class WorldHudSlotArchitectureTest {
 
     @Test
     fun progressiveDisclosureClustersExposeTwoTapAccessToSecondaryControls() {
-        val quickPrefsSrc = appSource("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
-        val voiceSrc = appSource("app/linkpoint/viewer/ui/VoiceUi.kt")
-        val worldSrc = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val quickPrefsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val voiceSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "QuickPrefsDrawer must expose Joystick Horizontal Mode chips",

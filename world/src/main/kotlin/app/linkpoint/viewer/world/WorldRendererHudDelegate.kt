@@ -18,44 +18,6 @@ import kotlin.math.sqrt
 internal class WorldRendererHudDelegate(
     private val host: WorldRenderer,
 ) {
-    /** Single-pointer camera pitch adjustment in radians. */
-    fun nudgeCameraPitch(deltaRadians: Float) {
-        with(host) {
-            cameraRig.orbit(deltaYaw = 0f, deltaPitch = deltaRadians)
-            attachedSurface?.invalidateVirtualNodes()
-        }
-    }
-
-    fun setGlobalHudLayout(
-        globalScale: Float,
-        paddingH: Float,
-        paddingTop: Float,
-        paddingBottom: Float,
-    ) = with(host) {
-        hudControls.setGlobalHudLayout(globalScale, paddingH, paddingTop, paddingBottom)
-    }
-
-    /** Restore multi-HUD visibility and per-HUD layout offsets/scale across an in-place engine swap. */
-    fun restoreHudLayout(
-        displayedHudId: Long?,
-        scaleFactor: Float,
-        offsetX: Float,
-        offsetY: Float,
-        visibleHudIds: List<Long>,
-        layouts: Map<Long, HudLayoutTransform>,
-        knownWornHudIds: List<Long>,
-    ) = with(host) {
-        hudControls.restoreHudLayout(
-            displayedHudId = displayedHudId,
-            scaleFactor = scaleFactor,
-            offsetX = offsetX,
-            offsetY = offsetY,
-            visibleHudIds = visibleHudIds,
-            layouts = layouts,
-            knownWornHudIds = knownWornHudIds,
-        )
-    }
-
     /**
      * Returns true when this device, OS version (API 34+), power mode, and Filament GPU backend
      * support on-demand offscreen `RGBA16F` linear HDR snapshot capture.
@@ -384,6 +346,9 @@ internal class WorldRendererHudDelegate(
             ) {
                 bindParticleSceneDepthMap(null)
             }
+            if (environmentRenderer.isGodRaysSceneDepthBoundTo(refractionPass.depthTexture)) {
+                bindGodRaysSceneDepthMap(null)
+            }
             refractionPass.releaseTarget()
             refractionPassLeft?.releaseTarget()
             refractionPassRight?.releaseTarget()
@@ -442,6 +407,9 @@ internal class WorldRendererHudDelegate(
             val boundParticleDepth = activeParticleSceneDepthTexture
             if (boundParticleDepth != null && boundParticleDepth === sceneDepthPass.depthTexture) {
                 bindParticleSceneDepthMap(null)
+            }
+            if (environmentRenderer.isGodRaysSceneDepthBoundTo(sceneDepthPass.depthTexture)) {
+                bindGodRaysSceneDepthMap(null)
             }
             if (sceneDepthPass.isReady) {
                 sceneDepthPass.releaseTarget()

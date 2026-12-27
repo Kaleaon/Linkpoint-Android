@@ -28,6 +28,7 @@ internal class WorldRendererSceneSyncDelegate(
     internal val occlusionPbrAlphaResolver: (SimObject, Int) -> AlphaMode? = { o, faceIndex ->
         resolvePbrAlphaModeNoFetch(o, faceIndex)
     }
+    internal val meshRequestTracker = WorldMeshRequestTracker()
 
     fun update(dt: Float, now: Long) = updateImpl(dt, now)
 
