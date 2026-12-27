@@ -27,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1378,7 +1377,7 @@ internal fun ScriptPermissionSheetContent(
 
     SystemDialogSheetContainer(
         categoryLabel = stringResource(R.string.system_dialog_category_script_permission),
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         queueSize = queueSize,
         onClose = { host.session.ignoreScriptPermission(prompt) },
         modifier = modifier,
@@ -1539,7 +1538,7 @@ internal fun ExperiencePermissionSheetContent(
 
     SystemDialogSheetContainer(
         categoryLabel = stringResource(R.string.system_dialog_category_experience_permission),
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         queueSize = queueSize,
         onClose = { submitDecision(ExperiencePermissionDecision.IGNORE) },
         modifier = modifier,

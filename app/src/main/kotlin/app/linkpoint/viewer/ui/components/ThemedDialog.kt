@@ -320,13 +320,13 @@ internal fun modalChromeTokens(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = rawBorderColor,
             backgrounds = frostedBodyEnvelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = resolved.chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = rawBorderColor,
             bg = opaqueSurfaceRef,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = resolved.chromeFloor,
         )
     }
     val borderWidth = when (pack.look.card) {
@@ -359,13 +359,13 @@ internal fun modalChromeTokens(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = rawDragHandleColor,
             backgrounds = frostedBodyEnvelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = resolved.chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = rawDragHandleColor,
             bg = opaqueSurfaceRef,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = resolved.chromeFloor,
         )
     }
 
@@ -1059,13 +1059,21 @@ internal fun ThemedDialog(
                             }
                         }
 
+                    val frameContainerColor = if (containerColor != Color.Unspecified && containerColor.alpha >= 1f) {
+                        containerColor
+                    } else {
+                        tokens.opaqueSurfaceRef
+                    }
                     val decoratedModifier = baseModifier.rememberThemedChromeSurfaceDecoration(
                         pack = pack,
                         accentColor = accentColor,
                         colorScheme = cs,
                         glassAlpha = 0.88f,
+                        containerColorOverride = resolvedSurfaceColor.takeIf { it != Color.Transparent },
                         drawRim = tokens.border == null,
                         glassEnabled = glassEnabled,
+                        topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
+                        frameContainerColor = frameContainerColor,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->

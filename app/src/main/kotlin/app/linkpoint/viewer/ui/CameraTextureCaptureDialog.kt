@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1516,7 +1515,7 @@ internal fun CameraColorEyedropperDialog(
                             .testTag("camera_eyedropper_freeze_btn"),
                     ) {
                         Icon(
-                            imageVector = if (isFrozen) Icons.Filled.LockOpen else LinkpointIcons.System.Locked,
+                            imageVector = if (isFrozen) LinkpointIcons.System.Unlocked else LinkpointIcons.System.Locked,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

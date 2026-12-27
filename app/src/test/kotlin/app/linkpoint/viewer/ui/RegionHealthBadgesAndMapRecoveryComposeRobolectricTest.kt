@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +38,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -464,7 +464,7 @@ class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
         composeRule.setContent {
             val snack = remember { SnackbarHostState() }
             val ctx = LocalContext.current
-            val recentLocations by host.recentTeleportLocations.collectAsState()
+            val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
                     SearchableTeleportHistoryDropdown(
@@ -811,5 +811,68 @@ class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
         assertEquals("", destination)
         assertEquals(listOf(""), observedChanges)
         composeRule.onNodeWithTag("map_search_clear_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun worldMapTileBadgesRenderOnTerminalStandardAndHighContrast() {
+        val ahernBlock = block(1000, 1000, "Ahern", access = 13, agents = 14)
+        var highContrast by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = highContrast,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                Box(modifier = Modifier.size(200.dp)) {
+                    WorldMapTile(
+                        spec = WorldMapTileSpec(
+                            gx = 1000,
+                            gy = 1000,
+                            topLeftX = 0,
+                            topLeftY = 0,
+                            isCurrent = true,
+                            block = ahernBlock,
+                            isOnline = true,
+                            tileUrl = null,
+                            tileRegionName = "Ahern",
+                            resolvedAccess = 13,
+                        ),
+                        tileDp = 140.dp,
+                        tileSizePx = 140f,
+                        regionHandle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
+                        regionGridX = 1000,
+                        regionGridY = 1000,
+                        worldZoomLevel = 1,
+                        tileSpan = 1,
+                        localTerrainTile = null,
+                        onSelectTile = {},
+                    )
+                }
+            }
+        }
+
+        val standardLook = requireNotNull(observedLook)
+        assertEquals(1.dp, standardLook.controlBorderWidth)
+        assertEquals(1.0f, standardLook.hudOverlayBorderAlpha, 0.0001f)
+        val _ = composeRule.onNodeWithTag("map_tile_1000_1000").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_tile_status_1000_1000", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("ONLINE", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_tile_metadata_1000_1000", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("General · 14 residents")
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(observedLook)
+        assertEquals(2.dp, hcLook.controlBorderWidth)
+        assertEquals(1.0f, hcLook.hudOverlayBorderAlpha, 0.0001f)
+        val _ = composeRule.onNodeWithTag("map_tile_status_1000_1000", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_tile_metadata_1000_1000", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("General · 14 residents")
     }
 }

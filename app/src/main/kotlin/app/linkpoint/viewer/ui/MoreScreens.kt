@@ -21,13 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -99,7 +95,6 @@ import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -285,7 +280,7 @@ internal enum class MoreScreen(
     GESTURES(
         labelRes = R.string.more_gestures_label,
         subtitleRes = R.string.more_gestures_subtitle,
-        icon = Icons.Filled.RecordVoiceOver,
+        icon = LinkpointIcons.Comms.VoiceSpeaking,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     ASSET_UPLOAD(
@@ -297,7 +292,7 @@ internal enum class MoreScreen(
     CONTROLS(
         labelRes = R.string.more_controls_label,
         subtitleRes = R.string.more_controls_subtitle,
-        icon = Icons.Filled.Gamepad,
+        icon = LinkpointIcons.System.Gamepad,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     DESTINATIONS(
@@ -370,7 +365,7 @@ internal enum class MoreScreen(
     EXPERIENCES(
         labelRes = R.string.more_experiences_label,
         subtitleRes = R.string.more_experiences_subtitle,
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     CALENDAR(
@@ -401,7 +396,7 @@ internal enum class MoreScreen(
     DIAGNOSTICS(
         labelRes = R.string.more_diagnostics_label,
         subtitleRes = R.string.more_diagnostics_subtitle,
-        icon = Icons.Filled.BugReport,
+        icon = LinkpointIcons.System.BugReport,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     OFFLINE_GRID(
@@ -888,32 +883,29 @@ fun MoreScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
             if (!hostSubscreenHeaderInShell) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ThemedIconButton(
-                        onClick = navigateBack,
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("more_back_button"),
-                    ) { Icon(LinkpointIcons.Nav.Back, stringResource(R.string.shell_more_back_cd)) }
-                    Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
-                    if (returnDestination != null && routeStack.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                        ThemedChip(
-                            onClick = navigateBack,
-                            label = {
-                                Text(
-                                    stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
-                                )
-                            },
-                            respectLookChips = true,
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("more_return_tab_chip"),
-                        )
-                    }
-                }
+                MoreSubscreenInlineHeader(
+                    title = stringResource(s.labelRes),
+                    onBack = navigateBack,
+                    trailingContent = if (returnDestination != null && routeStack.size == 1) {
+                        {
+                            ThemedChip(
+                                onClick = navigateBack,
+                                label = {
+                                    Text(
+                                        stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
+                                    )
+                                },
+                                respectLookChips = true,
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("more_return_tab_chip"),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
                 ThemedHorizontalDivider()
             }
             MoreSubscreenContent(

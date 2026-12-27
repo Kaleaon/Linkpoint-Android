@@ -118,6 +118,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -208,7 +210,7 @@ internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 
 private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
-private val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
+internal val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
 
 /**
  * Measured chrome insets for floating overlay shells (such as [LiquidGlassShell] and the floating
@@ -575,7 +577,8 @@ internal fun AdaptiveCompactNavBar(
     overflowChevronTint: Color = Color.Unspecified,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
+    val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val showStartOverflow by remember(scrollState, isScrollable) {
@@ -653,7 +656,7 @@ internal fun AdaptiveCompactNavBar(
             }
             CompositionLocalProvider(
                 LocalCompactNavBarScrollable provides isScrollable,
-                LocalCompactNavBarAvailableWidth provides availableWidthDp,
+                LocalCompactNavBarAvailableWidth provides resolvedAvailableWidthDp,
             ) {
                 navScope.content()
             }
@@ -705,7 +708,8 @@ internal fun <T> AdaptiveCompactNavBar(
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
+    val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val showStartOverflow by remember(scrollState, isScrollable) {
@@ -753,7 +757,7 @@ internal fun <T> AdaptiveCompactNavBar(
         ) {
             CompositionLocalProvider(
                 LocalCompactNavBarScrollable provides isScrollable,
-                LocalCompactNavBarAvailableWidth provides availableWidthDp,
+                LocalCompactNavBarAvailableWidth provides resolvedAvailableWidthDp,
             ) {
                 leadingContent?.invoke(this)
                 items.forEach { item ->
@@ -2194,6 +2198,26 @@ internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(W
 internal fun Modifier.safeBookLeadingBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
 
 /**
+ * Returns the horizontal safe-area chrome inset width in dp matching [safeBottomBarPadding]
+ * ([WindowInsetsSides.Horizontal]) or [safeBookLeadingBottomBarPadding]
+ * ([WindowInsetsSides.Start] when [bookLeadingPaneOnly] is true).
+ */
+@Composable
+internal fun rememberSafeAreaChromeHorizontalInsetWidthDp(
+    bookLeadingPaneOnly: Boolean = false,
+): Dp {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val sides = if (bookLeadingPaneOnly) WindowInsetsSides.Start else WindowInsetsSides.Horizontal
+    val insets = safeAreaChromeInsets().only(sides)
+    return with(density) {
+        (insets.getLeft(this, layoutDirection) + insets.getRight(this, layoutDirection))
+            .coerceAtLeast(0)
+            .toDp()
+    }
+}
+
+/**
  * Resolves which [safeAreaChromeInsets] edges are covered across the full shell width/height
  * by floating shell chrome and should therefore be consumed on the ancestor content container.
  *
@@ -2471,11 +2495,20 @@ internal fun ShellBottomBarContainer(
     clampToBookLeadingPane: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val windowWidthDp = rememberWindowWidthDp()
     val bookLeadingPaneWidthDp = if (clampToBookLeadingPane) {
-        rememberBookLeadingPaneWidthDp(viewportWidthDp = rememberWindowWidthDp())
+        rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
     } else {
         null
     }
+    val horizontalInsetWidthDp = if (applySystemBarPadding) {
+        rememberSafeAreaChromeHorizontalInsetWidthDp(
+            bookLeadingPaneOnly = bookLeadingPaneWidthDp != null,
+        )
+    } else {
+        0.dp
+    }
+    val availableWidthDp = ((bookLeadingPaneWidthDp ?: windowWidthDp) - horizontalInsetWidthDp).coerceAtLeast(0.dp)
     val surfaceContent: @Composable () -> Unit = {
         DecoratedChromeSurface(
             color = color,
@@ -2516,8 +2549,13 @@ internal fun ShellBottomBarContainer(
                     .then(modifier),
                 verticalArrangement = verticalArrangement,
                 horizontalAlignment = horizontalAlignment,
-                content = content,
-            )
+            ) {
+                CompositionLocalProvider(
+                    LocalCompactNavBarAvailableWidth provides availableWidthDp,
+                ) {
+                    content()
+                }
+            }
         }
     }
     if (bookLeadingPaneWidthDp != null) {
@@ -3809,7 +3847,16 @@ internal fun ShellTitleHeading(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     textAlign: TextAlign? = null,
+    semanticText: String? = null,
 ) {
+    val headingModifier = if (semanticText != null) {
+        modifier.clearAndSetSemantics {
+            heading()
+            this.text = AnnotatedString(semanticText)
+        }
+    } else {
+        modifier.semantics { heading() }
+    }
     Text(
         text = text,
         style = style,
@@ -3819,7 +3866,7 @@ internal fun ShellTitleHeading(
         maxLines = maxLines,
         overflow = overflow,
         textAlign = textAlign,
-        modifier = modifier.semantics { heading() },
+        modifier = headingModifier,
     )
 }
 

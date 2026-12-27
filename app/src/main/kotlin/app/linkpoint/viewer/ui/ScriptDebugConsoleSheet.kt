@@ -12,17 +12,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,9 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -69,11 +63,11 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -236,43 +230,41 @@ fun ScriptDebugConsoleSheet(
         val timestampBaseStyle = MaterialTheme.typography.labelSmall
         val timestampFontSize = metadataFontSize(timestampBaseStyle.fontSize)
         val timestampLineHeight = metadataLineHeight(timestampBaseStyle.fontSize, timestampBaseStyle.lineHeight)
-        // Horizontal scrollable tab bar (LazyRow for reflow/overflow compliance)
+        // Horizontal scrollable tab bar
         val density = look.densityTokens
-        LazyRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .testTag("script_debug_tab_bar"),
-            contentPadding = PaddingValues(horizontal = density.screenPadding),
-            horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            item(key = "all") {
-                val allSelected = effectiveSelectedId == null
-                ScriptDebugTabItem(
-                    title = stringResource(R.string.world_script_debug_all_tab, state.entries.size),
-                    subtitle = null,
-                    badgeCount = null,
-                    selected = allSelected,
-                    accentColor = lp.warn,
-                    onClick = { onSelectObjectTab(null) },
-                    modifier = Modifier.testTag("script_debug_tab_all"),
-                )
-            }
-            items(state.groups, key = { it.objectId.toString() }) { group ->
+        val tabOptions = buildList {
+            add(
+                ThemedSegmentedOption<UUID?>(
+                    value = null,
+                    label = stringResource(R.string.world_script_debug_all_tab, state.entries.size),
+                    testTag = "script_debug_tab_all",
+                ),
+            )
+            state.groups.forEach { group ->
                 val isSelected = effectiveSelectedId == group.objectId
                 val (rx, ry, rz) = roundedScriptDebugCoords(group.position)
-                ScriptDebugTabItem(
-                    title = group.objectName,
-                    subtitle = stringResource(R.string.world_script_debug_coords, rx, ry, rz),
-                    badgeCount = if (!isSelected) group.entries.size else null,
-                    selected = isSelected,
-                    accentColor = lp.warn,
-                    onClick = { onSelectObjectTab(group.objectId) },
-                    modifier = Modifier.testTag("script_debug_tab_${group.objectId}"),
+                add(
+                    ThemedSegmentedOption<UUID?>(
+                        value = group.objectId,
+                        label = group.objectName,
+                        subtitle = stringResource(R.string.world_script_debug_coords, rx, ry, rz),
+                        badgeCount = if (!isSelected) group.entries.size else 0,
+                        testTag = "script_debug_tab_${group.objectId}",
+                    ),
                 )
             }
         }
+        ThemedSegmentedSelector(
+            options = tabOptions,
+            selectedValue = effectiveSelectedId,
+            onSelect = onSelectObjectTab,
+            modifier = Modifier.padding(horizontal = density.screenPadding),
+            role = Role.Tab,
+            fillMaxWidth = true,
+            scrollable = true,
+            compact = true,
+            containerTestTag = "script_debug_tab_bar",
+        )
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // Compact Object Action Bar
@@ -437,7 +429,7 @@ fun ScriptDebugConsoleSheet(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.BugReport,
+                            imageVector = LinkpointIcons.System.BugReport,
                             contentDescription = null,
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(28.dp),
@@ -558,80 +550,6 @@ fun ScriptDebugConsoleSheet(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ScriptDebugTabItem(
-    title: String,
-    subtitle: String?,
-    badgeCount: Int?,
-    selected: Boolean,
-    accentColor: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val coordsBaseStyle = MaterialTheme.typography.labelSmall
-    val coordsSize = metadataFontSize(coordsBaseStyle.fontSize)
-    val coordsLineHeight = metadataLineHeight(coordsBaseStyle.fontSize, coordsBaseStyle.lineHeight)
-    Column(
-        modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .semantics { this.selected = selected }
-            .audioClickable(
-                role = Role.Tab,
-                sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
-                onClick = onClick,
-            )
-            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) accentColor else cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (badgeCount != null && badgeCount > 0) {
-                ThemedSurface(
-                    containerColor = cs.surfaceContainerHigh,
-                    shape = look.badgeShape,
-                ) {
-                    Text(
-                        text = badgeCount.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-        }
-        if (subtitle != null) {
-            Text(
-                text = subtitle,
-                fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                fontSize = coordsSize,
-                lineHeight = coordsLineHeight,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .padding(top = 4.dp)
-                .width(if (selected) 36.dp else 0.dp)
-                .height(2.dp)
-                .background(if (selected) accentColor else cs.surface.copy(alpha = 0f), look.badgeShape),
-        )
     }
 }
 

@@ -21,15 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
@@ -112,7 +107,6 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -1070,7 +1064,7 @@ fun AreaSearchPanel(
 
                 if (activeBeacon != null) {
                     item(key = "area_search_beacon_banner") {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.world_area_search_clear_active_beacon, activeBeacon!!.label),
                             icon = LinkpointIcons.Action.ClearInput,
                             active = true,
@@ -2896,7 +2890,7 @@ private fun AreaSearchResultRow(
         item.isLight -> Icons.Filled.Lightbulb
         item.isScripted -> LinkpointIcons.Inventory.LslScript
         item.isAttachment -> LinkpointIcons.Inventory.Object
-        else -> Icons.Filled.ViewInAr
+        else -> LinkpointIcons.World.Object3d
     }
     val leadingIconTint = when {
         item.isAvatar -> cs.secondary
@@ -3132,7 +3126,7 @@ private fun AreaSearchResultRow(
                                     text = { Text(payLabel, color = cs.primary) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Filled.AttachMoney,
+                                            imageVector = LinkpointIcons.World.PayLinden,
                                             contentDescription = null,
                                             tint = cs.primary,
                                         )
@@ -3154,9 +3148,9 @@ private fun AreaSearchResultRow(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (!item.isAvatar) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = touchLabel,
-                        icon = Icons.Filled.TouchApp,
+                        icon = LinkpointIcons.Action.TouchInteract,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, item.name),
                         onClick = onTouch,
                         modifier = Modifier
@@ -3165,9 +3159,9 @@ private fun AreaSearchResultRow(
                     )
                 }
                 if (!item.isAvatar && isSeatedOnItem && onStand != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = standLabel,
-                        icon = Icons.Filled.EventSeat,
+                        icon = LinkpointIcons.Avatar.SitTarget,
                         active = true,
                         accent = cs.tertiary,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(standLabel, item.name),
@@ -3177,9 +3171,9 @@ private fun AreaSearchResultRow(
                             .testTag("area_search_stand_${item.localId}"),
                     )
                 } else if (!item.isAvatar && !item.isAttachment && onSit != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = sitLabel,
-                        icon = Icons.Filled.EventSeat,
+                        icon = LinkpointIcons.Avatar.SitTarget,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(sitLabel, item.name),
                         onClick = onSit,
                         modifier = Modifier
@@ -3188,7 +3182,7 @@ private fun AreaSearchResultRow(
                     )
                 }
                 if (inspectAction != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = inspectLabel,
                         icon = LinkpointIcons.Action.Search,
                         accent = cs.primary,
@@ -3199,7 +3193,7 @@ private fun AreaSearchResultRow(
                             .testTag("area_search_inspect_${item.localId}"),
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = trackLabel,
                     icon = LinkpointIcons.World.Compass,
                     active = isBeaconActive,
@@ -3211,15 +3205,15 @@ private fun AreaSearchResultRow(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_search_beacon_${item.localId}"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = focusLabel,
-                    icon = Icons.Filled.CenterFocusStrong,
+                    icon = LinkpointIcons.World.FocusCamera,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(focusLabel, item.name),
                     onClick = onFocus,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 )
                 if (onTeleport != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = teleportLabel,
                         icon = LinkpointIcons.World.LocationPlace,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(teleportLabel, item.name),
@@ -3234,7 +3228,7 @@ private fun AreaSearchResultRow(
                         R.string.commerce_area_search_buy_price,
                         LocaleFormatters.formatLinden(item.salePrice),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = buyLabel,
                         icon = Icons.Filled.ShoppingCart,
                         active = buyEnabled,
@@ -3249,7 +3243,7 @@ private fun AreaSearchResultRow(
                     )
                 }
                 if (onTake != null && !item.isAvatar) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = takeLabel,
                         icon = LinkpointIcons.Inventory.Object,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(takeLabel, item.name),
@@ -3260,7 +3254,7 @@ private fun AreaSearchResultRow(
                     )
                 }
                 if (onDerez != null && !item.isAvatar) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = derezLabel,
                         icon = LinkpointIcons.Action.Trash,
                         accent = cs.error,

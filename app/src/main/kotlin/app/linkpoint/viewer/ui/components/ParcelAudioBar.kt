@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -377,7 +376,7 @@ fun ParcelAudioBarContent(
     val primaryAction = ParcelAudioBarLogic.resolvePrimaryAction(audioState, audioSettings)
     val primaryEnabled = ParcelAudioBarLogic.isPrimaryActionEnabled(audioState)
     val primaryIcon: ImageVector = when (primaryAction) {
-        ParcelAudioPrimaryAction.PAUSE -> Icons.Filled.Pause
+        ParcelAudioPrimaryAction.PAUSE -> LinkpointIcons.Media.Pause
 
         ParcelAudioPrimaryAction.RETRY -> LinkpointIcons.Action.Refresh
 

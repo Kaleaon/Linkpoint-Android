@@ -966,6 +966,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 face.destroy(engine)
             }
             parcelOverlayFaces.clear()
+            parcelOverlayGeometryBytes = 0L
         }
     }
 
@@ -1074,6 +1075,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 scene.addEntity(ent)
                 parcelOverlayEntities.add(ent)
                 parcelOverlayFaces.add(gpuFace)
+                parcelOverlayGeometryBytes += gpuFace.estimatedGpuBytes()
             }
         }
     }

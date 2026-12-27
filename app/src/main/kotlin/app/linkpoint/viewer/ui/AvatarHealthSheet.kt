@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -273,7 +271,7 @@ fun AvatarHealthSheet(
         // Recovery action rows
         Column(modifier = Modifier.fillMaxWidth()) {
             AvatarHealthActionRow(
-                icon = Icons.Filled.Animation,
+                icon = LinkpointIcons.Avatar.Animation,
                 title = stringResource(R.string.world_avatar_health_animation_explorer_title),
                 subtitle = stringResource(R.string.world_avatar_health_animation_explorer_subtitle),
                 onClick = onOpenAnimationExplorer,
@@ -334,7 +332,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.Security,
+                icon = LinkpointIcons.System.Security,
                 title = stringResource(R.string.world_avatar_health_experiences_title),
                 subtitle = stringResource(R.string.world_avatar_health_experiences_subtitle),
                 onClick = onOpenExperiences,

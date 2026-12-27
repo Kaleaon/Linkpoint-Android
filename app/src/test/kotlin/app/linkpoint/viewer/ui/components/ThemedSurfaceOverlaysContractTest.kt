@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -54,6 +55,7 @@ import app.linkpoint.core.TryOnComplexitySummary
 import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
 import app.linkpoint.core.audio.SoundSourceOverrides
+import app.linkpoint.core.chat.AutoReplaceEdit
 import app.linkpoint.core.chat.MentionCandidate
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
@@ -76,6 +78,7 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -95,6 +98,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.ChatAutoReplaceController
+import app.linkpoint.viewer.ui.ChatAutoReplaceUndoBanner
 import app.linkpoint.viewer.ui.ChatComposerAssistController
 import app.linkpoint.viewer.ui.ChatComposerAssistStrip
 import app.linkpoint.viewer.ui.DecoratedScrollableShellRail
@@ -103,6 +107,7 @@ import app.linkpoint.viewer.ui.M3ExpressiveShell
 import app.linkpoint.viewer.ui.MoreProfileCard
 import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.OutgoingTranslationPreviewState
+import app.linkpoint.viewer.ui.OutgoingTranslationPreviewStrip
 import app.linkpoint.viewer.ui.PrivacyShieldScreenshotBanner
 import app.linkpoint.viewer.ui.RegionRestartCountdownBadge
 import app.linkpoint.viewer.ui.SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG
@@ -115,9 +120,12 @@ import app.linkpoint.viewer.ui.TryOnFloatingBar
 import app.linkpoint.viewer.ui.ViewportGizmoOverlay
 import app.linkpoint.viewer.ui.WorldCaptureStatusBanner
 import app.linkpoint.viewer.ui.WorldChatBarBanners
+import app.linkpoint.viewer.ui.WorldChatDictationStatusBanner
+import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
+import app.linkpoint.viewer.voice.DictationState
 import app.linkpoint.viewer.world.shared.GizmoAxis
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
@@ -128,6 +136,7 @@ import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
 import app.linkpoint.viewer.world.shared.ProjectedMeasureRuler
 import app.linkpoint.viewer.world.shared.ProjectedMeasureState
+import app.linkpoint.viewer.world.shared.ProjectedTerrainBrushRing
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -3263,6 +3272,186 @@ class ThemedSurfaceOverlaysContractTest {
                 listOf(expectedWidth),
                 extractBorderWidthsDp(floatingNode.layoutInfo),
             )
+        }
+    }
+
+    @Test
+    fun metroDockedChatBannersRemainBorderlessWhileFloatingWorldChatBannersHaveBorder() {
+        val highContrast = mutableStateOf(false)
+        val pendingEdit = AutoReplaceEdit(
+            text = "on my way ",
+            cursorPosition = 10,
+            replacementStart = 0,
+            replacementEnd = 9,
+            originalKeyword = "omw",
+            replacementText = "on my way",
+            listName = "Default",
+            originalText = "omw ",
+            originalCursorPosition = 4,
+        )
+        val previewState = OutgoingTranslationPreviewState(
+            translatedText = "Hola desde Ahern",
+            sourceText = "Hello from Ahern",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("noir"),
+                layout = LayoutPacks.METRO,
+                highContrastOverride = highContrast.value,
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    ChatAutoReplaceUndoBanner(
+                        edit = pendingEdit,
+                        onUndo = {},
+                        modifier = Modifier.testTag("docked_autoreplace_undo_wrapper"),
+                    )
+                    ChatAutoReplaceUndoBanner(
+                        edit = pendingEdit,
+                        onUndo = {},
+                        surfaceRole = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        modifier = Modifier.testTag("floating_autoreplace_undo_wrapper"),
+                    )
+                    OutgoingTranslationPreviewStrip(
+                        replyLanguageCode = "es",
+                        previewState = previewState,
+                        onPickLanguage = {},
+                        onClose = {},
+                        modifier = Modifier.testTag("docked_translation_preview_wrapper"),
+                    )
+                    OutgoingTranslationPreviewStrip(
+                        replyLanguageCode = "es",
+                        previewState = previewState,
+                        onPickLanguage = {},
+                        onClose = {},
+                        surfaceRole = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        modifier = Modifier.testTag("floating_translation_preview_wrapper"),
+                    )
+                }
+            }
+        }
+
+        for (hc in listOf(false, true)) {
+            highContrast.value = hc
+            composeRule.waitForIdle()
+            val expectedWidth = if (hc) 2.dp else 1.dp
+
+            val dockedUndoNode = composeRule.onNodeWithTag("docked_autoreplace_undo_wrapper", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val floatingUndoNode = composeRule.onNodeWithTag("floating_autoreplace_undo_wrapper", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val dockedPreviewNode = composeRule.onNodeWithTag("docked_translation_preview_wrapper", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val floatingPreviewNode = composeRule.onNodeWithTag("floating_translation_preview_wrapper", useUnmergedTree = true)
+                .fetchSemanticsNode()
+
+            assertEquals(
+                "Docked ChatAutoReplaceUndoBanner (CARD) must remain borderless in Metro (highContrast=$hc)",
+                emptyList<Dp>(),
+                extractBorderWidthsDp(dockedUndoNode.layoutInfo),
+            )
+            assertEquals(
+                "Floating ChatAutoReplaceUndoBanner (VIEWPORT_OVERLAY) must attach $expectedWidth border in Metro (highContrast=$hc)",
+                listOf(expectedWidth),
+                extractBorderWidthsDp(floatingUndoNode.layoutInfo),
+            )
+            assertEquals(
+                "Docked OutgoingTranslationPreviewStrip (CARD) must remain borderless in Metro (highContrast=$hc)",
+                emptyList<Dp>(),
+                extractBorderWidthsDp(dockedPreviewNode.layoutInfo),
+            )
+            assertEquals(
+                "Floating OutgoingTranslationPreviewStrip (VIEWPORT_OVERLAY) must attach $expectedWidth border in Metro (highContrast=$hc)",
+                listOf(expectedWidth),
+                extractBorderWidthsDp(floatingPreviewNode.layoutInfo),
+            )
+        }
+    }
+
+    @Test
+    fun metroVisualLensCropTerrainBrushAndDictationOverlaysAttachViewportOverlayBorder() {
+        val palettes = listOf(
+            Palettes.byKey("noir"),
+            Palettes.ALL.first { it.light },
+        )
+        val currentPalette = mutableStateOf(palettes.first())
+        val highContrast = mutableStateOf(false)
+        val snapshotBitmap = createBitmap(64, 64, Bitmap.Config.ARGB_8888).asImageBitmap()
+        val terrainBrushFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                terrainBrush = ProjectedTerrainBrushRing(
+                    centerWorld = Vec3(128f, 128f, 25f),
+                    centerScreenX = 180f,
+                    centerScreenY = 180f,
+                    radiusMeters = 4.0f,
+                    outerRingPoints = listOf(140f to 180f, 180f to 140f, 220f to 180f, 180f to 220f),
+                    innerRingPoints = listOf(160f to 180f, 180f to 160f, 200f to 180f, 180f to 200f),
+                    actionLabel = "Raise",
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = currentPalette.value,
+                layout = LayoutPacks.METRO,
+                highContrastOverride = highContrast.value,
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    Box(modifier = Modifier.size(360.dp, 320.dp)) {
+                        VisualLensCropOverlay(
+                            snapshotImage = snapshotBitmap,
+                            cropRect = NormalizedCropRect(0.2f, 0.25f, 0.8f, 0.75f),
+                            onCropChange = {},
+                            onConfirmScan = {},
+                            onRecapture = {},
+                            onCancel = {},
+                        )
+                    }
+                    Box(modifier = Modifier.size(360.dp, 240.dp)) {
+                        ViewportGizmoOverlay(
+                            stateFlow = terrainBrushFlow,
+                            visible = true,
+                            onModeChange = {},
+                            onCoordFrameToggle = {},
+                            onSnapToggle = {},
+                        )
+                    }
+                    WorldChatDictationStatusBanner(
+                        listeningState = DictationState.Listening(
+                            partialText = "",
+                            voiceMicTemporarilyMuted = false,
+                        ),
+                    )
+                }
+            }
+        }
+
+        val overlayTags = listOf(
+            "visual_lens_crop_header",
+            "visual_lens_crop_action_bar",
+            "viewport_terrain_brush_badge",
+            "world_chat_dictate_status",
+        )
+
+        for (palette in palettes) {
+            for (hc in listOf(false, true)) {
+                currentPalette.value = palette
+                highContrast.value = hc
+                composeRule.waitForIdle()
+                val expectedWidth = if (hc) 2.dp else 1.dp
+
+                for (tag in overlayTags) {
+                    val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+                    val widths = extractBorderWidthsDp(node.layoutInfo)
+                    assertEquals(
+                        "${palette.key} (highContrast=$hc) $tag must attach exactly 1 Metro viewportOverlayBorder of $expectedWidth (found=$widths)",
+                        listOf(expectedWidth),
+                        widths,
+                    )
+                }
+            }
         }
     }
 

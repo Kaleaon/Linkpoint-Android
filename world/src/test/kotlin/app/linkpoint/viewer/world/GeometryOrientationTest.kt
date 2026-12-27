@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.viewer.world.shared.FilamentVertexLayout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,8 +116,12 @@ class GeometryOrientationTest {
         return DecodedFrame(tx, ty, tz, bx, by, bz, nx, ny, nz, qwShort, handedness)
     }
 
-    private fun decodeVertexFrame(packedVertices: ByteBuffer, vertexIndex: Int): DecodedFrame {
-        val quatOffset = vertexIndex * Geometry.STRIDE + 12
+    private fun decodeVertexFrame(
+        packedVertices: ByteBuffer,
+        vertexIndex: Int,
+        vertexLayout: FilamentVertexLayout = FilamentVertexLayout.FLOAT,
+    ): DecodedFrame {
+        val quatOffset = vertexIndex * vertexLayout.strideBytes + vertexLayout.tangentOffsetBytes
         return decodeQuatShort4(packedVertices, quatOffset)
     }
 
@@ -502,9 +507,9 @@ class GeometryOrientationTest {
             val packed = Geometry.packStaticFace(face, tangentScratch = tScratch, bitangentScratch = bScratch)
             assertEquals(face.vertexCount, packed.vertexCount)
             assertEquals(face.indices.size, packed.indexCount)
-            assertEquals(face.vertexCount * Geometry.STRIDE, packed.vertexBuffer.remaining())
+            assertEquals(face.vertexCount * packed.vertexLayout.strideBytes, packed.vertexBuffer.remaining())
             for (v in 0 until face.vertexCount) {
-                val frame = decodeVertexFrame(packed.vertexBuffer, v)
+                val frame = decodeVertexFrame(packed.vertexBuffer, v, packed.vertexLayout)
                 // Decoded normal must align with normalized input vertex normal.
                 val nxIn = face.normals[v * 3]
                 val nyIn = face.normals[v * 3 + 1]
@@ -551,7 +556,7 @@ class GeometryOrientationTest {
         // Base right-handed face -> qwShort >= 1.
         val packedBase = Geometry.packStaticFace(baseFace)
         for (v in 0 until 4) {
-            val f = decodeVertexFrame(packedBase.vertexBuffer, v)
+            val f = decodeVertexFrame(packedBase.vertexBuffer, v, packedBase.vertexLayout)
             assertTrue("Unmirrored face must be right-handed (qw=${f.qwShort})", f.qwShort >= 1)
             assertEquals(1f, f.handedness, 0f)
         }
@@ -560,7 +565,7 @@ class GeometryOrientationTest {
         val mirroredOdd = Geometry.mirrorFace(baseFace, mask = 1)
         val packedOdd = Geometry.packStaticFace(mirroredOdd)
         for (v in 0 until 4) {
-            val f = decodeVertexFrame(packedOdd.vertexBuffer, v)
+            val f = decodeVertexFrame(packedOdd.vertexBuffer, v, packedOdd.vertexLayout)
             assertTrue("Single-axis mirrored face must preserve left-handedness (qw=${f.qwShort})", f.qwShort <= -1)
             assertEquals(-1f, f.handedness, 0f)
             assertEquals(-1f, f.tx, 1e-3f)
@@ -572,7 +577,7 @@ class GeometryOrientationTest {
         val mirroredEven = Geometry.mirrorFace(baseFace, mask = 3)
         val packedEven = Geometry.packStaticFace(mirroredEven)
         for (v in 0 until 4) {
-            val f = decodeVertexFrame(packedEven.vertexBuffer, v)
+            val f = decodeVertexFrame(packedEven.vertexBuffer, v, packedEven.vertexLayout)
             assertTrue("Two-axis mirrored face must stay right-handed (qw=${f.qwShort})", f.qwShort >= 1)
             assertEquals(1f, f.handedness, 0f)
         }
@@ -594,7 +599,7 @@ class GeometryOrientationTest {
         assertEquals(3, packed.vertexCount)
         assertEquals(3 * Geometry.SKIN_STRIDE, packed.skinBuffer!!.remaining())
         for (v in 0 until 3) {
-            val f = decodeVertexFrame(packed.vertexBuffer, v)
+            val f = decodeVertexFrame(packed.vertexBuffer, v, packed.vertexLayout)
             assertEquals(1f, f.tx, 1e-3f)
             assertEquals(1f, f.by, 1e-3f)
             assertEquals(1f, f.nz, 1e-3f)

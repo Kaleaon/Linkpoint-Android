@@ -26,10 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -80,6 +77,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -90,7 +90,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -2296,7 +2295,7 @@ private fun UploadCategorySelectorSection(
         horizontalSpacing = 6.dp,
     ) {
         for (assetKind in UploadAssetKind.entries) {
-            ThemedHudChip(
+            ThemedChip(
                 label = assetKind.shortLabelLocalized(),
                 icon = iconForKind(assetKind),
                 selected = selectedKind == assetKind,
@@ -2340,7 +2339,7 @@ private fun UploadStudioFolderAndMetadataFields(
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
             verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.upload_folder_current),
                 selected = useCurrentFolder,
                 role = Role.RadioButton,
@@ -2350,7 +2349,7 @@ private fun UploadStudioFolderAndMetadataFields(
                 },
                 modifier = Modifier.testTag("upload_folder_current"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabelLocalized()),
                 selected = !useCurrentFolder,
                 role = Role.RadioButton,
@@ -2460,7 +2459,7 @@ private fun AssetUploadFilePickerControls(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("upload_pick_photo_btn"),
                     ) {
-                        Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.commerce_mesh_upload_photo_picker))
                     }
@@ -2493,42 +2492,30 @@ private fun AssetUploadFilePickerControls(
         }
 
         UploadAssetKind.SOUND -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onRecordMic,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("upload_record_mic_btn"),
-                ) {
-                    Icon(LinkpointIcons.Media.VoiceMic, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.upload_record_mic))
-                }
-                ThemedButton(
-                    onClick = onPickDocument,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("upload_pick_file_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (fileName.isBlank()) {
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.upload_record_mic),
+                        onClick = onRecordMic,
+                        icon = LinkpointIcons.Media.VoiceMic,
+                        testTag = "upload_record_mic_btn",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = if (fileName.isBlank()) {
                             stringResource(R.string.upload_choose_file, kind.shortLabelLocalized())
                         } else {
                             stringResource(R.string.upload_selected_file, fileName)
                         },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                        onClick = onPickDocument,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        icon = LinkpointIcons.Inventory.FolderOpen,
+                        testTag = "upload_pick_file_btn",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            )
         }
 
         UploadAssetKind.MATERIAL -> PbrMaterialFilePickerRow(
@@ -2581,19 +2568,19 @@ private fun UploadStudioNextOwnerPermissionsRow(
     ThemedFlowActionRow(
         horizontalSpacing = 6.dp,
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.upload_perm_modify),
             checked = permModify,
             onClick = onToggleModify,
             modifier = Modifier.testTag("upload_perm_modify"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.upload_perm_copy),
             checked = permCopy,
             onClick = onToggleCopy,
             modifier = Modifier.testTag("upload_perm_copy"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.upload_perm_transfer),
             checked = permTransfer,
             onClick = onToggleTransfer,
@@ -2928,9 +2915,9 @@ private fun UploadStudioStatusAndReceiptsSection(
 }
 
 private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
-    UploadAssetKind.MESH -> Icons.Filled.ViewInAr
+    UploadAssetKind.MESH -> LinkpointIcons.World.Object3d
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
-    UploadAssetKind.ANIMATION -> Icons.Filled.Animation
+    UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Animation
     UploadAssetKind.SOUND -> Icons.Filled.AudioFile
     UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard

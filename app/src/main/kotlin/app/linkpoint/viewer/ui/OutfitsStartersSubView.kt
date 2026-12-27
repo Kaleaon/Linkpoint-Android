@@ -62,7 +62,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -454,7 +454,7 @@ internal fun OutfitsStartersSubView(
                             null -> "all"
                         }
                         val isSelected = effectiveCategory == cat
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(labelRes),
                             active = isSelected,
                             selected = isSelected,
@@ -494,7 +494,7 @@ internal fun OutfitsStartersSubView(
                                 .weight(1f)
                                 .testTag("starters_section_title"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(
                                 if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
                             ),
