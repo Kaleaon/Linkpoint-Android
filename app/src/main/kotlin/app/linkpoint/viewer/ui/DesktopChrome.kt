@@ -208,23 +208,25 @@ internal data class DesktopTaskbarWidthCaps(
 internal fun resolveDesktopTaskbarWidthCaps(
     taskbarWidth: Dp,
     fontScale: Float = 1f,
+    extraHorizontalInset: Dp = 0.dp,
 ): DesktopTaskbarWidthCaps {
-    val chatMinWidth = if (taskbarWidth >= DESKTOP_TASKBAR_WIDE_BREAKPOINT) {
+    val effectiveTaskbarWidth = (taskbarWidth - extraHorizontalInset.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
+    val chatMinWidth = if (effectiveTaskbarWidth >= DESKTOP_TASKBAR_WIDE_BREAKPOINT) {
         DESKTOP_CHAT_INPUT_MIN_WIDTH
     } else {
-        (taskbarWidth * 0.24f).coerceIn(140.dp, DESKTOP_CHAT_INPUT_MIN_WIDTH)
+        (effectiveTaskbarWidth * 0.24f).coerceIn(140.dp, DESKTOP_CHAT_INPUT_MIN_WIDTH)
     }
     val chatWidthRatio = DESKTOP_CHAT_INPUT_MIN_WIDTH.value / DESKTOP_TASKBAR_WIDE_BREAKPOINT.value
-    val chatMaxWidth = (taskbarWidth * chatWidthRatio)
+    val chatMaxWidth = (effectiveTaskbarWidth * chatWidthRatio)
         .coerceIn(160.dp, DESKTOP_CHAT_INPUT_MAX_WIDTH)
     val floaterPillsReserve = when {
-        taskbarWidth >= DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT -> DESKTOP_FLOATER_PILLS_WIDE_RESERVE
+        effectiveTaskbarWidth >= DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT -> DESKTOP_FLOATER_PILLS_WIDE_RESERVE
 
-        taskbarWidth <= DESKTOP_TASKBAR_WIDE_BREAKPOINT -> DESKTOP_FLOATER_PILLS_MIN_WIDTH
+        effectiveTaskbarWidth <= DESKTOP_TASKBAR_WIDE_BREAKPOINT -> DESKTOP_FLOATER_PILLS_MIN_WIDTH
 
         else -> {
             val fraction = (
-                (taskbarWidth - DESKTOP_TASKBAR_WIDE_BREAKPOINT).value /
+                (effectiveTaskbarWidth - DESKTOP_TASKBAR_WIDE_BREAKPOINT).value /
                     (DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT - DESKTOP_TASKBAR_WIDE_BREAKPOINT).value
                 ).coerceIn(0f, 1f)
             DESKTOP_FLOATER_PILLS_MIN_WIDTH +
@@ -234,7 +236,7 @@ internal fun resolveDesktopTaskbarWidthCaps(
     val camHudReserve = DESKTOP_TASKBAR_CAM_HUD_RESERVE +
         ((fontScale - 1f).coerceAtLeast(0f) * 60f).dp
     val dockMaxWidth = (
-        taskbarWidth -
+        effectiveTaskbarWidth -
             chatMaxWidth -
             floaterPillsReserve -
             camHudReserve -
@@ -634,11 +636,21 @@ internal fun DesktopMenuBar(
                     } else {
                         null
                     }
+                    val menuBarHorizontalPadding = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+                        layout = state.layout,
+                        basePadding = if (useFrostedCapsuleChrome) {
+                            LocalLinkpointDensity.current.listSpacing
+                        } else {
+                            LocalLinkpointDensity.current.compactSpacing
+                        },
+                        barHeight = maxOf(menuBarChrome.height, triggerMinHeight),
+                        verticalPadding = 0.dp,
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = menuBarChrome.height)
-                            .padding(horizontal = if (useFrostedCapsuleChrome) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.compactSpacing, vertical = 0.dp),
+                            .padding(horizontal = menuBarHorizontalPadding, vertical = 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
@@ -1358,13 +1370,26 @@ internal fun DesktopTaskbar(
                 ) {
                     DesktopTaskbarChatAnnouncements(chatController)
                     val fontScale = currentEffectiveFontScale()
-                    val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
                     val taskbarVerticalPadding = 2.dp
+                    val baseTaskbarHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
+                    val resolvedTaskbarHeight = maxOf(taskbarMinHeight, DESKTOP_MIN_TARGET_SIZE + taskbarVerticalPadding * 2)
+                    val taskbarHorizontalPadding = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+                        layout = state.layout,
+                        basePadding = baseTaskbarHorizontalPadding,
+                        barHeight = resolvedTaskbarHeight,
+                        verticalPadding = taskbarVerticalPadding,
+                    )
+                    val extraCapsuleHorizontalInset = (taskbarHorizontalPadding - baseTaskbarHorizontalPadding).coerceAtLeast(0.dp) * 2
+                    val widthCaps = resolveDesktopTaskbarWidthCaps(
+                        taskbarWidth = maxWidth,
+                        fontScale = fontScale,
+                        extraHorizontalInset = extraCapsuleHorizontalInset,
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = taskbarMinHeight)
-                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = taskbarVerticalPadding),
+                            .padding(horizontal = taskbarHorizontalPadding, vertical = taskbarVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
