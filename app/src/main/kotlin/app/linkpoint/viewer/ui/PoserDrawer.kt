@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,7 +70,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -517,15 +513,15 @@ fun PoserDrawer(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.world_poser_reset_joint_chip),
-                    icon = Icons.Filled.RestartAlt,
+                    icon = LinkpointIcons.Action.Restart,
                     onClick = { host.resetAvatarPoseBone(activeJoint.boneName) },
                     modifier = Modifier.testTag("poser_reset_joint_button"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.world_build_studio_scripts_reset_all),
-                    icon = Icons.Filled.RestartAlt,
+                    icon = LinkpointIcons.Action.Restart,
                     onClick = {
                         val previousPose = poseState
                         host.resetAvatarPose()
@@ -781,27 +777,27 @@ private fun PoserSpatialAlignmentSection(
             horizontalSpacing = 6.dp,
             verticalSpacing = 6.dp,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_poser_align_face_target),
                 icon = LinkpointIcons.Avatar.Profile,
                 enabled = hasReferenceAvatar,
                 onClick = onFaceTarget,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_align_face_target"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_poser_align_match_height),
                 icon = LinkpointIcons.Action.MoveObject,
                 enabled = hasReferenceAvatar,
                 onClick = onMatchHeight,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_align_match_height"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_poser_reset_target),
                 icon = LinkpointIcons.Action.ResetUndo,
                 onClick = onResetTarget,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_reset_target_button"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_poser_reset_all_avatars),
                 icon = LinkpointIcons.Action.ResetUndo,
                 enabled = hasAnyStagedState,
@@ -888,7 +884,7 @@ private fun PoserGroupPresetsSection(
             verticalSpacing = 6.dp,
         ) {
             for (preset in AvatarPoser.BUILT_IN_GROUP_PRESETS) {
-                ThemedHudChip(
+                ThemedChip(
                     label = preset.name,
                     icon = LinkpointIcons.Avatar.NearbyGroup,
                     onClick = { onApplyGroupPreset(preset) },
@@ -897,7 +893,7 @@ private fun PoserGroupPresetsSection(
             }
             for (preset in customGroupPresets) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = preset.name,
                         icon = LinkpointIcons.Avatar.NearbyGroup,
                         onClick = { onApplyGroupPreset(preset) },
@@ -1234,7 +1230,7 @@ private fun PoserTimelineSection(
                     .testTag("poser_timeline_play_button"),
             ) {
                 Icon(
-                    imageVector = if (timelineState.isPlaying) Icons.Filled.Pause else LinkpointIcons.Media.Play,
+                    imageVector = if (timelineState.isPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Play,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

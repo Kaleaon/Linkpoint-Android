@@ -63,6 +63,9 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1377,54 +1380,47 @@ internal fun OfflineOutboxReviewSheet(
         modifier = Modifier.testTag("offline_outbox_review_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = onDismiss,
-                    enabled = !syncing,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_outbox_review_later_button"),
-                ) {
-                    Text(stringResource(R.string.offline_outbox_review_later))
-                }
-                ThemedButton(
-                    onClick = { host.syncApprovedOutboxItems(selectedIds) },
-                    enabled = !syncing && approvedCount > 0,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_outbox_review_sync_button"),
-                ) {
-                    if (syncing) {
-                        LinkpointLoadingState(
-                            layout = LinkpointLoadingLayout.Inline,
-                            size = 18.dp,
-                            label = stringResource(R.string.offline_outbox_review_syncing),
-                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline inside action button
-                        )
-                    } else {
-                        Icon(
-                            imageVector = LinkpointIcons.Comms.Send,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (approvedCount == items.size) {
-                                stringResource(R.string.offline_outbox_review_sync_all, approvedCount)
-                            } else {
-                                stringResource(R.string.offline_outbox_review_sync_selected, approvedCount)
-                            },
-                        )
-                    }
-                }
+            val syncLabel = if (approvedCount == items.size) {
+                stringResource(R.string.offline_outbox_review_sync_all, approvedCount)
+            } else {
+                stringResource(R.string.offline_outbox_review_sync_selected, approvedCount)
             }
+            val syncingLabel = stringResource(R.string.offline_outbox_review_syncing)
+            val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = footerSpacing,
+                verticalSpacing = footerSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.offline_outbox_review_later),
+                        onClick = onDismiss,
+                        enabled = !syncing,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "offline_outbox_review_later_button",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = if (syncing) syncingLabel else syncLabel,
+                        onClick = { host.syncApprovedOutboxItems(selectedIds) },
+                        icon = if (syncing) null else LinkpointIcons.Comms.Send,
+                        enabled = !syncing && approvedCount > 0,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        testTag = "offline_outbox_review_sync_button",
+                        customContent = if (syncing) {
+                            {
+                                LinkpointLoadingState(
+                                    layout = LinkpointLoadingLayout.Inline,
+                                    size = 18.dp,
+                                    label = syncingLabel,
+                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline inside action button
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    ),
+                ),
+            )
         },
     ) {
         Column(

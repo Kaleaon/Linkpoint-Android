@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -478,7 +477,7 @@ internal fun GroupDetailView(
                             .testTag("group_scan_pass_btn"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCodeScanner,
+                            imageVector = LinkpointIcons.Action.QrScan,
                             contentDescription = stringResource(R.string.qr_action_scan_pass),
                         )
                     }
@@ -526,7 +525,7 @@ internal fun GroupDetailView(
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.withShellOverlayBottom(),
+                    contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     when (activeTab) {
@@ -621,36 +620,41 @@ internal fun GroupDetailView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainer)
+                        .shellOverlayBottomPadding()
                         .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     spacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                     primaryAction = { actionModifier ->
-                        ThemedButton(
-                            onClick = { host.groupTarget.value = current.id to current.name },
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = actionModifier.testTag("group_open_chat_${current.id}"),
-                        ) {
-                            Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.group_action_group_chat))
+                        CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                            ThemedButton(
+                                onClick = { host.groupTarget.value = current.id to current.name },
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = actionModifier.testTag("group_open_chat_${current.id}"),
+                            ) {
+                                Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.group_action_group_chat))
+                            }
                         }
                     },
                     secondaryAction = { actionModifier ->
-                        ThemedButton(
-                            onClick = { host.session.activateGroup(if (isActive) null else current.id) },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = actionModifier.testTag("group_activate_tag"),
-                        ) {
-                            Icon(
-                                if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                stringResource(
-                                    if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
-                                ),
-                            )
+                        CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                            ThemedButton(
+                                onClick = { host.session.activateGroup(if (isActive) null else current.id) },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = actionModifier.testTag("group_activate_tag"),
+                            ) {
+                                Icon(
+                                    if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    stringResource(
+                                        if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
+                                    ),
+                                )
+                            }
                         }
                     },
                 )

@@ -18,11 +18,13 @@ from prune_actions_caches import (
     BYTES_PER_MIB,
     CANONICAL_SETUP_GRADLE_JOB,
     CANONICAL_SETUP_GRADLE_JOBS,
+    DEFAULT_MAX_TOTAL_MIB,
     MAIN_REF,
     SETUP_GRADLE_SUBCACHE_PREFIXES,
     _extract_ccache_v2_scope,
     _extract_v3_config_cache_scope,
     _extract_v4_config_cache_scope,
+    _is_temurin_gradle_cache_key,
     main,
     select_caches_to_delete,
 )
@@ -87,6 +89,10 @@ class PruneActionsCachesTest(unittest.TestCase):
             _cache(2, "gradle-build-cache-v2-Linux-core-new-1", created_at="2026-12-22T01:00:00Z"),
             _cache(9, "gradle-build-cache-v2-Linux-app-debug-old-1", created_at="2026-12-21T01:00:00Z"),
             _cache(10, "gradle-build-cache-v2-Linux-app-debug-new-1", created_at="2026-12-22T01:00:00Z"),
+            _cache(11, "gradle-build-cache-v2-Linux-app-lint-debug-old-1", created_at="2026-12-21T01:00:00Z"),
+            _cache(12, "gradle-build-cache-v2-Linux-app-lint-debug-new-1", created_at="2026-12-22T01:00:00Z"),
+            _cache(13, "gradle-build-cache-v2-Linux-app-lint-release-old-1", created_at="2026-12-21T01:00:00Z"),
+            _cache(14, "gradle-build-cache-v2-Linux-app-lint-release-new-1", created_at="2026-12-22T01:00:00Z"),
             _cache(3, "gradle-build-cache-v2-Linux-app-build-old-1", created_at="2026-12-21T01:00:00Z"),
             _cache(4, "gradle-build-cache-v2-Linux-app-build-new-1", created_at="2026-12-22T01:00:00Z"),
             _cache(5, "gradle-build-cache-v2-Linux-wear-test-old-1", created_at="2026-12-21T01:00:00Z"),
@@ -104,10 +110,12 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {1, 3, 5, 7, 9})
+        self.assertEqual(deleted_ids, {1, 3, 5, 7, 9, 11, 13})
         reasons = {c.cache_id: c.reason for c in candidates}
         self.assertEqual(reasons[1], "superseded-gradle-build-cache:core")
         self.assertEqual(reasons[9], "superseded-gradle-build-cache:app-debug")
+        self.assertEqual(reasons[11], "superseded-gradle-build-cache:app-lint-debug")
+        self.assertEqual(reasons[13], "superseded-gradle-build-cache:app-lint-release")
         self.assertEqual(reasons[3], "superseded-gradle-build-cache:app-build")
         self.assertEqual(reasons[5], "superseded-gradle-build-cache:wear-test")
         self.assertEqual(reasons[7], "legacy-gradle-build-cache-scope")
@@ -884,6 +892,258 @@ class PruneActionsCachesTest(unittest.TestCase):
             self.assertIn("Skipping cache 4", live_proc.stdout)
             after_live = json.loads(state_file.read_text(encoding="utf-8"))
             self.assertEqual(after_live.get("deleted_ids"), [2])
+
+    def test_is_temurin_gradle_cache_key_matches_dependency_submission_keys(self) -> None:
+        self.assertTrue(_is_temurin_gradle_cache_key("Linux-jdk21-temurin-gradle-abc123"))
+        self.assertTrue(_is_temurin_gradle_cache_key("macOS-jdk17-temurin-gradle-v1-def456"))
+        for non_matching in (
+            "gradle-build-cache-v2-Linux-app-debug-abc",
+            "Linux-jdk21-temurin-gradle-",
+            "-temurin-gradle-abc123",
+            "temurin-gradle-abc123",
+            "android-sdk-linux-37.0-37.0.0",
+        ):
+            with self.subTest(key=non_matching):
+                self.assertFalse(_is_temurin_gradle_cache_key(non_matching))
+
+    def test_prunes_temurin_gradle_caches_and_respects_in_flight_buffer(self) -> None:
+        now = datetime(2026, 12, 26, 15, 0, 0, tzinfo=timezone.utc)
+        caches = [
+            # Main temurin-gradle caches: keep newest (502), prune older (501).
+            _cache(501, "Linux-jdk21-temurin-gradle-main-old", ref=MAIN_REF, created_at="2026-12-25T10:00:00Z"),
+            _cache(502, "Linux-jdk21-temurin-gradle-main-new", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z"),
+            # Non-main settled entries outside 15m safety buffer -> prune (503, 504, 505).
+            _cache(
+                503,
+                "Linux-jdk21-temurin-gradle-branch-1",
+                ref="refs/heads/stitch/feature-a",
+                created_at="2026-12-26T14:00:00Z",
+            ),
+            _cache(
+                504,
+                "Linux-jdk21-temurin-gradle-pr-1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-26T14:30:00Z",
+            ),
+            _cache(
+                505,
+                "macOS-jdk17-temurin-gradle-branch-2",
+                ref="refs/heads/feature/other",
+                created_at="2026-12-26T14:44:00Z",
+            ),
+            # Non-main in-flight entry within 15m safety buffer -> preserve (506).
+            _cache(
+                506,
+                "Linux-jdk21-temurin-gradle-in-flight",
+                ref="refs/heads/stitch/in-flight",
+                created_at="2026-12-26T14:52:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches, now=now)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {501, 503, 504, 505})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[501], "superseded-main-temurin-gradle")
+        self.assertEqual(reasons[503], "non-main-temurin-gradle")
+        self.assertEqual(reasons[504], "non-main-temurin-gradle")
+        self.assertEqual(reasons[505], "non-main-temurin-gradle")
+
+    def test_prunes_non_main_feature_branch_gradle_build_caches_but_preserves_pr_and_main(self) -> None:
+        caches = [
+            _cache(601, "gradle-build-cache-v2-Linux-app-debug-main", ref=MAIN_REF, created_at="2026-12-26T01:00:00Z"),
+            _cache(
+                602,
+                "gradle-build-cache-v2-Linux-app-debug-branch",
+                ref="refs/heads/stitch/feature-branch",
+                created_at="2026-12-26T02:00:00Z",
+                size_in_bytes=782_259_417,
+            ),
+            _cache(
+                603,
+                "gradle-build-cache-v2-Linux-core-branch",
+                ref="refs/heads/feature/stray",
+                created_at="2026-12-26T02:30:00Z",
+            ),
+            # PR merge ref build cache must remain untouched by feature-branch pruning.
+            _cache(
+                604,
+                "gradle-build-cache-v2-Linux-app-build-pr",
+                ref="refs/pull/88/merge",
+                created_at="2026-12-26T03:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {602, 603})
+        self.assertTrue(all(c.reason == "non-main-branch-gradle-build-cache" for c in candidates))
+
+    def test_2026_12_26_active_cache_snapshot_prunes_17_temurin_and_1_branch_build_cache_retaining_10_main(self) -> None:
+        now = datetime(2026, 12, 26, 15, 0, 0, tzinfo=timezone.utc)
+        # 17 non-main Linux-jdk21-temurin-gradle-* entries totaling 8,226,360,747 bytes.
+        base_temurin_size = 8_226_360_747 // 17
+        temurin_remainder = 8_226_360_747 - base_temurin_size * 17
+        temurin_entries = [
+            _cache(
+                700 + i,
+                f"Linux-jdk21-temurin-gradle-hash-{i:02d}",
+                ref=f"refs/heads/stitch/branch-{i:02d}",
+                created_at=f"2026-12-26T{i % 12:02d}:00:00Z",
+                size_in_bytes=base_temurin_size + (temurin_remainder if i == 0 else 0),
+            )
+            for i in range(17)
+        ]
+        # 1 non-main gradle-build-cache-v2-Linux-app-debug-* entry (782,259,417 bytes).
+        branch_build_entry = _cache(
+            750,
+            "gradle-build-cache-v2-Linux-app-debug-branch-abc",
+            ref="refs/heads/stitch/branch-debug",
+            created_at="2026-12-26T11:30:00Z",
+            size_in_bytes=782_259_417,
+        )
+        # 10 refs/heads/main entries totaling the remaining 1,664,255,125 bytes.
+        main_entries = [
+            _cache(801, "Linux-jdk21-temurin-gradle-main-latest", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=480_000_000),
+            _cache(802, "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3", ref=MAIN_REF, created_at="2026-12-20T00:00:00Z", size_in_bytes=300_000_000),
+            _cache(803, "filament-matc-1.82.0-linux", ref=MAIN_REF, created_at="2026-12-20T00:00:00Z", size_in_bytes=50_000_000),
+            _cache(804, "opensim-dist-0.9.3.0-r04ca1d9-e224f9bb", ref=MAIN_REF, created_at="2026-12-20T00:00:00Z", size_in_bytes=120_000_000),
+            _cache(805, "gradle-home-v2|Linux-X64|app-checks-canonical", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=100_000_000),
+            _cache(806, "gradle-dependencies-v2-canonical", ref=MAIN_REF, created_at="2026-12-26T09:55:00Z", size_in_bytes=200_000_000),
+            _cache(807, "gradle-build-cache-v2-Linux-core-latest", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=120_000_000),
+            _cache(808, "gradle-config-cache-v4-Linux-app-checks-digest1", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=94_255_125),
+            _cache(809, "ccache-v2-Linux-app-build-ndk-28.2.13676358-abcd", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=100_000_000),
+            _cache(810, "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2", ref=MAIN_REF, created_at="2026-12-20T00:00:00Z", size_in_bytes=100_000_000),
+        ]
+        snapshot = [*temurin_entries, branch_build_entry, *main_entries]
+        self.assertEqual(len(snapshot), 28)
+        self.assertEqual(sum(item["size_in_bytes"] for item in snapshot), 10_672_875_289)
+
+        candidates = select_caches_to_delete(snapshot, now=now)
+        deleted_ids = {c.cache_id for c in candidates}
+        expected_deleted = {700 + i for i in range(17)} | {750}
+        self.assertEqual(deleted_ids, expected_deleted)
+        reasons = {c.cache_id: c.reason for c in candidates}
+        for i in range(17):
+            self.assertEqual(reasons[700 + i], "non-main-temurin-gradle")
+        self.assertEqual(reasons[750], "non-main-branch-gradle-build-cache")
+        for main_entry in main_entries:
+            self.assertNotIn(main_entry["id"], deleted_ids)
+
+    def test_budget_eviction_evicts_oldest_non_main_first_and_protects_main_baselines(self) -> None:
+        self.assertEqual(DEFAULT_MAX_TOTAL_MIB, 7168)
+        mib = BYTES_PER_MIB
+        now = datetime(2026, 12, 26, 15, 0, 0, tzinfo=timezone.utc)
+        # Protected refs/heads/main baseline caches totaling 5000 MiB.
+        main_baselines = [
+            _cache(901, "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3", ref=MAIN_REF, created_at="2026-12-01T00:00:00Z", size_in_bytes=1200 * mib),
+            _cache(902, "filament-matc-1.82.0-linux", ref=MAIN_REF, created_at="2026-12-01T00:00:00Z", size_in_bytes=300 * mib),
+            _cache(903, "opensim-dist-0.9.3.0-r04ca1d9-e224f9bb", ref=MAIN_REF, created_at="2026-12-01T00:00:00Z", size_in_bytes=500 * mib),
+            _cache(904, "gradle-home-v2|Linux-X64|app-checks-canonical", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=800 * mib),
+            _cache(905, "gradle-build-cache-v2-Linux-app-build-active", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=900 * mib),
+            _cache(906, "gradle-config-cache-v4-Linux-app-checks-activehash", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=600 * mib),
+            _cache(907, "ccache-v2-Linux-app-build-ndk-28.2.13676358-active", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=700 * mib),
+        ]
+        # Synthetic unmanaged non-main caches totaling 3500 MiB (grand total = 8500 MiB > 7168 MiB).
+        # Oldest activity: 911 (Dec 23), then 912 (Dec 24), then 913 (Dec 25), newest 914 (Dec 26).
+        unmanaged_non_main = [
+            _cache(
+                911,
+                "custom-unmanaged-cache-oldest",
+                ref="refs/heads/stitch/old-branch",
+                created_at="2026-12-23T01:00:00Z",
+                last_accessed_at="2026-12-23T02:00:00Z",
+                size_in_bytes=1000 * mib,
+            ),
+            _cache(
+                912,
+                "custom-unmanaged-cache-second",
+                ref="refs/pull/101/merge",
+                created_at="2026-12-22T01:00:00Z",
+                last_accessed_at="2026-12-24T02:00:00Z",
+                size_in_bytes=1000 * mib,
+            ),
+            _cache(
+                913,
+                "custom-unmanaged-cache-third",
+                ref="refs/pull/102/merge",
+                created_at="2026-12-25T01:00:00Z",
+                last_accessed_at="2026-12-25T02:00:00Z",
+                size_in_bytes=800 * mib,
+            ),
+            _cache(
+                914,
+                "custom-unmanaged-cache-newest",
+                ref="refs/heads/stitch/active-branch",
+                created_at="2026-12-26T14:00:00Z",
+                last_accessed_at="2026-12-26T14:30:00Z",
+                size_in_bytes=700 * mib,
+            ),
+        ]
+
+        # Evicting 911 (1000 MiB) -> 7500 MiB (> 7168 MiB).
+        # Evicting 912 (1000 MiB) -> 6500 MiB (<= 7168 MiB) -> stop!
+        candidates = select_caches_to_delete([*main_baselines, *unmanaged_non_main], now=now)
+        self.assertEqual({c.cache_id for c in candidates}, {911, 912})
+        self.assertTrue(all(c.reason == "budget-eviction-non-main" for c in candidates))
+
+        # Even if max_total_mib is below the protected main baseline size (e.g., 4000 MiB),
+        # all non-main caches are evicted and all protected refs/heads/main baselines survive.
+        strict_candidates = select_caches_to_delete(
+            [*main_baselines, *unmanaged_non_main],
+            max_total_mib=4000,
+            now=now,
+        )
+        self.assertEqual({c.cache_id for c in strict_candidates}, {911, 912, 913, 914})
+        for baseline in main_baselines:
+            self.assertNotIn(baseline["id"], {c.cache_id for c in strict_candidates})
+
+    def test_cli_supports_max_total_mib_flag(self) -> None:
+        mib = BYTES_PER_MIB
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            state_file = tmpdir / "state.json"
+            state = {
+                "pages": [
+                    {
+                        "actions_caches": [
+                            _cache(1, "android-sdk-linux-37.0", ref=MAIN_REF, size_in_bytes=60 * mib),
+                            _cache(2, "custom-non-main-old", ref="refs/heads/feature/a", created_at="2026-12-20T00:00:00Z", size_in_bytes=50 * mib),
+                            _cache(3, "custom-non-main-new", ref="refs/heads/feature/b", created_at="2026-12-25T00:00:00Z", size_in_bytes=30 * mib),
+                        ]
+                    }
+                ],
+            }
+            state_file.write_text(json.dumps(state), encoding="utf-8")
+
+            env = os.environ.copy()
+            env["PATH"] = f"{bin_dir}:{env['PATH']}"
+            env["FAKE_GH_STATE"] = str(state_file)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "prune_actions_caches.py"),
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--max-total-mib",
+                    "100",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            self.assertIn("Deleted cache 2 (budget-eviction-non-main)", proc.stdout)
+            after = json.loads(state_file.read_text(encoding="utf-8"))
+            self.assertEqual(after.get("deleted_ids"), [2])
 
 
 if __name__ == "__main__":

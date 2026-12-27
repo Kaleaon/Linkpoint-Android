@@ -1945,6 +1945,7 @@
     <string name="social_rlva_log_status_applied">Применено</string>
     <string name="social_rlva_log_status_blocked_policy">Блокировано политикой</string>
     <string name="social_rlva_log_status_rejected_owner">Владелец отклонён</string>
+    <string name="social_rlva_log_status_unsupported">Не поддерживается</string>
     <string name="social_rlva_log_trust_owner">Доверять владельцу</string>
     <string name="social_rlva_object_fallback">Объект</string>
     <string name="social_rlva_owner_public_furniture">Владелец: Публичный объект · Разрешено профилем Мебель</string>

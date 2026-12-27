@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Regression guards for Filament 1.81's strict texture-destruction precondition
@@ -16,45 +16,11 @@ import java.io.File
  */
 class TextureLifecycleGuardTest {
 
-    private fun worldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val f = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        val files = when (f.name) {
-            "WorldRenderer.kt" -> listOf(
-                f,
-                File(f.parentFile, "WorldRendererPolicies.kt"),
-                File(f.parentFile, "WorldRendererHelpers.kt"),
-                File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            "Materials.kt" -> listOf(
-                f,
-                File(f.parentFile, "MaterialBindingLogic.kt"),
-                File(f.parentFile, "MaterialLightingAndFog.kt"),
-                File(f.parentFile, "MaterialLifecycleLogic.kt"),
-                File(f.parentFile, "MaterialsFaceInstances.kt"),
-                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
-
-            else -> listOf(f)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun gpuTexturesNotifiesBeforeEveryRuntimeDestroy() {
-        val src = worldFile("GpuTextures.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world", "GpuTextures")
         assertTrue("onBeforeDestroyTexture hook declared", src.contains("var onBeforeDestroyTexture:"))
         val hookMatches = Regex("""onBeforeDestroyTexture\?\.invoke\(""").findAll(src).map { it.range.first }.toList()
         val destroyMatches = Regex("""engine\.destroyTexture\(""").findAll(src).map { it.range.first }.toList()
@@ -72,7 +38,7 @@ class TextureLifecycleGuardTest {
 
     @Test
     fun materialsTracksBindingsAndRebindsOnDestroyAndProjectorUnbind() {
-        val src = worldFile("Materials.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("Materials tracks textureBindings map", src.contains("IdentityHashMap<Texture, ArrayList<BoundTextureSlot>>"))
         assertTrue("Materials exposes onBeforeDestroyTexture", src.contains("fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?)"))
         assertTrue("Materials initializes uProjMap to white", src.contains("mi.setParameter(\"uProjMap\", white, sampler)"))
@@ -89,7 +55,7 @@ class TextureLifecycleGuardTest {
 
     @Test
     fun worldRendererWiresCallbackUnbindsReflectionsFirstAndDestroysGpuTexturesAfterMaterials() {
-        val src = worldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("WorldRenderer wires gpuTextures.onBeforeDestroyTexture", src.contains("gpuTextures.onBeforeDestroyTexture ="))
         assertTrue("WorldRenderer forwards to materials.onBeforeDestroyTexture", src.contains("materials.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode, replacementIsRg8)"))
         assertTrue("WorldRenderer forwards to environmentRenderer.onBeforeDestroyTexture", src.contains("environmentRenderer.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)"))
@@ -130,7 +96,7 @@ class TextureLifecycleGuardTest {
 
     @Test
     fun terrainReusesCompositionTextureAndDestroysInstanceFirst() {
-        val src = worldFile("Terrain.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world", "TerrainRenderer")
         val updateStart = src.indexOf("fun update(")
         val destroyStart = src.indexOf("fun destroy()")
         assertTrue("Terrain.update() located", updateStart >= 0)
@@ -159,7 +125,7 @@ class TextureLifecycleGuardTest {
 
     @Test
     fun worldRendererWiresLazyActiveTextureCollectorAndTouchesUnboundTextures() {
-        val src = worldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer wires gpuTextures.collectActiveTextureIds",
             src.contains("gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds"),

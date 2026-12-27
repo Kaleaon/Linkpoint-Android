@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -9,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -76,7 +76,7 @@ class VoiceActionFeedbackComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("linkpoint")) {
-                val moderationState by app.host.voiceActionCoordinator.moderationState.collectAsState()
+                val moderationState by app.host.voiceActionCoordinator.moderationState.collectAsStateWithLifecycle()
                 VoiceSpatialModerationSection(
                     busy = moderationState.isBusy,
                     feedback = moderationState.feedback,

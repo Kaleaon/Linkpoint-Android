@@ -1736,6 +1736,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_not_saved_disclosure">Passwords are sent only to the grid\'s login service and are not saved on this device.</string>
     <string name="shell_login_password_optional">Password (optional)</string>
     <string name="shell_login_password_saved_disclosure">Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.</string>
+    <string name="shell_login_proxy">Proxy</string>
     <string name="shell_login_qr_destination_set">Destination set: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Sign in to open the scanned group invite.</string>
     <string name="shell_login_qr_mcp_hint">MCP QR codes are scanned by your external AI client.</string>
@@ -2106,6 +2107,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Undo</string>
     <string name="shell_update_available_body">You\'re on v%1$s. The new build downloads from the project\'s GitHub releases and installs over this one — your settings are kept.</string>
     <string name="shell_update_available_title">Update available</string>
+    <string name="shell_update_cancel_download">Cancel download</string>
     <string name="shell_update_check_for_updates">Check for updates</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_dismiss">Dismiss</string>
@@ -2144,7 +2146,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Open Settings</string>
     <string name="shell_update_permission_body">The update is downloaded, but Android needs your OK before Linkpoint can install it. Open Settings, turn on \"Allow from this source\" for Linkpoint, then come back here and tap Install.</string>
     <string name="shell_update_permission_title">Allow Linkpoint to install updates</string>
-    <string name="shell_update_please_wait">Please wait</string>
     <string name="shell_update_ready_body">The update has finished downloading and passed verification. Tap Install to open the Android installer.</string>
     <string name="shell_update_ready_title">Update ready</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s is ready to install.</string>

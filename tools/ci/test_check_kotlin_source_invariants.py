@@ -631,6 +631,57 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("stale collectAsState allowlist entry", violations[0])
 
+    def test_check_repo_rejects_collect_as_state_in_test_sources_while_ignoring_string_literals(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            test_dir = root / "app/src/test/kotlin/app/linkpoint/viewer/ui"
+            test_dir.mkdir(parents=True)
+            android_test_dir = root / "app/src/androidTest/kotlin/app/linkpoint/viewer/ui"
+            android_test_dir.mkdir(parents=True)
+
+            (test_dir / "GoodTest.kt").write_text(
+                "fun goodTest(f: StateFlow<Int>, src: String) {\n"
+                "    val a by f.collectAsStateWithLifecycle()\n"
+                '    val ok = !src.contains(".collectAsState()")\n'
+                "    // f.collectAsState() in comment\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (test_dir / "BadUnitTest.kt").write_text(
+                "fun badUnitTest(f: StateFlow<Int>) {\n"
+                "    val a by f.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (android_test_dir / "BadAndroidTest.kt").write_text(
+                "fun badAndroidTest(f: StateFlow<Int>) {\n"
+                "    val a by f.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 2)
+            self.assertTrue(
+                any(
+                    "app/src/test/kotlin/app/linkpoint/viewer/ui/BadUnitTest.kt:2:" in v
+                    and "collectAsStateWithLifecycle()" in v
+                    for v in violations
+                )
+            )
+            self.assertTrue(
+                any(
+                    "app/src/androidTest/kotlin/app/linkpoint/viewer/ui/BadAndroidTest.kt:2:" in v
+                    and "collectAsStateWithLifecycle()" in v
+                    for v in violations
+                )
+            )
+            self.assertFalse(any("GoodTest.kt" in v for v in violations))
+
     # --- Invariant 11: ThemedBottomSheet explicit archetype ---
 
     def test_themed_bottom_sheet_archetype_rejects_missing_including_multiline_and_nested(self) -> None:
@@ -1702,8 +1753,11 @@ fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
         particle_rel = (
             "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererParticleDelegate.kt"
         )
-        scene_sync_rel = (
-            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt"
+        scene_sync_frame_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt"
+        )
+        scene_sync_objects_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncObjects.kt"
         )
         env_rel = (
             "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt"
@@ -1718,12 +1772,16 @@ fun stepParticles(dt: Float) {
     )
 }
 """,
-            scene_sync_rel: """
+            scene_sync_frame_rel: """
 fun sync() {
     gizmoController.updateFrame(
         nearPlane = CAMERA_NEAR,
         farPlane = effectiveDrawDistanceMeters(),
     )
+}
+""",
+            scene_sync_objects_rel: """
+fun syncPreload() {
     predictivePreloadCoordinator.scheduleAsync(
         drawDistanceMeters = effectiveDrawDistanceMeters(),
     )
@@ -1758,12 +1816,16 @@ fun stepParticles(dt: Float) {
     )
 }
 """,
-            scene_sync_rel: """
+            scene_sync_frame_rel: """
 fun sync() {
     gizmoController.updateFrame(
         nearPlane = CAMERA_NEAR,
         farPlane = drawDistanceMeters,
     )
+}
+""",
+            scene_sync_objects_rel: """
+fun syncPreload() {
     predictivePreloadCoordinator.scheduleAsync(
         drawDistanceMeters = drawDistanceMeters,
     )
@@ -2373,7 +2435,9 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
 
     def test_lcars_and_font_weight_and_module_isolation_rules(self) -> None:
         from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
             collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
             find_excessive_font_weight_violations,
             find_lcars_isolation_import_violations,
             find_look_resolver_raw_color_black_violations,
@@ -2394,6 +2458,37 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
 
         self.assertEqual(len(find_look_resolver_raw_color_black_violations("val bg = Color.Black\n", "LookResolver.kt")), 1)
         self.assertEqual(
+            len(find_look_resolver_raw_color_black_violations("val bg = Color.Black\n", "LookFloaterChromeResolver.kt")),
+            1,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            theme_dir = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/theme"
+            theme_dir.mkdir(parents=True)
+            (theme_dir / "LookResolver.kt").write_text("package app.linkpoint.viewer.theme\n", encoding="utf-8")
+            (theme_dir / "LookFloaterChromeResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\nval bad = Color.Black\n",
+                encoding="utf-8",
+            )
+            (theme_dir / "LookSurfaceAndBorderResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\nval bad2 = Color.Black\n",
+                encoding="utf-8",
+            )
+            (theme_dir / "LookControlAndSegmentResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\nval bad3 = Color.Black\n",
+                encoding="utf-8",
+            )
+            theme_violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {},
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            self.assertEqual(len(theme_violations), 3)
+            self.assertTrue(any("LookFloaterChromeResolver.kt" in v for v in theme_violations))
+            self.assertTrue(any("LookSurfaceAndBorderResolver.kt" in v for v in theme_violations))
+            self.assertTrue(any("LookControlAndSegmentResolver.kt" in v for v in theme_violations))
+        self.assertEqual(
             len(find_lcars_isolation_import_violations("import app.linkpoint.core.Foo\n", "LcarsPrimitives.kt")), 1
         )
         self.assertEqual(
@@ -2407,6 +2502,67 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(
             len(find_module_lcars_reference_violations("val x = \"lcars\"\n// lcars in comment\n", "core/Foo.kt")), 1
         )
+
+    def test_non_ui_module_lcars_scan_covers_viewer_data_contracts_and_wear_contract(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+        )
+
+        manifest = UiTokenExemptionManifest(
+            schema_version=1,
+            inline_exemption_markers={},
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset(),
+            raw_snackbar_host_exempt_files=frozenset(),
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            raw_font_scale_allowed_files=frozenset(),
+            docked_sheet_and_canonical_shell_files=(),
+            canonical_theme_registry_files=frozenset(),
+            shell_chrome_allowed_core_imports=frozenset(),
+            motion_tokens_allowed_world_imports=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+            pip_boy_audited_shared_files=frozenset(),
+            raw_disabled_modifier_alpha_exempt_files=frozenset(),
+            self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={},
+            tracked_live_regression_budgets={},
+        )
+
+        non_ui_module_files = (
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/data/SampleData.kt",
+            "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/contracts/SampleContract.kt",
+            "wear-contract/src/main/kotlin/app/linkpoint/wear/contract/SampleWearContract.kt",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel_path in non_ui_module_files:
+                file_path = root / rel_path
+                file_path.parent.mkdir(parents=True, exist_ok=True)
+                file_path.write_text("package sample\n\n// lcars in comment is allowed\nval theme = \"default\"\n", encoding="utf-8")
+
+            self.assertEqual(
+                check_ui_semantic_token_invariants(root, {}, manifest, strict_manifest_checks=False),
+                [],
+            )
+
+            for rel_path in non_ui_module_files:
+                (root / rel_path).write_text("package sample\n\nval pack = \"lcars\"\n", encoding="utf-8")
+
+            violations = check_ui_semantic_token_invariants(root, {}, manifest, strict_manifest_checks=False)
+            self.assertEqual(len(violations), len(non_ui_module_files))
+            for rel_path in non_ui_module_files:
+                self.assertTrue(
+                    any(v.startswith(f"{rel_path}:3: LCARS reference in non-UI module ") for v in violations),
+                    f"Expected non-UI LCARS violation for {rel_path}, got: {violations}",
+                )
 
     def test_adaptive_layout_font_scale_nav_chrome_borders_pipboy_and_modal_rules(self) -> None:
         from ui_semantic_token_invariants import (

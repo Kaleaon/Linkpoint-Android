@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.CommentsDisabled
-import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -95,6 +94,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -1436,7 +1436,7 @@ internal fun GroupRosterPanel(
                                             ) {
                                                 Icon(
                                                     imageVector = if (effectiveVoiceMuted) {
-                                                        Icons.Filled.MicOff
+                                                        LinkpointIcons.Media.VoiceMicOff
                                                     } else {
                                                         LinkpointIcons.Media.VoiceMic
                                                     },
@@ -1907,6 +1907,9 @@ internal fun ImComposeResidentSheet(
             ImComposeSearchAsyncResults(
                 gridSearch = gridSearch,
                 rows = rows,
+                query = trimmedQuery,
+                isConnected = isConnected,
+                unavailableMessage = disconnectedSearchMessage,
                 onRetry = {
                     statusMessage = null
                     val _ = runConnectedSessionAction(
@@ -2028,88 +2031,89 @@ private fun ImComposeResidentCard(
             .defaultMinSize(minHeight = 48.dp)
             .testTagForPersonId("im_compose_resident_row", item.agentId),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            val avatarSize = scaledAvatarSize(40.dp)
-            Box(
-                modifier = Modifier.defaultMinSize(minWidth = avatarSize, minHeight = avatarSize),
-                contentAlignment = Alignment.Center,
-            ) {
-                val avatarBorder = look.cardBorder
-                ThemedInitialsBadge(
-                    text = if (showMonogram) monogram else "",
-                    baseSize = 40.dp,
-                    containerColor = cs.surfaceContainerHigh,
-                    contentColor = if (isOnline) cs.onSurface else cs.onSurfaceVariant,
-                    modifier = Modifier.testTagForPersonId("im_compose_avatar", item.agentId),
-                    shape = shapes.avatarShape,
-                    textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    border = avatarBorder,
-                    fallbackContent = {
-                        Icon(
-                            imageVector = LinkpointIcons.Avatar.Profile,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    },
-                )
-                if (showStatusDot) {
-                    val dotCd = stringResource(
-                        if (isOnline) R.string.presence_status_online else R.string.presence_status_offline,
-                    )
+        AdaptiveContentActionRow(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            content = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    val avatarSize = scaledAvatarSize(40.dp)
                     Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(11.dp)
-                            .clip(shapes.statusDotShape)
-                            .background(if (isOnline) lp.ok else cs.outline)
-                            .themedBorder(
-                                color = cs.surfaceContainerLow,
-                                width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
-                                shape = shapes.statusDotShape,
-                                enforceContrast = false,
-                                allowOnRetroBevel = true,
+                        modifier = Modifier.defaultMinSize(minWidth = avatarSize, minHeight = avatarSize),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val avatarBorder = look.cardBorder
+                        ThemedInitialsBadge(
+                            text = if (showMonogram) monogram else "",
+                            baseSize = 40.dp,
+                            containerColor = cs.surfaceContainerHigh,
+                            contentColor = if (isOnline) cs.onSurface else cs.onSurfaceVariant,
+                            modifier = Modifier.testTagForPersonId("im_compose_avatar", item.agentId),
+                            shape = shapes.avatarShape,
+                            textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            border = avatarBorder,
+                            fallbackContent = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Avatar.Profile,
+                                    contentDescription = null,
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                        )
+                        if (showStatusDot) {
+                            val dotCd = stringResource(
+                                if (isOnline) R.string.presence_status_online else R.string.presence_status_offline,
                             )
-                            .semantics { contentDescription = dotCd }
-                            .testTagForPersonId(
-                                if (isOnline) "im_compose_online_dot" else "im_compose_offline_dot",
-                                item.agentId,
-                            ),
-                    )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(11.dp)
+                                    .clip(shapes.statusDotShape)
+                                    .background(if (isOnline) lp.ok else cs.outline)
+                                    .themedBorder(
+                                        color = cs.surfaceContainerLow,
+                                        width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
+                                        shape = shapes.statusDotShape,
+                                        enforceContrast = false,
+                                        allowOnRetroBevel = true,
+                                    )
+                                    .semantics { contentDescription = dotCd }
+                                    .testTagForPersonId(
+                                        if (isOnline) "im_compose_online_dot" else "im_compose_offline_dot",
+                                        item.agentId,
+                                    ),
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = item.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            ) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            ) {
+            },
+            actions = {
                 if (distanceLabel != null) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
@@ -2179,7 +2183,7 @@ private fun ImComposeResidentCard(
                             Text(
                                 text = addActionLabel,
                                 style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -2204,12 +2208,12 @@ private fun ImComposeResidentCard(
                     Text(
                         text = imActionLabel,
                         style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-        }
+            },
+        )
     }
 }
 

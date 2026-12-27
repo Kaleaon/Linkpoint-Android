@@ -1803,6 +1803,7 @@
     <string name="social_rlva_log_status_applied">Angewendet</string>
     <string name="social_rlva_log_status_blocked_policy">Durch Richtlinie blockiert</string>
     <string name="social_rlva_log_status_rejected_owner">Besitzer abgelehnt</string>
+    <string name="social_rlva_log_status_unsupported">Nicht unterstützt</string>
     <string name="social_rlva_log_trust_owner">Besitzer vertrauen</string>
     <string name="social_rlva_object_fallback">Objekt</string>
     <string name="social_rlva_owner_public_furniture">Besitzer: Öffentliches Objekt · Durch Möbel-Sicher erlaubt</string>

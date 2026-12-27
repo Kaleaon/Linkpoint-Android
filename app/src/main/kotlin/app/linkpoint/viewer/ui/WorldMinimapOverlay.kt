@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -112,9 +111,11 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
-import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RadarPerimeterStyle
+import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -135,12 +136,11 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
-import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
-import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.math.PI
@@ -1061,13 +1061,26 @@ fun WorldMinimapOverlay(
                     onClose = onClose,
                 )
 
-                val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+                val navChrome = LocalLinkpointLayout.current.navChrome
+                val highContrast = rememberHighContrastEnabled()
+                val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+                val radarChromeTokens = remember(navChrome, cs, lp, reducedMotion, highContrast) {
+                    resolveMinimapRadarChromeTokens(
+                        navChrome = navChrome,
+                        colorScheme = cs,
+                        extra = lp,
+                        reducedMotion = reducedMotion,
+                        highContrast = highContrast,
+                    )
+                }
+                val isPipBoyScope = radarChromeTokens.radarProfile.perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE
+                val isPipBoyRings = radarChromeTokens.radarProfile.ringStyle == RadarRingStyle.PIP_BOY
                 Box(
                     modifier = Modifier
                         .size(radarCanvasSize)
                         .align(Alignment.CenterHorizontally)
                         .clip(look.tileShape)
-                        .background(pipBoyMapBackdropColor(isPipBoy = isPipBoy, background = cs.background))
+                        .background(pipBoyMapBackdropColor(isPipBoy = isPipBoyScope, background = cs.background))
                         .linkpointDpadCapture(
                             shape = look.tileShape,
                             onNavigationKeyEvent = { event ->
@@ -1362,7 +1375,7 @@ fun WorldMinimapOverlay(
                         )
                     }
                     PipBoyMapTerrainScrimOverlay(
-                        isPipBoy = isPipBoy,
+                        isPipBoy = isPipBoyScope,
                         background = cs.background,
                         defaultScrimColor = mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA),
                         isLight = lp.isLight,
@@ -1372,19 +1385,19 @@ fun WorldMinimapOverlay(
                     val friendColor = lp.ok
                     val blockedColor = cs.outlineVariant
                     val residentColor = cs.secondary
-                    val pipBoyTokens = remember(cs, lp) {
-                        resolvePipBoyRuntimeContrastTokens(
-                            colorScheme = cs,
-                            isLight = lp.isLight,
-                            trackOutline = lp.trackOutline,
-                        )
-                    }
-                    val highContrast = rememberHighContrastEnabled()
                     val radarColors = remember(cs, lp, mapPalette, highContrast) {
                         resolveMinimapRadarContrastColors(
                             colorScheme = cs,
                             extra = lp,
                             mapPalette = mapPalette,
+                            highContrast = highContrast,
+                        )
+                    }
+                    val pipBoyShoutRingColor = remember(radarColors, cs.background, highContrast) {
+                        resolvePipBoyMinimapShoutRingColor(
+                            shoutRingColor = radarColors.shoutRingColor,
+                            shoutRingHalo = radarColors.shoutRingHalo,
+                            minimapBackdrop = cs.background,
                             highContrast = highContrast,
                         )
                     }
@@ -1545,19 +1558,16 @@ fun WorldMinimapOverlay(
                             }
                         }
 
-                        // Subtle viewport crosshairs or shared Pip-Boy phosphor radar scope
-                        if (isPipBoy) {
-                            drawPipBoyMapScopeOverlay(
-                                isPipBoy = true,
-                                primary = pipBoyTokens.scopeCardinalTick,
-                                reticleStroke = pipBoyTokens.scopeMinorTick,
-                                crosshairColor = pipBoyTokens.scopeCrosshair,
-                                haloColor = pipBoyTokens.scopeHalo,
-                            )
-                        } else {
-                            drawLine(lp.trackOutline, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1f)
-                            drawLine(lp.trackOutline, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), strokeWidth = 1f)
-                        }
+                        // Shared RadarChromeProfile crosshairs and tactical perimeter accents
+                        drawMinimapRadarChrome(
+                            tokens = radarChromeTokens,
+                            primary = cs.primary,
+                            secondary = cs.secondary,
+                            trackOutline = lp.trackOutline,
+                            reticleHalo = lp.reticleHalo,
+                            specularHighlight = lp.specularHighlight,
+                            radarSurfaceColor = cs.surfaceContainerLow,
+                        )
 
                         // Meter-scaled simulator Whisper, Chat, and Shout rings centered on projected user avatar
                         if (state.showChatRings) {
@@ -1565,8 +1575,8 @@ fun WorldMinimapOverlay(
                             if (state.showShoutRing) {
                                 val shoutPx = MiniMapNavigation.metersToPixels(chatRanges.shoutMeters, canvasSpanPx, state.zoom)
                                 if (shoutPx > 1f) {
-                                    val shoutColor = if (isPipBoy) {
-                                        radarColors.shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
+                                    val shoutColor = if (isPipBoyRings) {
+                                        pipBoyShoutRingColor
                                     } else {
                                         radarColors.shoutRingColor
                                     }
@@ -1584,7 +1594,7 @@ fun WorldMinimapOverlay(
                             if (state.showWhisperRing) {
                                 val whisperPx = MiniMapNavigation.metersToPixels(chatRanges.whisperMeters, canvasSpanPx, state.zoom)
                                 if (whisperPx > 1f) {
-                                    val whisperColor = if (isPipBoy) {
+                                    val whisperColor = if (isPipBoyRings) {
                                         radarColors.whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
                                     } else {
                                         radarColors.whisperRingColor
@@ -2398,6 +2408,23 @@ internal fun resolveMinimapRadarContrastColors(
     )
 }
 
+/**
+ * Resolves a contrast-verified Pip-Boy minimap shout ring color that preserves the dimmed
+ * phosphor alpha where headroom permits while guaranteeing at least [ColorContrast.chromeFloor]
+ * (`3.0:1` standard, `4.5:1` High Contrast) over both [shoutRingHalo] and [minimapBackdrop].
+ */
+internal fun resolvePipBoyMinimapShoutRingColor(
+    shoutRingColor: Color,
+    shoutRingHalo: Color,
+    minimapBackdrop: Color,
+    highContrast: Boolean,
+): Color = ColorContrast.resolveInteractiveBorderColor(
+    borderColor = shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA),
+    backgrounds = listOf(shoutRingHalo.copy(alpha = 1f), minimapBackdrop.copy(alpha = 1f)),
+    minRatio = ColorContrast.chromeFloor(highContrast),
+    clampOpaque = true,
+)
+
 private fun DrawScope.drawMiniMapAvatarPips(
     pips: List<MiniMapAvatarPip>,
     selectedId: UUID?,
@@ -2708,7 +2735,7 @@ internal fun MinimapResidentCalloutPill(
             ) {
                 ThemedHudChip(
                     label = lookAtLabel,
-                    icon = Icons.Filled.CenterFocusStrong,
+                    icon = LinkpointIcons.World.FocusCamera,
                     onClick = onFocusAvatar,
                     accent = cs.primary,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
