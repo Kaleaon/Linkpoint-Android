@@ -95,6 +95,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -122,6 +123,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.bevelThicknessFor
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
@@ -149,6 +151,20 @@ private const val KEYBOARD_STEP_DP = 16
 private const val KEYBOARD_FAST_STEP_DP = 48
 internal const val FLOATER_TITLE_MIN_RESERVATION_DP = 64
 internal const val FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP = 112
+
+/**
+ * Resolves the uniform frame inset needed so sharp-bevel floater children (titlebar and body)
+ * sit cleanly inside the outer 3D bevel rings drawn by [ThemedSurface].
+ */
+internal fun resolveFloaterSharpBevelFrameInset(
+    look: ResolvedLook,
+    layout: LayoutPack,
+    isSharpBevel: Boolean,
+): Dp {
+    if (!isSharpBevel) return 0.dp
+    val thickness = bevelThicknessFor(look, layout)
+    return if (look.retroControlBevel.doubleBevel) thickness * 2 else thickness
+}
 
 /**
  * Computes whether a floating window's titlebar is too narrow to fit its elbow badge, all visible
@@ -430,12 +446,19 @@ internal fun FloaterWindowFrame(
     }
 
     val chrome = look.resolveFloaterChrome(isActive = isFocused, isShaded = shaded)
+    val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+    val sharpBevelFrameInset = resolveFloaterSharpBevelFrameInset(
+        look = look,
+        layout = layout,
+        isSharpBevel = isSharpBevel,
+    )
     val minTouchTarget = look.densityTokens.minTouchTarget
     val elbowBadgeHorizontalPadding = look.lcars.headerHorizontalPadding
     val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = maxOf(chrome.titleBarHeight, minTouchTarget)
-    val shadedHeaderHeightDp = headerHeightDp.value.roundToInt().coerceAtLeast(1)
+    val shadedOuterHeightDp = headerHeightDp + (sharpBevelFrameInset * 2)
+    val shadedHeaderHeightDp = shadedOuterHeightDp.value.roundToInt().coerceAtLeast(1)
     val currentShadedHeaderHeightDp by rememberUpdatedState(shadedHeaderHeightDp)
     val clampedRect = LayoutPackStateController.enforceFloaterRect(
         rect = rect,
@@ -451,7 +474,7 @@ internal fun FloaterWindowFrame(
         0.dp
     }
     val useCompactOverflow = shouldCollapseFloaterCaptionActions(
-        floaterWidthDp = clampedRect.widthDp.dp,
+        floaterWidthDp = (clampedRect.widthDp.dp - sharpBevelFrameInset * 2).coerceAtLeast(0.dp),
         chrome = chrome,
         minTouchTarget = minTouchTarget,
         elbowBadgeHorizontalPadding = elbowBadgeHorizontalPadding,
@@ -561,7 +584,7 @@ internal fun FloaterWindowFrame(
             .width(clampedRect.widthDp.dp)
             .then(
                 if (shaded) {
-                    Modifier.heightIn(min = headerHeightDp)
+                    Modifier.heightIn(min = shadedOuterHeightDp)
                 } else {
                     Modifier.height(clampedRect.heightDp.dp)
                 },
@@ -644,7 +667,6 @@ internal fun FloaterWindowFrame(
             dragElevationDelta = stateTokens.dragElevationDelta,
             shadowPolicy = look.overlayShadowPolicy,
         )
-        val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
         val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
         val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
         val isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
@@ -677,6 +699,7 @@ internal fun FloaterWindowFrame(
             useDefaultBorder = false,
             shadowElevation = effectiveElevation,
             applySurfaceTreatment = !isMacAquaChrome,
+            contentPadding = PaddingValues(sharpBevelFrameInset),
             modifier = containerSizeModifier
                 .desktopShadow(spec = chrome.shadow, shape = chrome.shape)
                 .themedInteractiveStateOverlay(
@@ -685,6 +708,7 @@ internal fun FloaterWindowFrame(
                     enabled = true,
                     dragged = isDraggingWindow,
                     borderWidth = look.emphasisBorderWidth((chrome.borderWidth + 1.dp).coerceAtLeast(2.dp)),
+                    drawBorder = !isSharpBevel,
                 )
                 .then(
                     when {
@@ -750,7 +774,7 @@ internal fun FloaterWindowFrame(
                         ?: if (shaded) layout.cornerSmall else layout.cornerMedium
                 }
                 val headerDecorationModifier = when {
-                    isSharpBevel -> Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                    isSharpBevel -> Modifier
 
                     isRoundedBevel -> Modifier.roundedTactileBevel(
                         cornerRadius = titleBarCornerRadius,
