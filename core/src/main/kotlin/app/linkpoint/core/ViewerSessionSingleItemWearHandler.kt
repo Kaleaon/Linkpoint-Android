@@ -484,11 +484,10 @@ internal class ViewerSessionSingleItemWearHandler(
                 } else {
                     emptySet()
                 }
-                val layerName = slot.rlvaName
-                if (!rlva.canAddOutfit(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
-                    val msg = "Outfit changes are restricted by RLVa"
-                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted))
-                    return OutfitActionResult.BlockedByRlva(msg)
+                val wearDecision = attachmentRlvaGate.canWearWearable(slot, listOfNotNull(sourceItemId, resolved.id), replacedIds)
+                if (wearDecision is AttachmentRlvaGate.Decision.Blocked) {
+                    val _ = _notices.tryEmit(ViewerNotice.Error(wearDecision.reason, typedReason = wearDecision.typedReason))
+                    return OutfitActionResult.BlockedByRlva(wearDecision.reason)
                 }
                 val resolvedAssetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
                 val matchingExisting = existingList.firstOrNull { it.itemId == resolved.id }
@@ -555,11 +554,10 @@ internal class ViewerSessionSingleItemWearHandler(
                         } else {
                             emptySet()
                         }
-                        val layerName = slot.rlvaName
-                        if (!rlva.canAddOutfit(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
-                            val msg = "Outfit changes are restricted by RLVa"
-                            noticeToEmit = ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaOutfitRestricted)
-                            failureResult = OutfitActionResult.BlockedByRlva(msg)
+                        val wearDecision = attachmentRlvaGate.canWearWearable(slot, listOfNotNull(sourceItemId, resolved.id), replacedIds)
+                        if (wearDecision is AttachmentRlvaGate.Decision.Blocked) {
+                            noticeToEmit = ViewerNotice.Error(wearDecision.reason, typedReason = wearDecision.typedReason)
+                            failureResult = OutfitActionResult.BlockedByRlva(wearDecision.reason)
                             return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
                         }
                         val resolvedAssetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -661,6 +659,7 @@ internal class ViewerSessionSingleItemWearHandler(
                 _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(wearableType)))
                 return OutfitActionResult.BlockedByRlva(msg)
             }
+            var blockedDecision: AttachmentRlvaGate.Decision.Blocked? = null
             val existingList = commitWearableMutation(
                 invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(),
             ) { current, _ ->
@@ -668,11 +667,22 @@ internal class ViewerSessionSingleItemWearHandler(
                 if (layers.isEmpty()) {
                     WornWearablesStore.MutationDecision(current, null, commit = false, transmit = false)
                 } else {
-                    val updated = LinkedHashMap(current)
-                    updated.remove(wearableType)
-                    WornWearablesStore.MutationDecision(updated, layers, commit = true, transmit = true)
+                    val part = attachmentRlvaGate.partitionDetachableWearables(layers)
+                    blockedDecision = part.firstBlocked
+                    if (part.removable.isEmpty()) {
+                        WornWearablesStore.MutationDecision(current, emptyList(), commit = false, transmit = false)
+                    } else {
+                        val updated = LinkedHashMap(current)
+                        if (part.locked.isEmpty()) updated.remove(wearableType) else updated[wearableType] = part.locked
+                        WornWearablesStore.MutationDecision(updated, part.removable, commit = true, transmit = true)
+                    }
                 }
             } ?: return OutfitActionResult.NotWorn("${wearableType.label} is not currently worn.")
+            if (existingList.isEmpty()) {
+                val blocked = blockedDecision!!
+                val _ = _notices.tryEmit(ViewerNotice.Error(blocked.reason, typedReason = blocked.typedReason))
+                return OutfitActionResult.BlockedByRlva(blocked.reason)
+            }
             val removedIds = existingList.map { it.itemId }.toSet()
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                 val _ = cofCoordinator.removeLinksMatching(removedIds)
@@ -732,10 +742,10 @@ internal class ViewerSessionSingleItemWearHandler(
                     earlyFailure = OutfitActionResult.MandatoryBodyPart(slot)
                     return@commitWearableMutation WornWearablesStore.MutationDecision(current, false, commit = false, transmit = false)
                 }
-                if (!rlva.canRemoveOutfit(slot.rlvaName)) {
-                    val msg = "Removing ${slot.label} is restricted by RLVa"
-                    noticeToEmit = ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot))
-                    earlyFailure = OutfitActionResult.BlockedByRlva(msg)
+                val removeDecision = attachmentRlvaGate.canRemoveWearable(slot, listOfNotNull(itemId, unwrappedId, targetWearable.itemId))
+                if (removeDecision is AttachmentRlvaGate.Decision.Blocked) {
+                    noticeToEmit = ViewerNotice.Error(removeDecision.reason, typedReason = removeDecision.typedReason)
+                    earlyFailure = OutfitActionResult.BlockedByRlva(removeDecision.reason)
                     return@commitWearableMutation WornWearablesStore.MutationDecision(current, false, commit = false, transmit = false)
                 }
                 val remaining = current[slot].orEmpty().filterNot { it.itemId == targetWearable.itemId }
@@ -1289,8 +1299,14 @@ internal class ViewerSessionSingleItemWearHandler(
                         skippedRlvaCount += layers.size
                         continue
                     }
+                    val part = attachmentRlvaGate.partitionDetachableWearables(layers)
+                    if (part.locked.isNotEmpty()) {
+                        updated[slot] = part.locked
+                        skippedRlvaCount += part.locked.size
+                    }
+                    if (part.removable.isEmpty()) continue
                     val _ = removedFromWornSlots.add(slot)
-                    for (worn in layers) {
+                    for (worn in part.removable) {
                         val _ = removedTargetIds.add(worn.itemId)
                         removedCount++
                     }
@@ -1306,7 +1322,7 @@ internal class ViewerSessionSingleItemWearHandler(
                         if (targetId in removedTargetIds || item.id in removedTargetIds) continue
                         val slot = resolveWearableSlot(item, inv) ?: continue
                         if (slot.isBodyPart) continue
-                        if (!rlva.canRemoveOutfit(slot.rlvaName)) {
+                        if (!rlva.canRemoveOutfit(slot.rlvaName) || !attachmentRlvaGate.canDetachSharedFolderItem(listOf(item.id, targetId)).isAllowed) {
                             skippedRlvaCount++
                             continue
                         }

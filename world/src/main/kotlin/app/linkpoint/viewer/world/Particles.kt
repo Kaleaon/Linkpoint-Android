@@ -21,49 +21,6 @@ import java.nio.ByteOrder
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-/**
- * Encodes a 32-bit IEEE-754 float into IEEE-754 binary16 (half-precision) bits without heap
- * allocations. Non-finite inputs are clamped cleanly (`NaN` -> `0.0`, `±Inf` or overflow -> `±65504.0`).
- */
-internal fun floatToHalfBits(value: Float): Short {
-    if (value.isNaN()) return 0
-    val bits = java.lang.Float.floatToRawIntBits(value)
-    val sign = (bits ushr 16) and 0x8000
-    val absBits = bits and 0x7FFF_FFFF
-    if (absBits >= 0x477F_E000) {
-        return (sign or 0x7BFF).toShort()
-    }
-    if (absBits < 0x3300_0000) {
-        return sign.toShort()
-    }
-    val exp = (absBits ushr 23) - 127
-    val mantissa = absBits and 0x007F_FFFF
-    if (exp < -14) {
-        val shift = (-14 - exp) + 13
-        val fullMantissa = mantissa or 0x0080_0000
-        val roundBit = 1 shl (shift - 1)
-        var halfMant = fullMantissa ushr shift
-        val remainder = fullMantissa and ((1 shl shift) - 1)
-        if (remainder > roundBit || (remainder == roundBit && (halfMant and 1) != 0)) {
-            halfMant++
-        }
-        return (sign or halfMant).toShort()
-    }
-    val halfExp = exp + 15
-    var halfMant = mantissa ushr 13
-    val remainder = mantissa and 0x1FFF
-    if (remainder > 0x1000 || (remainder == 0x1000 && (halfMant and 1) != 0)) {
-        halfMant++
-        if (halfMant == 0x400) {
-            halfMant = 0
-            val nextExp = halfExp + 1
-            if (nextExp >= 31) return (sign or 0x7BFF).toShort()
-            return (sign or (nextExp shl 10)).toShort()
-        }
-    }
-    return (sign or (halfExp shl 10) or halfMant).toShort()
-}
-
 private const val SRGB_LUT_STEPS = 1024
 
 /**

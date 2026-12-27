@@ -503,6 +503,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERRORE: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Accesso a %1$s —</string>
     <string name="region_debug_console_empty_hint">Seleziona un comando rapido sopra o inserisci un comando del simulatore qui sotto.</string>
+    <string name="region_debug_console_error_badge">ERRORE</string>
     <string name="region_debug_console_error_capability_unavailable">Il simulatore non annuncia SimConsoleAsync o SimConsole.</string>
     <string name="region_debug_console_error_http">%1$s non riuscito (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Non connesso a un simulatore.</string>

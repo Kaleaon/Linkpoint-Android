@@ -28,8 +28,10 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.RlvaAuditOutcome
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaVisionSphereState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -177,22 +179,125 @@ class RlvaSharedFolderAndVisionTest {
         assertEquals(RlvaEffect.AttachSharedFolder("Outfits/Casual", recursive = false, replaceExisting = false), effects[2])
         assertEquals(RlvaEffect.DetachSharedFolder("Outfits/Formal", recursive = false), effects[3])
 
-        // Folder locks propagate from parent folder to nested subfolders.
+        // Exact-folder @detach and @attach lock only the targeted folder; recursive @detachall / @attachall propagate to subfolders.
         assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
 
         rlva.processCommand(collarId, "Collar", "@detach:Outfits=n,attach:Outfits/Casual=n")
         assertFalse(rlva.canDetachSharedFolder("Outfits"))
-        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal"))
-        assertTrue(rlva.isFolderLocked("Outfits/Formal"))
+        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertFalse(rlva.canAttachSharedFolder("Outfits/Casual"))
         assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
 
-        // Clearing unlocks immediately.
+        // Recursive @detachall locks both parent and nested subfolders.
+        rlva.processCommand(collarId, "Collar", "@detachall:Outfits=n")
+        assertFalse(rlva.canDetachSharedFolder("Outfits"))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal"))
+        assertTrue(rlva.isFolderLocked("Outfits/Formal"))
+
+        // Clearing exact @detach:Outfits=y must NOT clear recursive @detachall:Outfits=n.
         rlva.processCommand(collarId, "Collar", "@detach:Outfits=y,attach:Outfits/Casual=y")
-        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertTrue(rlva.canAttachSharedFolder("Outfits/Casual"))
+
+        // Clearing @detachall:Outfits=y unlocks immediately.
+        rlva.processCommand(collarId, "Collar", "@detachall:Outfits=y")
+        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertFalse(rlva.isFolderLocked("Outfits/Formal"))
+    }
+
+    @Test
+    fun `reverse shared folder ancestry resolves paths ignores dot folders and guards against cycles`() {
+        val (inv, folders, items) = buildSampleSharedInventory()
+        val rlva = RlvaEngine(enabled = true)
+
+        assertEquals("", rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("rlv")))
+        assertEquals("Outfits", rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("outfits")))
+        assertEquals("Outfits/Formal", rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("formal")))
+        assertEquals("Outfits/Formal", rlva.resolveSharedFolderPathForItem(inv, items.getValue("shirt")))
+        assertEquals("Outfits/Casual", rlva.resolveSharedFolderPathForItem(inv, items.getValue("cuff")))
+
+        // Dot-folders and items inside dot-folders are invisible to #RLV.
+        assertNull(rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("dot")))
+        assertNull(rlva.resolveSharedFolderPathForItem(inv, items.getValue("hidden")))
+        assertNull(rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("root")))
+
+        // Link outside #RLV pointing to target inside #RLV resolves to the target's #RLV path.
+        val cofId = UUID(0, 99)
+        val cofLinkId = UUID(9, 1)
+        val outsideItemId = UUID(9, 2)
+        val invWithCof = inv.copy(
+            folders = inv.folders + (cofId to InventoryFolder(cofId, folders.getValue("root"), "Current Outfit", typeDefault = 46, version = 1)),
+            items = inv.items + (
+                cofId to listOf(
+                    InventoryItem(cofLinkId, cofId, "Silk Shirt Link", assetType = 24, invType = 18, description = "", assetId = items.getValue("shirt")),
+                    InventoryItem(outsideItemId, cofId, "Plain Hat", assetType = 6, invType = 6, description = "", assetId = UUID(9, 3)),
+                )
+                ),
+        )
+        assertEquals("Outfits/Formal", rlva.resolveSharedFolderPathForItem(invWithCof, cofLinkId))
+        assertNull(rlva.resolveSharedFolderPathForItem(invWithCof, outsideItemId))
+
+        // Cyclic folder parent pointers terminate cleanly with null.
+        val cycA = UUID(8, 1)
+        val cycB = UUID(8, 2)
+        val cycInv = inv.copy(
+            folders = inv.folders + mapOf(
+                cycA to InventoryFolder(cycA, cycB, "CycleA", typeDefault = -1, version = 1),
+                cycB to InventoryFolder(cycB, cycA, "CycleB", typeDefault = -1, version = 1),
+            ),
+        )
+        assertNull(rlva.resolveSharedFolderPathForFolder(cycInv, cycA))
+    }
+
+    @Test
+    fun `non-force attachover attachall attachallover and detachall keys stay isolated and bare attach locks shared folders`() {
+        val rlva = RlvaEngine(enabled = true)
+        val collarId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+
+        // Bare @attach=n blocks attaching from any #RLV folder (including root).
+        rlva.processCommand(collarId, "Collar", "@attach=n")
+        assertFalse(rlva.canAttachSharedFolder(""))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+        rlva.processCommand(collarId, "Collar", "@attach=y")
+        assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        // Clearing @attach:<folder>=y must not clear @attachover:<folder>=n or @attachall:<folder>=n.
+        rlva.processCommand(collarId, "Collar", "@attach:Outfits=n,attachover:Outfits=n,attachall:Outfits=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits"))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        rlva.processCommand(collarId, "Collar", "@attach:Outfits=y")
+        assertFalse(rlva.canAttachSharedFolder("Outfits"))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        rlva.processCommand(collarId, "Collar", "@attachall:Outfits=y")
+        assertFalse("Exact @attachover:Outfits=n must still lock Outfits", rlva.canAttachSharedFolder("Outfits"))
+        assertTrue("Exact @attachover:Outfits=n must not lock child Outfits/Formal", rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        rlva.processCommand(collarId, "Collar", "@attachover:Outfits=y")
+        assertTrue(rlva.canAttachSharedFolder("Outfits"))
+
+        // Recursive @attachallover locks parent and children and clears independently.
+        rlva.processCommand(collarId, "Collar", "@attachallover:Outfits=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits"))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+        rlva.processCommand(collarId, "Collar", "@attach:Outfits=y")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+        rlva.processCommand(collarId, "Collar", "@attachallover:Outfits=y")
+        assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        // Cross-object detach helpers ignore only excludedObjectIds.
+        rlva.processCommand(collarId, "Collar", "@detach:neck=n,detachall:Outfits=n")
+        assertTrue(rlva.canDetachPointExcluding("neck", setOf(collarId)))
+        assertFalse(rlva.canDetachPointExcluding("neck", setOf(otherId)))
+        assertTrue(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(collarId)))
+        assertFalse(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(otherId)))
+
+        rlva.processCommand(otherId, "Other", "@remattach:neck=n,detach:Outfits/Formal=n")
+        assertFalse(rlva.canDetachPointExcluding("neck", setOf(collarId)))
+        assertFalse(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(collarId)))
     }
 
     @Test
@@ -2573,5 +2678,110 @@ class RlvaSharedFolderAndVisionTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun `setsphere params support y rem clears getstatus reporting deterministic merge camdraw mapping and unsupported audit`() {
+        val rlva = RlvaEngine(enabled = true)
+        val collarId = UUID.fromString("11111111-0000-4000-8000-000000000001")
+
+        // =n sphere parameters appear in @getstatus and configure visionSphereState.
+        val _ = rlva.processCommand(
+            collarId,
+            "Collar",
+            "@setsphere=n,setsphere_distmin:1.5=n,setsphere_distmax:4.5=add,setsphere_valuemin:0.2=n,setsphere_valuemax:0.9=n,setsphere_tint:0.5/0.25/0.1=n,setsphere_mode:2=n",
+        )
+        val statusEffects = rlva.processCommand(collarId, "Collar", "@getstatus=77")
+        val statusReply = (statusEffects.single() as RlvaEffect.ReplyOnChannel).message
+        assertTrue(statusReply.contains("setsphere"))
+        assertTrue(statusReply.contains("setsphere_distmin:1.5"))
+        assertTrue(statusReply.contains("setsphere_distmax:4.5"))
+        assertTrue(statusReply.contains("setsphere_tint:0.5/0.25/0.1"))
+        assertTrue(statusReply.contains("setsphere_mode:2"))
+
+        val configured = rlva.visionSphereState()
+        assertTrue(configured.active)
+        assertEquals(1.5f, configured.distMinMeters, 1e-4f)
+        assertEquals(4.5f, configured.distMaxMeters, 1e-4f)
+        assertEquals(0.2f, configured.valueMin, 1e-4f)
+        assertEquals(0.9f, configured.valueMax, 1e-4f)
+        assertEquals(0.5f, configured.tintRed, 1e-4f)
+        assertEquals(0.25f, configured.tintGreen, 1e-4f)
+        assertEquals(0.1f, configured.tintBlue, 1e-4f)
+        assertEquals(2, configured.mode)
+
+        // =y and =rem reset individual sphere parameters and remove them from @getstatus.
+        val _ = rlva.processCommand(
+            collarId,
+            "Collar",
+            "@setsphere_distmax:4.5=y,setsphere_tint=rem,setsphere_mode:2=y,setsphere_valuemin=rem",
+        )
+        val afterClear = rlva.visionSphereState()
+        assertTrue(afterClear.active)
+        assertEquals(1.5f, afterClear.distMinMeters, 1e-4f)
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MAX, afterClear.distMaxMeters, 1e-4f)
+        assertEquals(0f, afterClear.valueMin, 1e-4f)
+        assertEquals(0.9f, afterClear.valueMax, 1e-4f)
+        assertEquals(0f, afterClear.tintRed, 1e-4f)
+        assertEquals(0f, afterClear.tintGreen, 1e-4f)
+        assertEquals(0f, afterClear.tintBlue, 1e-4f)
+        assertEquals(0, afterClear.mode)
+
+        val updatedStatus = (rlva.processCommand(collarId, "Collar", "@getstatus=78").single() as RlvaEffect.ReplyOnChannel).message
+        assertFalse(updatedStatus.contains("setsphere_distmax"))
+        assertFalse(updatedStatus.contains("setsphere_tint"))
+        assertFalse(updatedStatus.contains("setsphere_mode"))
+        assertFalse(updatedStatus.contains("setsphere_valuemin"))
+        assertTrue(updatedStatus.contains("setsphere_distmin:1.5"))
+
+        // Multi-object visionSphereState merging is deterministic regardless of insertion order.
+        val objLow = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val objHigh = UUID.fromString("ffffffff-0000-4000-8000-000000000002")
+        val engineA = RlvaEngine(enabled = true)
+        val _ = engineA.processCommand(objLow, "Low", "@setsphere=n,setsphere_tint:1/0/0=n,setsphere_mode:1=n")
+        val _ = engineA.processCommand(objHigh, "High", "@setsphere=n,setsphere_tint:0/0/1=n,setsphere_mode:2=n")
+
+        val engineB = RlvaEngine(enabled = true)
+        val _ = engineB.processCommand(objHigh, "High", "@setsphere=n,setsphere_tint:0/0/1=n,setsphere_mode:2=n")
+        val _ = engineB.processCommand(objLow, "Low", "@setsphere=n,setsphere_tint:1/0/0=n,setsphere_mode:1=n")
+
+        assertEquals(engineA.visionSphereState(), engineB.visionSphereState())
+        assertEquals(0f, engineA.visionSphereState().tintRed, 1e-4f)
+        assertEquals(1f, engineA.visionSphereState().tintBlue, 1e-4f)
+        assertEquals(2, engineA.visionSphereState().mode)
+
+        // Legacy @camdraw* commands map into visionSphereState with =n/=add/=y/=rem.
+        val camDrawEngine = RlvaEngine(enabled = true)
+        val hoodId = UUID.randomUUID()
+        val _ = camDrawEngine.processCommand(
+            hoodId,
+            "Hood",
+            "@camdrawmin:1.0=n,camdrawmax:6.0=add,camdrawalphamin:0.15=n,camdrawalphamax:0.75=add,camdrawcolor:0.2;0.4;0.6=n",
+        )
+        val camDrawState = camDrawEngine.visionSphereState()
+        assertTrue(camDrawState.active)
+        assertEquals(1.0f, camDrawState.distMinMeters, 1e-4f)
+        assertEquals(6.0f, camDrawState.distMaxMeters, 1e-4f)
+        assertEquals(0.15f, camDrawState.valueMin, 1e-4f)
+        assertEquals(0.75f, camDrawState.valueMax, 1e-4f)
+        assertEquals(0.2f, camDrawState.tintRed, 1e-4f)
+        assertEquals(0.4f, camDrawState.tintGreen, 1e-4f)
+        assertEquals(0.6f, camDrawState.tintBlue, 1e-4f)
+
+        val _ = camDrawEngine.processCommand(
+            hoodId,
+            "Hood",
+            "@camdrawmin=y,camdrawmax=rem,camdrawalphamin=y,camdrawalphamax=rem,camdrawcolor=y",
+        )
+        assertFalse(camDrawEngine.visionSphereState().active)
+
+        // Unbacked CAMERA_AND_VISION commands log UNSUPPORTED without entering byObject.
+        val unsupportedEngine = RlvaEngine(enabled = true)
+        val relayId = UUID.randomUUID()
+        val _ = unsupportedEngine.processCommand(relayId, "Relay", "@camavdist:5=n,camtextures=n,setcam=n")
+        assertTrue("Unsupported commands must not enter activeRestrictions", unsupportedEngine.activeRestrictions().isEmpty())
+        val audit = unsupportedEngine.auditLog()
+        assertEquals(3, audit.size)
+        assertTrue(audit.all { it.outcome == RlvaAuditOutcome.UNSUPPORTED })
     }
 }

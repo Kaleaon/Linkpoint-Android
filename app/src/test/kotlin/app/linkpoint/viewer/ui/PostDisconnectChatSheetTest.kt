@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -11,20 +12,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class PostDisconnectChatSheetTest {
-    private fun resolveAppFile(relativePath: String): File {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-            File("../viewer-host/$relativePath"),
-            File("viewer-host/$relativePath"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-    }
 
     @Test
     fun `hasRetainedLiveChat ignores historical entries and detects live local, IM, group, and conference messages`() {
@@ -222,15 +212,9 @@ class PostDisconnectChatSheetTest {
 
     @Test
     fun `login disconnect banner, ViewerHost, and PostDisconnectChatSheet satisfy read-only and cleanup contracts`() {
-        val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
-        val loginSrc = listOf(
-            "LoginScreen.kt",
-            "LoginHeaderAndBanners.kt",
-            "LoginFormSections.kt",
-            "LoginAuthAndLayoutHelpers.kt",
-            "LoginCardShell.kt",
-        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
-        val sheetSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PostDisconnectChatSheet.kt").readText()
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+        val loginSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val sheetSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         // ViewerHost exposes retained disconnect chat state and clears transcripts on dismiss and logout.
         assertTrue(hostSrc.contains("val hasRetainedDisconnectChat"))

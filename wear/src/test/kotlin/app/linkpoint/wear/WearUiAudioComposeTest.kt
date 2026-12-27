@@ -12,7 +12,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearPresenceSnapshot
@@ -122,5 +126,64 @@ class WearUiAudioComposeTest {
             listOf<WearCommand>(WearCommand.RequestSync, WearCommand.ToggleVoiceMute),
             commands,
         )
+    }
+
+    @Test
+    fun wearAudioPrimitivesAcceptSurfaceTransformationInsideTransformingLazyColumn() {
+        var audioCount = 0
+        var buttonClicks = 0
+        var compactClicks = 0
+        var cardClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWearUiAudioFeedback provides { audioCount++ }) {
+                val transformationSpec = rememberTransformationSpec()
+                TransformingLazyColumn {
+                    item {
+                        WearAudioButton(
+                            onClick = { buttonClicks++ },
+                            transformation = SurfaceTransformation(transformationSpec),
+                            label = { Text("Transforming Primary") },
+                            modifier = Modifier
+                                .transformedHeight(this, transformationSpec)
+                                .testTag("wear_transform_btn"),
+                        )
+                    }
+                    item {
+                        WearAudioCompactButton(
+                            onClick = { compactClicks++ },
+                            transformation = SurfaceTransformation(transformationSpec),
+                            label = { Text("Transforming Compact") },
+                            modifier = Modifier
+                                .transformedHeight(this, transformationSpec)
+                                .testTag("wear_transform_compact"),
+                        )
+                    }
+                    item {
+                        WearAudioTitleCard(
+                            onClick = { cardClicks++ },
+                            transformation = SurfaceTransformation(transformationSpec),
+                            title = { Text("Transforming Card") },
+                            modifier = Modifier
+                                .transformedHeight(this, transformationSpec)
+                                .testTag("wear_transform_card"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("wear_transform_btn"))
+        composeRule.onNodeWithTag("wear_transform_btn").assertIsEnabled().performClick()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("wear_transform_compact"))
+        composeRule.onNodeWithTag("wear_transform_compact").assertIsEnabled().performClick()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("wear_transform_card"))
+        composeRule.onNodeWithTag("wear_transform_card").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, buttonClicks)
+        assertEquals(1, compactClicks)
+        assertEquals(1, cardClicks)
+        assertEquals(3, audioCount)
     }
 }

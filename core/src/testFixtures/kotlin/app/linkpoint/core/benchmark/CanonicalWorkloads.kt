@@ -161,8 +161,18 @@ data class CanonicalWorkloadTier(
     }
 }
 
+@Serializable
+data class CanonicalWorkloadContract(
+    val manifest: String = CanonicalWorkloads.MANIFEST_REPO_PATH,
+    val schemaVersion: Int,
+    val tierId: String,
+    val manifestSha256: String,
+    val tierFingerprint: String,
+)
+
 object CanonicalWorkloads {
     const val SCHEMA_VERSION: Int = 1
+    const val MANIFEST_REPO_PATH: String = "tools/ci/canonical_workloads.json"
     const val MANIFEST_RESOURCE_PATH: String = "/app/linkpoint/core/benchmark/canonical_workloads.json"
     const val SPARSE_BASELINE_ID: String = "sparse-baseline"
     const val DENSE_PBR_ID: String = "dense-pbr"
@@ -199,12 +209,33 @@ object CanonicalWorkloads {
         tiers.associateBy { it.id }
     }
 
+    private val cachedManifestSha256: String by lazy {
+        manifestSha256(rawManifestText)
+    }
+
+    private val cachedTierFingerprints: Map<String, String> by lazy {
+        tierFingerprints(rawManifestText)
+    }
+
     fun tierById(id: String): CanonicalWorkloadTier {
         val key = id.trim().lowercase()
         return tiersByIdMap[key]
             ?: throw IllegalArgumentException(
                 "Unknown canonical workload tier '$id'. Expected one of: ${tierIds.joinToString(", ")}",
             )
+    }
+
+    fun contractFor(tierId: String): CanonicalWorkloadContract {
+        val tier = tierById(tierId)
+        val fingerprint = cachedTierFingerprints[tier.id]
+            ?: error("Missing canonical tier fingerprint for '${tier.id}'")
+        return CanonicalWorkloadContract(
+            manifest = MANIFEST_REPO_PATH,
+            schemaVersion = manifest.schemaVersion,
+            tierId = tier.id,
+            manifestSha256 = cachedManifestSha256,
+            tierFingerprint = fingerprint,
+        )
     }
 
     fun parseManifest(rawJson: String): CanonicalWorkloadManifest = json.decodeFromString(CanonicalWorkloadManifest.serializer(), rawJson)

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.terrain.Heightmap
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -8,19 +9,13 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.nio.ByteOrder
 import kotlin.math.cos
 import kotlin.math.sin
 
 class TerrainBufferReuseTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app/$relPath"))
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun fillChunkVerticesMatchesBuildChunkMeshBitForBitAcrossAllChunkShapes() {
@@ -76,17 +71,14 @@ class TerrainBufferReuseTest {
 
     @Test
     fun bothRenderersWirePersistentBuffersAndThrottleCleanupContracts() {
-        val filamentSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Terrain.kt")
+        val filamentSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(filamentSrc.contains("TerrainRebuildThrottle()"))
         assertTrue(filamentSrc.contains("TerrainCompositionUploadBuffers()"))
         assertTrue(filamentSrc.contains("Geometry.updateVertices(engine, existingFace, scratch)"))
         assertTrue(filamentSrc.contains("rm.setAxisAlignedBoundingBox(ri, updatedBounds)"))
         assertTrue(filamentSrc.contains("compositionUploadBuffers.clear()"))
 
-        val glesSrc =
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt") +
-                "\n" +
-                readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTerrainAndWeatherPasses.kt")
+        val glesSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSrc.contains("TerrainRebuildThrottle()"))
         assertTrue(glesSrc.contains("dynamicUsage = true"))
         assertTrue(glesSrc.contains("GlesGeometryBuilder.updateStaticVertices("))

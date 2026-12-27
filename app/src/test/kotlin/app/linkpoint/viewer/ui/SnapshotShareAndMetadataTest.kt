@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.core.content.IntentCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
@@ -36,13 +37,7 @@ import java.time.Instant
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SnapshotShareAndMetadataTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-        )
-        return candidates.first { it.isFile }.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun createSolidBitmap(width: Int, height: Int, color: Int = Color.rgb(180, 200, 220)): Bitmap {
         val bmp = createBitmap(width, height)
@@ -385,7 +380,7 @@ class SnapshotShareAndMetadataTest {
 
     @Test
     fun snapshotPreviewSheetWiresSharePostcardAndPrivacyControlsWithGuardrails() {
-        val sheetSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
+        val sheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(sheetSrc.contains("snapshot_preview_share"))
         assertTrue(sheetSrc.contains("snapshot_preview_postcard_toggle"))
         assertTrue(sheetSrc.contains("snapshot_preview_include_location_toggle"))

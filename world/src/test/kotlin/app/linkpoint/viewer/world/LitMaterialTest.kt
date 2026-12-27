@@ -1163,11 +1163,17 @@ class LitMaterialTest {
             "prim_lit_mask.mat" to "transparent",
             "prim_lit_mask_instanced.mat" to "transparent",
             "prim_lit_ext.mat" to "transparent",
+            "prim_lit_ext_instanced.mat" to "transparent",
             "prim_lit_ext_mask.mat" to "transparent",
+            "prim_lit_ext_mask_instanced.mat" to "transparent",
             "prim_lit_ext_probe.mat" to "transparent",
+            "prim_lit_ext_probe_instanced.mat" to "transparent",
             "prim_lit_ext_probe_mask.mat" to "transparent",
+            "prim_lit_ext_probe_mask_instanced.mat" to "transparent",
             "prim_lit_ext_proj.mat" to "transparent",
+            "prim_lit_ext_proj_instanced.mat" to "transparent",
             "prim_lit_ext_proj_mask.mat" to "transparent",
+            "prim_lit_ext_proj_mask_instanced.mat" to "transparent",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "transparent",
         )
@@ -1179,14 +1185,15 @@ class LitMaterialTest {
             "prim_lit_ext_blend.mat" to ("add" to "default"),
             "prim_lit_ext_probe_blend.mat" to ("add" to "default"),
             "prim_lit_ext_proj_blend.mat" to ("add" to "default"),
-            "water_lit.mat" to (null to "screenspace"),
+            "water_lit.mat" to (null to "default"),
         )
 
         for ((name, expectedPostBlend) in depthWritingPostLightingBlending) {
             val parsed = MatFileParser.parse(mat(name))
             assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
             assertNotEquals("$name must write depth", false, parsed.depthWrite)
-            assertEquals("$name must enable screenspace reflections", "screenspace", parsed.reflections)
+            val expectedReflections = if (name == "terrain.mat") "default" else "screenspace"
+            assertEquals("$name reflections policy must match", expectedReflections, parsed.reflections)
             assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
             assertEquals("$name must use canonical bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
             assertTrue("$name must enable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
@@ -1245,6 +1252,7 @@ class LitMaterialTest {
             val parsed = MatFileParser.parse(mat(name))
             assertEquals("$name must use subsurface shadingModel", "subsurface", parsed.shadingModel)
             assertEquals("$name must use $expectedBlending blending", expectedBlending, parsed.blending)
+            assertEquals("$name must use default reflections", "default", parsed.reflections)
             assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
             assertEquals("$name must enable bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
             assertTrue("$name must enable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)

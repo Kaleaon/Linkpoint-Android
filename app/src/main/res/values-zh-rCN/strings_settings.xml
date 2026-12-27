@@ -487,6 +487,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] 错误：%2$s</string>
     <string name="region_debug_console_copy_region_divider">— 已进入 %1$s —</string>
     <string name="region_debug_console_empty_hint">在上方选择快捷命令，或在下方输入模拟器命令。</string>
+    <string name="region_debug_console_error_badge">错误</string>
     <string name="region_debug_console_error_capability_unavailable">模拟器未提供 SimConsoleAsync 或 SimConsole 功能。</string>
     <string name="region_debug_console_error_http">%1$s 失败（HTTP %2$d）。</string>
     <string name="region_debug_console_error_not_connected">未连接到模拟器。</string>

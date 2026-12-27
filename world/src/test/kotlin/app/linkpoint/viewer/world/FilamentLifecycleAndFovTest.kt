@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Regression guards for Filament native handle lifecycles and camera FOV persistence:
@@ -20,23 +20,11 @@ import java.io.File
  */
 class FilamentLifecycleAndFovTest {
 
-    private fun readWorldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun `reflectionsManager exposes activeSkybox and gates scene skybox attachment on attachToScene`() {
-        val src = readWorldFile("ReflectionsManager.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world", "ReflectionsManager")
         assertTrue(
             "ReflectionsManager exposes activeSkybox",
             src.contains("val activeSkybox: Skybox? get() = skybox"),
@@ -89,7 +77,9 @@ class FilamentLifecycleAndFovTest {
 
     @Test
     fun `worldRenderer centralizes skybox in ReflectionsManager and preserves Studio Backdrop`() {
-        val src = readWorldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererEnvironmentDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "destroyWorldRenderer")
         assertFalse(
             "WorldRenderer must not keep a separate stale skybox field",
             src.contains("private var skybox: Skybox"),
@@ -154,7 +144,7 @@ class FilamentLifecycleAndFovTest {
 
     @Test
     fun `refractionPass detaches view renderTarget before destroying target and attachment textures`() {
-        val targetSrc = readWorldFile("OffscreenRenderTarget2D.kt")
+        val targetSrc = loadPackage("world", "app.linkpoint.viewer.world")
         val destroyTargetStart = targetSrc.indexOf("fun destroyTarget()")
         assertTrue("OffscreenRenderTarget2D defines destroyTarget()", destroyTargetStart >= 0)
         val body = targetSrc.substring(destroyTargetStart)
@@ -172,7 +162,7 @@ class FilamentLifecycleAndFovTest {
             setSizeStart in 0 until ensureStart && "destroyTarget()" in targetSrc.slice(setSizeStart until ensureStart),
         )
 
-        val passSrc = readWorldFile("RefractionPass.kt")
+        val passSrc = loadPackage("world", "app.linkpoint.viewer.world", "RefractionPass")
         val resizeStart = passSrc.indexOf("fun resize(")
         val renderStart = passSrc.indexOf("fun render(")
         val releaseStart = passSrc.indexOf("fun releaseTarget()")
@@ -188,7 +178,7 @@ class FilamentLifecycleAndFovTest {
 
     @Test
     fun `waterPrimRenderer swaps geometry before destroying old buffers in syncWall and rebuildGeometry`() {
-        val src = readWorldFile("WaterPrimRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
 
         val syncWallStart = src.indexOf("private fun syncWall(")
         val createWallStart = src.indexOf("private fun createWall(")
@@ -219,7 +209,7 @@ class FilamentLifecycleAndFovTest {
 
     @Test
     fun `worldRenderer surfaceChanged applies current fovDegrees and updates lastAppliedFov`() {
-        val src = readWorldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         val start = src.indexOf("\n    fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {")
         val end = src.indexOf("\n    fun surfaceDestroyed(holder: SurfaceHolder) {")
         assertTrue("surfaceChanged located", start in 0 until end)
