@@ -2660,6 +2660,9 @@ class WorldHudCoordinatorTest {
             showArPassthroughHud: Boolean = false,
             hasSelectedPick: Boolean = false,
             dockedBottomSheetActive: Boolean = false,
+            hasQuickTouchBanner: Boolean = false,
+            buildFaceDropperActive: Boolean = false,
+            hasVerticalClearance: Boolean = true,
         ): Boolean = shouldShowHudMacroStrip(
             zenMode = zenMode,
             anyOverlayOpen = anyOverlayOpen,
@@ -2673,6 +2676,9 @@ class WorldHudCoordinatorTest {
             showArPassthroughHud = showArPassthroughHud,
             hasSelectedPick = hasSelectedPick,
             dockedBottomSheetActive = dockedBottomSheetActive,
+            hasQuickTouchBanner = hasQuickTouchBanner,
+            buildFaceDropperActive = buildFaceDropperActive,
+            hasVerticalClearance = hasVerticalClearance,
         )
 
         assertTrue(show())
@@ -2689,6 +2695,65 @@ class WorldHudCoordinatorTest {
         assertFalse(show(showArPassthroughHud = true))
         assertFalse(show(hasSelectedPick = true))
         assertFalse(show(dockedBottomSheetActive = true))
+        assertFalse(show(hasQuickTouchBanner = true))
+        assertFalse(show(buildFaceDropperActive = true))
+        assertFalse(show(hasVerticalClearance = false))
+    }
+
+    @Test
+    fun resolveHudMacroStripBottomPaddingAddsSeatedClearanceOnlyWhenSeated() {
+        val basePadding = 86.dp
+        assertEquals(
+            basePadding,
+            resolveHudMacroStripBottomPadding(
+                bottomCenterBandBottomPadding = basePadding,
+                isSeated = false,
+            ),
+        )
+        assertEquals(
+            basePadding + HUD_SEATED_STAND_BUTTON_CLEARANCE,
+            resolveHudMacroStripBottomPadding(
+                bottomCenterBandBottomPadding = basePadding,
+                isSeated = true,
+            ),
+        )
+        assertEquals(
+            HUD_SEATED_STAND_BUTTON_CLEARANCE,
+            resolveHudMacroStripBottomPadding(
+                bottomCenterBandBottomPadding = (-12).dp,
+                isSeated = true,
+            ),
+        )
+    }
+
+    @Test
+    fun hasHudMacroStripVerticalClearanceSuppressesWhenSeatedElevationCollidesWithTopChrome() {
+        val topClearance = 66.dp
+        val stripHeight = resolveHudMacroStripFallbackDimensions(macroStripScale = 1.40f).heightDp
+        val seatedBottomPadding = resolveHudMacroStripBottomPadding(
+            bottomCenterBandBottomPadding = 200.dp,
+            isSeated = true,
+        )
+
+        // Short 320dp viewport: 320 - 66 - 256 = 0dp < 78.4dp -> must suppress.
+        assertFalse(
+            hasHudMacroStripVerticalClearance(
+                viewportHeightDp = 320.dp,
+                topClearanceDp = topClearance,
+                macroStripBottomPaddingDp = seatedBottomPadding,
+                macroStripHeightDp = stripHeight,
+            ),
+        )
+
+        // Tall 800dp viewport: 800 - 66 - 256 = 478dp >= 78.4dp -> fits cleanly.
+        assertTrue(
+            hasHudMacroStripVerticalClearance(
+                viewportHeightDp = 800.dp,
+                topClearanceDp = topClearance,
+                macroStripBottomPaddingDp = seatedBottomPadding,
+                macroStripHeightDp = stripHeight,
+            ),
+        )
     }
 
     @Test
@@ -3060,6 +3125,59 @@ class WorldHudCoordinatorTest {
             "Custom 2D cluster $minimapBounds must not overlap visible macro strip obstacle $portraitMacroBounds",
             minimapBounds.overlaps(portraitMacroBounds),
         )
+    }
+
+    @Test
+    fun computeHudMacroStripBoundsScalesFallbackDimensionsAndEnforcesMinimumTouchTarget() {
+        // At 1.40x on a wide viewport: 380 * 1.40 = 532dp wide, 48 * 1.40 + 8 * 1.40 = 78.4dp tall.
+        val wideScaledBounds = computeHudMacroStripBounds(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            bottomPaddingDp = 142.dp,
+            macroStripScale = 1.40f,
+        )
+        assertEquals(532f, wideScaledBounds.width, 0.01f)
+        assertEquals(78.4f, wideScaledBounds.height, 0.01f)
+        assertEquals(768f - 142f, wideScaledBounds.bottom, 0.01f)
+
+        // At 1.40x on a narrow phone viewport: width clamps to available width (412 - 24 = 388dp).
+        val narrowScaledBounds = computeHudMacroStripBounds(
+            viewportWidthDp = 412.dp,
+            viewportHeightDp = 892.dp,
+            bottomPaddingDp = 142.dp,
+            macroStripScale = 1.40f,
+        )
+        assertEquals(388f, narrowScaledBounds.width, 0.01f)
+        assertEquals(78.4f, narrowScaledBounds.height, 0.01f)
+
+        // At 0.75x: width scales to 285dp, height enforces 48dp button minimum + 6dp row padding = 54dp.
+        val compactScaledBounds = computeHudMacroStripBounds(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            bottomPaddingDp = 142.dp,
+            macroStripScale = 0.75f,
+        )
+        assertEquals(285f, compactScaledBounds.width, 0.01f)
+        assertEquals(54f, compactScaledBounds.height, 0.01f)
+
+        // Out-of-range scales clamp to [0.75f, 1.40f].
+        val clampedHigh = computeHudMacroStripBounds(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            bottomPaddingDp = 142.dp,
+            macroStripScale = 2.0f,
+        )
+        assertEquals(532f, clampedHigh.width, 0.01f)
+        assertEquals(78.4f, clampedHigh.height, 0.01f)
+
+        val clampedLow = computeHudMacroStripBounds(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            bottomPaddingDp = 142.dp,
+            macroStripScale = 0.25f,
+        )
+        assertEquals(285f, clampedLow.width, 0.01f)
+        assertEquals(54f, clampedLow.height, 0.01f)
     }
 
     @Test

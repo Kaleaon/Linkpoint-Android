@@ -53,8 +53,11 @@ internal val HUD_MINIMAP_COLLAPSED_PILL_VERTICAL_PADDING: Dp = 4.dp
 internal val HUD_MINIMAP_COLLAPSED_PILL_HORIZONTAL_PADDING: Dp = 12.dp
 internal val HUD_MINIMAP_COLLAPSED_PILL_HEIGHT: Dp = HUD_MIN_TOUCH_TARGET
 internal val HUD_STAND_BUTTON_WIDTH: Dp = 128.dp
+internal val HUD_STAND_BUTTON_HEIGHT: Dp = HUD_MIN_TOUCH_TARGET
+internal val HUD_SEATED_STAND_BUTTON_CLEARANCE: Dp = HUD_STAND_BUTTON_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
 internal val HUD_MACRO_STRIP_MAX_WIDTH: Dp = 380.dp
 internal val HUD_MACRO_STRIP_FALLBACK_HEIGHT: Dp = 56.dp
+internal val HUD_MACRO_STRIP_VERTICAL_ROW_PADDING: Dp = 8.dp
 internal val HUD_BOTTOM_CLUSTER_EDGE_PADDING: Dp = 12.dp
 internal val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
 internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
@@ -2184,8 +2187,67 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
 }
 
 /**
+ * Scale-aware unmeasured fallback dimensions for [HudMacroStripOverlay], matching its clamped
+ * `380.dp * scale` max width, `(48.dp * scale).coerceAtLeast(48.dp)` touch-target button height,
+ * and `4.dp * scale` top+bottom row padding (`8.dp * scale`).
+ */
+internal data class HudMacroStripFallbackDimensions(
+    val widthDp: Dp,
+    val heightDp: Dp,
+)
+
+/**
+ * Resolves the scale-aware unmeasured fallback dimensions for [HudMacroStripOverlay].
+ */
+internal fun resolveHudMacroStripFallbackDimensions(
+    macroStripScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): HudMacroStripFallbackDimensions {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(macroStripScale)
+    val buttonHeight = (HUD_MIN_TOUCH_TARGET * clampedScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val verticalPadding = HUD_MACRO_STRIP_VERTICAL_ROW_PADDING * clampedScale
+    return HudMacroStripFallbackDimensions(
+        widthDp = HUD_MACRO_STRIP_MAX_WIDTH * clampedScale,
+        heightDp = buttonHeight + verticalPadding,
+    )
+}
+
+/**
+ * Resolves the bottom padding (in dp) for [HudMacroStripOverlay] in its default bottom-center
+ * slot. When [isSeated] is true, adds [seatedExtraClearance] above [bottomCenterBandBottomPadding]
+ * so the macro strip stacks cleanly above `world_stand_up_button`.
+ */
+internal fun resolveHudMacroStripBottomPadding(
+    bottomCenterBandBottomPadding: Dp,
+    isSeated: Boolean,
+    seatedExtraClearance: Dp = HUD_SEATED_STAND_BUTTON_CLEARANCE,
+): Dp {
+    val safeBase = bottomCenterBandBottomPadding.coerceAtLeast(0.dp)
+    return if (isSeated) {
+        safeBase + seatedExtraClearance.coerceAtLeast(0.dp)
+    } else {
+        safeBase
+    }
+}
+
+/**
+ * Returns true when [viewportHeightDp] has enough remaining vertical clearance between
+ * [topClearanceDp] and [macroStripBottomPaddingDp] to fit [macroStripHeightDp] without
+ * colliding with top chrome.
+ */
+internal fun hasHudMacroStripVerticalClearance(
+    viewportHeightDp: Dp,
+    topClearanceDp: Dp,
+    macroStripBottomPaddingDp: Dp,
+    macroStripHeightDp: Dp,
+): Boolean {
+    val availableHeight = (viewportHeightDp - topClearanceDp - macroStripBottomPaddingDp).coerceAtLeast(0.dp)
+    return availableHeight >= macroStripHeightDp.coerceAtLeast(0.dp)
+}
+
+/**
  * Pure live-content visibility predicate for [HudMacroStripOverlay], aligning its suppression
- * guards with bottom HUD controls (`!imeVisible`, `!effectiveOneHandedMode.isActive`).
+ * guards with bottom HUD controls (`!imeVisible`, `!effectiveOneHandedMode.isActive`) and
+ * transient bottom-center banners/bars (`!hasQuickTouchBanner`, `!buildFaceDropperActive`).
  *
  * Edit-mode placeholder mounting is handled separately by [shouldShowHudMacroStripPlaceholder] so
  * toggling [hudMacroStripVisible] off or having no saved macros still mounts the `MACRO_STRIP`
@@ -2205,6 +2267,9 @@ internal fun shouldShowHudMacroStrip(
     showArPassthroughHud: Boolean = false,
     hasSelectedPick: Boolean = false,
     dockedBottomSheetActive: Boolean = false,
+    hasQuickTouchBanner: Boolean = false,
+    buildFaceDropperActive: Boolean = false,
+    hasVerticalClearance: Boolean = true,
 ): Boolean = !zenMode &&
     !showArPassthroughHud &&
     !anyOverlayOpen &&
@@ -2213,6 +2278,9 @@ internal fun shouldShowHudMacroStrip(
     !effectiveOneHandedMode.isActive &&
     !hasSelectedPick &&
     !dockedBottomSheetActive &&
+    !hasQuickTouchBanner &&
+    !buildFaceDropperActive &&
+    hasVerticalClearance &&
     hudMacroStripVisible &&
     (hasMacros || recordModeEnabled)
 
@@ -2235,7 +2303,7 @@ internal fun shouldShowHudMacroStripPlaceholder(
 /**
  * Computes the viewport-space dp bounding box of [HudMacroStripOverlay] when docked at the bottom
  * of [WorldDockedOverlayBand], using measured dimensions when available and falling back to
- * [HUD_MACRO_STRIP_MAX_WIDTH] x [HUD_MACRO_STRIP_FALLBACK_HEIGHT].
+ * [resolveHudMacroStripFallbackDimensions] for [macroStripScale].
  */
 internal fun computeHudMacroStripBounds(
     viewportWidthDp: Dp,
@@ -2245,22 +2313,24 @@ internal fun computeHudMacroStripBounds(
     trailingDrawerClearance: Dp = 0.dp,
     measuredWidthDp: Dp = Dp.Unspecified,
     measuredHeightDp: Dp = Dp.Unspecified,
+    macroStripScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ): HudRect {
     val safeW = viewportWidthDp.coerceAtLeast(0.dp)
     val safeH = viewportHeightDp.coerceAtLeast(0.dp)
     val startPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH.coerceAtLeast(0.dp)
     val endPadding = maxOf(startPadding, trailingDrawerClearance.coerceAtLeast(0.dp))
     val availableWidth = (safeW - startPadding - endPadding).coerceAtLeast(0.dp)
+    val fallback = resolveHudMacroStripFallbackDimensions(macroStripScale = macroStripScale)
     val rawWidth = if (measuredWidthDp != Dp.Unspecified && measuredWidthDp > 0.dp) {
         measuredWidthDp
     } else {
-        HUD_MACRO_STRIP_MAX_WIDTH
+        fallback.widthDp
     }
     val effectiveWidth = minOf(rawWidth, availableWidth)
     val effectiveHeight = if (measuredHeightDp != Dp.Unspecified && measuredHeightDp > 0.dp) {
         measuredHeightDp
     } else {
-        HUD_MACRO_STRIP_FALLBACK_HEIGHT
+        fallback.heightDp
     }
     val left = startPadding + (availableWidth - effectiveWidth) * 0.5f
     val right = left + effectiveWidth
