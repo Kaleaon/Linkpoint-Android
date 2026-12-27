@@ -4319,6 +4319,7 @@ private fun PolishedGlassShell(
         pack = state.layout,
         border = dockFallbackBorder,
         glassEnabled = glassEnabled,
+        highContrast = state.look.highContrast,
     )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {

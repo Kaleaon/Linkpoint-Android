@@ -1689,6 +1689,7 @@ internal fun LiquidGlassShell(
     val imeVisible = rememberImeVisible()
     val density = LocalDensity.current
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
+    val glassRimWidth = if (look.highContrast) look.controlBorderWidth else chromeRuleWidth
     val chromeElevation = resolveShellChromeElevation(
         shadowPolicy = look.shadowPolicy,
         cardElevation = look.cardElevation,
@@ -1835,7 +1836,7 @@ internal fun LiquidGlassShell(
                             cornerRadius = layout.cornerLarge,
                             alpha = 0.78f,
                             refractionStrength = 1.0f,
-                            rimWidth = chromeRuleWidth,
+                            rimWidth = glassRimWidth,
                         )
                         .clip(glassContainerShape)
                         .testTag("shell_liquid_glass_rail"),
@@ -2025,7 +2026,7 @@ internal fun LiquidGlassShell(
                                 cornerRadius = layout.cornerLarge,
                                 alpha = 0.80f,
                                 refractionStrength = 1.0f,
-                                rimWidth = chromeRuleWidth,
+                                rimWidth = glassRimWidth,
                             )
                             .clip(glassContainerShape)
                             .testTag("shell_liquid_glass_topbar"),
@@ -2119,7 +2120,7 @@ internal fun LiquidGlassShell(
                             cornerRadius = dockPillRadius,
                             alpha = 0.82f,
                             refractionStrength = 1.1f,
-                            rimWidth = chromeRuleWidth,
+                            rimWidth = glassRimWidth,
                         )
                         .clip(dockPillShape)
                         .testTag("shell_liquid_glass_dock"),

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -1170,8 +1171,13 @@ object LookResolver {
         width: Dp = 1.dp,
     ): BorderStroke = BorderStroke(width, color)
 
-    /** Resolves semantic surface treatment descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
-    fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
+    /**
+     * Resolves raw semantic surface treatment descriptor from [LayoutPack.navChrome] per
+     * `skin-contracts.v1.json`. Production UI callers must use [ResolvedLook.surfaceTreatment] or
+     * [effectiveSurfaceTreatment] so High-Contrast downgrades are never bypassed.
+     */
+    @VisibleForTesting
+    internal fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
         NavChrome.BOTTOM_DOCK,
         NavChrome.LIQUID_GLASS,
         NavChrome.ORBITAL_HUD,
@@ -1202,6 +1208,25 @@ object LookResolver {
         NavChrome.SWISS_GRID,
         NavChrome.TOP_PIVOT,
         -> SurfaceTreatment.STANDARD
+    }
+
+    /**
+     * Resolves the effective [SurfaceTreatment] for [layout] respecting [highContrast].
+     * When [highContrast] is `true`, translucent/glossed treatments (`FROSTED` and `GLOSS`)
+     * downgrade to [SurfaceTreatment.STANDARD] so surfaces collapse to opaque containers.
+     */
+    fun effectiveSurfaceTreatment(
+        layout: LayoutPack,
+        highContrast: Boolean,
+    ): SurfaceTreatment {
+        val requested = surfaceTreatmentFor(layout)
+        return if (
+            highContrast && (requested == SurfaceTreatment.FROSTED || requested == SurfaceTreatment.GLOSS)
+        ) {
+            SurfaceTreatment.STANDARD
+        } else {
+            requested
+        }
     }
 
     /**
@@ -3440,7 +3465,7 @@ object LookResolver {
         val effectivePanelRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.panelRadius
         val effectiveControlRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.controlRadius
         val effectiveTitleCapRadius = if (isSwissGrid || isBrutalist) 0.dp else sweep.titleCapRadius
-        val surfaceTreatment = surfaceTreatmentFor(layout)
+        val surfaceTreatment = effectiveSurfaceTreatment(layout, highContrast)
         val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
         val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
         val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
@@ -4174,16 +4199,9 @@ object LookResolver {
             CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
         }
         val panelSurface = if (highContrast) rawPanelSurface.copy(alpha = 1f) else rawPanelSurface
-        val requestedSurfaceTreatment = surfaceTreatmentFor(layout)
         // The renderer consumes this same treatment token: do not draw gloss or frosted
         // chrome after calculating contrast against their opaque, unglossed surfaces.
-        val surfaceTreatment = if (
-            highContrast && (requestedSurfaceTreatment == SurfaceTreatment.FROSTED || requestedSurfaceTreatment == SurfaceTreatment.GLOSS)
-        ) {
-            SurfaceTreatment.STANDARD
-        } else {
-            requestedSurfaceTreatment
-        }
+        val surfaceTreatment = effectiveSurfaceTreatment(layout, highContrast)
         val chromeProfile = chromeProfileFor(layout)
         val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
         val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS

@@ -347,17 +347,30 @@ internal fun panelChromeStyle(
             resolved.panelSurface
         },
         glassEnabled = glassEnabled,
+        highContrast = resolved.highContrast,
     )
     val border: BorderStroke? = when {
-        (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled) ||
-            look.card == CardStyle.GLOSS ||
+        (resolved.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) ||
+            resolved.surfaceTreatment == SurfaceTreatment.GLOSS ||
             resolved.toolPanelChrome.frameOwnsOuterBorder -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS ||
             pack.navChrome == NavChrome.BOTTOM_DOCK ||
             look.card == CardStyle.FROSTED ||
-            look.card == CardStyle.SOFT ->
-            resolved.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
+            look.card == CardStyle.SOFT ||
+            look.card == CardStyle.GLOSS ->
+            resolved.borderStroke(
+                color = if (resolved.highContrast) {
+                    ColorContrast.ensureMinContrast(
+                        colorScheme.outlineVariant,
+                        if (containerColor.alpha == 0f) resolved.panelSurface.copy(alpha = 1f) else containerColor.copy(alpha = 1f),
+                        resolved.chromeFloor,
+                    )
+                } else {
+                    colorScheme.outlineVariant
+                },
+                width = 1.dp,
+            )
 
         chromeProfile == ChromeProfile.TERMINAL_CRT ->
             resolved.borderStroke(color = accentColor.copy(alpha = 0.78f), width = pack.borderWidth.coerceAtLeast(1.dp))
@@ -531,13 +544,13 @@ internal fun panelChromeStyle(
         pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
             headerFg,
             orbitalHeaderBg,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         else -> headerFg
@@ -546,13 +559,13 @@ internal fun panelChromeStyle(
         pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
             listOf(colorScheme.surfaceContainerHigh) + orbitalPanelEnvelope,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
             colorScheme.onSurface,
             colorScheme.surfaceContainerHigh,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         else -> Color.Unspecified
@@ -562,19 +575,19 @@ internal fun panelChromeStyle(
             colorScheme.secondary,
             colorScheme.surfaceContainerHighest,
             containerColor,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             colorScheme.secondary,
             effectivePanelSurface,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
             accentColor,
             resolved.viewportOverlaySurface.copy(alpha = 1f),
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         look.head == HeadStyle.TITLEBAR -> headerFg
@@ -583,10 +596,10 @@ internal fun panelChromeStyle(
             ColorContrast.ensureMinContrastAgainstAll(
                 accentColor,
                 orbitalHeaderEnvelope,
-                ColorContrast.WCAG_AA_TEXT,
+                resolved.textFloor,
             )
         } else {
-            ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, ColorContrast.WCAG_AA_TEXT)
+            ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, resolved.textFloor)
         }
 
         else -> colorScheme.onSurfaceVariant
@@ -595,7 +608,7 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             headerFg,
             effectiveHeaderBackground,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
@@ -955,118 +968,6 @@ internal fun PanelSpineContainer(
     } else {
         content(if (fillHeight) modifier.fillMaxSize() else modifier.fillMaxWidth())
     }
-}
-
-internal enum class ChromeSurfaceDecorationKind {
-    FROSTED,
-    GLOSS,
-    AQUA_PORCELAIN,
-    BEVEL,
-    STANDARD,
-}
-
-internal fun resolveChromeSurfaceDecorationKind(
-    pack: LayoutPack,
-    hasContainerColorOverride: Boolean = false,
-    glassEnabled: Boolean = true,
-): ChromeSurfaceDecorationKind {
-    // Keep hasContainerColorOverride for API stability; both FROSTED and GLOSS pass
-    // containerColorOverride through as a custom tint instead of skipping their surface decoration.
-    val _ = hasContainerColorOverride
-    return when (LookResolver.surfaceTreatmentFor(pack)) {
-        SurfaceTreatment.FROSTED -> if (glassEnabled) {
-            ChromeSurfaceDecorationKind.FROSTED
-        } else {
-            ChromeSurfaceDecorationKind.STANDARD
-        }
-
-        SurfaceTreatment.GLOSS -> ChromeSurfaceDecorationKind.GLOSS
-
-        SurfaceTreatment.AQUA_PORCELAIN -> ChromeSurfaceDecorationKind.AQUA_PORCELAIN
-
-        SurfaceTreatment.BEVEL -> ChromeSurfaceDecorationKind.BEVEL
-
-        SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
-    }
-}
-
-/**
- * Returns `true` when [SurfaceTreatment] attaches an `onDrawBehind` shader (`FROSTED` or `GLOSS`)
- * that paints its own backdrop fill, requiring the outer `Surface` or `.background()` to remain
- * [Color.Transparent] with zero drop shadow so the shader is neither occluded nor bled through.
- */
-internal fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTreatment.FROSTED || this == SurfaceTreatment.GLOSS
-
-/**
- * Shared shader-backdrop policy for chrome surfaces decorated by [themedChromeSurfaceDecoration].
- * Keyed on [resolveChromeSurfaceDecorationKind] (which delegates to [LookResolver.surfaceTreatmentFor]),
- * returning `true` when an `onDrawBehind` shader owns the container fill.
- *
- * When [hasContainerColorOverride] is `true` or [glassEnabled] is `false` on a
- * [SurfaceTreatment.FROSTED] pack, the frosted shader is disabled so the caller's opaque container
- * color owns the fill (`false`).
- */
-internal fun chromeSurfaceUsesShaderBackdrop(
-    pack: LayoutPack,
-    hasContainerColorOverride: Boolean = false,
-    glassEnabled: Boolean = true,
-): Boolean = when (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled)) {
-    ChromeSurfaceDecorationKind.FROSTED,
-    ChromeSurfaceDecorationKind.GLOSS,
-    -> true
-
-    ChromeSurfaceDecorationKind.AQUA_PORCELAIN,
-    ChromeSurfaceDecorationKind.BEVEL,
-    ChromeSurfaceDecorationKind.STANDARD,
-    -> false
-}
-
-/**
- * Resolves the `Surface` container color for a chrome surface using [chromeSurfaceUsesShaderBackdrop],
- * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill and
- * falling back to [fallbackContainerColor] otherwise (promoted to opaque `alpha = 1f` for disabled
- * [SurfaceTreatment.FROSTED] surfaces with any non-transparent fallback color so elevated shadows
- * and backdrops never bleed through).
- */
-internal fun resolveChromeSurfaceContainerColor(
-    pack: LayoutPack,
-    fallbackContainerColor: Color,
-    hasContainerColorOverride: Boolean = false,
-    glassEnabled: Boolean = true,
-): Color = when {
-    chromeSurfaceUsesShaderBackdrop(
-        pack = pack,
-        hasContainerColorOverride = hasContainerColorOverride,
-        glassEnabled = glassEnabled,
-    ) -> Color.Transparent
-
-    !glassEnabled &&
-        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
-        fallbackContainerColor != Color.Transparent ->
-        fallbackContainerColor.copy(alpha = 1f)
-
-    else -> fallbackContainerColor
-}
-
-/**
- * Resolves the `Surface` border for a chrome surface decorated by [themedChromeSurfaceDecoration],
- * omitting the outer `Surface` border whenever the frosted shader or a frame-owned corner frame
- * (such as Stargate tactical framing or Art Deco stepped framing) already paints its own perimeter
- * stroke, and restoring [border] when glass effects are disabled or an opaque override is active
- * on frosted packs.
- */
-internal fun resolveChromeSurfaceBorder(
-    pack: LayoutPack,
-    border: BorderStroke?,
-    hasContainerColorOverride: Boolean = false,
-    glassEnabled: Boolean = true,
-): BorderStroke? = if (
-    LookResolver.toolPanelChromeFor(pack).frameOwnsOuterBorder ||
-    resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED
-) {
-    null
-} else {
-    border
 }
 
 /**
@@ -1658,6 +1559,7 @@ internal fun resolveChromeSurfaceFramingSpec(
         pack = pack,
         border = border,
         glassEnabled = false,
+        highContrast = highContrast,
     )
     val stargateTacticalColors = if (surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
         stargateTacticalColors(
@@ -2302,11 +2204,13 @@ internal fun resolveHudSurfaceBorderPolicy(
     borderOverride: BorderStroke? = null,
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
+    highContrast: Boolean = false,
 ): HudSurfaceBorderPolicy {
     val usesFrostedShader = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = hasContainerColorOverride,
         glassEnabled = glassEnabled,
+        highContrast = highContrast,
     ) == ChromeSurfaceDecorationKind.FROSTED
     if (usesFrostedShader) {
         val overrideSolidColor = (borderOverride?.brush as? SolidColor)?.value
@@ -2338,11 +2242,13 @@ internal fun resolveHudSurfaceBorderPolicy(
         )
     }
     val needsLcarsFrame = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
+    val baseTreatment = LookResolver.effectiveSurfaceTreatment(pack, highContrast = false)
     val resolvedSurfaceBorder = borderOverride
         ?: styleBorder
         ?: if (
             needsLcarsFrame ||
-            (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled))
+            (baseTreatment == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled || highContrast)) ||
+            (baseTreatment == SurfaceTreatment.GLOSS && highContrast)
         ) {
             fallbackBorder
         } else {
@@ -2484,6 +2390,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             pack = pack,
             hasContainerColorOverride = containerColorOverride != null,
             glassEnabled = glassEnabled,
+            highContrast = highContrast,
         )
     ) {
         ChromeSurfaceDecorationKind.FROSTED -> {
@@ -2726,7 +2633,8 @@ internal fun hudSurfaceColors(
     glassEnabled: Boolean = true,
 ): Pair<Color, Color> {
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
-    val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
+    val surfaceTreatment = resolved.surfaceTreatment
+    val textFloor = resolved.textFloor
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
@@ -2783,14 +2691,14 @@ internal fun hudSurfaceColors(
             val preferred = preferredFg.copy(alpha = 1f)
             val alternate = colorScheme.onSurface.copy(alpha = 1f)
             when {
-                frostedHudEnvelope.all { ColorContrast.contrastRatio(preferred, it) >= ColorContrast.WCAG_AA_TEXT } -> preferred
+                frostedHudEnvelope.all { ColorContrast.contrastRatio(preferred, it) >= textFloor } -> preferred
 
-                frostedHudEnvelope.all { ColorContrast.contrastRatio(alternate, it) >= ColorContrast.WCAG_AA_TEXT } -> alternate
+                frostedHudEnvelope.all { ColorContrast.contrastRatio(alternate, it) >= textFloor } -> alternate
 
                 else -> ColorContrast.ensureMinContrastAgainstAll(
                     fg = preferred,
                     backgrounds = frostedHudEnvelope,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = textFloor,
                 )
             }
         }
@@ -2800,14 +2708,14 @@ internal fun hudSurfaceColors(
             highlight = glossHighlight,
             preferred = preferredFg,
             alternate = colorScheme.onSurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
 
         else -> ColorContrast.bestOnColor(
             container = refBg,
             preferred = preferredFg,
             alternate = colorScheme.onSurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
     }
     return fg to refBg
@@ -2862,6 +2770,7 @@ fun ThemedHudSurface(
         fallbackContainerColor = containerColorOverride ?: style.containerColor,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
     )
     val isLcarsHud = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
     val lcarsFallbackBorder = if (isLcarsHud) {
@@ -2873,7 +2782,7 @@ fun ThemedHudSurface(
         val contrastBorderColor = ColorContrast.ensureMinContrast(
             rawBorderColor,
             effectiveContainerColor.copy(alpha = 1f),
-            ColorContrast.WCAG_AA_CHROME,
+            resolvedLook.chromeFloor,
         )
         resolvedLook.borderStroke(
             color = contrastBorderColor,
@@ -2892,6 +2801,7 @@ fun ThemedHudSurface(
         borderOverride = borderOverride,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
     )
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val overlayAccessibilityModifier = Modifier
@@ -2954,6 +2864,7 @@ fun ThemedHudSurface(
         pack = pack,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
     ) == ChromeSurfaceDecorationKind.FROSTED
 
     ThemedSurface(
@@ -3143,6 +3054,7 @@ fun ThemedToolPanel(
         pack = pack,
         border = style.border,
         glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
     )
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
     val surfaceModifier = baseSurfaceModifier.rememberThemedChromeSurfaceDecoration(
@@ -3426,6 +3338,7 @@ fun ThemedToolPanel(
             pack = pack,
             fallbackContainerColor = resolvedLook.panelSurface,
             glassEnabled = glassEnabled,
+            highContrast = resolvedLook.highContrast,
         )
         val elevation = chromeElevationFor(
             shadowPolicy = style.shadowPolicy,
@@ -3438,6 +3351,7 @@ fun ThemedToolPanel(
         val isFrostedHost = resolveChromeSurfaceDecorationKind(
             pack = pack,
             glassEnabled = glassEnabled,
+            highContrast = resolvedLook.highContrast,
         ) == ChromeSurfaceDecorationKind.FROSTED
         ThemedSurface(
             modifier = surfaceModifier,
@@ -4319,10 +4233,11 @@ fun ThemedHudChip(
         effectiveBorder = effectiveBorder,
         glassEnabled = glassEnabled && !recessed,
         inFrostedBackdropHost = inFrostedBackdropHost,
+        highContrast = highContrast,
     )
     val skinSurfaceModifier = when {
         !recessed &&
-            LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+            resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED &&
             !isActive &&
             glassEnabled &&
             !inFrostedBackdropHost -> {
@@ -4377,7 +4292,7 @@ fun ThemedHudChip(
 
         else -> Modifier
     }
-    val aeroGlossModifier = if (!recessed && pack.navChrome == NavChrome.FRUTIGER_AERO) {
+    val aeroGlossModifier = if (!recessed && resolvedLook.surfaceTreatment == SurfaceTreatment.GLOSS) {
         val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
         val glossCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
         Modifier.frutigerAeroGloss(
