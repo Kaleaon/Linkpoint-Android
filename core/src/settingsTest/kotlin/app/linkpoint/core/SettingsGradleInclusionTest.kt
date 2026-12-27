@@ -1073,8 +1073,14 @@ class SettingsGradleInclusionTest {
             runGradleTask(
                 projectDir = projectDir,
                 taskName = allowedTasks.first(),
+                enableConfigurationCache = true,
                 jvmOnly = false,
-                extraArgs = allowedTasks.drop(1) + "-Plinkpoint.skipNativeBuild=true",
+                extraArgs =
+                allowedTasks.drop(1) +
+                    listOf(
+                        "-Plinkpoint.skipNativeBuild=true",
+                        "-Dorg.gradle.unsafe.isolated-projects=true",
+                    ),
             )
         assertEquals(
             "Expected ${allowedTasks.joinToString(" ")} to succeed with -Plinkpoint.skipNativeBuild=true:\n${allowedResult.output}",
@@ -1088,20 +1094,31 @@ class SettingsGradleInclusionTest {
             "app:assembleRelease",
             "assembleRelease",
         )) {
+            val expectedTaskPath =
+                if (blockedTask.startsWith(":app:")) {
+                    blockedTask
+                } else {
+                    ":app:${blockedTask.substringAfterLast(':')}"
+                }
             val result =
                 runGradleTask(
                     projectDir = projectDir,
                     taskName = blockedTask,
+                    enableConfigurationCache = true,
                     jvmOnly = false,
-                    extraArgs = listOf("-Plinkpoint.skipNativeBuild=true"),
+                    extraArgs =
+                    listOf(
+                        "-Plinkpoint.skipNativeBuild=true",
+                        "-Dorg.gradle.unsafe.isolated-projects=true",
+                    ),
                 )
             assertTrue(
-                "Expected $blockedTask to fail configuration with -Plinkpoint.skipNativeBuild=true:\n${result.output}",
+                "Expected $blockedTask to fail with -Plinkpoint.skipNativeBuild=true:\n${result.output}",
                 result.exitCode != 0,
             )
             assertTrue(
                 "Expected skipNativeBuild guard error message for $blockedTask:\n${result.output}",
-                result.output.contains("linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): $blockedTask"),
+                result.output.contains("linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): $expectedTaskPath"),
             )
         }
     }

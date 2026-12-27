@@ -7,13 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -60,6 +58,9 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -789,43 +790,27 @@ private fun TeleportSlurlResolverCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onTeleportHome,
-                    enabled = canTeleportHome,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("teleport_home_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_map_teleport_home),
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = onSetHomeHere,
-                    enabled = canSetHome,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("teleport_set_home_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.teleport_screen_set_home_here),
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.world_map_teleport_home),
+                        onClick = onTeleportHome,
+                        enabled = canTeleportHome,
+                        variant = ThemedButtonVariant.TONAL,
+                        testTag = "teleport_home_button",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.teleport_screen_set_home_here),
+                        onClick = onSetHomeHere,
+                        enabled = canSetHome,
+                        variant = ThemedButtonVariant.TONAL,
+                        testTag = "teleport_set_home_button",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
+            )
 
             ThemedTextField(
                 value = slurlInput,
@@ -854,51 +839,30 @@ private fun TeleportSlurlResolverCard(
                     .testTag("teleport_slurl_input"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onOpenKeypad,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("teleport_keypad_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.TilesGrid,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.teleport_screen_keypad_coords),
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = onResolveAndTeleport,
-                    enabled = canLocationTeleport && slurlInput.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.primary,
-                        contentColor = cs.onPrimary,
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.teleport_screen_keypad_coords),
+                        onClick = onOpenKeypad,
+                        variant = ThemedButtonVariant.TONAL,
+                        icon = LinkpointIcons.Nav.TilesGrid,
+                        testTag = "teleport_keypad_button",
                     ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("teleport_resolve_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.teleport_screen_resolve_teleport),
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.teleport_screen_resolve_teleport),
+                        onClick = onResolveAndTeleport,
+                        enabled = canLocationTeleport && slurlInput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary,
+                        ),
+                        testTag = "teleport_resolve_button",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            )
 
             if (!statusMessage.isNullOrBlank()) {
                 Text(

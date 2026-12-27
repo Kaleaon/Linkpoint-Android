@@ -57,6 +57,9 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -697,59 +700,46 @@ private fun OfflineNotecardReaderSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("offline_notecard_reader_sheet"),
         footer = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        if (primarySlurlText != null) {
-                            onCopyText(
-                                primarySlurlText,
-                                "SLURL",
-                                context.getString(R.string.offline_hub_notecard_slurl_copied),
-                            )
-                        } else {
-                            onCopyText(
-                                notecard.bodyText,
-                                notecard.entry.item.name,
-                                context.getString(R.string.offline_hub_notecard_text_copied),
-                            )
-                        }
-                    },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_notecard_reader_copy_primary"),
-                ) {
-                    Text(
-                        text = stringResource(
+            val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = footerSpacing,
+                verticalSpacing = footerSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(
                             if (primarySlurlText != null) {
                                 R.string.offline_hub_notecard_copy_slurl
                             } else {
                                 R.string.offline_hub_notecard_copy_text
                             },
                         ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = onSaveAsOutboxDraft,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_notecard_reader_save_draft"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.offline_hub_notecard_save_as_draft),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                        onClick = {
+                            if (primarySlurlText != null) {
+                                onCopyText(
+                                    primarySlurlText,
+                                    "SLURL",
+                                    context.getString(R.string.offline_hub_notecard_slurl_copied),
+                                )
+                            } else {
+                                onCopyText(
+                                    notecard.bodyText,
+                                    notecard.entry.item.name,
+                                    context.getString(R.string.offline_hub_notecard_text_copied),
+                                )
+                            }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "offline_notecard_reader_copy_primary",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.offline_hub_notecard_save_as_draft),
+                        onClick = onSaveAsOutboxDraft,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        testTag = "offline_notecard_reader_save_draft",
+                    ),
+                ),
+            )
         },
     ) {
         Column(
