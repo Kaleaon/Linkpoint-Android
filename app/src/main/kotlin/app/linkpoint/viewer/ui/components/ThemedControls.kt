@@ -653,6 +653,32 @@ internal fun resolveThemedContainerPrimaryButtonColors(
     return adaptedContainer to adaptedContent
 }
 
+internal fun resolvePanelHeaderContainerContrastColor(style: PanelChromeStyle): Color? = if (
+    !style.useMacAquaPinstripeHeader &&
+    style.headerBackground != Color.Transparent &&
+    style.headerBackground != Color.Unspecified &&
+    style.headerBackground.alpha >= 1f
+) {
+    style.titleColor
+} else {
+    null
+}
+
+@Composable
+internal fun ProvidePanelHeaderActionContrast(
+    style: PanelChromeStyle,
+    content: @Composable () -> Unit,
+) {
+    val headerContainerContrast = resolvePanelHeaderContainerContrastColor(style)
+    val headerContainerBg = if (headerContainerContrast != null) style.headerBackground else null
+    CompositionLocalProvider(
+        LocalContentColor provides style.closeIconTint,
+        LocalThemedContainerContrastColor provides headerContainerContrast,
+        LocalThemedContainerBackgroundColor provides headerContainerBg,
+        content = content,
+    )
+}
+
 @Composable
 internal fun themedContainerOutlinedButtonColors(
     contentColor: Color,

@@ -199,7 +199,7 @@ class ViewerSession(
     private val buildStudioHandler = ViewerSessionBuildStudioHandler(this)
     internal val groupNotecardHandler = ViewerSessionGroupNotecardHandler(this)
     private val inventoryMutationHandler = ViewerSessionInventoryMutationHandler(this)
-    private val inventoryRlvaHandler = ViewerSessionInventoryRlvaHandler(this)
+    internal val inventoryRlvaHandler = ViewerSessionInventoryRlvaHandler(this)
     internal val mapLandmarkHandler = ViewerSessionMapLandmarkHandler(this)
     private val mediaVoiceHandler = ViewerSessionMediaVoiceHandler(this)
     private val messageSyncHandler = ViewerSessionMessageSyncHandler(this)
@@ -2390,6 +2390,7 @@ class ViewerSession(
 
     internal val agentId: UUID get() = checkNotNull(agentIdBacking) { "agentId accessed while disconnected" }
     val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
+    val currentSessionId: UUID? get() = sessionIdBacking
 
     internal fun snapshotSessionIdentity(): SessionIdentity? {
         val agent = agentIdBacking ?: return null
