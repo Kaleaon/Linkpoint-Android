@@ -31,7 +31,6 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -122,7 +121,7 @@ internal fun PhototoolsCameraTabContent(
             sliderModifier = Modifier.testTag("phototools_roll_slider"),
         )
 
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.phototools_gyro_viewfinder),
             icon = LinkpointIcons.World.Compass,
             checked = gyroViewfinderState.enabled,
@@ -160,7 +159,7 @@ internal fun PhototoolsCameraTabContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.phototools_gyro_recenter),
                     icon = LinkpointIcons.World.TargetCrosshair,
                     enabled = !gyroViewfinderState.locked,
@@ -170,7 +169,7 @@ internal fun PhototoolsCameraTabContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("phototools_gyro_recenter"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (gyroViewfinderState.locked) {
                             R.string.phototools_gyro_locked
@@ -218,7 +217,7 @@ internal fun PhototoolsCameraTabContent(
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing), modifier = Modifier.fillMaxWidth()) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_phototools_save_preset),
                 icon = LinkpointIcons.World.Bookmark,
                 onClick = {
@@ -238,7 +237,7 @@ internal fun PhototoolsCameraTabContent(
                 },
                 modifier = Modifier.weight(1f).testTag("phototools_save_bookmark"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_phototools_reset_cam),
                 icon = LinkpointIcons.Action.ResetUndo,
                 onClick = {
@@ -264,7 +263,7 @@ internal fun PhototoolsCameraTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = b.name,
                         onClick = {
                             cameraRig.applyBookmark(b)

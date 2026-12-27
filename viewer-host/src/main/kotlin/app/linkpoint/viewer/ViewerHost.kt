@@ -28,6 +28,7 @@ import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.OutgoingTypingSettings
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
+import app.linkpoint.core.RlvaImGate
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainDecision
@@ -351,9 +352,11 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
+import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
 import app.linkpoint.viewer.data.navigationLayoutSettings
+import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -2757,6 +2760,7 @@ class ViewerHost(
     val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val navigationLayoutSettings = MutableStateFlow(prefs.navigationLayoutSettings)
+    val quickPrefsLayoutSettings = MutableStateFlow(prefs.quickPrefsLayoutSettings)
     private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     private val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
@@ -4449,6 +4453,7 @@ class ViewerHost(
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
         canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
+        canReceiveIm = { senderId -> !rlvaEnabled.value || session.rlva.canReceiveIm(senderId) },
         canShowLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
         beforeInitialChannelRegistration = ::reconcilePendingNotificationChannelsOnStartup,
         notifyVipFriendIm = notifyVipFriendIm,
@@ -5626,6 +5631,9 @@ class ViewerHost(
 
     /** Independent Compact Density Mode override applying tighter spacing while keeping 48dp touch targets. */
     val compactDensityEnabled = MutableStateFlow(prefs.compactDensityEnabled)
+
+    /** Optional compact bottom-bar slot replaced by Groups ("" = default 6-item compact bar). */
+    val compactGroupsSlot = MutableStateFlow(prefs.compactGroupsSlot)
     val desktopFloatersEnabled = MutableStateFlow(prefs.desktopFloatersEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
@@ -12211,10 +12219,7 @@ class ViewerHost(
         val state = session.state.value
         val sessionLiveOrReconnecting = state == ConnectionState.CONNECTED || canQueueOutboundChat()
         if (!sessionLiveOrReconnecting) return null
-        return ChatSessionScope.ofOrNull(
-            gridKey = activeChatSessionGridKey(),
-            accountId = activeChatSessionAccountId(),
-        )
+        return ChatSessionScope.ofOrNull(gridKey = activeChatSessionGridKey(), accountId = activeChatSessionAccountId())
     }
 
     val liveBuildStudioSessionGeneration: Int
@@ -12224,6 +12229,17 @@ class ViewerHost(
         session.state.value == ConnectionState.CONNECTED && session.selfId != null
     }
 
+    /**
+     * Returns `true` if sending an IM to [targetId] / [targetName] is permitted under the active
+     * RLVa `@sendim` rules (respecting `rlvaEnabled` and Linden Lab staff exemptions).
+     */
+    fun canSendImTo(targetId: UUID?, targetName: String? = null): Boolean {
+        if (!rlvaEnabled.value) return true
+        val resolvedName = targetName?.takeIf { it.isNotBlank() }
+            ?: targetId?.let { session.knownName(it) }
+        return RlvaImGate.canSendIm(session.rlva, targetId = targetId, targetName = resolvedName)
+    }
+
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(
         peerId: UUID,
@@ -12231,6 +12247,7 @@ class ViewerHost(
         peerName: String? = null,
         sessionId: UUID? = null,
     ): QueuedChatMessage? {
+        if (!canSendImTo(peerId, peerName)) return null
         val gridKey = activeChatSessionGridKey() ?: return null
         val accountId = activeChatSessionAccountId() ?: return null
         return outboundChatQueue.enqueue(
@@ -12251,6 +12268,7 @@ class ViewerHost(
         text: String,
         groupName: String? = null,
     ): QueuedChatMessage? {
+        if (!canSendImTo(groupId)) return null
         val gridKey = activeChatSessionGridKey() ?: return null
         val accountId = activeChatSessionAccountId() ?: return null
         return outboundChatQueue.enqueue(
@@ -12270,6 +12288,7 @@ class ViewerHost(
         text: String,
         conferenceTitle: String? = null,
     ): QueuedChatMessage? {
+        if (!canSendImTo(sessionId)) return null
         val gridKey = activeChatSessionGridKey() ?: return null
         val accountId = activeChatSessionAccountId() ?: return null
         return outboundChatQueue.enqueue(
@@ -12370,6 +12389,9 @@ class ViewerHost(
         ) { queued ->
             when (val target = queued.target) {
                 is OutboundChatTarget.PrivateIm -> {
+                    if (!canSendImTo(target.peerId, target.peerName)) {
+                        throw UnsupportedOperationException("Instant messages are restricted by RLVa")
+                    }
                     session.sendInstantMessage(
                         toId = target.peerId,
                         text = queued.text,
@@ -12378,6 +12400,9 @@ class ViewerHost(
                 }
 
                 is OutboundChatTarget.GroupChat -> {
+                    if (!canSendImTo(target.groupId)) {
+                        throw UnsupportedOperationException("Instant messages are restricted by RLVa")
+                    }
                     session.sendGroupChat(
                         groupId = target.groupId,
                         text = queued.text,
@@ -12385,6 +12410,9 @@ class ViewerHost(
                 }
 
                 is OutboundChatTarget.ConferenceChat -> {
+                    if (!canSendImTo(target.sessionId)) {
+                        throw UnsupportedOperationException("Instant messages are restricted by RLVa")
+                    }
                     if (target.sessionId !in session.conferenceSessions.value) {
                         throw NoSuchElementException("Conference session ${target.sessionId} is no longer active")
                     }
@@ -12908,6 +12936,12 @@ class ViewerHost(
     fun setCompactDensityEnabled(enabled: Boolean) {
         prefs.compactDensityEnabled = enabled
         compactDensityEnabled.value = enabled
+    }
+
+    fun setCompactGroupsSlot(slotKey: String) {
+        val normalized = slotKey.trim().uppercase()
+        prefs.compactGroupsSlot = normalized
+        compactGroupsSlot.value = normalized
     }
 
     fun setAppLanguage(tag: String) {

@@ -7,7 +7,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +52,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -64,7 +66,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -576,7 +577,7 @@ fun EepEditorDialog(
             modifier = Modifier.selectableGroup(),
         ) {
             EepTab.entries.forEach { tab ->
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(tab.labelRes),
                     icon = when (tab) {
                         EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
@@ -834,7 +835,7 @@ private fun EepSkyTabContent(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_from_photo),
             icon = Icons.Filled.PhotoLibrary,
             enabled = !working && !envLockedByRlva,
@@ -843,7 +844,7 @@ private fun EepSkyTabContent(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_match_photo"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_from_camera),
             icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !working && !envLockedByRlva,
@@ -1023,47 +1024,31 @@ private fun EepEditorPinnedFooter(
             .testTag("eep_pinned_footer"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = onRequestApplyParcel,
-                enabled = !working && canApplyParcel,
-                variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("eep_apply_parcel"),
-            ) {
-                Icon(LinkpointIcons.World.LandmarkPin, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.world_eep_editor_apply_to_parcel),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = onRequestApplyRegion,
-                enabled = !working,
-                variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("eep_apply_region"),
-            ) {
-                Icon(LinkpointIcons.World.PublicGlobe, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.world_eep_editor_apply_to_region),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_eep_editor_apply_to_parcel),
+                    onClick = onRequestApplyParcel,
+                    enabled = !working && canApplyParcel,
+                    variant = ThemedButtonVariant.TONAL,
+                    icon = LinkpointIcons.World.LandmarkPin,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                    testTag = "eep_apply_parcel",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_eep_editor_apply_to_region),
+                    onClick = onRequestApplyRegion,
+                    enabled = !working,
+                    variant = ThemedButtonVariant.TONAL,
+                    icon = LinkpointIcons.World.PublicGlobe,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                    testTag = "eep_apply_region",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        )
         ThemedFlowActionRow(
             horizontalSpacing = 6.dp,
         ) {

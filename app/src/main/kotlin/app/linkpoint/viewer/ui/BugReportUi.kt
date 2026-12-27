@@ -72,6 +72,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -84,12 +87,12 @@ import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -1005,50 +1008,45 @@ fun DiagnosticsAndBugReportsContent(
                         onCheckedChange = { includeSnapshotAttachment = it },
                         modifier = Modifier.testTag("manual_bug_include_snapshot_switch"),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        ThemedButton(
-                            onClick = {
-                                val _ = pickSnapshotLauncher.safeLaunch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                ) {
-                                    statusNotice = ctx.getString(R.string.picker_photo_unavailable)
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_pick_snapshot_cd) }
-                                .testTag("manual_bug_pick_snapshot"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                stringResource(
+                    val snapshotActions = buildList {
+                        add(
+                            AdaptiveCardButtonAction(
+                                label = stringResource(
                                     if (pickedSnapshot != null) R.string.shell_bug_report_replace_snapshot else R.string.shell_bug_report_pick_snapshot,
+                                ),
+                                onClick = {
+                                    val _ = pickSnapshotLauncher.safeLaunch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    ) {
+                                        statusNotice = ctx.getString(R.string.picker_photo_unavailable)
+                                    }
+                                },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                icon = LinkpointIcons.Media.CameraSnapshot,
+                                modifier = Modifier.semantics { contentDescription = ctx.getString(R.string.shell_bug_report_pick_snapshot_cd) },
+                                testTag = "manual_bug_pick_snapshot",
+                            ),
+                        )
+                        if (pickedSnapshot != null) {
+                            add(
+                                AdaptiveCardButtonAction(
+                                    label = stringResource(R.string.shell_bug_report_clear),
+                                    onClick = { pickedSnapshot = null },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    icon = LinkpointIcons.Action.ClearInput,
+                                    weight = null,
+                                    modifier = Modifier.semantics { contentDescription = ctx.getString(R.string.shell_bug_report_clear_snapshot_cd) },
+                                    testTag = "manual_bug_clear_snapshot",
                                 ),
                             )
                         }
-                        if (pickedSnapshot != null) {
-                            ThemedButton(
-                                onClick = { pickedSnapshot = null },
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_clear_snapshot_cd) }
-                                    .testTag("manual_bug_clear_snapshot"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Icon(LinkpointIcons.Action.ClearInput, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.shell_bug_report_clear))
-                            }
-                        }
                     }
+                    AdaptiveCardActionBar(
+                        actions = snapshotActions,
+                        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.listSpacing,
+                    )
                     if (includeSnapshotAttachment && activeSnapshot != null) {
                         ThemedSurface(
                             containerColor = cs.surfaceContainerLowest,
@@ -1385,7 +1383,7 @@ fun DiagnosticsAndBugReportsContent(
                     modifier = Modifier.selectableGroup(),
                     horizontalSpacing = 6.dp,
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.shell_bug_report_all_count, reports.size),
                         selected = severityFilter == null,
                         role = Role.RadioButton,
@@ -1398,7 +1396,7 @@ fun DiagnosticsAndBugReportsContent(
                     for (sev in BugReportSeverity.entries) {
                         val count = reports.count { it.severity == sev }
                         if (count > 0) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = "${stringResource(sev.labelRes())} ($count)",
                                 selected = severityFilter == sev,
                                 role = Role.RadioButton,

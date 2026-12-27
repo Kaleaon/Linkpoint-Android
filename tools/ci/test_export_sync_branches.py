@@ -490,6 +490,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             msg="tests-only export must retain tools/ci/macrobenchmark_baseline_physical.json",
         )
         for required_ci_runtime in (
+            "tools/ci/baseline_common.py",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
@@ -535,6 +536,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
         )
         for required_ci_runtime in (
+            "tools/ci/baseline_common.py",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
@@ -2100,19 +2102,25 @@ class ExportSyncBranchesTest(unittest.TestCase):
         (work / "tools/ci/benchmark_baseline.json").write_text("{}\n", encoding="utf-8")
         (work / "tools/ci/canonical_workloads.json").write_text('{"schemaVersion": 1}\n', encoding="utf-8")
         (work / "tools/ci/report_junit.py").write_text("# junit helper\n", encoding="utf-8")
+        (work / "tools/ci/baseline_common.py").write_text("# baseline common helper\n", encoding="utf-8")
         (work / "tools/ci/strict_json.py").write_text("# strict json helper\n", encoding="utf-8")
         (work / "tools/ci/source_scraping_test_allowlist.txt").write_text(
             "# allowlist\n", encoding="utf-8"
+        )
+        (work / "tools/ci/ui_token_exemption_manifest.json").write_text(
+            '{"schema_version": 1}\n', encoding="utf-8"
         )
         self._git(
             work,
             "add",
             "tools/ci/test_sample_guardrail.py",
+            "tools/ci/baseline_common.py",
             "tools/ci/benchmark_baseline.json",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
             "tools/ci/source_scraping_test_allowlist.txt",
+            "tools/ci/ui_token_exemption_manifest.json",
         )
         self._git(work, "commit", "-m", "add ci test suite and baselines")
 
@@ -2120,11 +2128,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         result = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
 
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.tests_only_files)
+        self.assertIn("tools/ci/baseline_common.py", result.tests_only_files)
         self.assertIn("tools/ci/benchmark_baseline.json", result.tests_only_files)
         self.assertIn("tools/ci/canonical_workloads.json", result.tests_only_files)
         self.assertIn("tools/ci/report_junit.py", result.tests_only_files)
         self.assertIn("tools/ci/strict_json.py", result.tests_only_files)
         self.assertIn("tools/ci/source_scraping_test_allowlist.txt", result.tests_only_files)
+        self.assertIn("tools/ci/ui_token_exemption_manifest.json", result.tests_only_files)
         self.assertNotIn("tools/ci/helper.py", result.tests_only_files)
         self.assertNotIn("tools/ci/setup_filament_matc.sh", result.tests_only_files)
         self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
@@ -2132,11 +2142,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         # Ensure import-build file set stays untouched by CI tests and baselines.
         self.assertEqual(result.import_build_count, 33)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
+        self.assertNotIn("tools/ci/baseline_common.py", result.import_build_files)
         self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
         self.assertNotIn("tools/ci/canonical_workloads.json", result.import_build_files)
         self.assertNotIn("tools/ci/report_junit.py", result.import_build_files)
         self.assertNotIn("tools/ci/strict_json.py", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
+        self.assertNotIn("tools/ci/ui_token_exemption_manifest.json", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
         self.assertIn("tools/ci/raw_material_icons_allowlist/", manifest["included_prefixes"])
@@ -2145,9 +2157,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 15)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 16)
 
-        # Verify against the real repository: all 15 exact baseline/allowlist/runtime files and all
+        # Verify against the real repository: all 16 exact baseline/allowlist/runtime files and all
         # raw_material_icons_allowlist shards export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result
@@ -2487,6 +2499,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         shutil.copytree(result.tests_only_dir, overlay_dir, dirs_exist_ok=True, symlinks=True)
 
         for required_rel in (
+            "tools/ci/baseline_common.py",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
@@ -2498,6 +2511,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         manifest = json.loads((overlay_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         for required_rel in (
+            "tools/ci/baseline_common.py",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",

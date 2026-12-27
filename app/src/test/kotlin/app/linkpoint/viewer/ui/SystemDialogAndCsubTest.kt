@@ -882,7 +882,13 @@ class SystemDialogAndCsubTest {
         val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt")
         assertTrue("BuildStudioSheet must use ThemedSegmentedSubViewBar", buildStudio.contains("ThemedSegmentedSubViewBar("))
 
-        val people = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val people = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { readAppSource("app/linkpoint/viewer/ui/$it") }
         assertTrue("PeopleHubScreen must use ThemedSegmentedSubViewBar", people.contains("ThemedSegmentedSubViewBar("))
         assertFalse("PeopleScreens must not use raw SecondaryScrollableTabRow", people.contains("SecondaryScrollableTabRow"))
         assertTrue("RadarScreen must render RadarElevationBadge", people.contains("RadarElevationBadge("))
@@ -976,7 +982,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_CHAT to "app/linkpoint/viewer/ui/ChatScreen.kt",
             ScreenSubViewRegistry.SCREEN_PEOPLE to "app/linkpoint/viewer/ui/PeopleScreens.kt",
             ScreenSubViewRegistry.SCREEN_CONTACTS to "app/linkpoint/viewer/ui/ContactsScreen.kt",
-            ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleScreens.kt",
+            ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleRadarTab.kt",
             ScreenSubViewRegistry.SCREEN_PROFILE to "app/linkpoint/viewer/ui/ProfileScreen.kt",
             ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/GroupsScreen.kt",
             ScreenSubViewRegistry.SCREEN_NOTICES to "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
@@ -1345,19 +1351,21 @@ class SystemDialogAndCsubTest {
             "fun AlignModeChip(" in alignSrc,
         )
 
+        val violations = findUnapprovedCustomTabStripFiles(loadUiSources())
+        assertTrue(
+            "Unapproved custom Role.Tab strips on ThemedHudChip/ThemedSurface found (use ThemedSegmentedSelector or ThemedSegmentedSubViewBar): $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    private fun loadUiSources(): Map<String, String> {
         val uiRoot = uiSourceRootDir()
-        val uiSources = uiRoot.walkTopDown()
+        return uiRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .associate { file ->
                 val relPath = file.relativeTo(uiRoot).invariantSeparatorsPath
                 relPath to readAppSource("app/linkpoint/viewer/ui/$relPath")
             }
-
-        val violations = findUnapprovedCustomTabStripFiles(uiSources)
-        assertTrue(
-            "Unapproved custom Role.Tab strips on ThemedHudChip/ThemedSurface found (use ThemedSegmentedSelector or ThemedSegmentedSubViewBar): $violations",
-            violations.isEmpty(),
-        )
     }
 
     @Test
@@ -1376,7 +1384,63 @@ class SystemDialogAndCsubTest {
         )
     }
 
+    private fun findNonHudThemedHudChipFiles(
+        uiSources: Map<String, String>,
+        approvedHudFiles: Set<String> = APPROVED_FLOATING_HUD_CHIP_FILES,
+    ): List<String> {
+        val callRegex = Regex("""(?<![A-Za-z0-9_.])ThemedHudChip\s*\(""")
+        return uiSources.entries
+            .sortedBy { it.key }
+            .filter { (relPath, source) ->
+                relPath !in approvedHudFiles && callRegex.find(source) != null
+            }
+            .map { it.key }
+    }
+
+    @Test
+    fun `non-HUD UI files must not call ThemedHudChip outside approved floating 3D HUD overlays`() {
+        val violations = findNonHudThemedHudChipFiles(loadUiSources())
+        assertTrue(
+            "Non-HUD UI files must use ThemedChip or ThemedSegmentedSelector instead of ThemedHudChip: $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `non-HUD ThemedHudChip scanner rejects synthetic non-HUD fixture and allows approved HUD files`() {
+        val fixtureSources = mapOf(
+            "WorldHudTopOverlay.kt" to "ThemedHudChip(label = \"Stats\", checked = true, onClick = {})",
+            "WorldCamFlyActionCluster.kt" to "ThemedHudChip(label = \"Fly\", selected = false, onClick = {})",
+            "GridSearchScreen.kt" to "ThemedChip(label = \"G\", checked = true, onClick = {})",
+            "SyntheticSettingsScreen.kt" to "ThemedHudChip(label = \"VSync\", selected = true, role = Role.RadioButton, onClick = {})",
+        )
+        val violations = findNonHudThemedHudChipFiles(fixtureSources)
+        assertEquals(
+            listOf("SyntheticSettingsScreen.kt"),
+            violations,
+        )
+    }
+
     companion object {
+        private val APPROVED_FLOATING_HUD_CHIP_FILES = setOf(
+            "components/ThemedToolChrome.kt",
+            "DesktopCameraHud.kt",
+            "DesktopFloatersHost.kt",
+            "LookCompareOverlay.kt",
+            "McpHudOverlays.kt",
+            "ViewportGizmoOverlay.kt",
+            "WorldCamFlyActionCluster.kt",
+            "WorldHudTopOverlay.kt",
+            "WorldInlineSubViewOverlay.kt",
+            "WorldMinimapOverlay.kt",
+            "WorldScriptDebugAndGyro.kt",
+            "WorldStatusBanners.kt",
+            "WorldTouchCockpit.kt",
+            "WorldZenToggleAndRenderReasons.kt",
+            "lens/VisualLensCropOverlay.kt",
+            "poser/LiveFaceHudChip.kt",
+        )
+
         private val CUSTOM_ROLE_TAB_COMPONENT_FILES = setOf(
             "components/ThemedSegmentedSubViewBar.kt",
             "components/ThemedToolChrome.kt",
@@ -1401,8 +1465,9 @@ class SystemDialogAndCsubTest {
             "EepEditorDialog.kt",
             "GraphicsSettingsSection.kt",
             "GroupChatPanels.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginFormSections.kt",
             "LoginModeAndProfileSections.kt",
-            "LoginScreen.kt",
             "MeshUploadDialog.kt",
             "OfflineBuildStudioScreen.kt",
             "OfflineCompanionHubScreen.kt",
