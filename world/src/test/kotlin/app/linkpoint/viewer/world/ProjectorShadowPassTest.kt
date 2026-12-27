@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
@@ -7,7 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import kotlin.math.tan
 
@@ -53,29 +53,7 @@ class ProjectorShadowPassTest {
         center = origin + axis * near,
     )
 
-    private fun worldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val f = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        val files = when (f.name) {
-            "WorldRenderer.kt" -> f.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)
-
-            "Materials.kt" -> listOf(
-                f,
-                File(f.parentFile, "MaterialBindingLogic.kt"),
-                File(f.parentFile, "MaterialLightingAndFog.kt"),
-                File(f.parentFile, "MaterialLifecycleLogic.kt"),
-                File(f.parentFile, "MaterialsFaceInstances.kt"),
-                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
-
-            else -> listOf(f)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun shouldRenderShadowMapRequiresDetailAtLeastTwoAndNoBatterySaverOrOverload() {
@@ -221,7 +199,7 @@ class ProjectorShadowPassTest {
 
     @Test
     fun worldRendererKeepsProjectorEntitySuppressedAndDestroysMaterialsBeforeShadowPass() {
-        val src = worldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         // syncLights builds the shadow-candidate scratch list excluding
         // all bound projectors, then selects winners from that list.
         assertTrue(
@@ -333,7 +311,7 @@ class ProjectorShadowPassTest {
 
     @Test
     fun materialsGuardsProjectorShadowMapUniformsAndInitializesTerrainShadowSampler() {
-        val src = worldFile("Materials.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "Materials.kt must check mat.hasParameter via ProjectorShadowBindingLogic",
             src.contains("ProjectorShadowBindingLogic.applyShadowParams(") && src.contains("mat.hasParameter(name)"),
@@ -657,7 +635,7 @@ class ProjectorShadowPassTest {
 
     @Test
     fun worldRendererDirtyGatesProjectorShadowPassAndInvalidatesWhenDisabled() {
-        val src = worldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         val doFrameBody = src.substringAfter("private fun runPreViewFramePasses(").substringBefore("fun syncMonoOffscreenTargetSize(")
         assertTrue(
             "doFrame must gate ProjectorShadowPass via FilamentRenderPolicy.shouldRedrawProjectorShadowPass",
