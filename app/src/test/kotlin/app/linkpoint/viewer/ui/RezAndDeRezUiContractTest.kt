@@ -17,6 +17,15 @@ class RezAndDeRezUiContractTest {
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
+    private fun readAppSource(relativePath: String): String = listOf(
+        java.io.File(relativePath),
+        java.io.File("app/$relativePath"),
+        java.io.File("app/src/main/kotlin/$relativePath"),
+        java.io.File("src/main/kotlin/$relativePath"),
+        java.io.File("../app/src/main/kotlin/$relativePath"),
+    ).firstOrNull { it.exists() }?.readText()
+        ?: error("readAppSource: cannot resolve $relativePath from ${java.io.File(".").absolutePath}")
+
     @Test
     fun effectiveAssetTypeUnwrapsObjectLinksForInventoryRezEligibility() {
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")

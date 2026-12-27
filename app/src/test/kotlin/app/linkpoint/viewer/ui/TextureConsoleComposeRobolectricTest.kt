@@ -115,7 +115,7 @@ class TextureConsoleComposeRobolectricTest {
         val evictedIds = mutableListOf<UUID>()
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
                 TextureConsoleSheet(
                     snapshot = snapshot,
                     trackedGpuMb = 184,
@@ -205,7 +205,7 @@ class TextureConsoleComposeRobolectricTest {
     fun performanceOverlayAssetSectionExposesQuickOpenTextureConsoleAction() {
         var opened = false
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
                 WorldPerformanceMonitorOverlay(
                     stats = WorldStats(fps = 60, frameTimeMs = 16.6f),
                     vramBudgetMb = 256,
@@ -230,7 +230,7 @@ class TextureConsoleComposeRobolectricTest {
     fun developerSettingsPerfPanelLaunchesTextureConsoleSheet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
                 DeveloperSettingsScreen(
                     host = app.host,
                 )
@@ -252,7 +252,7 @@ class TextureConsoleComposeRobolectricTest {
         var observedLook: ResolvedLook? = null
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.ALL.first { !it.light },
+                palette = Palettes.byKey("material_design_dark"),
                 layout = LayoutPacks.CYBERPUNK,
                 highContrastOverride = true,
             ) {

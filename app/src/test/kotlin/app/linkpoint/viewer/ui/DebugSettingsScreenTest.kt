@@ -291,7 +291,7 @@ class DebugSettingsScreenTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.ALL.first { !it.light },
+                palette = Palettes.byKey("material_design_dark"),
                 layout = LayoutPacks.CYBERPUNK,
                 highContrastOverride = true,
             ) {

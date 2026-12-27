@@ -3319,7 +3319,7 @@ class BrutalistLayoutContractRobolectricTest {
             ) {
                 observedCaptureShape = resolveJoystickCaptureShape(LocalLinkpointLook.current)
                 VirtualTouchJoystick(
-                    horizontalMode = JoystickHorizontalMode.TURN,
+                    horizontalMode = JoystickHorizontalMode.STRAFE,
                     onStateChanged = {},
                 )
             }
