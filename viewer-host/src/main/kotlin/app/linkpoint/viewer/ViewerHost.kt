@@ -155,6 +155,7 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
@@ -3507,6 +3508,7 @@ class ViewerHost(
 
     /** Projected nearby avatar nameplate overlay toggle (default on, gated by RLVa). */
     val showAvatarNameplates = MutableStateFlow(prefs.showAvatarNameplates)
+    internal val avatarNameplateSettingsState = ViewerHostNameplateSettingsState(prefs)
 
     /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
     val hideLookAtFromOthers = MutableStateFlow(prefs.hideLookAtFromOthers)
@@ -9615,8 +9617,7 @@ class ViewerHost(
     }
 
     fun setShowAvatarNameplates(enabled: Boolean) {
-        prefs.showAvatarNameplates = enabled
-        showAvatarNameplates.value = enabled
+        setAvatarNameplateMode(if (enabled) AvatarNameplateMode.ON else AvatarNameplateMode.OFF)
     }
 
     fun setHideLookAtFromOthers(enabled: Boolean) {

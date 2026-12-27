@@ -94,6 +94,7 @@ object ObjectDecoder {
                 null
             }
             val attachItemId = parseAttachItemId(nameValueBytes)
+            val avatarGroupTitle = if (pcode == PCode.AVATAR) parseAvatarTitle(nameValueBytes) else null
             val text = r.str1()
             val textColorBytes = r.bytes(4)
             val textColor = if (text.isNotEmpty()) {
@@ -117,7 +118,7 @@ object ObjectDecoder {
             val ex = parseExtra(extra)
             out += ObjectChange.Full(
                 SimObject(
-                    localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, treeSpecies = treeSpecies, physicalMaterial = physicalMaterial, clickAction = clickAction, scale = scale,
+                    localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, avatarGroupTitle = avatarGroupTitle, pcode = pcode, treeSpecies = treeSpecies, physicalMaterial = physicalMaterial, clickAction = clickAction, scale = scale,
                     position = m.position ?: Vec3.ZERO, rotation = m.rotation ?: Quat.IDENTITY,
                     velocity = m.velocity, acceleration = m.acceleration, angularVelocity = m.angularVelocity,
                     collisionPlane = m.collisionPlane,
@@ -259,6 +260,7 @@ object ObjectDecoder {
             }
             val nameValues = if (flags and 0x100 != 0L) c.cstring() else null
             val attachItemId = nameValues?.let(::parseAttachItemId)
+            val avatarGroupTitle = if (pcode == PCode.AVATAR) nameValues?.let(::parseAvatarTitle) else null
             val pathCurve = c.u8()
             val pathBegin = c.u16()
             val pathEnd = c.u16()
@@ -288,7 +290,7 @@ object ObjectDecoder {
                 }
             }
             return SimObject(
-                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, treeSpecies = treeSpecies, physicalMaterial = physicalMaterial, clickAction = clickAction, scale = scale, position = pos, rotation = rot.normalized(),
+                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, avatarGroupTitle = avatarGroupTitle, pcode = pcode, treeSpecies = treeSpecies, physicalMaterial = physicalMaterial, clickAction = clickAction, scale = scale, position = pos, rotation = rot.normalized(),
                 angularVelocity = angVel,
                 params = PrimParams(
                     pathCurve, profileCurve, pathBegin * CUT, (50000 - pathEnd) * CUT,
@@ -358,7 +360,35 @@ object ObjectDecoder {
         return null
     }
 
+    /**
+     * Extract avatar group `Title` from a Second Life `NameValue` payload (lines of the form
+     * `Title STRING RW SV <title>`). Returns null if absent or blank.
+     */
+    internal fun parseAvatarTitle(nameValueBytes: ByteArray): String? {
+        if (nameValueBytes.isEmpty()) return null
+        var len = nameValueBytes.size
+        while (len > 0 && nameValueBytes[len - 1].toInt() == 0) len--
+        if (len == 0) return null
+        return parseAvatarTitle(String(nameValueBytes, 0, len, Charsets.UTF_8))
+    }
+
+    internal fun parseAvatarTitle(nameValues: String): String? {
+        if (nameValues.isEmpty()) return null
+        for (rawLine in nameValues.lineSequence()) {
+            val line = rawLine.trim().trimEnd('\u0000')
+            if (!line.startsWith(NV_TITLE)) continue
+            if (line.length > NV_TITLE.length && !line[NV_TITLE.length].isWhitespace()) continue
+            val parts = line.split(WHITESPACE_REGEX, limit = 5)
+            if (parts.size < 5) continue
+            val title = parts[4].trim().trimEnd('\u0000').trim()
+            if (title.isEmpty()) continue
+            return title
+        }
+        return null
+    }
+
     private const val NV_ATTACH_ITEM_ID = "AttachItemID"
+    private const val NV_TITLE = "Title"
     private val WHITESPACE_REGEX = Regex("""\s+""")
 
     private class Extra(
