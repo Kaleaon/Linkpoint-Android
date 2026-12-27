@@ -2429,6 +2429,7 @@ internal fun M3ExpressiveShell(
                     viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                 )
                 if (rememberShouldScrollCompactNavBar() || bookLeadingPaneWidthDp != null) {
+                    val tabContainerShape = look.cardShape
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
@@ -2453,10 +2454,10 @@ internal fun M3ExpressiveShell(
                             Column(
                                 modifier = itemModifier
                                     .defaultMinSize(minWidth = 64.dp, minHeight = 52.dp)
-                                    .clip(navShape)
+                                    .clip(tabContainerShape)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = navShape,
+                                        shape = tabContainerShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
                                     .semantics { selected = active }
