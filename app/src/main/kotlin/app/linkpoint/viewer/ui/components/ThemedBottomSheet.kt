@@ -641,6 +641,7 @@ fun ThemedBottomSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState? = null,
     subtitle: String? = null,
+    subtitleTestTag: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onClose: (() -> Unit)? = onDismissRequest,
     closeTestTag: String? = null,
@@ -671,6 +672,7 @@ fun ThemedBottomSheet(
         sheetState = sheetState,
         title = title,
         subtitle = subtitle,
+        subtitleTestTag = subtitleTestTag,
         accentColor = accentColor,
         onClose = onClose,
         closeTestTag = closeTestTag,
@@ -735,6 +737,7 @@ fun ThemedBottomSheet(
         sheetState = sheetState,
         title = null,
         subtitle = null,
+        subtitleTestTag = null,
         accentColor = accentColor,
         onClose = null,
         closeTestTag = null,
@@ -788,6 +791,7 @@ private fun ThemedBottomSheetImpl(
     sheetState: SheetState?,
     title: String?,
     subtitle: String?,
+    subtitleTestTag: String?,
     accentColor: Color,
     onClose: (() -> Unit)?,
     closeTestTag: String?,
@@ -877,6 +881,7 @@ private fun ThemedBottomSheetImpl(
     val currentHandleClose by rememberUpdatedState(handleClose)
     val currentTitle by rememberUpdatedState(title)
     val currentSubtitle by rememberUpdatedState(subtitle)
+    val currentSubtitleTestTag by rememberUpdatedState(subtitleTestTag)
     val currentAccentColor by rememberUpdatedState(accentColor)
     val currentCloseTestTag by rememberUpdatedState(closeTestTag)
     val currentCloseContentDescription by rememberUpdatedState(closeContentDescription)
@@ -977,8 +982,10 @@ private fun ThemedBottomSheetImpl(
                             ThemedToolPanel(
                                 title = activeTitle,
                                 subtitle = currentSubtitle,
+                                subtitleTestTag = currentSubtitleTestTag,
                                 accentColor = currentAccentColor,
                                 onClose = currentHandleClose,
+                                closeEnabled = currentCanDismiss || currentOnDismissBlocked != null,
                                 playCloseSound = currentPlayHeaderCloseSound,
                                 closeTestTag = currentCloseTestTag,
                                 closeContentDescription = currentCloseContentDescription,

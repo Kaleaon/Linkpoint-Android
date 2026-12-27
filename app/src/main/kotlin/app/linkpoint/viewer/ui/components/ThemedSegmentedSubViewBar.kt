@@ -1248,6 +1248,7 @@ fun <T> ThemedSegmentedSelector(
                                                 cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
                                                 raised = !selected && !isSegmentPressed,
                                                 drawRim = true,
+                                                enabled = enabled,
                                             )
                                         } else {
                                             Modifier

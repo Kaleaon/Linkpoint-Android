@@ -36,7 +36,7 @@ object LookResolver {
 
     val sheetChamferDragHandleShape: Shape = CutCornerShape(2.dp)
 
-    internal const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+    const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
 
     /**
      * Constructs a semantic [BorderStroke] from non-composable style resolvers, avoiding raw
@@ -53,7 +53,7 @@ object LookResolver {
      * [effectiveSurfaceTreatment] so High-Contrast downgrades are never bypassed.
      */
     @VisibleForTesting
-    internal fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = resolveSurfaceTreatment(layout)
+    fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = resolveSurfaceTreatment(layout)
 
     /**
      * Resolves the effective [SurfaceTreatment] for [layout] respecting [highContrast].
@@ -122,7 +122,7 @@ object LookResolver {
      * For a semicircle of radius `r = barHeight / 2` and clamped vertical inset `v`:
      * `x_clear = r - sqrt(v * (2r - v))`, rounded up with [ceil] to whole [Dp].
      */
-    internal fun resolveCapsuleEndcapHorizontalInset(
+    fun resolveCapsuleEndcapHorizontalInset(
         barHeight: Dp,
         verticalPadding: Dp = 0.dp,
     ): Dp {
