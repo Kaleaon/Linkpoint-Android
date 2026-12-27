@@ -3208,7 +3208,7 @@ class AvatarSitHandshakeTest {
                 }
 
                 assertTrue(session.sitOn(distantId))
-                repeat(ViewerSession.MAX_SIT_AUTOPILOT_RE_REQUESTS) { attempt ->
+                repeat(MAX_SIT_AUTOPILOT_RE_REQUESTS) { attempt ->
                     val expectedCount = attempt + 1
                     grid.awaitCondition(what = "AgentRequestSit #$expectedCount sent") {
                         it.sitRequestsReceived.count { req -> req.first == distantId } == expectedCount
@@ -3232,7 +3232,7 @@ class AvatarSitHandshakeTest {
                 assertEquals(SessionNoticeReason.UnableToSitOnObject, notice.typedReason)
                 assertEquals(
                     "Re-request loop must be capped at MAX_SIT_AUTOPILOT_RE_REQUESTS retries",
-                    ViewerSession.MAX_SIT_AUTOPILOT_RE_REQUESTS + 1,
+                    MAX_SIT_AUTOPILOT_RE_REQUESTS + 1,
                     grid.sitRequestsReceived.count { it.first == distantId },
                 )
                 assertEquals(AutoPilotState.Idle, session.autoPilot.value)
@@ -3785,13 +3785,13 @@ class AvatarSitHandshakeTest {
 
                     // 5. Timeout expiry via followOwnAvatar
                     assertTrue(session.sitOn(benchId))
-                    monoClock.addAndGet(ViewerSession.SIT_REQUEST_TIMEOUT_MS + 1L)
+                    monoClock.addAndGet(SIT_REQUEST_TIMEOUT_MS + 1L)
                     session.followOwnAvatar()
                     assertDelayedResponsesIgnored("followOwnAvatar timeout", expectedAgentSitCount = 0)
 
                     // 6. Deadline expiry even before followOwnAvatar runs
                     assertTrue(session.sitOn(benchId))
-                    monoClock.addAndGet(ViewerSession.SIT_REQUEST_TIMEOUT_MS + 1L)
+                    monoClock.addAndGet(SIT_REQUEST_TIMEOUT_MS + 1L)
                     assertTrue(session.hasPendingSitRequestForTest())
                     session.onAvatarSitResponseForTest(immediateResp)
                     assertFalse("expired request must be cleared on late response", session.hasPendingSitRequestForTest())
@@ -3801,7 +3801,7 @@ class AvatarSitHandshakeTest {
 
                     // 7. Expired request also ignores NULL_UUID without emitting UnableToSitOnObject
                     assertTrue(session.sitOn(benchId))
-                    monoClock.addAndGet(ViewerSession.SIT_REQUEST_TIMEOUT_MS + 1L)
+                    monoClock.addAndGet(SIT_REQUEST_TIMEOUT_MS + 1L)
                     session.onAvatarSitResponseForTest(nullResp)
                     assertFalse(session.hasPendingSitRequestForTest())
                     assertTrue("expired NULL_UUID must not emit UnableToSitOnObject", notices.isEmpty())

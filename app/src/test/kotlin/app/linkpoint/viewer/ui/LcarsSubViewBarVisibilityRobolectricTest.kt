@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -414,15 +416,27 @@ class LcarsSubViewBarVisibilityRobolectricTest {
 
         composeRule.waitForIdle()
         val localTab = composeRule.onNodeWithTag("lcars_subview_chat_local").assertExists()
-        val _ = localTab.assertTextContains("LOK")
+        assertEquals(
+            "LOK",
+            composeRule.onNodeWithTag("lcars_subview_chat_local_label", useUnmergedTree = true)
+                .fetchSemanticsNode().config.getOrNull(LcarsDecorativeLabelKey),
+        )
         val _ = localTab.assertContentDescriptionEquals("Lokal")
 
         val imTab = composeRule.onNodeWithTag("lcars_subview_chat_im").assertExists()
-        val _ = imTab.assertTextContains("NACHRICHT")
+        assertEquals(
+            "NACHRICHT",
+            composeRule.onNodeWithTag("lcars_subview_chat_im_label", useUnmergedTree = true)
+                .fetchSemanticsNode().config.getOrNull(LcarsDecorativeLabelKey),
+        )
         val _ = imTab.assertContentDescriptionEquals("Nachrichten")
 
         val groupTab = composeRule.onNodeWithTag("lcars_subview_chat_group").assertExists()
-        val _ = groupTab.assertTextContains("GRUP")
+        assertEquals(
+            "GRUP",
+            composeRule.onNodeWithTag("lcars_subview_chat_group_label", useUnmergedTree = true)
+                .fetchSemanticsNode().config.getOrNull(LcarsDecorativeLabelKey),
+        )
         val _ = groupTab.assertContentDescriptionEquals("Gruppen")
     }
 
@@ -635,10 +649,15 @@ class LcarsSubViewBarVisibilityRobolectricTest {
                 "Expected >= 48.dp touch target height for lcars_subview_chat_local, was ${localBounds.height}",
                 localBounds.height >= 48.dp,
             )
-            val _ = composeRule.onNodeWithTag("lcars_subview_chat_local_badge", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .onChild()
-                .assertTextContains("3")
+            assertEquals(
+                "3",
+                composeRule.onNodeWithTag("lcars_subview_chat_local_badge", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .onChild()
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(LcarsDecorativeLabelKey),
+            )
 
             val imRow = composeRule.onNodeWithTag("lcars_subview_chat_im")
                 .assertExists()
@@ -648,10 +667,15 @@ class LcarsSubViewBarVisibilityRobolectricTest {
                 "Expected >= 48.dp touch target height for lcars_subview_chat_im, was ${imBounds.height}",
                 imBounds.height >= 48.dp,
             )
-            val _ = composeRule.onNodeWithTag("lcars_subview_chat_im_badge", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .onChild()
-                .assertTextContains("5")
+            assertEquals(
+                "5",
+                composeRule.onNodeWithTag("lcars_subview_chat_im_badge", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .onChild()
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(LcarsDecorativeLabelKey),
+            )
 
             // Group badge combines group chat unread (2) + unread notices (4) = 6.
             val groupRow = composeRule.onNodeWithTag("lcars_subview_chat_group")
@@ -662,10 +686,15 @@ class LcarsSubViewBarVisibilityRobolectricTest {
                 "Expected >= 48.dp touch target height for lcars_subview_chat_group, was ${groupBounds.height}",
                 groupBounds.height >= 48.dp,
             )
-            val _ = composeRule.onNodeWithTag("lcars_subview_chat_group_badge", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .onChild()
-                .assertTextContains("6")
+            assertEquals(
+                "6",
+                composeRule.onNodeWithTag("lcars_subview_chat_group_badge", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .onChild()
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(LcarsDecorativeLabelKey),
+            )
 
             // Clicking "local" in the wide LCARS rail marks local chat read and clears its badge.
             val _ = localRow.performClick()
@@ -695,10 +724,15 @@ class LcarsSubViewBarVisibilityRobolectricTest {
                 "Expected >= 48.dp touch target height for lcars_subview_inventory_inbox, was ${inboxBounds.height}",
                 inboxBounds.height >= 48.dp,
             )
-            val _ = composeRule.onNodeWithTag("lcars_subview_inventory_inbox_badge", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .onChild()
-                .assertTextContains("2")
+            assertEquals(
+                "2",
+                composeRule.onNodeWithTag("lcars_subview_inventory_inbox_badge", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .onChild()
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(LcarsDecorativeLabelKey),
+            )
         } finally {
             setSessionFlow(host.session, "_chatUnreadState", originalUnread)
             setSessionFlow(host.session, "_unreadNoticeCount", originalNotices)

@@ -985,7 +985,7 @@ class EventQueueBackoffAndWatchdogTest {
                 errorRecoveryManager = recovery,
                 eventQueueBaseBackoffMs = 30L,
                 eventQueueStaleTimeoutMs = 180L,
-                maxEventQueueWatchdogRecoveries = ViewerSession.DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
+                maxEventQueueWatchdogRecoveries = DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             val notices = s.notices.recordIn(sc)

@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -228,7 +229,8 @@ internal fun EstateTerrainTabContent(
     val scope = rememberCoroutineScope()
     val region by host.session.region.collectAsStateWithLifecycle()
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
-    val currentLocale = Locale.getDefault()
+    val currentLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
 
     val hasModifyRegionCap = !capabilities["ModifyRegion"].isNullOrBlank()
     val draftKey = remember(region) { buildTerrainDraftKey(region) }
@@ -1307,7 +1309,8 @@ private fun InventoryMaterialPickerDialog(
     var query by remember { mutableStateOf("") }
     var useLibrary by remember { mutableStateOf(false) }
     val effectiveUseLibrary = useLibrary && inventory.libraryRootId != null
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
 
     val materialsFolderId = remember(inventory.folders, inventory.libraryRootId, effectiveUseLibrary) {
         if (effectiveUseLibrary) {

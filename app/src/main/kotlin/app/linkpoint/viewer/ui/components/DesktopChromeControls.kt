@@ -793,6 +793,13 @@ internal fun DesktopInlineChatInput(
     )
 
     val effectiveHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
+    val density = LocalLinkpointDensity.current
+    val leadingTextPadding = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+        layout = layout,
+        basePadding = density.textButtonHorizontalPadding,
+        barHeight = effectiveHeight,
+        verticalPadding = density.microSpacing,
+    )
 
     ThemedSurface(
         modifier = modifier
@@ -838,8 +845,10 @@ internal fun DesktopInlineChatInput(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = effectiveHeight)
                             .padding(
-                                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                vertical = LocalLinkpointDensity.current.microSpacing,
+                                start = leadingTextPadding,
+                                end = density.textButtonHorizontalPadding,
+                                top = density.microSpacing,
+                                bottom = density.microSpacing,
                             ),
                         contentAlignment = Alignment.CenterStart,
                     ) {

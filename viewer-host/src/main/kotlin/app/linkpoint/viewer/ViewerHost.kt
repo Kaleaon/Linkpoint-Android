@@ -2062,6 +2062,8 @@ class ViewerHost(
         maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
         maxDecodedEntries = memoryBudgetProfile.meshDecodedCacheEntries,
         maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
+        maxPhysicsEntries = memoryBudgetProfile.meshPhysicsCacheEntries,
+        maxPhysicsCacheBytes = memoryBudgetProfile.meshPhysicsCacheBytes,
         localMeshResolver = session.localMeshes::resolveDecodedMesh,
     )
 
@@ -5502,11 +5504,7 @@ class ViewerHost(
             isLowRamDevice = _deviceHardwareProfile.value.isLowRamDevice,
         )
         pool.applyBudgetProfile(memoryBudgetProfile)
-        meshes.updateCacheLimits(
-            maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
-            maxDecodedEntries = memoryBudgetProfile.meshDecodedCacheEntries,
-            maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
-        )
+        applyMeshCacheLimits(memoryBudgetProfile)
         materials.updateCacheLimits(memoryBudgetProfile.materialCacheBytes)
         sculpts.updateCacheLimits(memoryBudgetProfile.sculptCacheBytes)
         localTextureController.syncStudioLocalAssetStoreBudget(deviceTier)
@@ -9941,11 +9939,7 @@ class ViewerHost(
         )
         memoryBudgetProfile = profile
         sharedRenderPool.applyBudgetProfile(profile)
-        meshes.updateCacheLimits(
-            maxRawCacheBytes = profile.meshRawCacheBytes,
-            maxDecodedEntries = profile.meshDecodedCacheEntries,
-            maxDecodedCacheBytes = profile.meshDecodedCacheBytes,
-        )
+        applyMeshCacheLimits(profile)
         materials.updateCacheLimits(profile.materialCacheBytes)
         sculpts.updateCacheLimits(profile.sculptCacheBytes)
         textures.updateCacheLimits(
@@ -12359,50 +12353,17 @@ class ViewerHost(
         ViewerHostBridge.updateRuntimeDeviceTier(app, profile, newTier)
         _deviceHardwareProfile.value = profile
         _deviceTier.value = newTier
-        webViewStorage.updateMaxProfiles(nextDefaults.maxWebViewProfiles)
-        chatLogStore.updateMaxLogBytes(
-            newMaxLogBytes = nextDefaults.chatLogMaxBytes,
-            newMaxGlobalLogBytes = nextDefaults.chatLogGlobalMaxBytes,
-        )
-        outfitLookbookStore.updateLimits(
-            maxTotalBytes = nextDefaults.outfitLookbookMaxBytes,
-            maxFilesPerAccount = nextDefaults.outfitLookbookMaxFilesPerAccount,
-        )
-        snapshotJournalStore.updateLimits(
-            maxTotalBytes = nextDefaults.snapshotJournalMaxBytes,
-            maxEntriesPerAccount = nextDefaults.snapshotJournalMaxEntriesPerAccount,
-        )
-        lindenLedgerStore.updateLimits(
-            maxRecords = nextDefaults.lindenLedgerMaxRecordsPerAccount,
-            maxTotalBytes = nextDefaults.lindenLedgerMaxBytes,
-        )
-        notecardDraftStore.updateLimits(
-            maxDraftsPerAccount = nextDefaults.notecardDraftMaxDraftsPerAccount,
-            maxTotalBytes = nextDefaults.notecardDraftMaxBytes,
-        )
+        applyRuntimeDeviceTierStoreAndControllerLimits(nextDefaults)
         offlineOutboxStore.updateLimits(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
             maxStagedBuildBytes = nextDefaults.offlineOutboxStagedBuildsMaxBytes,
         )
-        studioBuildSyncManifestStore.updateLimits(
-            maxTotalBytes = nextDefaults.studioBuildSyncManifestMaxBytes,
-        )
-        offlineInventorySnapshotStore.updateLimits(
-            maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
-            maxTotalBytes = nextDefaults.inventorySnapshotMaxTotalBytes,
-            maxItemsPerAccount = nextDefaults.inventorySnapshotMaxItemsPerAccount,
-        )
-        bugReporter.updateMaxReportsDirBytes(nextDefaults.bugReportsMaxBytes)
         MobileMaterialCompiler.updateMaxCacheBytes(nextDefaults.filamatCacheMaxBytes, app)
         appSearchIndexManager.updateLimits(
             maxLandmarks = nextDefaults.appSearchMaxLandmarks,
             maxFriends = nextDefaults.appSearchMaxFriends,
         )
-        chatIntelligenceController.updateMaxTrackedThreads(nextDefaults.chatAiMaxTrackedThreads)
-        if (!nextDefaults.chatAiNativeMlKitEnabled) {
-            chatIntelligenceController.onNativeMlKitDisabled()
-        }
         appSearchSyncController.resetCachedSnapshots()
         session.applyDeviceTier(newTier)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
@@ -13916,6 +13877,7 @@ class ViewerHost(
         bugReporter.trimMemory(tier)
         companionSessionManager.trimMemory(tier)
         uiSounds.trimMemory(aggressive = aggressive)
+        meshes.clearPhysicsGeometryCache()
         val _ = scope.launch(Dispatchers.IO) {
             val activeUpload = pendingInboundUpload.value
             val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
