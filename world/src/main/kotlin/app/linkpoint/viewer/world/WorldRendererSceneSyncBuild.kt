@@ -118,7 +118,12 @@ internal fun WorldRendererSceneSyncDelegate.tryReuseCachedStaticInstanceCandidat
             localHalfExtents = cached.localHalfExtents,
             geomKind = cached.geomKind,
             assetStr = cached.assetStr,
-            batchKey = cached.batchKey,
+            batchKey = StaticInstancingPolicy.withSpatialCell(
+                key = cached.batchKey,
+                pos = candidate.pos,
+                scale = o.scale,
+                localHalfExtents = cached.localHalfExtents,
+            ),
             reusedFromCache = true,
         )
     }
@@ -180,7 +185,12 @@ internal fun WorldRendererSceneSyncDelegate.resolveOrPrepareStaticInstanceCandid
                 localHalfExtents = cached.localHalfExtents,
                 geomKind = cached.geomKind,
                 assetStr = cached.assetStr,
-                batchKey = cached.batchKey,
+                batchKey = StaticInstancingPolicy.withSpatialCell(
+                    key = cached.batchKey,
+                    pos = candidate.pos,
+                    scale = o.scale,
+                    localHalfExtents = cached.localHalfExtents,
+                ),
                 reusedFromCache = true,
             )
         }
@@ -630,13 +640,18 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
             isMirror = false,
             hud = false,
         )
-        val batchKey = StaticInstanceBatchKey(
-            geometryKey = geometryKey,
-            materialSignature = matSig,
-            castShadows = castShadows,
-            renderPriority = splitPlan.primaryPriority,
-            nonCasterLayer = splitPlan.primaryWaterLayerMaskValues == WaterRenderLayers.NON_CASTER_LAYER_VALUES,
-            hasMixedBlendCompanion = splitPlan.isMixed,
+        val batchKey = StaticInstancingPolicy.withSpatialCell(
+            key = StaticInstanceBatchKey(
+                geometryKey = geometryKey,
+                materialSignature = matSig,
+                castShadows = castShadows,
+                renderPriority = splitPlan.primaryPriority,
+                nonCasterLayer = splitPlan.primaryWaterLayerMaskValues == WaterRenderLayers.NON_CASTER_LAYER_VALUES,
+                hasMixedBlendCompanion = splitPlan.isMixed,
+            ),
+            pos = candidate.pos,
+            scale = o.scale,
+            localHalfExtents = localHalfExtents,
         )
         preparedStaticCandidateCache.put(
             localId = o.localId,

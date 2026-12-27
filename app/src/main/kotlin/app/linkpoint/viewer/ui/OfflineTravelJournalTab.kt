@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -899,7 +897,7 @@ private fun OfflineJournalEntryCard(
                         .testTag("offline_hub_journal_remove_${entry.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
+                        imageVector = LinkpointIcons.Action.DeleteOutline,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

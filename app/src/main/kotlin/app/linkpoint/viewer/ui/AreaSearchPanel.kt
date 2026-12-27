@@ -21,15 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
@@ -2895,7 +2890,7 @@ private fun AreaSearchResultRow(
         item.isLight -> Icons.Filled.Lightbulb
         item.isScripted -> LinkpointIcons.Inventory.LslScript
         item.isAttachment -> LinkpointIcons.Inventory.Object
-        else -> Icons.Filled.ViewInAr
+        else -> LinkpointIcons.World.Object3d
     }
     val leadingIconTint = when {
         item.isAvatar -> cs.secondary
@@ -3131,7 +3126,7 @@ private fun AreaSearchResultRow(
                                     text = { Text(payLabel, color = cs.primary) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Filled.AttachMoney,
+                                            imageVector = LinkpointIcons.World.PayLinden,
                                             contentDescription = null,
                                             tint = cs.primary,
                                         )
@@ -3155,7 +3150,7 @@ private fun AreaSearchResultRow(
                 if (!item.isAvatar) {
                     ThemedChip(
                         label = touchLabel,
-                        icon = Icons.Filled.TouchApp,
+                        icon = LinkpointIcons.Action.TouchInteract,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, item.name),
                         onClick = onTouch,
                         modifier = Modifier
@@ -3166,7 +3161,7 @@ private fun AreaSearchResultRow(
                 if (!item.isAvatar && isSeatedOnItem && onStand != null) {
                     ThemedChip(
                         label = standLabel,
-                        icon = Icons.Filled.EventSeat,
+                        icon = LinkpointIcons.Avatar.SitTarget,
                         active = true,
                         accent = cs.tertiary,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(standLabel, item.name),
@@ -3178,7 +3173,7 @@ private fun AreaSearchResultRow(
                 } else if (!item.isAvatar && !item.isAttachment && onSit != null) {
                     ThemedChip(
                         label = sitLabel,
-                        icon = Icons.Filled.EventSeat,
+                        icon = LinkpointIcons.Avatar.SitTarget,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(sitLabel, item.name),
                         onClick = onSit,
                         modifier = Modifier
@@ -3212,7 +3207,7 @@ private fun AreaSearchResultRow(
                 )
                 ThemedChip(
                     label = focusLabel,
-                    icon = Icons.Filled.CenterFocusStrong,
+                    icon = LinkpointIcons.World.FocusCamera,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(focusLabel, item.name),
                     onClick = onFocus,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
