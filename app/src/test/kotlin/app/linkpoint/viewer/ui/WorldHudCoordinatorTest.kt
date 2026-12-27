@@ -6054,4 +6054,114 @@ class WorldHudCoordinatorTest {
             desktopPanelRect.overlaps(stackedPillBounds),
         )
     }
+
+    @Test
+    fun minimapChromeMetricsAccountForTopStripHeightAndStackNarrowComfortableBottomControls() {
+        val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
+        val comfortable = LookResolver.densityTokensFor(DensityProfile.COMFORTABLE)
+
+        // Non-zero topStripHeightDp (PIP_BOY = 2dp, TOP_PIVOT / SWISS_GRID = 4dp) is added to expanded chrome,
+        // while negative or unspecified values clamp to 0dp.
+        val base196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            topStripHeightDp = 0.dp,
+        )
+        val pipBoy196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            topStripHeightDp = 2.dp,
+        )
+        val topPivot196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            topStripHeightDp = 4.dp,
+        )
+        val negativeStrip196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            topStripHeightDp = (-4).dp,
+        )
+        val unspecifiedStrip196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = standard,
+            topStripHeightDp = Dp.Unspecified,
+        )
+        assertEquals(base196.expandedChromeWithoutHintDp + 2.dp, pipBoy196.expandedChromeWithoutHintDp)
+        assertEquals(base196.expandedChromeWithHintDp + 2.dp, pipBoy196.expandedChromeWithHintDp)
+        assertEquals(base196.expandedChromeWithoutHintDp + 4.dp, topPivot196.expandedChromeWithoutHintDp)
+        assertEquals(base196.expandedChromeWithHintDp + 4.dp, topPivot196.expandedChromeWithHintDp)
+        assertEquals(base196.expandedChromeWithoutHintDp, negativeStrip196.expandedChromeWithoutHintDp)
+        assertEquals(base196.expandedChromeWithoutHintDp, unspecifiedStrip196.expandedChromeWithoutHintDp)
+        assertFalse(base196.stackBottomControls)
+
+        // Under DensityProfile.COMFORTABLE, narrow widths (120dp floor and 126dp at 0.75x) stack bottom controls
+        // and add bottomChipHeightDp + compactSpacing (48 + 8 = 56dp) to expandedChromeWithoutHintDp,
+        // whereas standard 168dp and 196dp widths at 1.0x stay side-by-side.
+        val comfortable120 = computeMinimapChromeMetrics(
+            overlayWidthDp = 120.dp,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        val comfortable126 = computeMinimapChromeMetrics(
+            overlayWidthDp = 126.dp,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        val comfortable168 = computeMinimapChromeMetrics(
+            overlayWidthDp = 168.dp,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        val comfortable196 = computeMinimapChromeMetrics(
+            overlayWidthDp = 196.dp,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        assertTrue("120dp COMFORTABLE must stack bottom controls", comfortable120.stackBottomControls)
+        assertTrue("126dp COMFORTABLE must stack bottom controls", comfortable126.stackBottomControls)
+        assertFalse("168dp COMFORTABLE at 1.0x must keep side-by-side bottom controls", comfortable168.stackBottomControls)
+        assertFalse("196dp COMFORTABLE at 1.0x must keep side-by-side bottom controls", comfortable196.stackBottomControls)
+
+        // At 126dp COMFORTABLE + 4dp top strip:
+        // topStrip(4) + outerPad(24) + stackedHeader(16 + 6 + 48 = 70) + gaps(16) + 2*bottomChip(96) + stackGap(8) = 218dp
+        assertEquals(218.dp, comfortable126.expandedChromeWithoutHintDp)
+        assertEquals(comfortable126.expandedChromeWithoutHintDp, comfortable120.expandedChromeWithoutHintDp)
+
+        // computeMinimapBudget drops the hint line first and collapses to pill when available height
+        // cannot fit HUD_MINIMAP_MIN_CANVAS + expandedChromeWithoutHintDp.
+        val minExpanded = HUD_MINIMAP_MIN_CANVAS + comfortable126.expandedChromeWithoutHintDp
+        val expandedNoHint = computeMinimapBudget(
+            viewportWidthDp = 360.dp,
+            availableHeightDp = minExpanded,
+            scale = 0.75f,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        assertFalse(expandedNoHint.collapsedToPill)
+        assertFalse(expandedNoHint.showHintLine)
+        assertEquals(HUD_MINIMAP_MIN_CANVAS, expandedNoHint.canvasSizeDp)
+        assertEquals(minExpanded, expandedNoHint.totalHeightDp)
+
+        val collapsedBudget = computeMinimapBudget(
+            viewportWidthDp = 360.dp,
+            availableHeightDp = minExpanded - 1.dp,
+            scale = 0.75f,
+            fontScale = 1.0f,
+            densityTokens = comfortable,
+            topStripHeightDp = 4.dp,
+        )
+        assertTrue(collapsedBudget.collapsedToPill)
+        assertFalse(collapsedBudget.showHintLine)
+    }
 }
