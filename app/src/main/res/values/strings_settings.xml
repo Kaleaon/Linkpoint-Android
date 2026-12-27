@@ -496,6 +496,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERROR: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Entered %1$s —</string>
     <string name="region_debug_console_empty_hint">Select a quick command above or enter a simulator command below.</string>
+    <string name="region_debug_console_error_badge">ERROR</string>
     <string name="region_debug_console_error_capability_unavailable">Simulator does not advertise SimConsoleAsync or SimConsole.</string>
     <string name="region_debug_console_error_http">%1$s failed (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Not connected to a simulator.</string>
