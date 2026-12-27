@@ -1328,6 +1328,36 @@
       "p95": 53.147813,
       "p05": 21.464869
     },
+    "NativeOcclusionBenchmark::full_pass_128_occluders_1000_boxes": {
+      "suite": "NativeOcclusionBenchmark",
+      "metric": "full_pass_128_occluders_1000_boxes",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.475599,
+      "p05": 0.44598,
+      "p95": 0.850983
+    },
+    "NativeOcclusionBenchmark::rasterize_128_occluders_hiz_256x128": {
+      "suite": "NativeOcclusionBenchmark",
+      "metric": "rasterize_128_occluders_hiz_256x128",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.306021,
+      "p05": 0.294595,
+      "p95": 0.4973
+    },
+    "NativeOcclusionBenchmark::test_1000_boxes_against_hiz_256x128": {
+      "suite": "NativeOcclusionBenchmark",
+      "metric": "test_1000_boxes_against_hiz_256x128",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.151729,
+      "p05": 0.145246,
+      "p95": 0.324385
+    },
     "NativeTexcompBenchmark::compress_256x256_astc_4x4": {
       "suite": "NativeTexcompBenchmark",
       "metric": "compress_256x256_astc_4x4",
@@ -1740,6 +1770,16 @@
       "median": 0.569273,
       "p05": 0.505762,
       "p95": 0.737214
+    },
+    "SharedSceneCullerBenchmarkTest::collect_candidates_1650_objs_kotlin_occlusion": {
+      "suite": "SharedSceneCullerBenchmarkTest",
+      "metric": "collect_candidates_1650_objs_kotlin_occlusion",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 3.045508,
+      "p05": 2.366841,
+      "p95": 3.663087
     },
     "SharedSceneCullerBenchmarkTest::select_draw_budget_250_cap": {
       "suite": "SharedSceneCullerBenchmarkTest",
