@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,29 +26,7 @@ class TerrainMaterialTest {
             ?: throw AssertionError("materials dir not found; tried: ${candidates.joinToString()}")
     }
 
-    private fun worldFile(name: String): String {
-        val candidates = listOf(
-            File("../world/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("world/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val f = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        val files = when (f.name) {
-            "WorldRenderer.kt" -> f.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)
-
-            "Materials.kt" -> listOf(
-                f,
-                File(f.parentFile, "MaterialBindingLogic.kt"),
-                File(f.parentFile, "MaterialLightingAndFog.kt"),
-                File(f.parentFile, "MaterialLifecycleLogic.kt"),
-                File(f.parentFile, "MaterialsFaceInstances.kt"),
-                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
-
-            else -> listOf(f)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun mat(fileName: String): String {
         val dir = materialsDir()
@@ -274,13 +253,13 @@ class TerrainMaterialTest {
 
     @Test
     fun filamentRenderersNoLongerPushManualTerrainLightUniforms() {
-        val terrainKt = worldFile("Terrain.kt")
+        val terrainKt = loadPackage("world", "app.linkpoint.viewer.world")
         assertFalse("Terrain.kt must not write uLightPos", terrainKt.contains("\"uLightPos\""))
         assertFalse("Terrain.kt must not write uLightColor", terrainKt.contains("\"uLightColor\""))
         assertFalse("Terrain.kt must not write uAmbientColor", terrainKt.contains("\"uAmbientColor\""))
         assertFalse("Terrain.kt must not expose setLight", terrainKt.contains("fun setLight("))
 
-        val worldRendererKt = worldFile("WorldRenderer.kt")
+        val worldRendererKt = loadPackage("world", "app.linkpoint.viewer.world")
         assertFalse("WorldRenderer.kt must not call terrain.setLight", worldRendererKt.contains("terrain.setLight("))
     }
 
@@ -345,7 +324,7 @@ class TerrainMaterialTest {
 
     @Test
     fun registerTerrainInstanceInitializesProjectorShadowDefaultsBeforeCachedGlobals() {
-        val materialsKt = worldFile("Materials.kt")
+        val materialsKt = loadPackage("world", "app.linkpoint.viewer.world")
         val registerBody = materialsKt
             .substringAfter("fun registerTerrainInstance(")
             .substringBefore("fun unregisterTerrainInstance(")

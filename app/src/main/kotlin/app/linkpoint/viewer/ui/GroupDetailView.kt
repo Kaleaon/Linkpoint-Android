@@ -37,6 +37,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -616,46 +617,67 @@ internal fun GroupDetailView(
                 }
 
                 ThemedHorizontalDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(cs.surfaceContainer)
-                        .shellOverlayBottomPadding()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
-                        ThemedButton(
-                            onClick = { host.groupTarget.value = current.id to current.name },
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_open_chat_${current.id}"),
+                val footerModifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.surfaceContainer)
+                    .shellOverlayBottomPadding()
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                val groupChatButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                    ThemedButton(
+                        onClick = { host.groupTarget.value = current.id to current.name },
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = buttonModifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_open_chat_${current.id}"),
+                    ) {
+                        Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.group_action_group_chat))
+                    }
+                }
+                val activateTagButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                    ThemedButton(
+                        onClick = { host.session.activateGroup(if (isActive) null else current.id) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = buttonModifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_activate_tag"),
+                    ) {
+                        Icon(
+                            if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(
+                                if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
+                            ),
+                        )
+                    }
+                }
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackFooterActions = currentEffectiveFontScale() >= 1.5f && maxWidth < 400.dp
+                    if (stackFooterActions) {
+                        Column(
+                            modifier = footerModifier,
+                            verticalArrangement = Arrangement.spacedBy(footerSpacing),
                         ) {
-                            Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.group_action_group_chat))
+                            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                                groupChatButton(Modifier.fillMaxWidth())
+                                activateTagButton(Modifier.fillMaxWidth())
+                            }
                         }
-                        ThemedButton(
-                            onClick = { host.session.activateGroup(if (isActive) null else current.id) },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_activate_tag"),
+                    } else {
+                        Row(
+                            modifier = footerModifier,
+                            horizontalArrangement = Arrangement.spacedBy(footerSpacing),
                         ) {
-                            Icon(
-                                if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                stringResource(
-                                    if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
-                                ),
-                            )
+                            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                                groupChatButton(Modifier.weight(1f))
+                                activateTagButton(Modifier.weight(1f))
+                            }
                         }
                     }
                 }

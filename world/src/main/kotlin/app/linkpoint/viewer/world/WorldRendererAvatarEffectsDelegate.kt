@@ -310,6 +310,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
                     gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
                     animeshCullRadiusLookup = refreshAnimeshCullRadii(),
+                    deviceTier = deviceTier,
                 )
             }
             ownerTransformCache.beginFrame()
@@ -565,10 +566,16 @@ internal class WorldRendererAvatarEffectsDelegate(
             val isAnimesh = animeshRoot != null
             val isBodyAttachment = ownerAvatar != null
             val assetId = o.sculpt!!.assetId
-            val prioritize = auroraSettings.progressiveAvatarStreaming &&
-                (ownerAvatar?.localId == selfLocalId || dist < AVATAR_SKIN_DISTANCE)
-            meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
-            val decoded = meshes.peekNonBlocking(assetId, lod, highPriority = prioritize)
+            val priority = WorldMeshRequestTracker.priorityForAvatarOrAnimesh(
+                isSelfAvatar = ownerAvatar?.localId == selfLocalId,
+                isAvatarAttachment = isBodyAttachment,
+                progressiveAvatarStreaming = auroraSettings.progressiveAvatarStreaming,
+                distanceMeters = dist,
+                meshRadiusMeters = meshRadius(o),
+            )
+            sceneSyncDelegate.meshRequestTracker.recordRequested(o.localId, assetId, lod, meshes)
+            val _ = meshes.request(assetId, preferredLod = lod, priority = priority, ownerId = o.localId)
+            val decoded = meshes.peekNonBlocking(assetId, lod, priority = priority, ownerId = o.localId)
             if (decoded == null) {
                 if (ownerAvatar != null && !isAnimesh && meshes.failure(assetId) == null) {
                     pendingRiggedAttachmentOwners += ownerAvatar.localId
