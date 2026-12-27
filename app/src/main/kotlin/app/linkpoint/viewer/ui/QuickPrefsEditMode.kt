@@ -576,7 +576,7 @@ internal fun QuickPrefsAddSettingSheet(
             val categoryTitle = ctx.getString(entry.category.titleRes).lowercase(Locale.getDefault())
             title.contains(needle) ||
                 categoryTitle.contains(needle) ||
-                entry.prefKey.lowercase(Locale.US).contains(needle)
+                entry.prefKey.lowercase(Locale.getDefault()).contains(needle)
         }
     }
 
@@ -746,6 +746,6 @@ private fun formatBoundNumber(value: Float): String {
     return if (value == asInt.toFloat()) {
         asInt.toString()
     } else {
-        String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+        String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
     }
 }
