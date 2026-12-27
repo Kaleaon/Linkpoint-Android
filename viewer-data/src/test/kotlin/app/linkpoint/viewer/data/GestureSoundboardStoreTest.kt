@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.GridCacheKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -112,5 +113,108 @@ class GestureSoundboardStoreTest {
         assertEquals(1, store.clearGrid("agni"))
         assertTrue(store.load("agni_user").favoriteIds.isEmpty())
         assertEquals(listOf(g1), store.load("osgrid_other").favoriteIds)
+    }
+
+    @Test
+    fun canonicalCustomGridScopesIsolateClearGridClearAccountAndPerGridBytes() {
+        val root = tempFolder.newFolder("soundboard_canonical")
+        val store = GestureSoundboardStore(root)
+
+        val customGridA = GridCacheKey.fromIdentity("custom_a", "https://grid-a.example.org/login")
+        val customGridB = GridCacheKey.fromIdentity("custom_b", "https://grid-b.example.org/login")
+        val accountHashA1 = "a".repeat(64)
+        val accountHashA2 = "b".repeat(64)
+        val accountHashB1 = "c".repeat(64)
+        val agniHash = "d".repeat(64)
+
+        val scopeA1 = "${customGridA}_$accountHashA1"
+        val scopeA2 = "${customGridA}_$accountHashA2"
+        val scopeB1 = "${customGridB}_$accountHashB1"
+        val scopeAgni = "agni_$agniHash"
+
+        assertTrue(scopeA1.length > 64)
+        assertTrue(GestureSoundboardStore.matchesGrid(scopeA1, customGridA))
+        assertFalse(GestureSoundboardStore.matchesGrid(scopeA1, customGridB))
+        assertFalse(GestureSoundboardStore.matchesGrid(scopeA1, "agni"))
+        assertTrue(GestureSoundboardStore.matchesGrid(scopeAgni, "agni"))
+
+        val g1 = UUID.randomUUID()
+        val g2 = UUID.randomUUID()
+        val _ = store.setFavorite(scopeA1, g1, true)
+        val _ = store.setFavorite(scopeA2, g2, true)
+        val _ = store.setFavorite(scopeB1, g1, true)
+        val _ = store.setFavorite(scopeAgni, g2, true)
+
+        // Canonical directory names preserve the hyphenated grid key and 64-hex hash.
+        assertTrue(File(File(root, scopeA1), GestureSoundboardStore.FILE_NAME).isFile)
+        assertTrue(File(File(root, scopeA2), GestureSoundboardStore.FILE_NAME).isFile)
+
+        val expectedA1Bytes = File(File(root, scopeA1), GestureSoundboardStore.FILE_NAME).length()
+        val expectedA2Bytes = File(File(root, scopeA2), GestureSoundboardStore.FILE_NAME).length()
+        val expectedB1Bytes = File(File(root, scopeB1), GestureSoundboardStore.FILE_NAME).length()
+        val expectedAgniBytes = File(File(root, scopeAgni), GestureSoundboardStore.FILE_NAME).length()
+        val bytesBefore = store.perGridBytesOnDisk()
+        assertEquals(expectedA1Bytes + expectedA2Bytes, bytesBefore[customGridA])
+        assertEquals(expectedB1Bytes, bytesBefore[customGridB])
+        assertEquals(expectedAgniBytes, bytesBefore["agni"])
+
+        // clearAccount removes only the targeted canonical scope.
+        assertTrue(store.clearAccount(scopeA1))
+        assertTrue(store.load(scopeA1).favoriteIds.isEmpty())
+        assertEquals(listOf(g2), store.load(scopeA2).favoriteIds)
+        assertEquals(expectedA2Bytes, store.perGridBytesOnDisk()[customGridA])
+
+        // clearGrid removes remaining customGridA scopes without touching customGridB or agni.
+        assertEquals(1, store.clearGrid(customGridA))
+        assertTrue(store.load(scopeA2).favoriteIds.isEmpty())
+        assertEquals(listOf(g1), store.load(scopeB1).favoriteIds)
+        assertEquals(listOf(g2), store.load(scopeAgni).favoriteIds)
+
+        val bytesAfter = store.perGridBytesOnDisk()
+        assertEquals(null, bytesAfter[customGridA])
+        assertEquals(expectedB1Bytes, bytesAfter[customGridB])
+        assertEquals(expectedAgniBytes, bytesAfter["agni"])
+    }
+
+    @Test
+    fun legacyHashedDirectoryFallsBackOnLoadMigratesOnWriteAndClearsOnClearAccount() {
+        val root = tempFolder.newFolder("soundboard_legacy")
+        val store = GestureSoundboardStore(root)
+
+        val customGrid = GridCacheKey.fromIdentity("legacy_grid", "https://legacy.example.org/login")
+        val canonicalScope = "${customGrid}_${"e".repeat(64)}"
+        val legacyDir = File(root, GridCacheKey.sanitize(canonicalScope))
+        val canonicalDir = File(root, GestureSoundboardStore.sanitizeScope(canonicalScope))
+        assertFalse(legacyDir == canonicalDir)
+
+        val g1 = UUID.randomUUID()
+        val g2 = UUID.randomUUID()
+        val _ = legacyDir.mkdirs()
+        File(legacyDir, GestureSoundboardStore.FILE_NAME).writeText(
+            GestureSoundboardCodec.encode(GestureSoundboardState(favoriteIds = listOf(g1), quickStripVisible = true)),
+            Charsets.UTF_8,
+        )
+
+        // load() falls back to the legacy hashed directory when canonical directory is absent.
+        val loaded = store.load(canonicalScope)
+        assertEquals(listOf(g1), loaded.favoriteIds)
+        assertTrue(loaded.quickStripVisible)
+
+        // Mutating writes to the canonical directory and cleans up the legacy hashed directory.
+        val _ = store.setFavorite(canonicalScope, g2, true)
+        assertTrue(File(canonicalDir, GestureSoundboardStore.FILE_NAME).isFile)
+        assertFalse(legacyDir.exists())
+        assertEquals(listOf(g2, g1), store.load(canonicalScope).favoriteIds)
+
+        // Recreate legacy directory alongside canonical directory; clearAccount removes both.
+        val _ = legacyDir.mkdirs()
+        File(legacyDir, GestureSoundboardStore.FILE_NAME).writeText(
+            GestureSoundboardCodec.encode(GestureSoundboardState(favoriteIds = listOf(g1))),
+            Charsets.UTF_8,
+        )
+        assertTrue(store.clearAccount(canonicalScope))
+        assertFalse(canonicalDir.exists())
+        assertFalse(legacyDir.exists())
+        assertTrue(store.load(canonicalScope).favoriteIds.isEmpty())
     }
 }

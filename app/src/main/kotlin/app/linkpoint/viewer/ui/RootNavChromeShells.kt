@@ -127,6 +127,7 @@ internal fun PolishedGlassShell(
         fontScale = currentEffectiveFontScale(),
     )
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
+    var startRailWidthPx by remember { mutableIntStateOf(0) }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
     val overlayInsets = remember(bottomOverlayInsetDp) {
         PaddingValues(bottom = bottomOverlayInsetDp)
@@ -148,7 +149,9 @@ internal fun PolishedGlassShell(
                 contentColor = chromeFg,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 applySurfaceTreatment = true,
-                modifier = Modifier.testTag("shell_polished_rail"),
+                modifier = Modifier
+                    .onSizeChanged { startRailWidthPx = it.width }
+                    .testTag("shell_polished_rail"),
                 // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -327,21 +330,36 @@ internal fun PolishedGlassShell(
                         }
                     }
                     val snackbarBottomOverlayInset = if (showSoftKeyBar) 0.dp else bottomOverlayInsetDp
-                    val snackbarWindowInsets = safeSnackbarInsets()
+                    val snackbarBookLeadingPaneWidthDp = if (bookLeadingPaneWidthDp != null && compactPolicy.useStartRail) {
+                        (bookLeadingPaneWidthDp - with(density) { startRailWidthPx.toDp() } - chromeRuleWidth).coerceAtLeast(0.dp)
+                    } else {
+                        bookLeadingPaneWidthDp
+                    }
+                    val snackbarHorizontalSides = resolveBookLeadingPaneHorizontalSafeAreaSides(
+                        bookLeadingPaneClamped = snackbarBookLeadingPaneWidthDp != null,
+                        startEdgeCovered = compactPolicy.useStartRail,
+                    )
+                    val baseSnackbarInsets = safeSnackbarInsets()
                         .only(WindowInsetsSides.Bottom)
                         .union(WindowInsets(bottom = snackbarBottomOverlayInset))
-                        .union(safeAreaChromeInsets().only(WindowInsetsSides.Horizontal))
+                    val snackbarWindowInsets = if (snackbarHorizontalSides != null) {
+                        baseSnackbarInsets.union(safeAreaChromeInsets().only(snackbarHorizontalSides))
+                    } else {
+                        baseSnackbarInsets
+                    }
                     LinkpointSnackbarHost(
                         hostState = state.snack,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .then(
-                                if (showSoftKeyBar && showBottomDock) {
-                                    Modifier.padding(bottom = bottomOverlayInsetDp)
-                                } else {
-                                    Modifier
-                                },
-                            ),
+                        modifier = bookLeadingPaneOverlayHost(
+                            bookLeadingPaneWidthDp = snackbarBookLeadingPaneWidthDp,
+                            bookAlignment = Alignment.BottomStart,
+                            defaultAlignment = Alignment.BottomCenter,
+                        ).then(
+                            if (showSoftKeyBar && showBottomDock) {
+                                Modifier.padding(bottom = bottomOverlayInsetDp)
+                            } else {
+                                Modifier
+                            },
+                        ),
                         windowInsets = snackbarWindowInsets,
                     )
                     if (showBottomDock) {

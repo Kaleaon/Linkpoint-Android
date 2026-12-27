@@ -774,6 +774,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">COLLADA 导出暂存</string>
     <string name="settings_cache_shared_exports_label">共享导出文件</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">手势快捷面板</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
     <string name="settings_cache_shared_inbound_shares_label">接收的共享图片</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 交易账本</string>

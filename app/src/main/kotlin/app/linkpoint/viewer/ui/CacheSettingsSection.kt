@@ -698,6 +698,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK ->
         stringResource(R.string.settings_cache_shared_performance_deck_label)
 
+    AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD ->
+        stringResource(R.string.settings_cache_shared_gesture_soundboard_label)
+
     else ->
         contributorId
             .split('_', '-')
