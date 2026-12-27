@@ -17,14 +17,7 @@ class RezAndDeRezUiContractTest {
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
-    private fun readAppSource(relativePath: String): String = listOf(
-        java.io.File(relativePath),
-        java.io.File("app/$relativePath"),
-        java.io.File("app/src/main/kotlin/$relativePath"),
-        java.io.File("src/main/kotlin/$relativePath"),
-        java.io.File("../app/src/main/kotlin/$relativePath"),
-    ).firstOrNull { it.exists() }?.readText()
-        ?: error("readAppSource: cannot resolve $relativePath from ${java.io.File(".").absolutePath}")
+    private fun readAppSource(relativePath: String): String = KotlinPackageSourceLookup.readAppSource(relativePath)
 
     @Test
     fun effectiveAssetTypeUnwrapsObjectLinksForInventoryRezEligibility() {
@@ -81,7 +74,12 @@ class RezAndDeRezUiContractTest {
 
     @Test
     fun inventoryActionBottomSheetExposesRezInWorldForObjectsAndLinks() {
-        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val infoSrc = listOf(
+            "app/linkpoint/viewer/ui/InfoScreens.kt",
+            "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
+            "app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
+            "app/linkpoint/viewer/ui/InventoryItemActionController.kt",
+        ).joinToString("\n", transform = ::readAppSource)
 
         assertTrue(
             "InventoryActionBottomSheet must unwrap AT_LINK via inv.effectiveAssetType(item)",

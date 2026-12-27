@@ -53,6 +53,8 @@ class InventoryRefreshUiTest {
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
+    private fun readAppSource(relativePath: String): String = KotlinPackageSourceLookup.readAppSource(relativePath)
+
     @Test
     fun inventoryScreenToolbarExposesAccessibleManualRefreshForLoadedFolders() {
         // InventoryHeaderAndBreadcrumbs lives in its own file; join it so
@@ -200,7 +202,11 @@ class InventoryRefreshUiTest {
         // FolderRow/ItemRow and InventoryContentListSection live in their own
         // files; join them so the ItemRow attached-status pins below still span
         // the moved blocks.
-        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val infoSrc = listOf(
+            "app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt",
+            "app/linkpoint/viewer/ui/InventoryContentListSection.kt",
+        ).joinToString("\n", transform = ::readAppSource)
 
         assertTrue(
             "InventoryScreen must pass wornAttachmentIds into resolveVisibleEntries",
@@ -241,7 +247,12 @@ class InventoryRefreshUiTest {
         // InventoryHeaderAndBreadcrumbs, InventoryModalsHost, and
         // InventorySearchAndStatusSection live in their own files; join them so
         // the tab-context pins below still span the moved blocks.
-        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val infoSrc = listOf(
+            "app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt",
+            "app/linkpoint/viewer/ui/InventoryModalsHost.kt",
+            "app/linkpoint/viewer/ui/InventorySearchAndStatusSection.kt",
+        ).joinToString("\n", transform = ::readAppSource)
 
         assertTrue(
             "InventoryScreen must compute tabContext via InventoryActionLogic.resolveTabFolderContext",
