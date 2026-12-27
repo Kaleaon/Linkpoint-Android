@@ -993,6 +993,7 @@ jobs:
             RATCHET_ENABLED="$(python3 tools/ci/device_baseline_ratchet.py tools/ci/device_baseline_ratchet.json tools/ci/macrobenchmark_baseline_physical.json physicalMacrobenchmarkFailOnNew)"
             if [ "$RATCHET_ENABLED" = "1" ]; then
               BENCHMARK_ARGS+=(--fail-on-new)
+              BENCHMARK_ARGS+=(--fail-on-new-renderer-traces)
             fi
           fi
           python3 tools/ci/report_junit.py \

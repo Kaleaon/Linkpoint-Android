@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberLcarsWorldBadgeReservedWidth
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 
 internal val LCARS_RAIL_MERGED_BADGE_HEIGHT: Dp = 20.dp
@@ -388,6 +389,7 @@ internal fun LcarsSplitFrameShell(
                                                 alternate = cs.scrim,
                                                 minRatio = look.textFloor,
                                             )
+                                        val hasActiveBorder = active && blockColors.borderColor != Color.Unspecified && blockColors.borderColor.alpha > 0f
                                         Column(
                                             modifier =
                                             itemModifier
@@ -395,6 +397,7 @@ internal fun LcarsSplitFrameShell(
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .clip(navShape)
                                                 .background(pillBg)
+                                                .then(if (hasActiveBorder) Modifier.themedBorder(border = look.borderStroke(color = blockColors.borderColor, width = look.emphasisBorderWidth(), enforceContrast = false), shape = navShape, enforceContrast = false) else Modifier)
                                                 .shellTabSelectable(
                                                     selected = active,
                                                     shape = navShape,
@@ -404,6 +407,16 @@ internal fun LcarsSplitFrameShell(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center,
                                         ) {
+                                            if (active) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(24.dp)
+                                                        .height(3.dp)
+                                                        .clip(look.badgeShape)
+                                                        .background(pillFg)
+                                                        .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),
+                                                )
+                                            }
                                             ShellBadgedTabIcon(
                                                 destination = dest,
                                                 badgeCount = badgeCount,
@@ -414,7 +427,7 @@ internal fun LcarsSplitFrameShell(
                                             Text(
                                                 text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                                 color = pillFg,
                                                 maxLines = 1,
                                                 softWrap = false,
@@ -802,7 +815,8 @@ internal fun LcarsSplitFrameShell(
                                         resolvedPrimaryHeight < 54.dp -> 2.dp
                                         else -> 5.dp
                                     }
-                                    Column(
+                                    val hasActiveBorder = active && blockColors.borderColor != Color.Unspecified && blockColors.borderColor.alpha > 0f
+                                    Row(
                                         modifier =
                                         Modifier
                                             .fillMaxWidth()
@@ -815,6 +829,7 @@ internal fun LcarsSplitFrameShell(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(bg)
+                                            .then(if (hasActiveBorder) Modifier.themedBorder(border = look.borderStroke(color = blockColors.borderColor, width = look.emphasisBorderWidth(), enforceContrast = false), shape = navShape, enforceContrast = false) else Modifier)
                                             .shellTabSelectable(
                                                 selected = active,
                                                 shape = navShape,
@@ -823,71 +838,89 @@ internal fun LcarsSplitFrameShell(
                                             .shellChatDropTarget(state, dest, navShape)
                                             .padding(horizontal = itemHorizontalPadding, vertical = itemVerticalPadding)
                                             .testTag("nav_tab_${dest.testTagKey}"),
-                                        horizontalAlignment = Alignment.End,
-                                        verticalArrangement = if (isCompactSingleRow) Arrangement.Center else Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(if (isSlimRail) 2.dp else 4.dp),
                                     ) {
-                                        if (isCompactSingleRow) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.End),
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
-                                                ShellTabBadge(
-                                                    count = badgeCount,
-                                                    destination = dest,
-                                                    active = active,
-                                                )
-                                                Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
+                                        if (active) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(if (isSlimRail) 3.dp else 4.dp)
+                                                    .height(if (isCompactSingleRow) 18.dp else 26.dp)
+                                                    .clip(look.badgeShape)
+                                                    .background(fg)
+                                                    .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),
+                                            )
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = (resolvedPrimaryHeight - itemVerticalPadding * 2).coerceAtLeast(0.dp)),
+                                            horizontalAlignment = Alignment.End,
+                                            verticalArrangement = if (isCompactSingleRow) Arrangement.Center else Arrangement.SpaceBetween,
+                                        ) {
+                                            if (isCompactSingleRow) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.End),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    ShellTabBadge(
+                                                        count = badgeCount,
+                                                        destination = dest,
+                                                        active = active,
+                                                    )
+                                                    Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
+                                                    Text(
+                                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                        letterSpacing = lcars.slimRailLabelLetterSpacing,
+                                                        color = fg,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
+                                                    )
+                                                }
+                                            } else {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                                ) {
+                                                    ShellTabBadge(
+                                                        count = badgeCount,
+                                                        destination = dest,
+                                                        active = active,
+                                                    )
+                                                    Text(
+                                                        text = code,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        letterSpacing = if (isSlimRail) lcars.slimRailLabelLetterSpacing else MaterialTheme.typography.labelSmall.letterSpacing,
+                                                        color = codeColor,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier
+                                                            .weight(1f, fill = false)
+                                                            .testTag("lcars_rail_code_${dest.testTagKey}")
+                                                            .clearAndSetSemantics {},
+                                                    )
+                                                    Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
+                                                }
                                                 Text(
                                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    letterSpacing = lcars.slimRailLabelLetterSpacing,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                    letterSpacing = labelLetterSpacing,
                                                     color = fg,
+                                                    textAlign = TextAlign.End,
                                                     maxLines = 1,
                                                     softWrap = false,
                                                     overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false),
+                                                    modifier = Modifier.fillMaxWidth(),
                                                 )
                                             }
-                                        } else {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                            ) {
-                                                ShellTabBadge(
-                                                    count = badgeCount,
-                                                    destination = dest,
-                                                    active = active,
-                                                )
-                                                Text(
-                                                    text = code,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    letterSpacing = if (isSlimRail) lcars.slimRailLabelLetterSpacing else MaterialTheme.typography.labelSmall.letterSpacing,
-                                                    color = codeColor,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier
-                                                        .weight(1f, fill = false)
-                                                        .testTag("lcars_rail_code_${dest.testTagKey}")
-                                                        .clearAndSetSemantics {},
-                                                )
-                                                Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
-                                            }
-                                            Text(
-                                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = labelLetterSpacing,
-                                                color = fg,
-                                                textAlign = TextAlign.End,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
                                         }
                                     }
                                     if (isPrimaryActive && resolvedRailSubViews != null) {

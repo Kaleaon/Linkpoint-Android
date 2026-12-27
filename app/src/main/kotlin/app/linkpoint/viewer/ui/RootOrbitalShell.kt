@@ -696,16 +696,13 @@ internal fun OrbitalHudShell(
         val dockCoversLeadingPaneOnly = state.isSplitCockpitOpen &&
             state.splitMode == SplitCockpitMode.BOOK &&
             bookDockWidthDp != null
-        var coveredSafeAreaSides: WindowInsetsSides? = null
-        if (topOverlayInsetDp > 0.dp && !canopyCoversLeadingPaneOnly) {
-            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
-        }
-        if (bottomInset > 0.dp && !dockCoversLeadingPaneOnly) {
-            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
-        }
-        if (startInset > 0.dp) {
-            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
-        }
+        val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
+            hasTopOverlayInset = topOverlayInsetDp > 0.dp,
+            hasBottomOverlayInset = bottomInset > 0.dp,
+            hasStartOverlayInset = startInset > 0.dp,
+            topCoversLeadingPaneOnly = canopyCoversLeadingPaneOnly,
+            bottomCoversLeadingPaneOnly = dockCoversLeadingPaneOnly,
+        )
         val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
         Box(Modifier.fillMaxSize()) {
             Box(
@@ -831,7 +828,7 @@ internal fun OrbitalHudShell(
     } else {
         Row(Modifier.fillMaxSize().background(cs.background)) {
             if (compactPolicy.useStartRail) {
-                orbitalRail(Modifier)
+                orbitalRail(Modifier.onSizeChanged { startRailWidthPx = it.width })
             }
 
             ShellScaffoldFrame(
@@ -839,14 +836,28 @@ internal fun OrbitalHudShell(
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
                 topBar = {
-                    val canopyBookModifier = if (bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail) {
-                        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                    val nonWorldStartRailWidthDp = if (compactPolicy.useStartRail) {
+                        if (startRailWidthPx > 0) {
+                            with(density) { startRailWidthPx.toDp() }
+                        } else {
+                            adaptiveRailWidth + panelGap
+                        }
+                    } else {
+                        0.dp
+                    }
+                    val canopyBookMaxWidthDp = resolveBookLeadingPaneCanopyMaxWidth(
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        useStartRail = compactPolicy.useStartRail,
+                        startRailWidthDp = nonWorldStartRailWidthDp,
+                    )
+                    val canopyBookModifier = if (canopyBookMaxWidthDp != null) {
+                        Modifier.widthIn(max = canopyBookMaxWidthDp)
                     } else {
                         Modifier
                     }
                     val nonWorldReservedLeadingWidthDp = when {
-                        bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail -> {
-                            val usableCanopyWidthDp = (bookLeadingPaneWidthDp - panelGap * 2).coerceAtLeast(0.dp)
+                        canopyBookMaxWidthDp != null -> {
+                            val usableCanopyWidthDp = (canopyBookMaxWidthDp - panelGap * 2).coerceAtLeast(0.dp)
                             (windowWidthDp - usableCanopyWidthDp).coerceAtLeast(0.dp)
                         }
 
@@ -860,10 +871,13 @@ internal fun OrbitalHudShell(
                                 Modifier
                                     .then(
                                         when {
+                                            compactPolicy.useStartRail && canopyBookMaxWidthDp != null ->
+                                                Modifier.safeAreaChromePadding(WindowInsetsSides.Top)
+
                                             compactPolicy.useStartRail ->
                                                 Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
 
-                                            bookLeadingPaneWidthDp != null ->
+                                            canopyBookMaxWidthDp != null ->
                                                 Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
 
                                             else -> Modifier.safeTopBarPadding()

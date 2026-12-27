@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.SnackbarHostState
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,13 +25,7 @@ import java.io.File
  *    authoritative simulator `ParcelProperties` updates instead of optimistic mutation.
  */
 class DestructiveActionGuardsTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun readCoreSource(relPath: String): String {
         val candidates = listOf(File(relPath), File("..", relPath), File("core", relPath), File("../core", relPath))
@@ -85,10 +80,7 @@ class DestructiveActionGuardsTest {
 
     @Test
     fun irreversibleServerSessionAndCacheActionsUseConfirmDestructiveDialog() {
-        val root = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt",
-        ).joinToString("\n", transform = ::readAppSource)
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "Root.kt must provide LocalSnackbarHostState",
             root.contains("LocalSnackbarHostState provides snack"),
@@ -99,7 +91,7 @@ class DestructiveActionGuardsTest {
         )
         assertTrue("Root.kt must use LinkpointSnackbarHost", root.contains("LinkpointSnackbarHost(snack)"))
 
-        val worldActionSheet = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val worldActionSheet = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "WorldActionSheet delete must use ConfirmDestructiveDialog",
             worldActionSheet.contains("deleteObject") && worldActionSheet.contains("ConfirmDestructiveDialog("),
@@ -122,15 +114,15 @@ class DestructiveActionGuardsTest {
             Regex("""ConfirmDestructiveDialog\(""").findAll(worldActionSheet).count(),
         )
 
-        val buildStudio = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSections.kt")
+        val buildStudio = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "BuildStudioSheet delete must use ConfirmDestructiveDialog",
             buildStudio.contains("deleteObject") && buildStudio.contains("ConfirmDestructiveDialog("),
         )
 
-        val parcelAdmin = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt")
+        val parcelAdmin = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "ParcelAdminScreen must gate returnParcelObjects behind ConfirmDestructiveDialog",
             parcelAdmin.contains("returnParcelObjects") && parcelAdmin.contains("ConfirmDestructiveDialog("),
@@ -140,89 +132,89 @@ class DestructiveActionGuardsTest {
             parcelAdmin.contains("parcel_return_others") && parcelAdmin.contains("parcel_return_group"),
         )
 
-        val cacheSettings = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt")
+        val cacheSettings = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "CacheSettingsSection must confirm cache-root switch and clears",
             cacheSettings.contains("setCacheLocationExternal") && cacheSettings.contains("clearAllCaches") &&
                 cacheSettings.contains("ConfirmDestructiveDialog("),
         )
 
-        val soundScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt")
+        val soundScreen = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "SoundScreen must confirm audio cache bucket clears",
             soundScreen.contains("clearCacheBucket") && soundScreen.contains("ConfirmDestructiveDialog("),
         )
 
-        val bugReportUi = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
+        val bugReportUi = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "BugReportUi must confirm MobileMaterialCompiler.clearCache",
             bugReportUi.contains("MobileMaterialCompiler.clearCache") &&
                 bugReportUi.contains("ConfirmDestructiveDialog("),
         )
 
-        val worldAo = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt")
+        val worldAo = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "WorldAoDrawer must confirm deleteAoSet",
             "deleteAoSet" in worldAo && "ConfirmDestructiveDialog(" in worldAo,
         )
 
-        val roleplayStudio = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt")
+        val roleplayStudio = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "RoleplayStudioUi must confirm deleteRoleplayPersona",
             "deleteRoleplayPersona" in roleplayStudio && "ConfirmDestructiveDialog(" in roleplayStudio,
         )
 
-        val mcp = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt")
+        val mcp = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "McpControlCenterScreen must confirm rotate token and clear audit log",
             mcp.contains("rotateMcpBearerToken") && mcp.contains("clearMcpAuditLog") &&
                 mcp.contains("ConfirmDestructiveDialog("),
         )
 
-        val presenceLogs = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt")
+        val presenceLogs = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "PresenceAndLogsUi must confirm removeSavedAccount",
             presenceLogs.contains("removeSavedAccount") && presenceLogs.contains("ConfirmDestructiveDialog("),
         )
 
-        val poser = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt")
+        val poser = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("PoserDrawer must confirm custom pose deletion", poser.contains("ConfirmDestructiveDialog("))
     }
 
     @Test
     fun localResetsProvideUndoSnackbarWith48dpActionTarget() {
-        val undoComponent = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/UndoSnackbar.kt")
+        val undoComponent = loadPackage("app", "app.linkpoint.viewer.ui.components")
         assertTrue(
             "LinkpointSnackbarHost must enforce 48dp touch height on Undo action",
             undoComponent.contains("minHeight = 48.dp") && undoComponent.contains("undo_snackbar_action"),
         )
 
-        val moreScreens = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ContactsScreen.kt")
+        val moreScreens = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "ContactsScreen deleteContact must use showUndoSnackbar",
             moreScreens.contains("showUndoSnackbar") && moreScreens.contains("saveContact(removed)"),
         )
 
-        val bugReportUi = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
+        val bugReportUi = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "BugReportUi clearAll must stage and restore via showUndoSnackbar",
             bugReportUi.contains("clearAllForUndoAsync()") && bugReportUi.contains("restoreClearedReportsAsync(handle)") &&
                 bugReportUi.contains("showUndoSnackbar"),
         )
 
-        val controls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt")
+        val controls = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "ControlsSettingsScreen must undo Clear Pad and Reset Defaults",
             controls.contains("showUndoSnackbar") && controls.contains("InputConfig.DEFAULT"),
         )
 
-        val outfits = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
+        val outfits = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "OutfitsAppearanceScreen shape reset must use showUndoSnackbar",
             outfits.contains("showUndoSnackbar") && outfits.contains("onResetNeutral("),
         )
 
-        val poser = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt")
+        val poser = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "PoserDrawer Reset All must use showUndoSnackbar and restoreAvatarPose",
             poser.contains("showUndoSnackbar") && poser.contains("restoreAvatarPose"),
@@ -231,7 +223,7 @@ class DestructiveActionGuardsTest {
 
     @Test
     fun parcelAdminGatesEditsOnCanManageParcelAndAwaitsSimulatorSync() {
-        val parcelAdmin = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt")
+        val parcelAdmin = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "ParcelAdminScreen must compute canManage via host.session.canManageParcel",
             parcelAdmin.contains("host.session.canManageParcel("),

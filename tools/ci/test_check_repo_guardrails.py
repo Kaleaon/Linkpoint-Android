@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import parallel_unittest  # noqa: E402
+import report_benchmarks  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -2267,7 +2268,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path2 = fixture2 / ".github/workflows/reusable-sensitive-path-gate.yml"
         content2 = workflow_path2.read_text(encoding="utf-8")
-        gate_cmd = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${{ github.event_name }}"'
+        gate_cmd = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${GITHUB_EVENT_NAME}"'
         self.assertIn(gate_cmd, content2)
         workflow_path2.write_text(content2.replace(gate_cmd, 'run: echo "bypassed"', 1), encoding="utf-8")
 
@@ -6456,6 +6457,127 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
         self.assertNotIn("STRICT_BASELINE_PROFILE", summary_file.read_text(encoding="utf-8"))
 
+    def test_promotion_readiness_warns_on_uncalibrated_renderer_traces_and_missing_startup_profile_until_locked(
+        self,
+    ) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        summary_file = fixture / "step_summary.md"
+        summary_file.write_text("", encoding="utf-8")
+
+        # 1) Uncalibrated baselines + missing startup-prof.txt emit explicit non-blocking CI warnings.
+        res_uncal = self._run_guardrails(
+            fixture,
+            env_overrides={"GITHUB_STEP_SUMMARY": str(summary_file)},
+        )
+        self.assertEqual(res_uncal.returncode, 0, msg=res_uncal.stderr)
+        self.assertIn("::warning title=Promotion readiness (emulator-macrobenchmark)::", res_uncal.stdout)
+        self.assertIn("::warning title=Promotion readiness (physical-macrobenchmark)::", res_uncal.stdout)
+        self.assertIn("::warning title=Promotion readiness (profile)::", res_uncal.stdout)
+        summary_uncal = summary_file.read_text(encoding="utf-8")
+        self.assertIn("Promotion readiness warning (`emulator-macrobenchmark`)", summary_uncal)
+        self.assertIn("Promotion readiness warning (`physical-macrobenchmark`)", summary_uncal)
+        self.assertIn("Promotion readiness warning (`profile`)", summary_uncal)
+
+        # 2) Locking profile scope (concrete baseline-prof + startup-prof + STRICT_BASELINE_PROFILE=1)
+        #    clears only the profile promotion-readiness warning.
+        (fixture / "app/src/main/baseline-prof.txt").write_text(
+            "Lapp/linkpoint/viewer/ConcreteClass;->run()V\n", encoding="utf-8"
+        )
+        (fixture / "app/src/main/startup-prof.txt").write_text(
+            "Lapp/linkpoint/viewer/MainActivity;->onCreate(Landroid/os/Bundle;)V\n",
+            encoding="utf-8",
+        )
+        summary_file.write_text("", encoding="utf-8")
+        res_profile_locked = self._run_guardrails(
+            fixture,
+            env_overrides={
+                "STRICT_BASELINE_PROFILE": "1",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            },
+        )
+        self.assertEqual(res_profile_locked.returncode, 0, msg=res_profile_locked.stderr)
+        self.assertNotIn("::warning title=Promotion readiness (profile)::", res_profile_locked.stdout)
+        self.assertIn("::warning title=Promotion readiness (emulator-macrobenchmark)::", res_profile_locked.stdout)
+        self.assertIn("::warning title=Promotion readiness (physical-macrobenchmark)::", res_profile_locked.stdout)
+
+        # Helper to add valid provenance + all required renderer trace entries to a macrobenchmark baseline.
+        def _calibrate_macrobenchmark_baseline(path: Path, workflow_name: str) -> None:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            benchmarks = data["benchmarks"]
+            viewport_cases: list[tuple[str, str, str]] = []
+            seen: set[tuple[str, str]] = set()
+            for key, entry in list(benchmarks.items()):
+                suite = str(entry.get("suite") or key.split("::", 1)[0])
+                metric = str(entry.get("metric") or key.split("::", 1)[1])
+                case_name = metric.split(".", 1)[0]
+                if case_name.startswith("viewport") and (suite, case_name) not in seen:
+                    seen.add((suite, case_name))
+                    viewport_cases.append((suite, case_name, str(entry.get("tier") or "pr")))
+            for suite, case_name, tier in viewport_cases:
+                for trace_metric in (
+                    "rendererFrameDurationMs",
+                    "rendererRenderDurationMs",
+                    "rendererGpuSubmitSwapDurationMs",
+                ):
+                    for pct, median_val in (("P50", 10.0), ("P95", 13.0), ("P99", 15.0)):
+                        k = f"{suite}::{case_name}.{trace_metric}.{pct}"
+                        benchmarks[k] = {
+                            "suite": suite,
+                            "metric": f"{case_name}.{trace_metric}.{pct}",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": median_val,
+                            "p95": median_val * 1.15,
+                            "tier": tier,
+                        }
+            data["commit"] = {
+                "sha": "a" * 40,
+                "ref": "refs/heads/main",
+                "workflow": workflow_name,
+                "runId": "987654321",
+                "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(benchmarks),
+            }
+            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        # 3) Locking emulator macrobenchmark clears emulator warning while physical warning remains.
+        _calibrate_macrobenchmark_baseline(
+            fixture / "tools/ci/macrobenchmark_baseline.json",
+            "Macrobenchmark Baseline Refresh",
+        )
+        summary_file.write_text("", encoding="utf-8")
+        res_emu_locked = self._run_guardrails(
+            fixture,
+            env_overrides={
+                "STRICT_BASELINE_PROFILE": "1",
+                "EMULATOR_MACROBENCHMARK_STRICT": "1",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            },
+        )
+        self.assertEqual(res_emu_locked.returncode, 0, msg=res_emu_locked.stderr)
+        self.assertNotIn("::warning title=Promotion readiness (emulator-macrobenchmark)::", res_emu_locked.stdout)
+        self.assertNotIn("::warning title=Promotion readiness (profile)::", res_emu_locked.stdout)
+        self.assertIn("::warning title=Promotion readiness (physical-macrobenchmark)::", res_emu_locked.stdout)
+
+        # 4) Locking physical macrobenchmark clears all three promotion-readiness warnings.
+        _calibrate_macrobenchmark_baseline(
+            fixture / "tools/ci/macrobenchmark_baseline_physical.json",
+            "Physical Device Lab",
+        )
+        summary_file.write_text("", encoding="utf-8")
+        res_all_locked = self._run_guardrails(
+            fixture,
+            env_overrides={
+                "STRICT_BASELINE_PROFILE": "1",
+                "EMULATOR_MACROBENCHMARK_STRICT": "1",
+                "PHYSICAL_MACROBENCHMARK_STRICT": "1",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            },
+        )
+        self.assertEqual(res_all_locked.returncode, 0, msg=res_all_locked.stderr)
+        self.assertNotIn("::warning title=Promotion readiness (", res_all_locked.stdout)
+        self.assertNotIn("Promotion readiness warning (", summary_file.read_text(encoding="utf-8"))
+
     def test_fails_when_pss_soak_or_thermal_baseline_drifts_from_refresh_workflow(self) -> None:
         cases = (
             ("tools/ci/pss_soak_baseline.json", '"hardThresholdPct": 50.0', '"hardThresholdPct": 99.0'),
@@ -7105,6 +7227,69 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             self.assertIn(
                 "physical-device-lab.yml (job build-benchmark-apks): build job must upload Gradle build logs on failure()",
                 result.stderr,
+            )
+
+    def test_rejects_expression_interpolation_in_workflow_and_composite_run_blocks(self) -> None:
+        with self.subTest(case="workflow run block interpolation fails"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            content = workflow.read_text(encoding="utf-8")
+            target = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${GITHUB_EVENT_NAME}"'
+            self.assertIn(target, content)
+            workflow.write_text(
+                content.replace(
+                    target,
+                    'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${{ github.event_name }}"',
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/workflows/reusable-sensitive-path-gate.yml (job sensitive-path-gate, "Verify sensitive pull request review approval"): run: block must not interpolate ${{ ... }} expressions directly',
+                result.stderr,
+            )
+
+        with self.subTest(case="composite action run block interpolation fails"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            action = fixture / ".github/actions/setup-filament-matc/action.yml"
+            content = action.read_text(encoding="utf-8")
+            target = 'run: echo "MATC=${MATC_DIR}/filament/bin/matc" >> "$GITHUB_ENV"'
+            self.assertIn(target, content)
+            action.write_text(
+                content.replace(
+                    target,
+                    'run: echo "MATC=${{ steps.filament-matc.outputs.dir }}/filament/bin/matc" >> "$GITHUB_ENV"',
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/actions/setup-filament-matc/action.yml (composite, "Export MATC to GITHUB_ENV"): run: block must not interpolate ${{ ... }} expressions directly',
+                result.stderr,
+            )
+
+        with self.subTest(case="env, if, with, and YAML comments with expressions pass"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            content = workflow.read_text(encoding="utf-8")
+            extra_step = (
+                "\n      # Comment mentioning ${{ github.event_name }} is ignored by YAML parsing\n"
+                "      - name: Safe env expression step\n"
+                "        if: ${{ github.event_name != '' }}\n"
+                "        env:\n"
+                "          SAFE_EVENT: ${{ github.event_name }}\n"
+                '        run: echo "event=${SAFE_EVENT}"\n'
+            )
+            workflow.write_text(content + extra_step, encoding="utf-8")
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Safe env/if/comment expressions should pass.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
 
     def test_fails_when_refresh_steps_or_docs_omit_jvm_compile_test_tasks(self) -> None:

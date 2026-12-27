@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -20,8 +21,7 @@ class ChatLinkRenderingTest {
 
     @Test
     fun chatScreenWorldChatBarAndRootWireClickableLinksAndChatUnreadState() {
-        val chatSrc = listOf("ui/ChatScreen.kt", "ui/ConferenceConversation.kt")
-            .joinToString("\n") { File(viewerDir(), it).readText() }
+        val chatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val worldChatSrc = File(viewerDir(), "ui/WorldChatBar.kt").readText()
         val rootSrc = listOf("ui/Root.kt", "ui/RootHeaderActions.kt")
             .joinToString("\n") { File(viewerDir(), it).readText() }

@@ -2961,6 +2961,7 @@ internal fun ShellHeaderRow(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
     titleText: String = state.title,
+    titleContentDescription: String? = null,
     titleSemanticText: String? = null,
     subtitleText: String = state.subtitle,
     titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
@@ -3024,6 +3025,7 @@ internal fun ShellHeaderRow(
                 fontWeight = titleFontWeight,
                 letterSpacing = titleLetterSpacing,
                 textAlign = titleTextAlign,
+                contentDescription = titleContentDescription,
                 semanticText = titleSemanticText,
             )
             if (!compactHeight && subtitleText.isNotBlank()) {

@@ -294,7 +294,11 @@ internal fun PolishedGlassShell(
                 } else {
                     pad
                 }
-                val consumeBottomSafeArea = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp
+                val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
+                    hasBottomOverlayInset = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp,
+                    bottomCoversLeadingPaneOnly = bookDockWidthDp != null,
+                )
+                val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
                 val hasFloatingBottomDockPreIme = !compactPolicy.hideBottomBar && !keypadActive
                 val effectiveBottomChromeHeightDp = if (hasFloatingBottomDockPreIme) {
                     0.dp
@@ -311,10 +315,8 @@ internal fun PolishedGlassShell(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(
-                                    if (consumeBottomSafeArea) {
-                                        Modifier.consumeWindowInsets(
-                                            safeAreaChromeInsets().only(WindowInsetsSides.Bottom),
-                                        )
+                                    if (coveredSafeAreaInsets != null) {
+                                        Modifier.consumeWindowInsets(coveredSafeAreaInsets)
                                     } else {
                                         Modifier
                                     },
@@ -581,6 +583,7 @@ internal fun TerminalWireframeShell(
                             } else {
                                 "[ ${state.title} ]"
                             },
+                            titleContentDescription = state.title,
                             subtitleText =
                             if (state.subtitle.isNotBlank()) {
                                 stringResource(R.string.shell_root_uid, state.subtitle.uppercase())
