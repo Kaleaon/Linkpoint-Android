@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.ui.components.resolveTabletopSnackbarPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -479,5 +481,166 @@ class HingeSafeOverlayPaneTest {
         assertFalse(flatPlacement.useUpperPane)
         assertEquals(300, flatPlacement.bottomPaddingPx)
         assertEquals(0, flatPlacement.consumedBottomInsetPx)
+    }
+
+    @Test
+    fun bookPostureLeadingAndTrailingAnchorsMirrorCleanlyAcrossLtrAndRtl() {
+        val physicalHinge = HingeBoundsPx(left = 860, top = 0, right = 940, bottom = 2200)
+        val book = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = physicalHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+
+        val leadingLtr = resolveHingeSafeOverlayPane(
+            posture = book,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+            layoutDirection = LayoutDirection.Ltr,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        assertTrue(leadingLtr.isConstrained)
+        assertEquals(DevicePostureKind.BOOK, leadingLtr.postureKind)
+        assertEquals(0f, leadingLtr.leftPx, 0.01f)
+        assertEquals(860f, leadingLtr.widthPx, 0.01f)
+        assertTrue(leadingLtr.rightPx <= physicalHinge.left)
+
+        val leadingRtl = resolveHingeSafeOverlayPane(
+            posture = book,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+            layoutDirection = LayoutDirection.Rtl,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        assertTrue(leadingRtl.isConstrained)
+        assertEquals(DevicePostureKind.BOOK, leadingRtl.postureKind)
+        assertEquals(940f, leadingRtl.leftPx, 0.01f)
+        assertEquals(860f, leadingRtl.widthPx, 0.01f)
+        assertTrue(leadingRtl.leftPx >= physicalHinge.right)
+
+        val trailingLtr = resolveHingeSafeOverlayPane(
+            posture = book,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+            layoutDirection = LayoutDirection.Ltr,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(940f, trailingLtr.leftPx, 0.01f)
+        assertEquals(860f, trailingLtr.widthPx, 0.01f)
+
+        val trailingRtl = resolveHingeSafeOverlayPane(
+            posture = book,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+            layoutDirection = LayoutDirection.Rtl,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(0f, trailingRtl.leftPx, 0.01f)
+        assertEquals(860f, trailingRtl.widthPx, 0.01f)
+    }
+
+    @Test
+    fun horizontalAnchorPreservesTabletopAndFlatPaneBehavior() {
+        val horizontalHinge = HingeBoundsPx(left = 0, top = 1060, right = 1800, bottom = 1140)
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = horizontalHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+
+        val tabletopLeadingTop = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        val tabletopTrailingTop = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(tabletopTrailingTop, tabletopLeadingTop)
+        assertEquals(0f, tabletopLeadingTop.topPx, 0.01f)
+        assertEquals(1060f, tabletopLeadingTop.heightPx, 0.01f)
+
+        val flatLeading = resolveHingeSafeOverlayPane(
+            posture = WindowPostureState.FLAT,
+            containerWidthPx = 1080f,
+            containerHeightPx = 2400f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+            density = 3f,
+        )
+        assertFalse(flatLeading.isConstrained)
+        assertEquals(1080f, flatLeading.widthPx, 0.01f)
+        assertEquals(2400f, flatLeading.heightPx, 0.01f)
+    }
+
+    @Test
+    fun resolveWorldHudClusterHingePolicyCoversAllClustersAndThumbstickMirroring() {
+        val topLeading = listOf(
+            Hud2dClusterId.TOP_ESSENTIALS to Alignment.TopStart,
+            Hud2dClusterId.PERF_LAG to Alignment.TopStart,
+        )
+        for ((clusterId, alignment) in topLeading) {
+            val policy = resolveWorldHudClusterHingePolicy(clusterId, alignment)
+            assertEquals(clusterId.name, HingeSafeOverlayVerticalAnchor.TOP, policy.verticalAnchor)
+            assertEquals(clusterId.name, HingeSafeOverlayHorizontalAnchor.LEADING, policy.horizontalAnchor)
+        }
+
+        val topTrailing = listOf(
+            Hud2dClusterId.MINIMAP to Alignment.TopEnd,
+            Hud2dClusterId.HOP_ITINERARY to Alignment.TopCenter,
+        )
+        for ((clusterId, alignment) in topTrailing) {
+            val policy = resolveWorldHudClusterHingePolicy(clusterId, alignment)
+            assertEquals(clusterId.name, HingeSafeOverlayVerticalAnchor.TOP, policy.verticalAnchor)
+            assertEquals(clusterId.name, HingeSafeOverlayHorizontalAnchor.TRAILING, policy.horizontalAnchor)
+        }
+
+        val bottomTrailing = listOf(
+            Hud2dClusterId.DESKTOP_CAMERA_HUD to Alignment.BottomEnd,
+            Hud2dClusterId.MACRO_STRIP to Alignment.BottomCenter,
+            Hud2dClusterId.VOICE_CAPTIONS to Alignment.BottomCenter,
+            Hud2dClusterId.CHAT_BAR to Alignment.BottomCenter,
+        )
+        for ((clusterId, alignment) in bottomTrailing) {
+            val policy = resolveWorldHudClusterHingePolicy(clusterId, alignment)
+            assertEquals(clusterId.name, HingeSafeOverlayVerticalAnchor.BOTTOM, policy.verticalAnchor)
+            assertEquals(clusterId.name, HingeSafeOverlayHorizontalAnchor.TRAILING, policy.horizontalAnchor)
+        }
+
+        val movementStart = resolveWorldHudClusterHingePolicy(Hud2dClusterId.MOVEMENT_PAD, Alignment.BottomStart)
+        val movementEnd = resolveWorldHudClusterHingePolicy(Hud2dClusterId.MOVEMENT_PAD, Alignment.BottomEnd)
+        val actionStart = resolveWorldHudClusterHingePolicy(Hud2dClusterId.ACTION_CLUSTER, Alignment.BottomStart)
+        val actionEnd = resolveWorldHudClusterHingePolicy(Hud2dClusterId.ACTION_CLUSTER, Alignment.BottomEnd)
+
+        assertEquals(HingeSafeOverlayVerticalAnchor.BOTTOM, movementStart.verticalAnchor)
+        assertEquals(HingeSafeOverlayHorizontalAnchor.LEADING, movementStart.horizontalAnchor)
+        assertEquals(HingeSafeOverlayHorizontalAnchor.TRAILING, movementEnd.horizontalAnchor)
+        assertEquals(HingeSafeOverlayVerticalAnchor.BOTTOM, actionStart.verticalAnchor)
+        assertEquals(HingeSafeOverlayHorizontalAnchor.LEADING, actionStart.horizontalAnchor)
+        assertEquals(HingeSafeOverlayHorizontalAnchor.TRAILING, actionEnd.horizontalAnchor)
     }
 }
