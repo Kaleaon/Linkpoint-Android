@@ -4663,6 +4663,7 @@
     <string name="world_sound_radar_open_mixer">믹서 열기</string>
     <string name="world_sound_radar_popover_close_cd">빠른 사운드 제어 닫기</string>
     <string name="world_sound_radar_popover_hint">세션 오디오 전용 · 바깥쪽을 탭하여 닫기</string>
+    <string name="world_sound_radar_unknown_speaker">아바타 %1$s</string>
     <string name="world_sound_recent_tracks_clear">기록 지우기</string>
     <string name="world_sound_recent_tracks_clear_message">이 기기에 저장된 모든 곡 기록이 삭제됩니다.</string>
     <string name="world_sound_recent_tracks_clear_title">최근 트랙을 지울까요?</string>

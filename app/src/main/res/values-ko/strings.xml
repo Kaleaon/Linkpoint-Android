@@ -1700,6 +1700,7 @@
     <string name="notecard_loading">노트카드 불러오는 중…</string>
     <string name="notif_channel_radar_alerts_desc">Linkpoint가 백그라운드에 있을 때 레이더가 감지한 아바타 출입 알림</string>
     <string name="notif_channel_radar_alerts_name">레이더 감지 알림</string>
+    <string name="notification_external_web_link">외부 웹 링크</string>
     <string name="notification_web_link_in_chat">채팅의 웹 링크</string>
     <string name="offline_grid_account_setup_btn">계정 설정</string>
     <string name="offline_grid_accounts_empty">생성된 로컬 거주민 계정이 아직 없습니다.</string>

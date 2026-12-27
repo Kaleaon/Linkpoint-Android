@@ -5021,6 +5021,7 @@
     <string name="world_sound_radar_open_mixer">Apri mixer</string>
     <string name="world_sound_radar_popover_close_cd">Chiudi controlli rapidi audio</string>
     <string name="world_sound_radar_popover_hint">Solo audio di sessione · Tocca fuori per chiudere</string>
+    <string name="world_sound_radar_unknown_speaker">Avatar %1$s</string>
     <string name="world_sound_recent_tracks_clear">Cancella cronologia</string>
     <string name="world_sound_recent_tracks_clear_message">Questa azione rimuove tutta la cronologia dei brani salvata su questo dispositivo.</string>
     <string name="world_sound_recent_tracks_clear_title">Cancellare i brani recenti?</string>

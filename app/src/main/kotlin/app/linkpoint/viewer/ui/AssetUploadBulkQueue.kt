@@ -1843,6 +1843,7 @@ internal class BulkUploadController(
                             }
                         },
                         currentBalanceProvider = { host.session.balance.value ?: balanceLinden },
+                        defaultFailureMessage = ctx.getString(R.string.upload_failed_generic),
                         missingPayloadMessage = ctx.getString(R.string.upload_bulk_error_spool_missing),
                         missingQuoteMessage = ctx.getString(R.string.upload_bulk_error_quote_missing),
                         feeIncreasedMessage = ctx.getString(R.string.upload_bulk_error_fee_increased),

@@ -5200,6 +5200,7 @@
     <string name="world_sound_radar_open_mixer">Открыть микшер</string>
     <string name="world_sound_radar_popover_close_cd">Закрыть быстрое управление звуком</string>
     <string name="world_sound_radar_popover_hint">Только звук сеанса · Нажмите вне окна, чтобы закрыть</string>
+    <string name="world_sound_radar_unknown_speaker">Аватар %1$s</string>
     <string name="world_sound_recent_tracks_clear">Очистить историю</string>
     <string name="world_sound_recent_tracks_clear_message">Это удалит всю сохранённую историю песен с этого устройства.</string>
     <string name="world_sound_recent_tracks_clear_title">Очистить недавние треки?</string>
