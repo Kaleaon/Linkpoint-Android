@@ -342,6 +342,7 @@ internal fun ViewerSession.sendGroupChatImpl(groupId: UUID, text: String) {
     val t = text.trim()
     if (t.isEmpty()) return
     recordUserActivity()
+    if (!RlvaImGate.checkSendImOrNotice(this, groupId)) return
     val needsUpgrade = startedGroupSessions[groupId] == GroupSessionTransport.UDP_FALLBACK &&
         !_capabilities.value["ChatSessionRequest"].isNullOrBlank()
     if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
@@ -412,6 +413,7 @@ internal fun ViewerSession.startConferenceSessionImpl(
         if (id != Messages.NULL_UUID && id != agentId) invitees.add(id)
     }
     if (invitees.size < 2) return null
+    if (!RlvaImGate.checkStartConferenceOrNotice(this, invitees)) return null
     val confSessionId = UUID.randomUUID()
     val selfFullName = login!!.fullName
     val participantNames = LinkedHashMap<UUID, String>(invitees.size + 1)
@@ -480,6 +482,7 @@ internal fun ViewerSession.sendConferenceChatImpl(conferenceSessionId: UUID, tex
     if (t.isEmpty()) return
     if (conferenceSessionId !in _conferenceSessions.value) return
     recordUserActivity()
+    if (!RlvaImGate.checkSendImOrNotice(this, conferenceSessionId)) return
     val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
     if (chunks.isEmpty()) return
     val selfFullName = login!!.fullName
@@ -942,41 +945,10 @@ internal suspend fun ViewerSession.requestProfileImpl(avatarId: UUID): AvatarPro
     )
 }
 
-/** Claim the exact pending lure once, including against stale callbacks from prior sessions. */
-private fun ViewerSession.claimPendingLure(lure: PendingOffer.Lure): Boolean {
-    while (true) {
-        val current = _offers.value
-        if (lure !in current) return false
-        if (_offers.compareAndSet(current, current.filterNot { it == lure })) return true
-    }
-}
-
 internal fun ViewerSession.acceptOfferImpl(offer: PendingOffer) {
     requireConnected()
     when (offer) {
-        is PendingOffer.Lure -> {
-            if (!checkManualTeleportAllowedWhileSeated()) return
-            if (!rlva.canAcceptTeleportLure(offer.fromAgentId)) {
-                _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLureRestricted))
-                return
-            }
-            val acceptedAgent = agentIdBacking ?: return
-            val acceptedSession = sessionIdBacking ?: return
-            if (!claimPendingLure(offer)) return
-            val lure = offer.id
-            recordDepartureForHistory()
-            val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
-            scope.launch {
-                settleChildren()
-                if (_state.value != ConnectionState.CONNECTED ||
-                    agentIdBacking != acceptedAgent || sessionIdBacking != acceptedSession ||
-                    _teleportSession.value?.attemptId != attempt
-                ) {
-                    return@launch
-                }
-                sendTeleportRequest(Messages.teleportLureRequest(acceptedAgent, acceptedSession, lure))
-            }
-        }
+        is PendingOffer.Lure -> if (!acceptPendingLureOffer(this, offer)) return
 
         is PendingOffer.TeleportRequest -> {
             offerTeleport(offer.fromId, "Here is a teleport to my location")
@@ -1079,7 +1051,7 @@ internal fun ViewerSession.declineOfferImpl(offer: PendingOffer) {
     when (offer) {
         is PendingOffer.Lure -> {
             // Lure refusal requires no TeleportLureRequest; claim the pending offer once.
-            if (!claimPendingLure(offer)) return
+            if (!claimPendingLureOffer(this, offer)) return
         }
 
         is PendingOffer.Friend -> {

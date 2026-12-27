@@ -2839,26 +2839,7 @@ internal suspend fun ViewerSession.buyObjectAsyncImpl(
     }
     val purchaseCircuit = circuit
     val destFolderId = if (saleType == 3) {
-        if (prepared.baseFolder != UUID(0, 0)) {
-            try {
-                createInventoryFolderAsync(prepared.baseFolder, prepared.resolvedName)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        "Could not create purchase folder for ${prepared.resolvedName}; delivering to Received Items.",
-                        typedReason = SessionNoticeReason.InventoryMutationFailed(
-                            InventoryMutationOp.CREATE_FOLDER,
-                            e.message,
-                        ),
-                    ),
-                )
-                prepared.baseFolder
-            }
-        } else {
-            prepared.baseFolder
-        }
+        createObjectPurchaseFolderOrFallback(this, prepared.baseFolder, prepared.resolvedName)
     } else {
         resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
     }
@@ -2876,27 +2857,4 @@ internal suspend fun ViewerSession.buyObjectAsyncImpl(
 }
 
 /** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
-internal fun ViewerSession.renameObjectImpl(localId: Long, name: String, description: String) {
-    requireConnected()
-    val cleanName = name.trim().take(63)
-    val cleanDesc = description.trim().take(127)
-    if (cleanName.isNotEmpty()) {
-        circuit!!.send(Messages.objectName(agentId, sessionId, localId, cleanName))
-    }
-    circuit!!.send(Messages.objectDescription(agentId, sessionId, localId, cleanDesc))
-    scene.get(localId)?.fullId?.let { oid ->
-        if (cleanName.isNotEmpty()) {
-            names[oid] = cleanName
-            knownNamesDirty.set(false)
-            _knownNames.value = names.toMap()
-        }
-        val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
-            cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc)
-        }
-        if (updated != null) {
-            objectPropertiesDirty.set(false)
-            _objectProperties.value = objectPropertiesBacking.toMap()
-        }
-    }
-    system("Updated object metadata")
-}
+internal fun ViewerSession.renameObjectImpl(localId: Long, name: String, description: String) = renameSceneObjectMetadata(this, localId, name, description)

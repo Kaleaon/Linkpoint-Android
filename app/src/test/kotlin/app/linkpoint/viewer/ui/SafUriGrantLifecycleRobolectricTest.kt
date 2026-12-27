@@ -1,0 +1,395 @@
+package app.linkpoint.viewer.ui
+
+import android.app.Activity
+import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ProviderInfo
+import android.content.res.AssetFileDescriptor
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.core.app.ActivityOptionsCompat
+import androidx.core.net.toUri
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.LocalMeshEntry
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowContentResolver
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.CoroutineContext
+
+@RunWith(RobolectricTestRunner::class)
+class SafUriGrantLifecycleRobolectricTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var app: Application
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        clearAllPersistedUriPermissions()
+    }
+
+    @After
+    fun tearDown() {
+        clearAllPersistedUriPermissions()
+    }
+
+    private fun clearAllPersistedUriPermissions() {
+        val cr = app.contentResolver
+        for (perm in cr.persistedUriPermissions.toList()) {
+            val _ = runCatching {
+                cr.releasePersistableUriPermission(perm.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+    }
+
+    private fun createHost(prefsName: String): ViewerHost {
+        val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        return ViewerHost(app, Prefs(sp))
+    }
+
+    private fun hasPersistedReadGrant(uri: Uri): Boolean = app.contentResolver.persistedUriPermissions.any { perm ->
+        perm.uri == uri && perm.isReadPermission
+    }
+
+    private fun minimalColladaBytes(): ByteArray = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+          <asset><up_axis>Z_UP</up_axis></asset>
+          <library_geometries>
+            <geometry id="tri-mesh" name="Tri">
+              <mesh>
+                <source id="tri-pos">
+                  <float_array id="tri-pos-arr" count="12">
+                    0 0 0  1 0 0  0 1 0  0 0 1
+                  </float_array>
+                  <technique_common>
+                    <accessor source="#tri-pos-arr" count="4" stride="3">
+                      <param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/>
+                    </accessor>
+                  </technique_common>
+                </source>
+                <vertices id="tri-verts">
+                  <input semantic="POSITION" source="#tri-pos"/>
+                </vertices>
+                <triangles count="2">
+                  <input semantic="VERTEX" source="#tri-verts" offset="0"/>
+                  <p>0 1 2  0 2 3</p>
+                </triangles>
+              </mesh>
+            </geometry>
+          </library_geometries>
+        </COLLADA>
+    """.trimIndent().toByteArray(Charsets.UTF_8)
+
+    private fun registerFileProvider(
+        authority: String,
+        filesByPath: Map<String, Pair<String, File>>,
+        onOpen: ((Uri) -> Unit)? = null,
+    ) {
+        val provider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?,
+            ): Cursor? {
+                val entry = filesByPath[uri.path] ?: return null
+                return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                    addRow(arrayOf(entry.first, entry.second.length()))
+                }
+            }
+
+            override fun getType(uri: Uri): String = "application/octet-stream"
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+            override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+            override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor? {
+                onOpen?.invoke(uri)
+                val entry = filesByPath[uri.path] ?: return null
+                val pfd = ParcelFileDescriptor.open(entry.second, ParcelFileDescriptor.MODE_READ_ONLY)
+                return AssetFileDescriptor(pfd, 0L, AssetFileDescriptor.UNKNOWN_LENGTH)
+            }
+        }
+        provider.attachInfo(app, ProviderInfo().apply { this.authority = authority })
+        ShadowContentResolver.registerProviderInternal(authority, provider)
+    }
+
+    @Test
+    fun rejectedLocalMeshPickDoesNotTakePersistableGrantWhileValidPickDoes() {
+        val host = createHost("saf_sheet_pick_validation_test")
+        val authority = "app.linkpoint.test.mesh.pick"
+        val invalidFile = File(app.cacheDir, "corrupt_mesh.dae").apply {
+            writeText("not valid collada xml")
+        }
+        val validFile = File(app.cacheDir, "valid_mesh.dae").apply {
+            writeBytes(minimalColladaBytes())
+        }
+        val invalidUri = "content://$authority/corrupt".toUri()
+        val validUri = "content://$authority/valid".toUri()
+        registerFileProvider(
+            authority = authority,
+            filesByPath = mapOf(
+                "/corrupt" to ("corrupt_mesh.dae" to invalidFile),
+                "/valid" to ("valid_mesh.dae" to validFile),
+            ),
+        )
+
+        val pendingRequestCode = AtomicReference<Int?>(null)
+        val testRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                pendingRequestCode.set(requestCode)
+            }
+        }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = testRegistry
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LocalMeshManagerSheet(
+                            host = host,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Pick invalid mesh -> fails parsing -> must NOT acquire persistable grant.
+            val _ = composeRule.onNodeWithTag("local_mesh_add_button").performClick()
+            composeRule.waitUntil(5_000L) { pendingRequestCode.get() != null }
+            val firstReq = checkNotNull(pendingRequestCode.getAndSet(null))
+            composeRule.runOnUiThread {
+                val _ = testRegistry.dispatchResult(firstReq, invalidUri)
+            }
+            composeRule.waitUntil(5_000L) {
+                host.session.localMeshes.activeEntries.value.isEmpty() &&
+                    runCatching {
+                        val _ = composeRule.onNodeWithTag("local_mesh_error_banner").fetchSemanticsNode()
+                        true
+                    }.getOrDefault(false)
+            }
+            assertFalse("Rejected invalid mesh pick must not persist SAF grant", hasPersistedReadGrant(invalidUri))
+
+            // Pick valid mesh -> succeeds -> must acquire persistable grant.
+            val _ = composeRule.onNodeWithTag("local_mesh_add_button").performClick()
+            composeRule.waitUntil(5_000L) { pendingRequestCode.get() != null }
+            val secondReq = checkNotNull(pendingRequestCode.getAndSet(null))
+            composeRule.runOnUiThread {
+                val _ = testRegistry.dispatchResult(secondReq, validUri)
+            }
+            composeRule.waitUntil(5_000L) {
+                host.session.localMeshes.activeEntries.value.size == 1 && hasPersistedReadGrant(validUri)
+            }
+            assertTrue("Valid mesh pick must persist SAF grant", hasPersistedReadGrant(validUri))
+        } finally {
+            val _ = invalidFile.delete()
+            val _ = validFile.delete()
+        }
+    }
+
+    @Test
+    fun localMeshSheetDisposalFinalizesPendingRemovalGrant() {
+        val host = createHost("saf_sheet_dispose_finalize_test")
+        val uri1 = "content://app.linkpoint.test.mesh.dispose/m1.dae".toUri()
+        val uri2 = "content://app.linkpoint.test.mesh.dispose/m2.dae".toUri()
+        app.contentResolver.takePersistableUriPermission(uri1, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        app.contentResolver.takePersistableUriPermission(uri2, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+        val e1: LocalMeshEntry = host.localMeshController.registerLocalMesh("M1", minimalColladaBytes(), "m1.dae", uri1.toString())
+        val e2: LocalMeshEntry = host.localMeshController.registerLocalMesh("M2", minimalColladaBytes(), "m2.dae", uri2.toString())
+
+        var showSheet by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showSheet) {
+                    LocalMeshManagerSheet(
+                        host = host,
+                        onDismiss = { showSheet = false },
+                        undoTimeoutMs = 60_000L,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Remove M1 -> grant retained during undo window.
+        val _ = composeRule.onNodeWithTag("local_mesh_remove_${e1.id}").performClick()
+        composeRule.waitForIdle()
+        assertTrue("M1 grant should be retained during undo window", hasPersistedReadGrant(uri1))
+
+        // Remove M2 -> supersedes M1 pending removal, immediately releasing M1 while retaining M2.
+        val _ = composeRule.onNodeWithTag("local_mesh_remove_${e2.id}").performClick()
+        composeRule.waitForIdle()
+        assertFalse("Superseded pending removal M1 grant should be released", hasPersistedReadGrant(uri1))
+        assertTrue("Active pending removal M2 grant should be retained", hasPersistedReadGrant(uri2))
+
+        // Dispose sheet -> finalizes pending removal M2, releasing M2 grant.
+        composeRule.runOnUiThread { showSheet = false }
+        composeRule.waitForIdle()
+        assertFalse("Sheet disposal must release pending removal M2 grant", hasPersistedReadGrant(uri2))
+    }
+
+    @Test
+    fun supersededAsyncTonePickReleasesDiscardedGrant() {
+        val host = createHost("saf_tone_superseded_pick_test")
+        val authority = "app.linkpoint.test.tone.superseded"
+        val toneFile1 = File(app.cacheDir, "superseded_tone_1.ogg").apply {
+            writeBytes(byteArrayOf(0x4F, 0x67, 0x67, 0x53))
+        }
+        val toneUri1 = "content://$authority/tone1".toUri()
+        val firstOpenStarted = CountDownLatch(1)
+        val allowFirstOpenToFinish = CountDownLatch(1)
+
+        registerFileProvider(
+            authority = authority,
+            filesByPath = mapOf("/tone1" to ("superseded_tone_1.ogg" to toneFile1)),
+            onOpen = { uri ->
+                if (uri == toneUri1) {
+                    firstOpenStarted.countDown()
+                    val _ = allowFirstOpenToFinish.await(5L, TimeUnit.SECONDS)
+                }
+            },
+        )
+
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "tone-superseded-io-test").apply { isDaemon = true }
+        }
+        val ioDispatcher: CoroutineDispatcher = object : CoroutineDispatcher() {
+            private val delegate = executor.asCoroutineDispatcher()
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                delegate.dispatch(context, block)
+            }
+        }
+        val pendingRequestCode = AtomicReference<Int?>(null)
+        val testRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                pendingRequestCode.set(requestCode)
+            }
+        }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = testRegistry
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.byKey("ink")) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            NotificationAlertsAndTonesPanel(
+                                host = host,
+                                ioDispatcher = ioDispatcher,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // First pick: custom toneUri1 (blocks in openAssetFile).
+            val chooseToneNode = composeRule.onNodeWithTag("sound_notif_private_im_choose_tone")
+            val _ = chooseToneNode.performScrollTo()
+            val _ = chooseToneNode.performClick()
+            composeRule.waitUntil(5_000L) { pendingRequestCode.get() != null }
+            val firstReq = checkNotNull(pendingRequestCode.getAndSet(null))
+            composeRule.runOnUiThread {
+                val _ = testRegistry.dispatchResult(
+                    firstReq,
+                    ActivityResult(
+                        Activity.RESULT_OK,
+                        Intent().putExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, toneUri1),
+                    ),
+                )
+            }
+            assertTrue("First tone readability check should start", firstOpenStarted.await(5L, TimeUnit.SECONDS))
+
+            // Second pick arrives while first is in flight: Silent (null picked URI), superseding first pick.
+            val _ = chooseToneNode.performScrollTo()
+            val _ = chooseToneNode.performClick()
+            composeRule.waitUntil(5_000L) { pendingRequestCode.get() != null }
+            val secondReq = checkNotNull(pendingRequestCode.getAndSet(null))
+            composeRule.runOnUiThread {
+                val _ = testRegistry.dispatchResult(
+                    secondReq,
+                    ActivityResult(Activity.RESULT_OK, Intent()),
+                )
+            }
+
+            // Let first pick finish taking the grant and observe cancellation/generation mismatch.
+            allowFirstOpenToFinish.countDown()
+            composeRule.waitUntil(5_000L) {
+                !hasPersistedReadGrant(toneUri1) &&
+                    host.notificationToneUris.value[app.linkpoint.viewer.BackgroundNotificationChannel.PRIVATE_IM] == Prefs.NOTIFICATION_TONE_SILENT
+            }
+            assertEquals(
+                Prefs.NOTIFICATION_TONE_SILENT,
+                host.notificationToneUris.value[app.linkpoint.viewer.BackgroundNotificationChannel.PRIVATE_IM],
+            )
+            assertFalse("Discarded superseded async tone pick must release its newly taken grant", hasPersistedReadGrant(toneUri1))
+        } finally {
+            allowFirstOpenToFinish.countDown()
+            val _ = executor.shutdownNow()
+            val _ = toneFile1.delete()
+        }
+    }
+}

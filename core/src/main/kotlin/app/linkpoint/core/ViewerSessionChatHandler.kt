@@ -38,6 +38,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
     when (m.dialog) {
         ImDialog.MESSAGE_FROM_AGENT -> {
             if (!m.fromGroup) {
+                if (!RlvaImGate.canReceiveIm(rlva, from, m.fromName)) return
                 noteTypingPeer(from, typing = false)
                 if (from != Messages.NULL_UUID && m.fromName.isNotBlank() && names[from].isNullOrBlank()) {
                     names[from] = m.fromName
@@ -61,12 +62,14 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                     maybeSendPresenceAutoReply(m, isMuted = false, addLocalEcho = true)
                 }
             } else if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
+                if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
                 appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
             }
         }
 
         ImDialog.BUSY_AUTO_RESPONSE -> {
             if (!m.fromGroup && text.isNotBlank()) {
+                if (!RlvaImGate.canReceiveIm(rlva, from, m.fromName)) return
                 val _ = appendLiveChat { id ->
                     ChatEntry(
                         id,
@@ -86,6 +89,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
 
         ImDialog.SESSION_INVITE -> {
             if (m.sessionId == Messages.NULL_UUID) return
+            if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
             val isKnownConference = m.sessionId in _conferenceSessions.value
             val isFormalGroup = !isKnownConference && (
                 m.fromGroup ||
@@ -112,6 +116,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
 
         ImDialog.SESSION_SEND -> {
             if (m.sessionId != UUID(0, 0) && text.isNotBlank()) {
+                if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
                 if (m.sessionId in _conferenceSessions.value) {
                     if (!isMuted(m.sessionId, propertyFlag = MuteFlags.TEXT_CHAT)) {
                         appendConferenceChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
@@ -360,7 +365,9 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         }
 
         ImDialog.TYPING_START -> {
-            if (!m.fromGroup && !isOffline) noteTypingPeer(from, typing = true)
+            if (!m.fromGroup && !isOffline && RlvaImGate.canReceiveIm(rlva, from, m.fromName)) {
+                noteTypingPeer(from, typing = true)
+            }
         }
 
         ImDialog.TYPING_STOP -> {

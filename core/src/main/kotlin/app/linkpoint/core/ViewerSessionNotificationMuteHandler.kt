@@ -23,18 +23,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.put
 import java.util.UUID
 
-private fun ViewerSession.currentUploadScope(): ActiveUploadScope? = synchronized(inventoryState.uploadScopeLock) {
-    val identity = snapshotSessionIdentity()
-    val activeCircuit = circuit
-    if (_state.value != ConnectionState.CONNECTED || tearingDown || identity == null || activeCircuit == null) {
-        inventoryState.activeUploadScope = null
-        return@synchronized null
-    }
-    inventoryState.activeUploadScope?.takeIf { it.identity == identity && it.circuit.get() === activeCircuit }
-        ?: ActiveUploadScope(UUID.randomUUID(), identity, java.lang.ref.WeakReference(activeCircuit)).also { inventoryState.activeUploadScope = it }
-}
-
-internal fun ViewerSession.isAssetUploadQuoteCurrentImpl(quote: AssetUploadQuote): Boolean = quote.uploadScopeId != null && quote.uploadScopeId == currentUploadScope()?.id
+internal fun ViewerSession.isAssetUploadQuoteCurrentImpl(quote: AssetUploadQuote): Boolean = uploadScopeTracker.isQuoteCurrent(quote)
 
 /** Stop a single animation and send `RevokePermissions` only for its paired [sourceObjectId]. */
 internal fun ViewerSession.stopAndRevokeAnimationSourceImpl(
@@ -1572,8 +1561,8 @@ internal suspend fun ViewerSession.requestAssetUploadQuoteImpl(
     everyoneMask: Int? = null,
 ): AssetUploadQuote {
     requireConnected()
-    val uploadScope = currentUploadScope()
-        ?: throw IllegalStateException("Upload quote requires an active this@requestAssetUploadQuoteImpl.")
+    val uploadScope = uploadScopeTracker.currentUploadScope()
+        ?: throw IllegalStateException("Upload quote requires an active session.")
     val cap = _capabilities.value["NewFileAgentInventory"]?.takeIf { it.isNotBlank() }
         ?: if (assetType == "mesh") {
             _capabilities.value["MeshUploadFlag"]?.takeIf { it.isNotBlank() }
@@ -1611,13 +1600,9 @@ internal suspend fun ViewerSession.requestAssetUploadQuoteImpl(
         reqMap["asset_resources"] = assetResources
     }
     val reqBody = Llsd.toXml(reqMap)
-    if (currentUploadScope()?.id != uploadScope.id) {
-        throw IllegalStateException("Upload session changed. Request a new quote.")
-    }
+    uploadScopeTracker.requireScopeUnchanged(uploadScope.id)
     val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
-    if (currentUploadScope()?.id != uploadScope.id) {
-        throw IllegalStateException("Upload session changed. Request a new quote.")
-    }
+    uploadScopeTracker.requireScopeUnchanged(uploadScope.id)
     if (!step1.ok) throw java.io.IOException("Upload quote request failed (HTTP ${step1.status})")
     val m1 = Llsd.parseXml(step1.body).asLlsdMap()
         ?: throw java.io.IOException("Malformed upload quote response")
@@ -1643,9 +1628,7 @@ internal suspend fun ViewerSession.requestAssetUploadQuoteImpl(
     val serverCost = (m1["simulation_cost"] as? Number)?.toDouble()
         ?: (m1["server_cost"] as? Number)?.toDouble()
 
-    if (currentUploadScope()?.id != uploadScope.id) {
-        throw IllegalStateException("Upload session changed. Request a new quote.")
-    }
+    uploadScopeTracker.requireScopeUnchanged(uploadScope.id)
     return AssetUploadQuote(
         assetType = assetType,
         inventoryType = inventoryType,
@@ -1716,7 +1699,7 @@ internal suspend fun ViewerSession.confirmAssetUploadImpl(
     requireConnected()
     require(payload.isNotEmpty()) { "Encoded asset payload is empty" }
     validateUploaderUrl(quote.uploaderUrl)
-    val uploadScope = currentUploadScope()
+    val uploadScope = uploadScopeTracker.currentUploadScope()
     if (quote.uploadScopeId == null || uploadScope == null || quote.uploadScopeId != uploadScope.id) {
         throw IllegalStateException("Upload session changed. Request a new quote.")
     }
@@ -1763,59 +1746,14 @@ internal suspend fun ViewerSession.confirmAssetUploadImpl(
     }
     val resolvedAssetId = rawAssetId ?: rawItemId!!
     val resolvedItemId = rawItemId ?: rawAssetId!!
-    // The server has committed the upload. Return its receipt even if the resident
-    // switched sessions while awaiting HTTP; never publish it into a newer inventory.
-    val result = AssetUploadResult(
-        assetId = resolvedAssetId,
-        inventoryItemId = resolvedItemId,
-        folderId = quote.folderId,
-        uploadPrice = quote.uploadPrice,
+    return uploadScopeTracker.publishCommittedUploadReceipt(
+        quote = quote,
+        uploadScope = uploadScope,
+        resolvedAssetId = resolvedAssetId,
+        resolvedItemId = resolvedItemId,
+        syncFolder = syncFolder,
+        refreshBalanceAfter = refreshBalanceAfter,
     )
-    if (!isAssetUploadQuoteCurrent(quote)) return result
-
-    if (quote.folderId != Messages.NULL_UUID) {
-        val createdItem = InventoryItem(
-            id = resolvedItemId,
-            parentId = quote.folderId,
-            name = quote.name,
-            assetType = quote.assetTypeCode,
-            invType = quote.invTypeCode,
-            description = quote.description,
-            assetId = resolvedAssetId,
-            creatorId = uploadScope.identity.agentId,
-            ownerId = uploadScope.identity.agentId,
-            nextOwnerMask = quote.nextOwnerMask.toLong() and 0xFFFFFFFFL,
-            creationDate = (System.currentTimeMillis() / 1000L).toInt(),
-        )
-        updateInventoryState { st, index ->
-            if (!isAssetUploadQuoteCurrent(quote)) return@updateInventoryState st
-            val existing = st.items[quote.folderId].orEmpty().filterNot { it.id == resolvedItemId }
-            index[resolvedItemId] = quote.folderId
-            st.copy(items = st.items + (quote.folderId to (existing + createdItem)))
-        }
-        if (syncFolder && isAssetUploadQuoteCurrent(quote)) {
-            try {
-                fetchInventoryFolder(quote.folderId)
-            } catch (_: CancellationException) {
-                return result
-            } catch (_: Exception) {
-                // Keep the optimistic inventory entry if the follow-up folder sync transiently fails.
-            }
-        }
-    }
-    if (refreshBalanceAfter && isAssetUploadQuoteCurrent(quote)) {
-        try {
-            refreshBalance()
-        } catch (_: CancellationException) {
-            return result
-        } catch (_: Exception) {
-            // Do not fail a completed upload if the follow-up balance refresh fails.
-        }
-    }
-    if (isAssetUploadQuoteCurrent(quote)) {
-        system("Uploaded ${quote.assetType} \"${quote.name}\"")
-    }
-    return result
 }
 
 /** Convenience wrapper for [confirmAssetUpload] returning only the created asset UUID. */

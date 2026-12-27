@@ -48,6 +48,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Export import-build and tests-only trees
         id: export
@@ -69,12 +70,34 @@ jobs:
       - name: Atomically publish import-build and tests-only branches
         if: github.ref == 'refs/heads/main'
         env:
+          GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}
           DRY_RUN: ${{ inputs.dry_run || false }}
           LINKPOINT_TESTS_REPO: ${{ vars.LINKPOINT_TESTS_REPO }}
           TESTS_REPO_TOKEN: ${{ secrets.TESTS_REPO_TOKEN }}
         run: |
           set -euo pipefail
+          ORIGIN_URL="$(git remote get-url origin)"
+          if [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}" ] &&
+             [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}.git" ]; then
+            echo "::error::Unexpected origin; refusing branch sync authentication."
+            exit 1
+          fi
+          ASKPASS_FILE="$(mktemp "${RUNNER_TEMP}/sync-branches-askpass.XXXXXX")"
+          trap 'rm -f "${ASKPASS_FILE}"' EXIT
+          cat > "${ASKPASS_FILE}" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "${GH_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "${ASKPASS_FILE}"
+          export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
+          export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
+
           STAGE_DIR="${RUNNER_TEMP}/sync-staging"
           PUBLISH_LOG="${RUNNER_TEMP}/sync-publish.log"
           PUBLISH_ARGS=(
@@ -181,9 +204,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: import-build-sync
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":app:assembleDebug :app:assembleRelease -Plinkpoint.debugAbis=x86_64 -Plinkpoint.ccachePath"
           path: |
             ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+            ${{ runner.temp }}/sync-verify-staging/import-build/build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           include-import-build-scripts: 'true'
 
@@ -213,7 +239,6 @@ jobs:
             :app:assembleDebug \
             :app:assembleRelease \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -279,6 +304,7 @@ jobs:
         with:
           path: |
             ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+            ${{ runner.temp }}/sync-verify-staging/import-build/build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 

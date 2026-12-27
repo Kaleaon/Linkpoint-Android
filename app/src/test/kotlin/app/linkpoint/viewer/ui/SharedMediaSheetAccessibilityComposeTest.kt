@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.webkit.WebView
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
@@ -883,7 +883,7 @@ class SharedMediaSheetAccessibilityComposeTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                val sceneStructuralRevision by scene.structuralRevision.collectAsState()
+                val sceneStructuralRevision by scene.structuralRevision.collectAsStateWithLifecycle()
                 val hudMediaByLocalId = remember(scene, wornHuds, sceneStructuralRevision) {
                     wornHuds.associate { option ->
                         option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
@@ -1012,7 +1012,7 @@ class SharedMediaSheetAccessibilityComposeTest {
         val wornHuds = listOf(hudOption)
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                val sceneStructuralRevision by scene.structuralRevision.collectAsState()
+                val sceneStructuralRevision by scene.structuralRevision.collectAsStateWithLifecycle()
                 val hudMediaByLocalId = remember(scene, wornHuds, sceneStructuralRevision) {
                     wornHuds.associate { option ->
                         option.localId to SharedMediaLogic.findFirstLinksetMediaFace(

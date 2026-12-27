@@ -41,12 +41,6 @@ internal data class PreparedRlvaSharedFolder(
     val wearablesReady: Boolean,
 )
 
-internal data class AgentLanguageRequest(
-    val generation: Long,
-    val capUrl: String,
-    val payload: ByteArray,
-)
-
 internal class BudgetEviction {
     var removedGroupSessions: MutableList<UUID>? = null
     var removedConferenceSessions: MutableList<UUID>? = null

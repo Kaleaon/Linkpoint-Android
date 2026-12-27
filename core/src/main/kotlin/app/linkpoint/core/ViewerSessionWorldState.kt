@@ -237,10 +237,6 @@ internal class ViewerSessionWorldState(
     @Volatile var lastRegionHandshakeAt = 0L
 
     @Volatile var capsJob: Job? = null
-    val agentLanguageLock = Any()
-    var agentLanguagePending: AgentLanguageRequest? = null
-
-    @Volatile var agentLanguageJob: Job? = null
     var activeTouchGrab: ActiveTouchGrab? = null
     var standUpLatchUntilMs = 0L
     val _standUpLatchActive = MutableStateFlow(false)
@@ -562,17 +558,6 @@ internal var ViewerSession.capsJob: Job?
     get() = worldState.capsJob
     set(value) {
         worldState.capsJob = value
-    }
-internal val ViewerSession.agentLanguageLock get() = worldState.agentLanguageLock
-internal var ViewerSession.agentLanguagePending: AgentLanguageRequest?
-    get() = worldState.agentLanguagePending
-    set(value) {
-        worldState.agentLanguagePending = value
-    }
-internal var ViewerSession.agentLanguageJob: Job?
-    get() = worldState.agentLanguageJob
-    set(value) {
-        worldState.agentLanguageJob = value
     }
 internal var ViewerSession.activeTouchGrab: ActiveTouchGrab?
     get() = worldState.activeTouchGrab

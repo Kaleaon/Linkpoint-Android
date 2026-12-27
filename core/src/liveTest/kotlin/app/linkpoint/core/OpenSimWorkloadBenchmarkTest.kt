@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.benchmark.CanonicalBomWearables
 import app.linkpoint.core.benchmark.CanonicalWorkloads
+import app.linkpoint.core.benchmark.DensePbrMaterialSetup
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.llsd.LlsdBinary
@@ -15,11 +16,9 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.UrlConnectionHttp
-import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
@@ -29,7 +28,6 @@ import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.TextureSlot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +74,10 @@ import kotlin.math.min
 class OpenSimWorkloadBenchmarkTest {
     @Serializable
     data class WorkloadBenchmarkReport(
+        val manifestVersion: Int = CanonicalWorkloads.manifest.schemaVersion,
+        val manifestSha256: String = CanonicalWorkloads.manifestSha256(),
+        val tierId: String = "",
+        val executionMode: String = CanonicalWorkloads.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
         val profile: String,
         val seed: Long,
         val regions: List<String>,
@@ -117,6 +119,9 @@ class OpenSimWorkloadBenchmarkTest {
         val materialsFailed: Int,
         val material404Count: Int,
         val materialDecodeTotalMs: Double? = null,
+        val pbrMaterialBindingsPreloaded: Boolean? = null,
+        val pbrMaterialSetupDurationMs: Double? = null,
+        val pbrMaterialsProvisionedCount: Int = 0,
         val teleportCyclesCompleted: Int,
         val teleportCount: Int,
         val teleportTotalDurationMs: Double,
@@ -262,14 +267,6 @@ class OpenSimWorkloadBenchmarkTest {
         return (lastChangeAtNs - sceneEntryNs).coerceAtLeast(0L)
     }
 
-    private fun encodeGltfMaterialAsset(material: GltfMaterial): ByteArray = LlsdBinary.encode(
-        mapOf(
-            "version" to "1.1",
-            "type" to GltfMaterial.ASSET_TYPE,
-            "data" to material.toGltfJson(),
-        ),
-    )
-
     private fun extractDistinctTextures(objs: List<SimObject>): List<UUID> {
         val ids = LinkedHashSet<UUID>()
         for (o in objs) {
@@ -324,6 +321,9 @@ class OpenSimWorkloadBenchmarkTest {
         val materialsFailed: Int,
         val material404Count: Int,
         val materialDecodeTotalMs: Double?,
+        val pbrMaterialBindingsPreloaded: Boolean?,
+        val pbrMaterialSetupDurationMs: Double?,
+        val pbrMaterialsProvisionedCount: Int,
         val teleportCyclesCompleted: Int,
         val teleportCount: Int,
         val teleportTotalDurationMs: Double,
@@ -354,6 +354,10 @@ class OpenSimWorkloadBenchmarkTest {
         check(probeHttp.toString().isNotEmpty())
         val probeReport =
             WorkloadBenchmarkReport(
+                manifestVersion = CanonicalWorkloads.manifest.schemaVersion,
+                manifestSha256 = CanonicalWorkloads.manifestSha256(),
+                tierId = profile,
+                executionMode = CanonicalWorkloads.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
                 profile = profile,
                 seed = seed,
                 regions = regions,
@@ -556,47 +560,61 @@ class OpenSimWorkloadBenchmarkTest {
             )
 
             // Fetch and decode all textures, meshes, sculpts, and echoed PBR materials
+            val canonicalTier = CanonicalWorkloads.tierById(profile)
             val texIds = extractDistinctTextures(nonAvatars)
             val meshIds = nonAvatars.mapNotNull { it.sculpt?.takeIf { sc -> sc.kind == SculptKind.MESH }?.assetId }.distinct()
             val sculptObjs = nonAvatars.filter { it.sculpt != null && it.sculpt.kind == SculptKind.SCULPT }
             val sculptIds = sculptObjs.map { it.sculpt!!.assetId }.distinct()
-            val materialIds = nonAvatars.flatMap { it.materialIds }.distinct().toMutableList()
-            if (profile == "dense-pbr" && pbrObjects.isEmpty()) {
-                val _ =
-                    eventually(timeoutMs = 30_000, what = "ViewerAsset and NewFileAgentInventory capabilities") {
-                        s.capabilities.value.takeIf { "ViewerAsset" in it && "NewFileAgentInventory" in it }
-                    }
-                val sampleTexIds = texIds.ifEmpty { listOf(FaceAppearance.BLANK_ID) }
-                val targetObjectIds = nonAvatars.mapNotNull { it.fullId }
-                for (m in 0 until 6) {
-                    val baseTex = sampleTexIds[(m * 3) % sampleTexIds.size]
-                    val normalTex = sampleTexIds[(m * 3 + 1) % sampleTexIds.size]
-                    val mrTex = sampleTexIds[(m * 3 + 2) % sampleTexIds.size]
-                    val mat =
-                        GltfMaterial(
-                            baseColor = floatArrayOf(0.85f, 0.75f + (m % 3) * 0.08f, 0.65f + (m % 2) * 0.2f, 1f),
-                            metallicFactor = if (m % 2 == 0) 0.85f else 0.15f,
-                            roughnessFactor = 0.2f + (m % 4) * 0.2f,
-                            alphaMode = if (m == 5) AlphaMode.BLEND else AlphaMode.OPAQUE,
-                            textures =
-                            mapOf(
-                                TextureSlot.BASE_COLOR to baseTex,
-                                TextureSlot.NORMAL to normalTex,
-                                TextureSlot.METALLIC_ROUGHNESS to mrTex,
-                            ),
+            val existingMaterialIds = nonAvatars.flatMap { it.materialIds }.distinct()
+            var pbrMaterialBindingsPreloaded: Boolean? = null
+            var pbrMaterialSetupDurationMs: Double? = null
+            var pbrMaterialsProvisionedCount = 0
+            val materialIds =
+                if (canonicalTier.usesPbrMaterials) {
+                    val failFastMissingPbr =
+                        System.getenv("OPENSIM_DENSE_PBR_REQUIRE_PRELOADED_BINDINGS")
+                            ?.trim()
+                            ?.lowercase() in setOf("1", "true", "yes")
+                    val setupResult =
+                        DensePbrMaterialSetup.prepare(
+                            expectedMaterialCount = canonicalTier.pbrMaterialCount,
+                            existingMaterialIds = existingMaterialIds,
+                            sampleTextureIds = texIds,
+                            targetObjectIds = nonAvatars.mapNotNull { it.fullId },
+                            failFastOnMissingBindings = failFastMissingPbr,
+                            awaitUploadCapabilities = {
+                                val _ =
+                                    eventually(timeoutMs = 30_000, what = "ViewerAsset and NewFileAgentInventory capabilities") {
+                                        s.capabilities.value.takeIf { "ViewerAsset" in it && "NewFileAgentInventory" in it }
+                                    }
+                            },
+                            uploadMaterial = { name, gltfMaterialBytes ->
+                                s.uploadMaterialAsset(
+                                    name = name,
+                                    gltfMaterialBytes = gltfMaterialBytes,
+                                ).assetId
+                            },
+                            commitFaceMaterial = { targetObjectId, faces, mat ->
+                                val _ = s.commitFacesMaterialEdit(targetObjectId, faces, mat)
+                            },
                         )
-                    val uploaded =
-                        s.uploadMaterialAsset(
-                            name = "DensePbrMaterial-$m",
-                            gltfMaterialBytes = encodeGltfMaterialAsset(mat),
+                    pbrMaterialBindingsPreloaded = setupResult.bindingsPreloaded
+                    pbrMaterialSetupDurationMs = setupResult.setupDurationMs
+                    pbrMaterialsProvisionedCount = setupResult.provisionedCount
+                    if (!setupResult.bindingsPreloaded) {
+                        recorder.recordOperationNanos(
+                            name = DensePbrMaterialSetup.SETUP_OPERATION_NAME,
+                            elapsedNanos = setupResult.setupDurationNs,
+                            budgetMs = null,
+                            note =
+                            "Pre-measurement setup: loaded OAR lacked ${setupResult.provisionedCount}/" +
+                                "${canonicalTier.pbrMaterialCount} PBR material bindings; excluded from viewer_asset/asset_fetch timers.",
                         )
-                    if (targetObjectIds.isNotEmpty()) {
-                        val targetObjectId = targetObjectIds[m % targetObjectIds.size]
-                        val _ = s.commitFacesMaterialEdit(targetObjectId, listOf(0), mat)
                     }
-                    materialIds += uploaded.assetId
+                    setupResult.materialIds
+                } else {
+                    existingMaterialIds
                 }
-            }
 
             val textures = TextureFetcher(primary.http, primary.scope, { s.capabilities.value["GetTexture"] })
             val meshes = MeshFetcher(primary.http, primary.scope, { s.capabilities.value["GetMesh2"] ?: s.capabilities.value["GetMesh"] })
@@ -999,7 +1017,7 @@ class OpenSimWorkloadBenchmarkTest {
                     // mean a stale, incomplete, or empty destination scene.
                     val regionIndex = regions.indexOf(targetRegion)
                     check(regionIndex >= 0)
-                    val expectedIds = (0 until 28).map { i ->
+                    val expectedIds = (0 until canonicalTier.textureBudgetPerRegion).map { i ->
                         UUID.nameUUIDFromBytes("teleport-churn-$seed-r$regionIndex-tex-$i".toByteArray(Charsets.UTF_8))
                     }.toSet()
                     var lastObservedIds = emptySet<UUID>()
@@ -1128,6 +1146,9 @@ class OpenSimWorkloadBenchmarkTest {
                 materialsFailed = matFailed,
                 material404Count = mat404,
                 materialDecodeTotalMs = if (materialIds.isNotEmpty()) matDecodeMs else null,
+                pbrMaterialBindingsPreloaded = pbrMaterialBindingsPreloaded,
+                pbrMaterialSetupDurationMs = pbrMaterialSetupDurationMs,
+                pbrMaterialsProvisionedCount = pbrMaterialsProvisionedCount,
                 teleportCyclesCompleted = teleportCyclesCompleted,
                 teleportCount = teleportCount,
                 teleportTotalDurationMs = LiveLatencyRecorder.nanosToElapsedMs(teleportTotalDurationNs),
@@ -1184,8 +1205,13 @@ class OpenSimWorkloadBenchmarkTest {
             // and materials) has been popped.
             val heapAfter = settledHeapUsedMb()
 
+            val canonicalTier = CanonicalWorkloads.tierById(profile)
             val report =
                 WorkloadBenchmarkReport(
+                    manifestVersion = CanonicalWorkloads.manifest.schemaVersion,
+                    manifestSha256 = CanonicalWorkloads.manifestSha256(),
+                    tierId = canonicalTier.id,
+                    executionMode = CanonicalWorkloads.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
                     profile = profile,
                     seed = seed,
                     regions = regions,
@@ -1227,6 +1253,9 @@ class OpenSimWorkloadBenchmarkTest {
                     materialsFailed = metrics.materialsFailed,
                     material404Count = metrics.material404Count,
                     materialDecodeTotalMs = metrics.materialDecodeTotalMs,
+                    pbrMaterialBindingsPreloaded = metrics.pbrMaterialBindingsPreloaded,
+                    pbrMaterialSetupDurationMs = metrics.pbrMaterialSetupDurationMs,
+                    pbrMaterialsProvisionedCount = metrics.pbrMaterialsProvisionedCount,
                     teleportCyclesCompleted = metrics.teleportCyclesCompleted,
                     teleportCount = metrics.teleportCount,
                     teleportTotalDurationMs = metrics.teleportTotalDurationMs,
@@ -1255,17 +1284,19 @@ class OpenSimWorkloadBenchmarkTest {
 
             println("LIVE_BENCHMARK_JSON ${compactJson.encodeToString(report)}")
             println(
-                "LIVE_BENCHMARK profile=$profile objects=${report.sceneObjectsTotal} avatars=${report.avatarObjectsCount} " +
+                "LIVE_BENCHMARK manifestVersion=${report.manifestVersion} tier=${report.tierId} " +
+                    "executionMode=${report.executionMode} profile=$profile " +
+                    "objects=${report.sceneObjectsTotal} avatars=${report.avatarObjectsCount} " +
                     "particles=${report.particleEmitterObjectsCount} " +
                     "tex=${report.texturesDecoded}/${report.texturesRequested} mesh=${report.meshesDecoded}/${report.meshesRequested} " +
                     "sculpt=${report.sculptsDecoded}/${report.sculptsRequested} 404s=${report.totalAsset404Count} " +
+                    "pbrSetupProvisioned=${report.pbrMaterialsProvisionedCount} " +
                     "tpCycles=${report.teleportCyclesCompleted} tpEvictions=${report.teleportCacheEvictions}",
             )
 
             // Universal functional correctness assertions across all four canonical profiles.
             // Performance regression gating is delegated to tools/ci/report_benchmarks.py against
             // tools/ci/opensim_workload_baseline.json rather than duplicated hardcoded ceilings here.
-            val canonicalTier = CanonicalWorkloads.tierById(profile)
             assertTrue("Prim geometry failures: ${metrics.geoFailures.take(5)}", metrics.geoFailures.isEmpty())
             assertEquals("Expected zero HTTP 404 asset responses", 0, report.totalAsset404Count)
             assertEquals("Expected zero texture decode failures", 0, report.texturesFailed)
@@ -1292,8 +1323,8 @@ class OpenSimWorkloadBenchmarkTest {
                     assertEquals("Expected zero PBR material 404s", 0, report.material404Count)
                     assertEquals("Expected zero PBR material decode failures", 0, report.materialsFailed)
                     assertTrue(
-                        "Expected >= 6 PBR materials requested, got ${report.materialsRequested}",
-                        report.materialsRequested >= 6,
+                        "Expected >= ${canonicalTier.pbrMaterialCount} PBR materials requested, got ${report.materialsRequested}",
+                        report.materialsRequested >= canonicalTier.pbrMaterialCount,
                     )
                     assertEquals(
                         "Expected all requested PBR materials to decode cleanly",

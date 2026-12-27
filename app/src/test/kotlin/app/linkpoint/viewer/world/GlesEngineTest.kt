@@ -64,6 +64,7 @@ class GlesEngineTest {
 
             "GlesWorldRenderer.kt" -> listOf(
                 file,
+                File(file.parentFile?.parentFile, "BaseWorldRenderEngine.kt"),
                 File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
@@ -78,19 +79,9 @@ class GlesEngineTest {
                 File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
+            "WorldRenderer.kt" -> (
+                file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
+                ) + File(file.parentFile, "BaseWorldRenderEngine.kt")
 
             else -> listOf(file)
         }
@@ -856,7 +847,7 @@ class GlesEngineTest {
     fun glesPbrAndShadowPipelineContractsAreWiredEndToEnd() {
         val probe = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
         val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val envPasses = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val envPasses = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesShadowPasses.kt")
         val diagnostics = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesSceneDiagnostics.kt")
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
 

@@ -7,7 +7,6 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.*
-import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.ParsedLandmarkAsset
 import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
@@ -22,18 +21,11 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Semaphore
-import java.lang.ref.WeakReference
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-
-internal data class ActiveUploadScope(
-    val id: UUID,
-    val identity: SessionIdentity,
-    val circuit: WeakReference<Circuit>,
-)
 
 internal data class UdpFolderFetchResult(
     val folders: List<InventoryFolder>,
@@ -58,8 +50,6 @@ internal class ViewerSessionInventoryState(
     private val session: ViewerSession,
     confirmedMissingInventoryItemIdsCap: Int,
 ) {
-    val uploadScopeLock = Any()
-    var activeUploadScope: ActiveUploadScope? = null
     val inventoryCrawlQueueRebuildCount = AtomicInteger(0)
     val activeCrawlIncludesLibrary = AtomicBoolean(false)
     val pendingUdpFolderFetches = ConcurrentHashMap<UUID, PendingUdpFolderFetch>()

@@ -1,0 +1,536 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.ViewerSession.Companion.AT_LINK
+import app.linkpoint.core.ViewerSession.Companion.FT_CURRENT_OUTFIT
+import app.linkpoint.core.ViewerSession.Companion.FT_FAVORITES
+import app.linkpoint.core.ViewerSession.Companion.FT_INBOX
+import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
+import app.linkpoint.core.ViewerSession.Companion.FT_MARKETPLACE_LISTINGS
+import app.linkpoint.core.ViewerSession.Companion.FT_SUITCASE
+import app.linkpoint.core.ViewerSession.Companion.extractAllLandmarks
+import app.linkpoint.core.ViewerSession.Companion.extractFavoriteLandmarks
+import app.linkpoint.core.inventory.MarketplaceListing
+import app.linkpoint.core.model.*
+import app.linkpoint.core.net.*
+import app.linkpoint.core.tools.ResolvedLandmark
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.serialization.json.put
+import java.util.UUID
+
+internal fun ViewerSession.indexLandmarkForEnrichmentLocked(
+    id: UUID,
+    previous: ResolvedLandmark?,
+    next: ResolvedLandmark?,
+) {
+    if (previous != null) {
+        removeLandmarkFromEnrichmentIndexesLocked(id, previous)
+    }
+    if (next != null) {
+        addLandmarkToEnrichmentIndexesLocked(id, next)
+    }
+}
+
+private fun ViewerSession.addLandmarkToEnrichmentIndexesLocked(id: UUID, landmark: ResolvedLandmark) {
+    if (landmark.gridX != null && landmark.gridY != null && landmark.regionName.isNullOrBlank()) {
+        val ids = landmarksNeedingRegionNameByGrid.getOrPut(landmark.gridX to landmark.gridY) { LinkedHashSet() }
+        val _ = ids.add(id)
+    } else if (landmark.status != ResolvedLandmark.Status.RESOLVED && !landmark.regionName.isNullOrBlank()) {
+        val ids = unresolvedLandmarksByRegionName.getOrPut(landmark.regionName.lowercase()) { LinkedHashSet() }
+        val _ = ids.add(id)
+    }
+}
+
+internal fun ViewerSession.removeLandmarkFromEnrichmentIndexesLocked(id: UUID, landmark: ResolvedLandmark) {
+    if (landmark.gridX != null && landmark.gridY != null && landmark.regionName.isNullOrBlank()) {
+        val key = landmark.gridX to landmark.gridY
+        val ids = landmarksNeedingRegionNameByGrid[key]
+        if (ids != null) {
+            val _ = ids.remove(id)
+            if (ids.isEmpty()) {
+                val _ = landmarksNeedingRegionNameByGrid.remove(key)
+            }
+        }
+    } else if (landmark.status != ResolvedLandmark.Status.RESOLVED && !landmark.regionName.isNullOrBlank()) {
+        val key = landmark.regionName.lowercase()
+        val ids = unresolvedLandmarksByRegionName[key]
+        if (ids != null) {
+            val _ = ids.remove(id)
+            if (ids.isEmpty()) {
+                val _ = unresolvedLandmarksByRegionName.remove(key)
+            }
+        }
+    }
+}
+
+internal fun ViewerSession.rebuildResolvedLandmarkEnrichmentIndexesLocked(snapshot: Map<UUID, ResolvedLandmark>) {
+    landmarksNeedingRegionNameByGrid.clear()
+    unresolvedLandmarksByRegionName.clear()
+    for ((id, landmark) in snapshot) {
+        addLandmarkToEnrichmentIndexesLocked(id, landmark)
+    }
+    indexedResolvedLandmarksSnapshot = snapshot
+}
+
+internal fun ViewerSession.clearResolvedLandmarksLocked() {
+    landmarksNeedingRegionNameByGrid.clear()
+    unresolvedLandmarksByRegionName.clear()
+    val empty = emptyMap<UUID, ResolvedLandmark>()
+    _resolvedLandmarks.value = empty
+    indexedResolvedLandmarksSnapshot = empty
+}
+
+internal fun ViewerSession.publishResolvedLandmarksLocked(next: LinkedHashMap<UUID, ResolvedLandmark>) {
+    val cap = effectiveResolvedLandmarksCap.coerceAtLeast(1)
+    if (next.size > cap) {
+        val nonFavoriteIt = next.entries.iterator()
+        while (next.size > cap && nonFavoriteIt.hasNext()) {
+            val entry = nonFavoriteIt.next()
+            if (!entry.value.isFavorite) {
+                nonFavoriteIt.remove()
+                removeLandmarkFromEnrichmentIndexesLocked(entry.key, entry.value)
+            }
+        }
+        if (next.size > cap) {
+            val anyIt = next.entries.iterator()
+            while (next.size > cap && anyIt.hasNext()) {
+                val entry = anyIt.next()
+                anyIt.remove()
+                removeLandmarkFromEnrichmentIndexesLocked(entry.key, entry.value)
+            }
+        }
+    }
+    _resolvedLandmarks.value = next
+    indexedResolvedLandmarksSnapshot = next
+}
+
+internal fun ViewerSession.setResolvedLandmarksForTest(landmarks: Map<UUID, ResolvedLandmark>) {
+    synchronized(resolvedLandmarksLock) {
+        val snapshot = LinkedHashMap(landmarks)
+        _resolvedLandmarks.value = snapshot
+        rebuildResolvedLandmarkEnrichmentIndexesLocked(snapshot)
+    }
+}
+
+/**
+ * Apply a custom item-UUID display sequence to [favoriteLandmarks].
+ * Favorites matching UUIDs in [order] appear first in that sequence; any newly added or
+ * unlisted Favorites are sorted alphabetically at the end.
+ */
+internal fun ViewerSession.setFavoriteLandmarkOrderImpl(order: List<UUID>) {
+    val normalized = if (order.isEmpty()) emptyList() else order.distinct()
+    synchronized(landmarkPublishLock) {
+        if (normalized == favoriteLandmarkOrder) return
+        favoriteLandmarkOrder = normalized
+        val effective = _inventory.value
+        val nextFavorites = extractFavoriteLandmarks(effective, normalized)
+        lastPublishedFavoriteOrder = normalized
+        _favoriteLandmarks.value = nextFavorites
+        syncResolvedLandmarksCache(nextFavorites, _allLandmarks.value)
+    }
+}
+
+internal fun ViewerSession.publishDerivedLandmarks() {
+    synchronized(landmarkPublishLock) {
+        val effective = _inventory.value
+        val currentOrder = favoriteLandmarkOrder
+        if (effective === lastPublishedLandmarkState && currentOrder == lastPublishedFavoriteOrder) return
+        val nextIndex = effective.landmarkIndex
+        val sameFoldersRef = effective.folders === lastPublishedFoldersRef
+        val sameLibraryRoot = effective.libraryRootId == lastPublishedLibraryRootId
+        val sameLibraryOwner = effective.libraryOwnerId == lastPublishedLibraryOwnerId
+        val nextFavId = if (sameFoldersRef) lastPublishedFavoritesFolderId else effective.favoritesFolderId()
+        val nextTrashId = if (sameFoldersRef && sameLibraryRoot) lastPublishedTrashFolderId else effective.trashFolderId()
+        val orderUnchanged = currentOrder == lastPublishedFavoriteOrder
+        val indexUnchanged = lastPublishedLandmarkIndex != null &&
+            nextIndex === lastPublishedLandmarkIndex &&
+            sameFoldersRef &&
+            sameLibraryRoot &&
+            sameLibraryOwner &&
+            nextFavId == lastPublishedFavoritesFolderId &&
+            nextTrashId == lastPublishedTrashFolderId &&
+            orderUnchanged
+        lastPublishedLandmarkState = effective
+        lastPublishedFoldersRef = effective.folders
+        lastPublishedLibraryRootId = effective.libraryRootId
+        lastPublishedLibraryOwnerId = effective.libraryOwnerId
+        lastPublishedFavoritesFolderId = nextFavId
+        lastPublishedTrashFolderId = nextTrashId
+        lastPublishedFavoriteOrder = currentOrder
+        if (indexUnchanged) return
+        lastPublishedLandmarkIndex = nextIndex
+        val nextFavorites = extractFavoriteLandmarks(effective, currentOrder)
+        val nextAll = extractAllLandmarks(effective)
+        _favoriteLandmarks.value = nextFavorites
+        _allLandmarks.value = nextAll
+        syncResolvedLandmarksCache(nextFavorites, nextAll)
+    }
+}
+
+internal fun ViewerSession.publishDerivedOutfitsSnapshot() {
+    synchronized(outfitsPublishLock) {
+        val effective = _inventory.value
+        if (effective === lastOutfitsInventoryState) return
+        val current = _outfitsInventorySnapshot.value
+        val sameFoldersRef = effective.folders === lastOutfitsFoldersRef
+        val sameLibraryRoot = effective.libraryRootId == lastOutfitsLibraryRootId
+        if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+            val cofId = current.cofId
+            val myOutfitsId = current.myOutfitsId
+            val nextCofItems = cofId?.let { effective.items[it] }.orEmpty()
+            val nextCofLoaded = cofId != null && cofId in effective.loaded
+            val nextMyOutfitsLoaded = myOutfitsId != null && myOutfitsId in effective.loaded
+            var outfitsChanged = false
+            for (folder in current.savedOutfitFolders) {
+                val fid = folder.id
+                val prevItems = current.outfitFolderItems[fid].orEmpty()
+                val nextItems = effective.items[fid].orEmpty()
+                if (prevItems !== nextItems && prevItems != nextItems) {
+                    outfitsChanged = true
+                    break
+                }
+                if ((fid in current.loadedOutfitFolderIds) != (fid in effective.loaded)) {
+                    outfitsChanged = true
+                    break
+                }
+            }
+            if (!outfitsChanged) {
+                for (starter in current.starterOutfitFolders) {
+                    val fid = starter.folder.id
+                    val prevItems = current.starterOutfitFolderItems[fid].orEmpty()
+                    val nextItems = effective.items[fid].orEmpty()
+                    if (prevItems !== nextItems && prevItems != nextItems) {
+                        outfitsChanged = true
+                        break
+                    }
+                    if ((fid in current.loadedStarterFolderIds) != (fid in effective.loaded)) {
+                        outfitsChanged = true
+                        break
+                    }
+                }
+            }
+            var linkTargetsChanged = false
+            if (!outfitsChanged && effective.items !== lastOutfitsItemsRef && lastOutfitsLinkTargetMap.isNotEmpty()) {
+                for ((targetId, prevTarget) in lastOutfitsLinkTargetMap) {
+                    if (findOutfitsLinkTarget(effective, targetId) != prevTarget.item) {
+                        linkTargetsChanged = true
+                        break
+                    }
+                }
+            }
+            if (
+                (nextCofItems === current.cofItems || nextCofItems == current.cofItems) &&
+                nextCofLoaded == current.cofLoaded &&
+                nextMyOutfitsLoaded == current.myOutfitsLoaded &&
+                !outfitsChanged &&
+                !linkTargetsChanged
+            ) {
+                lastOutfitsInventoryState = effective
+                lastOutfitsItemsRef = effective.items
+                return
+            }
+        }
+
+        val cofId = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+            current.cofId
+        } else {
+            effective.personalSystemFolderId(FT_CURRENT_OUTFIT)
+        }
+        val myOutfitsId = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+            current.myOutfitsId
+        } else {
+            effective.personalSystemFolderId(48)
+        }
+        val cofItems = cofId?.let { effective.items[it] }.orEmpty()
+        val activeBaseOutfitId = effective.activeBaseOutfitFolderId(cofId)
+        val activeOutfitTitle =
+            activeBaseOutfitId?.let { effective.folders[it]?.name?.trim() }?.takeIf { it.isNotEmpty() }
+        val savedOutfitFolders = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+            current.savedOutfitFolders
+        } else {
+            myOutfitsId?.let { effective.children(it) }.orEmpty()
+        }
+        val (starterOutfitsRootId, starterOutfitFolders) = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+            current.starterOutfitsRootId to current.starterOutfitFolders
+        } else {
+            effective.collectStarterOutfitEntries()
+        }
+        val outfitFolderItems = if (savedOutfitFolders.isEmpty()) {
+            emptyMap()
+        } else {
+            LinkedHashMap<UUID, List<InventoryItem>>(savedOutfitFolders.size).apply {
+                for (folder in savedOutfitFolders) {
+                    effective.items[folder.id]?.let { put(folder.id, it) }
+                }
+            }
+        }
+        val loadedOutfitFolderIds = if (savedOutfitFolders.isEmpty()) {
+            emptySet()
+        } else {
+            LinkedHashSet<UUID>(savedOutfitFolders.size).apply {
+                for (folder in savedOutfitFolders) {
+                    if (folder.id in effective.loaded) {
+                        val _ = add(folder.id)
+                    }
+                }
+            }
+        }
+        val starterOutfitFolderItems = if (starterOutfitFolders.isEmpty()) {
+            emptyMap()
+        } else {
+            LinkedHashMap<UUID, List<InventoryItem>>(starterOutfitFolders.size).apply {
+                for (starter in starterOutfitFolders) {
+                    effective.items[starter.folder.id]?.let { put(starter.folder.id, it) }
+                }
+            }
+        }
+        val loadedStarterFolderIds = if (starterOutfitFolders.isEmpty()) {
+            emptySet()
+        } else {
+            LinkedHashSet<UUID>(starterOutfitFolders.size).apply {
+                for (starter in starterOutfitFolders) {
+                    if (starter.folder.id in effective.loaded) {
+                        val _ = add(starter.folder.id)
+                    }
+                }
+            }
+        }
+        val nextLinkTargetMap = LinkedHashMap<UUID, TrackedOutfitsLinkTarget>()
+        for (item in cofItems) {
+            recordOutfitsLinkChain(effective, item, nextLinkTargetMap)
+        }
+        for (items in outfitFolderItems.values) {
+            for (item in items) {
+                recordOutfitsLinkChain(effective, item, nextLinkTargetMap)
+            }
+        }
+        val nextLinkTargetRevision = if (lastOutfitsInventoryState != null && nextLinkTargetMap != lastOutfitsLinkTargetMap) {
+            current.linkTargetRevision + 1L
+        } else {
+            current.linkTargetRevision
+        }
+        val next = OutfitsInventorySnapshot(
+            cofId = cofId,
+            myOutfitsId = myOutfitsId,
+            activeBaseOutfitId = activeBaseOutfitId,
+            activeOutfitTitle = activeOutfitTitle,
+            cofItems = cofItems,
+            savedOutfitFolders = savedOutfitFolders,
+            outfitFolderItems = outfitFolderItems,
+            cofLoaded = cofId != null && cofId in effective.loaded,
+            myOutfitsLoaded = myOutfitsId != null && myOutfitsId in effective.loaded,
+            loadedOutfitFolderIds = loadedOutfitFolderIds,
+            linkTargetRevision = nextLinkTargetRevision,
+            starterOutfitsRootId = starterOutfitsRootId,
+            starterOutfitFolders = starterOutfitFolders,
+            starterOutfitFolderItems = starterOutfitFolderItems,
+            loadedStarterFolderIds = loadedStarterFolderIds,
+        )
+        lastOutfitsInventoryState = effective
+        lastOutfitsFoldersRef = effective.folders
+        lastOutfitsItemsRef = effective.items
+        lastOutfitsLibraryRootId = effective.libraryRootId
+        lastOutfitsLinkTargetMap = nextLinkTargetMap
+        if (next != current) {
+            _outfitsInventorySnapshot.value = next
+        }
+    }
+}
+
+private fun ViewerSession.recordOutfitsLinkChain(
+    effective: InventoryState,
+    rootItem: InventoryItem,
+    out: MutableMap<UUID, TrackedOutfitsLinkTarget>,
+) {
+    if (rootItem.assetType != AT_LINK) return
+    var cur = rootItem
+    val visited = HashSet<UUID>()
+    val _ = visited.add(cur.id)
+    while (cur.assetType == AT_LINK) {
+        val targetId = cur.assetId?.takeUnless { it == Messages.NULL_UUID } ?: break
+        if (!visited.add(targetId)) break
+        val existing = out[targetId]
+        val target = if (existing != null) existing.item else findOutfitsLinkTarget(effective, targetId)
+        if (existing == null) {
+            out[targetId] = TrackedOutfitsLinkTarget(
+                item = target,
+                inTrash = effective.isItemOrTargetInTrash(rootItem, resolved = target ?: rootItem),
+            )
+        }
+        cur = target ?: break
+    }
+}
+
+private fun ViewerSession.findOutfitsLinkTarget(
+    effective: InventoryState,
+    targetId: UUID,
+): InventoryItem? {
+    val (indexedFolderId, indexEmpty) = synchronized(inventoryLock) {
+        itemParentIndex[targetId] to itemParentIndex.isEmpty()
+    }
+    if (indexedFolderId != null) {
+        effective.items[indexedFolderId]?.firstOrNull { it.id == targetId }?.let { return it }
+    }
+    if (indexEmpty) {
+        for (folderItems in effective.items.values) {
+            for (item in folderItems) {
+                if (item.id == targetId) return item
+            }
+        }
+    }
+    return null
+}
+
+private fun ViewerSession.syncResolvedLandmarksCache(
+    favorites: List<InventoryItem>,
+    allLandmarks: List<InventoryItem>,
+) {
+    if (_resolvedLandmarks.value.isEmpty()) return
+    val favIds = HashSet<UUID>(favorites.size)
+    val liveById = HashMap<UUID, InventoryItem>(favorites.size + allLandmarks.size)
+    for (item in favorites) {
+        val _ = favIds.add(item.id)
+        liveById[item.id] = item
+    }
+    for (item in allLandmarks) {
+        val _ = liveById.putIfAbsent(item.id, item)
+    }
+    synchronized(resolvedLandmarksLock) {
+        val current = _resolvedLandmarks.value
+        if (current.isEmpty()) return
+        if (current !== indexedResolvedLandmarksSnapshot) {
+            rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
+        }
+        var changed = false
+        val next = LinkedHashMap<UUID, ResolvedLandmark>(current.size)
+        for ((id, entry) in current) {
+            val live = liveById[id]
+            if (live == null) {
+                changed = true
+                removeLandmarkFromEnrichmentIndexesLocked(id, entry)
+                continue
+            }
+            val isFav = id in favIds
+            if (entry.name != live.name || entry.description != live.description || entry.isFavorite != isFav) {
+                changed = true
+                val updated = entry.copy(
+                    name = live.name,
+                    description = live.description,
+                    isFavorite = isFav,
+                )
+                next[id] = updated
+                indexLandmarkForEnrichmentLocked(id, entry, updated)
+            } else {
+                next[id] = entry
+            }
+        }
+        if (changed || next.size > effectiveResolvedLandmarksCap) {
+            publishResolvedLandmarksLocked(next)
+        }
+    }
+}
+
+internal fun ViewerSession.touchFolderAccessLocked(folderId: UUID) {
+    val _ = folderAccessOrder.remove(folderId)
+    val _ = folderAccessOrder.add(folderId)
+}
+
+internal fun ViewerSession.isEssentialPinnedFolder(folder: InventoryFolder?): Boolean {
+    val type = folder?.typeDefault ?: return false
+    return type == FT_CURRENT_OUTFIT ||
+        type == FT_INBOX ||
+        type == FT_MARKETPLACE_LISTINGS ||
+        type == FT_FAVORITES ||
+        type == FT_LANDMARK ||
+        type == FT_SUITCASE
+}
+
+/** Activates or unlists an existing Marketplace listing via `PUT /listing/{id}` and updates state. */
+internal suspend fun ViewerSession.setMarketplaceListingActiveImpl(
+    listingId: Int,
+    active: Boolean,
+    listingFolderId: UUID? = null,
+    versionFolderId: UUID? = null,
+): MarketplaceListing = run {
+    directDeliveryDelegate.setMarketplaceListingActive(listingId, active, listingFolderId, versionFolderId)
+}
+
+/** Synchronizes a no-copy listing's stock count via `PUT /listing/{id}` after hydrating its Stock folder. */
+internal suspend fun ViewerSession.syncMarketplaceListingStockImpl(
+    listingId: Int,
+    listingFolderId: UUID? = null,
+    versionFolderId: UUID? = null,
+): MarketplaceListing = run {
+    directDeliveryDelegate.syncMarketplaceListingStock(listingId, listingFolderId, versionFolderId)
+}
+
+/** Associates an unassociated inventory folder with a numeric Marketplace listing ID via `PUT /associate_inventory/{id}`. */
+internal suspend fun ViewerSession.associateMarketplaceListingImpl(
+    listingId: Int,
+    listingFolderId: UUID,
+    versionFolderId: UUID? = null,
+): MarketplaceListing = run {
+    directDeliveryDelegate.associateMarketplaceListing(listingId, listingFolderId, versionFolderId)
+}
+
+/**
+ * Pin the currently visible inventory navigation path so LRU eviction never drops
+ * the active folder or its breadcrumb ancestry while the resident is browsing.
+ */
+internal fun ViewerSession.setActiveInventoryPathImpl(folderIds: Collection<UUID>) {
+    synchronized(inventoryLock) {
+        activeInventoryPath.clear()
+        for (fid in folderIds) {
+            if (fid != Messages.NULL_UUID) {
+                val _ = activeInventoryPath.add(fid)
+                touchFolderAccessLocked(fid)
+            }
+        }
+        if (activeInventoryPath.isEmpty()) {
+            lastOpenedFolderId = null
+        }
+    }
+}
+
+/**
+ * Evict cold, non-pinned inventory folders from RAM while keeping the folder skeleton intact.
+ * Essential system folders (`Current Outfit`, `Received Items`, `Favorites`, `Landmarks`) and
+ * the active navigation path are never evicted.
+ */
+internal fun ViewerSession.trimInventoryMemoryImpl(aggressive: Boolean = false): Int {
+    val targetMaxItems = if (aggressive) 0 else (inventoryMaxLoadedItems / 2).coerceAtLeast(1)
+    val targetMaxFolders = if (aggressive) 0 else (inventoryMaxLoadedFolders / 2).coerceAtLeast(1)
+    var evictedCount = 0
+    updateInventoryState(folderIndexMaintained = true) { st, index ->
+        val (next, evicted) = evictColdFoldersLocked(
+            st = st,
+            index = index,
+            targetMaxItems = targetMaxItems,
+            targetMaxFolders = targetMaxFolders,
+            extraProtectedIds = emptySet(),
+        )
+        evictedCount = evicted
+        next
+    }
+    if (evictedCount > 0) {
+        val snap = _inventory.value
+        val prevProgress = _inventoryCrawlProgress.value
+        _inventoryCrawlProgress.value = prevProgress.copy(
+            loadedFolders = snap.loadedPersonalFolderCount(),
+            totalFolders = snap.personalFolderCount(),
+            indexedItems = currentIndexedItemCount(snap),
+        )
+    }
+    return evictedCount
+}
+
+internal fun ViewerSession.pinSubtreeFoldersForPrefetchLocked(
+    scopePins: MutableSet<UUID>,
+    folderIds: Iterable<UUID>,
+) {
+    for (fid in folderIds) {
+        if (fid != Messages.NULL_UUID && scopePins.add(fid)) {
+            activeSubtreePrefetchPinCounts[fid] = (activeSubtreePrefetchPinCounts[fid] ?: 0) + 1
+        }
+    }
+}

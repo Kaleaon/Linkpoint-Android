@@ -34,9 +34,9 @@ class AvatarBoneStagingBufferTest {
 
     @Test
     fun drawnEntityDoesNotDeclarePerEntityBoneBuffers() {
-        val fieldNames = WorldRenderer.Drawn::class.java.declaredFields.map { it.name }.toSet()
-        assertFalse("WorldRenderer.Drawn must not retain boneBuffer", "boneBuffer" in fieldNames)
-        assertFalse("WorldRenderer.Drawn must not retain boneScratch", "boneScratch" in fieldNames)
+        val fieldNames = Drawn::class.java.declaredFields.map { it.name }.toSet()
+        assertFalse("Drawn must not retain boneBuffer", "boneBuffer" in fieldNames)
+        assertFalse("Drawn must not retain boneScratch", "boneScratch" in fieldNames)
     }
 
     @Test

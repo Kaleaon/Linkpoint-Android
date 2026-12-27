@@ -2250,6 +2250,9 @@ class ViewerSession(
 
     internal val hoverHeightSync = ViewerSessionHoverHeightSync(this)
     val hoverSyncRegionGeneration: StateFlow<Long> get() = hoverHeightSync.regionGeneration
+    internal val agentLanguageCoordinator = ViewerSessionAgentLanguageCoordinator(this)
+    internal val agentLanguageJob: Job? get() = agentLanguageCoordinator.activeJob
+    internal val uploadScopeTracker = ViewerSessionAssetUploadScope(this)
 
     /** Wearable layers (`(WearableType, itemId?)`) currently holding unsaved local edits in the Appearance Editor. */
     val dirtyAppearanceLayers: StateFlow<Set<Pair<WearableType, UUID?>>> = _dirtyAppearanceLayers.asStateFlow()

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -12,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.GroupSilenceRule
@@ -41,7 +41,7 @@ class GroupChatMuteComposeRobolectricTest {
         val fixedNow = 1_700_000_000_000L
 
         composeRule.setContent {
-            val silenceState by app.host.groupChatSilence.collectAsState()
+            val silenceState by app.host.groupChatSilence.collectAsStateWithLifecycle()
             val rule = silenceState.activeRuleFor(groupId, fixedNow)
             GroupChatSilencePreferenceRow(
                 groupName = "Builders Guild",

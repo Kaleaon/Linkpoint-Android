@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -26,98 +25,6 @@ import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-
-enum class OfflineOutboxItemStatus {
-    PENDING,
-    SYNCING,
-    FAILED,
-}
-
-sealed interface OfflineOutboxPayload {
-    data class QueuedImReply(
-        val peerId: String,
-        val peerDisplayName: String,
-        val messageBody: String,
-    ) : OfflineOutboxPayload {
-        fun peerUuidOrNull(): UUID? = runCatching { UUID.fromString(peerId.trim()) }.getOrNull()
-    }
-
-    data class OfflineNotecardDraft(
-        val title: String,
-        val description: String = "",
-        val bodyText: String,
-    ) : OfflineOutboxPayload
-
-    data class DeferredOutfitEquip(
-        val folderId: String,
-        val outfitTitle: String,
-        val replace: Boolean = true,
-    ) : OfflineOutboxPayload {
-        fun folderUuidOrNull(): UUID? = runCatching { UUID.fromString(folderId.trim()) }.getOrNull()
-    }
-
-    /**
-     * Lightweight deferred studio build sync reference encrypted inside `outbox.enc`.
-     * Stores only the `.pfs` file reference, target region metadata, and explicit user
-     * approval state — never duplicating `.pfs` binary blobs inside the outbox store.
-     */
-    data class DeferredStudioBuildSync(
-        val projectId: String,
-        val projectName: String,
-        val pfsFilePath: String,
-        val targetRegionName: String? = null,
-        val targetRegionHandle: Long? = null,
-        val targetParcelName: String? = null,
-        val uploadBundledAssets: Boolean = true,
-        val approvedUploadFeeLinden: Int? = null,
-        val conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
-    ) : OfflineOutboxPayload
-}
-
-data class OfflineOutboxItem(
-    val id: String,
-    val accountScope: String,
-    val createdAtMs: Long,
-    val updatedAtMs: Long,
-    val status: OfflineOutboxItemStatus = OfflineOutboxItemStatus.PENDING,
-    val lastError: String? = null,
-    val lastErrorCode: OfflineOutboxSyncFailureCode? = null,
-    val lastQuotedUploadFeeLinden: Int? = null,
-    val payload: OfflineOutboxPayload,
-) {
-    fun isStale(nowMs: Long = System.currentTimeMillis()): Boolean = nowMs - createdAtMs >= OfflineOutboxStore.STALE_ITEM_AGE_MS
-}
-
-/** Process-local identity for a durably claimed outbox record. */
-internal class OfflineOutboxSyncClaim(val item: OfflineOutboxItem)
-
-data class CachedImPeer(
-    val channelKey: String,
-    val peerId: String,
-    val displayName: String,
-    val updatedAtMs: Long,
-) {
-    fun peerUuidOrNull(): UUID? = runCatching { UUID.fromString(peerId.trim()) }.getOrNull()
-}
-
-enum class OfflineOutboxError {
-    ENCRYPTION_UNAVAILABLE,
-    QUEUE_FULL,
-    EMPTY_CONTENT,
-    NOTECARD_TOO_LARGE,
-    INVALID_TARGET,
-    ITEM_NOT_FOUND,
-}
-
-sealed interface OfflineOutboxResult<out T> {
-    data class Ok<T>(val value: T) : OfflineOutboxResult<T>
-    data class Error(val code: OfflineOutboxError, val detail: String? = null) : OfflineOutboxResult<Nothing>
-}
-
-sealed interface OfflineOutboxLoadResult {
-    data class Ok(val items: List<OfflineOutboxItem>) : OfflineOutboxLoadResult
-    data object EncryptionUnavailable : OfflineOutboxLoadResult
-}
 
 /**
  * Encrypted per-account offline outbox under app-private storage (`filesDir/offline_outbox/`),
@@ -491,7 +398,8 @@ class OfflineOutboxStore internal constructor(
 
     /**
      * Queues a lightweight deferred `.pfs` studio build sync reference.
-     * Replaces any existing queued entry for the same [projectId] within [accountScope].
+     * Existing queued entries are preserved unless the caller supplies an explicit
+     * verified [replaceExistingItemId].
      */
     fun enqueueStudioBuildSync(
         accountScope: String,
@@ -504,6 +412,9 @@ class OfflineOutboxStore internal constructor(
         uploadBundledAssets: Boolean = true,
         approvedUploadFeeLinden: Int? = null,
         conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        manifestProvenanceToken: String? = null,
+        allowInPlaceUpdates: Boolean = false,
+        replaceExistingItemId: String? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val scope = sanitizeScope(accountScope)
         val cleanProjectId = projectId.trim()
@@ -522,12 +433,14 @@ class OfflineOutboxStore internal constructor(
             uploadBundledAssets = uploadBundledAssets,
             approvedUploadFeeLinden = approvedUploadFeeLinden?.coerceAtLeast(0),
             conflictResolution = conflictResolution,
+            manifestProvenanceToken = manifestProvenanceToken?.trim()?.takeIf { it.isNotEmpty() },
+            allowInPlaceUpdates = allowInPlaceUpdates,
         )
         return enqueueItem(
             scope = scope,
             payload = payload,
             replaceExistingReplaceOutfit = false,
-            replaceExistingProjectId = cleanProjectId,
+            replaceExistingItemId = replaceExistingItemId?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -1168,7 +1081,7 @@ class OfflineOutboxStore internal constructor(
         scope: String,
         payload: OfflineOutboxPayload,
         replaceExistingReplaceOutfit: Boolean,
-        replaceExistingProjectId: String? = null,
+        replaceExistingItemId: String? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> = synchronized(lock) {
         val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
             is OfflineOutboxLoadResult.Ok -> res.items
@@ -1178,8 +1091,9 @@ class OfflineOutboxStore internal constructor(
         }
         val wouldReplaceBusyItem = loaded.any { item ->
             val replacesOutfit = replaceExistingReplaceOutfit && (item.payload as? OfflineOutboxPayload.DeferredOutfitEquip)?.replace == true
-            val replacesBuild = replaceExistingProjectId != null &&
-                (item.payload as? OfflineOutboxPayload.DeferredStudioBuildSync)?.projectId == replaceExistingProjectId
+            val replacesBuild = replaceExistingItemId != null &&
+                item.id == replaceExistingItemId &&
+                item.payload is OfflineOutboxPayload.DeferredStudioBuildSync
             isBusyForSync(item) && (replacesOutfit || replacesBuild)
         }
         if (wouldReplaceBusyItem) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
@@ -1189,9 +1103,9 @@ class OfflineOutboxStore internal constructor(
             val dropOutfit = replaceExistingReplaceOutfit &&
                 payloadItem is OfflineOutboxPayload.DeferredOutfitEquip &&
                 payloadItem.replace
-            val dropBuild = replaceExistingProjectId != null &&
-                payloadItem is OfflineOutboxPayload.DeferredStudioBuildSync &&
-                payloadItem.projectId == replaceExistingProjectId
+            val dropBuild = replaceExistingItemId != null &&
+                item.id == replaceExistingItemId &&
+                payloadItem is OfflineOutboxPayload.DeferredStudioBuildSync
             if (dropBuild) {
                 val _ = replacedBuildItems.add(payloadItem)
             }
@@ -2162,57 +2076,6 @@ class OfflineOutboxStore internal constructor(
             explicitNulls = false
         }
 
-        @Serializable
-        private data class OutboxItemDto(
-            val id: String = "",
-            val accountScope: String = "",
-            val createdAtMs: Long = 0L,
-            val updatedAtMs: Long? = null,
-            val status: String = OfflineOutboxItemStatus.PENDING.name,
-            val lastError: String? = null,
-            val lastErrorCode: String? = null,
-            val kind: String = "",
-            val peerId: String? = null,
-            val peerDisplayName: String? = null,
-            val messageBody: String? = null,
-            val title: String? = null,
-            val description: String? = null,
-            val bodyText: String? = null,
-            val folderId: String? = null,
-            val outfitTitle: String? = null,
-            val replace: Boolean? = null,
-            val projectId: String? = null,
-            val projectName: String? = null,
-            val pfsFilePath: String? = null,
-            val targetRegionName: String? = null,
-            val targetRegionHandle: Long? = null,
-            val targetParcelName: String? = null,
-            val uploadBundledAssets: Boolean? = null,
-            val approvedUploadFeeLinden: Int? = null,
-            val lastQuotedUploadFeeLinden: Int? = null,
-            val conflictResolution: String? = null,
-        )
-
-        @Serializable
-        private data class OutboxEnvelopeDto(
-            val version: Int = 1,
-            val items: List<OutboxItemDto>,
-        )
-
-        @Serializable
-        private data class CachedImPeerDto(
-            val channelKey: String = "",
-            val peerId: String = "",
-            val displayName: String = "",
-            val updatedAtMs: Long = 0L,
-        )
-
-        @Serializable
-        private data class PeersEnvelopeDto(
-            val version: Int = 1,
-            val peers: List<CachedImPeerDto>,
-        )
-
         private fun encodeOutboxItems(items: List<OfflineOutboxItem>): String {
             val dtos = items.map { item ->
                 when (val payload = item.payload) {
@@ -2277,6 +2140,8 @@ class OfflineOutboxStore internal constructor(
                         uploadBundledAssets = payload.uploadBundledAssets,
                         approvedUploadFeeLinden = payload.approvedUploadFeeLinden,
                         conflictResolution = payload.conflictResolution.name,
+                        manifestProvenanceToken = payload.manifestProvenanceToken,
+                        allowInPlaceUpdates = payload.allowInPlaceUpdates,
                     )
                 }
             }
@@ -2343,6 +2208,8 @@ class OfflineOutboxStore internal constructor(
                             uploadBundledAssets = dto.uploadBundledAssets ?: true,
                             approvedUploadFeeLinden = dto.approvedUploadFeeLinden?.coerceAtLeast(0),
                             conflictResolution = resolution,
+                            manifestProvenanceToken = dto.manifestProvenanceToken?.trim()?.takeIf { it.isNotEmpty() },
+                            allowInPlaceUpdates = dto.allowInPlaceUpdates ?: false,
                         )
                     }
 
