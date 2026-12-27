@@ -449,6 +449,10 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_chat_behavior_subtitle_bubbles),
             stringResource(R.string.settings_chat_behavior_subtitle_auto_replace),
             stringResource(R.string.settings_chat_behavior_subtitle_dictation),
+            stringResource(R.string.settings_chat_display_section_title),
+            stringResource(R.string.settings_chat_font_size_label),
+            stringResource(R.string.settings_show_chat_timestamps_title),
+            stringResource(R.string.settings_show_chat_timestamp_seconds_title),
         ).joinToString(" "),
         SETTINGS_KEYWORD_ALERTS_PANEL_KEY to
             stringResource(R.string.settings_keyword_alerts_subtitle),
