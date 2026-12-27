@@ -6388,12 +6388,17 @@ jobs:
                 {"SampleBenchmarkTest": "core/src/benchmarkTest/kotlin/SampleBenchmarkTest.kt"},
             )
 
-        # Committed repo discovers all 3 native C++ benchmark suites.
+        # Committed repo discovers all 4 native C++ benchmark suites.
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         repo_native = report_benchmarks.discover_native_benchmark_suites(repo_root)
         self.assertEqual(
             set(repo_native.keys()),
-            {"NativeJ2kBenchmark", "NativeTexcompBenchmark", "NativeVorbisBenchmark"},
+            {
+                "NativeJ2kBenchmark",
+                "NativeOcclusionBenchmark",
+                "NativeTexcompBenchmark",
+                "NativeVorbisBenchmark",
+            },
         )
 
     def test_validate_benchmark_suite_sources_detects_missing_native_blackhole_and_writer(self) -> None:
@@ -6631,6 +6636,127 @@ jobs:
             self.assertEqual(macro_rec["manifestVersion"], 1)
             self.assertEqual(macro_rec["tierId"], "dense-pbr")
             self.assertEqual(macro_rec["executionMode"], "android-device-frame-timing")
+
+    def test_validate_baseline_enforces_entry_min_samples_floor_of_five(self) -> None:
+        base_doc = {
+            "schemaVersion": 1,
+            "commit": {
+                "sha": "0123456789abcdef0123456789abcdef01234567",
+                "ref": "main",
+            },
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 30,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "SuiteFloor::metric_a": {
+                    "suite": "SuiteFloor",
+                    "metric": "metric_a",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 1.0,
+                    "p95": 1.4,
+                    "minSamples": 5,
+                },
+            },
+        }
+        # Exactly 5 is accepted.
+        validated = report_benchmarks.validate_baseline_document(base_doc, source="floor-ok.json")
+        self.assertEqual(validated["benchmarks"]["SuiteFloor::metric_a"]["minSamples"], 5)
+
+        # Any per-entry minSamples < 5 is rejected in both direct validation and CLI mode.
+        for bad_min_samples in (1, 3, 4):
+            with self.subTest(minSamples=bad_min_samples):
+                bad_doc = json.loads(json.dumps(base_doc))
+                bad_doc["benchmarks"]["SuiteFloor::metric_a"]["minSamples"] = bad_min_samples
+                bad_doc["benchmarks"]["SuiteFloor::metric_a"]["sampleCount"] = bad_min_samples
+                with self.assertRaisesRegex(ValueError, r"invalid minSamples.*>= 5"):
+                    report_benchmarks.validate_baseline_document(bad_doc, source="floor-bad.json")
+
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = os.path.join(tmp, "bad_min_samples.json")
+                    _write_json(path, bad_doc)
+                    stderr_buf = io.StringIO()
+                    with mock.patch.object(sys, "stderr", stderr_buf):
+                        rc = report_benchmarks.main(["--validate-baseline", path])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("invalid minSamples", stderr_buf.getvalue())
+
+    def test_validate_baseline_verifies_benchmarks_sha256_without_require_run_provenance(self) -> None:
+        benchmarks = {
+            "SuiteDigest::metric_a": {
+                "suite": "SuiteDigest",
+                "metric": "metric_a",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 2.5,
+                "p95": 3.1,
+            },
+        }
+        valid_digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
+        doc = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 30,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "commit": {
+                "sha": "0123456789abcdef0123456789abcdef01234567",
+                "ref": "main",
+                "timestampUtc": "2026-12-26T00:00:00Z",
+                "benchmarksSha256": valid_digest,
+            },
+            "benchmarks": benchmarks,
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ok_path = os.path.join(tmp, "digest_ok.json")
+            _write_json(ok_path, doc)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_ok = report_benchmarks.main(["--validate-baseline", ok_path])
+            self.assertEqual(rc_ok, 0)
+
+            tampered = json.loads(json.dumps(doc))
+            tampered["benchmarks"]["SuiteDigest::metric_a"]["median"] = 9.9
+            tampered_path = os.path.join(tmp, "digest_tampered.json")
+            _write_json(tampered_path, tampered)
+
+            with self.assertRaisesRegex(ValueError, r"commit\.benchmarksSha256.*does not match"):
+                report_benchmarks.validate_baseline_document(
+                    tampered,
+                    source=tampered_path,
+                    require_run_provenance=False,
+                )
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_bad = report_benchmarks.main(["--validate-baseline", tampered_path])
+            self.assertEqual(rc_bad, 1)
+            self.assertIn("benchmarksSha256", stderr_buf.getvalue())
+
+    def test_committed_legacy_baseline_rejects_any_hand_edit_or_strict_provenance(self) -> None:
+        committed_path = os.path.join(os.path.dirname(__file__), "benchmark_baseline.json")
+        with open(committed_path, encoding="utf-8") as fh:
+            committed = json.load(fh)
+
+        # Any single-metric edit breaks the legacy untouched-baseline exemption immediately.
+        tampered = json.loads(json.dumps(committed))
+        first_key = next(iter(tampered["benchmarks"]))
+        tampered["benchmarks"][first_key]["median"] = float(tampered["benchmarks"][first_key]["median"]) + 1.0
+        with self.assertRaisesRegex(ValueError, r"invalid minSamples|commit\.benchmarksSha256"):
+            report_benchmarks.validate_baseline_document(
+                tampered,
+                source="tampered_committed.json",
+                require_run_provenance=False,
+            )
 
 
 if __name__ == "__main__":

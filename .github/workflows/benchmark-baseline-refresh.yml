@@ -90,7 +90,7 @@ jobs:
           scope: benchmarks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
+          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeOcclusion :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -120,6 +120,7 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
+            --no-configuration-cache \
             --max-workers=1 \
             --build-cache \
             --no-daemon \
@@ -307,6 +308,7 @@ jobs:
                 -Plinkpoint.enableSpotless=false \
                 -Plinkpoint.skipNativeBuild=true \
                 --dependency-verification=strict \
+                --no-configuration-cache \
                 --max-workers=1 \
                 --build-cache \
                 --no-daemon \

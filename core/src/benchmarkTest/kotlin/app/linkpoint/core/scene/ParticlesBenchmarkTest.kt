@@ -374,8 +374,8 @@ class ParticlesBenchmarkTest {
                 val _ = allocBean.currentThreadAllocatedBytes
             }
 
-            val measurementPasses = 3
-            val framesPerPass = 30
+            val measurementPasses = 30
+            val framesPerPass = 3
             val passAllocBytes = LongArray(measurementPasses) { -1L }
             val frameSamplesNs = LongArray(measurementPasses * framesPerPass)
             var packed = 0
