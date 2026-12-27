@@ -4548,15 +4548,11 @@ class ViewerHost(
             override fun onCompanionStateChanged(activeCount: Int) {
                 syncPowerWifiLock()
                 syncBackgroundKeepalive()
-                val hasActiveOrRetrying = activeCount > 0 ||
-                    companionSessionManager.hasActiveAutoReconnect() ||
-                    session.state.value != ConnectionState.DISCONNECTED ||
-                    isAutoReconnectActive()
-                if (hasActiveOrRetrying) {
+                if (shouldRetainSessionForegroundService(session.state.value, loginUi.value is LoginUi.Working, isAutoReconnectActive(), activeCount > 0 || companionSessionManager.hasActiveCompanionSessions(), companionSessionManager.hasActiveAutoReconnect())) {
                     connectivityObserver?.start()
                     syncForegroundService()
                 } else if (ViewerService.isRunning && !ViewerService.stopPending) {
-                    stopViewerService()
+                    stopSessionForegroundService()
                 }
             }
 
@@ -5287,12 +5283,29 @@ class ViewerHost(
         canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
     )
 
-    internal fun stopSessionForegroundService() {
-        if (companionSessionManager.hasActiveCompanionSessions() || companionSessionManager.hasActiveAutoReconnect()) {
+    internal fun stopSessionForegroundService(
+        primaryConnectionState: ConnectionState = session.state.value,
+        primaryLoginInProgress: Boolean = loginUi.value is LoginUi.Working,
+        primaryAutoReconnectActive: Boolean = isAutoReconnectActive(),
+        hasActiveCompanionSessions: Boolean = companionSessionManager.hasActiveCompanionSessions(),
+        hasCompanionAutoReconnect: Boolean = companionSessionManager.hasActiveAutoReconnect(),
+    ) {
+        if (shouldRetainSessionForegroundService(primaryConnectionState, primaryLoginInProgress, primaryAutoReconnectActive, hasActiveCompanionSessions, hasCompanionAutoReconnect)) {
             syncForegroundService()
+            syncPowerWifiLock(state = primaryConnectionState, loginInProgress = primaryLoginInProgress, autoReconnectActive = primaryAutoReconnectActive)
+            syncBackgroundKeepalive()
             return
         }
         stopViewerService()
+    }
+
+    private fun stopViewerService() {
+        clearForegroundServiceTimeoutState()
+        backgroundKeepaliveScheduler.cancel()
+        connectivityObserver?.stop()
+        powerAndWifiLocks.releaseAll()
+        ViewerService.markStopPending()
+        val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
 
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
@@ -6457,12 +6470,12 @@ class ViewerHost(
                 if (e.mfaRequired) {
                     // Purge any stale or expired trusted-device hash so retries submit cleanly.
                     prefs.clearMfaHash(grid.key, name)
-                    stopViewerService()
                     loginUi.value = LoginUi.NeedsMfa(
                         message = e.debugMessage,
                         rejectedCode = e.code == "mfa_failed" || e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
                         typedReason = e.typedReason,
                     )
+                    stopSessionForegroundService(primaryAutoReconnectActive = false)
                 } else {
                     loginUi.value = LoginUi.Failed(
                         message = e.debugMessage,
@@ -6515,9 +6528,7 @@ class ViewerHost(
                 if (loginJob === kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]) {
                     loginJob = null
                 }
-                if (loginUi.value !is LoginUi.NeedsMfa) {
-                    syncPowerWifiLock()
-                }
+                syncPowerWifiLock()
                 refreshActiveGrid()
             }
         }

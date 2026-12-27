@@ -931,7 +931,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                             emptyList()
                         }
                         if (seenNonDisconnectedState || ViewerService.isRunning) {
-                            stopViewerService()
+                            stopSessionForegroundService()
                         }
                         drained
                     } else {
