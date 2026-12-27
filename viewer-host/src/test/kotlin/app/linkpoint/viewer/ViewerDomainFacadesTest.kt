@@ -15,6 +15,7 @@ import app.linkpoint.core.tools.DanceBarInterval
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
+import app.linkpoint.viewer.data.worldHapticsIntensity
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import kotlinx.coroutines.CoroutineScope

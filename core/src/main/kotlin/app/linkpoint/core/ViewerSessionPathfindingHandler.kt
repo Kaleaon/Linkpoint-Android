@@ -465,6 +465,7 @@ internal class ViewerSessionPathfindingHandler(
             }
             Result.success(nextStatus)
         } catch (e: CancellationException) {
+            session._pathfindingState.update { it.copy(rebaking = false) }
             throw e
         } catch (t: Throwable) {
             val ex = t as? PathfindingException ?: PathfindingException(

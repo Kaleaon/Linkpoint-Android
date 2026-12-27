@@ -283,7 +283,7 @@ object MeshOccluderProxyBuilder {
             maxX = maxX,
             maxY = maxY,
             maxZ = maxZ,
-            faceCount = faces.size,
+            faceCount = LlMesh.faceSlotCount(faces),
         )
     }
 

@@ -41,9 +41,7 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
-import app.linkpoint.viewer.data.NotificationToneUriValidator
-import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.data.migrateRadarAlertChannelImportance
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostMipmapKey
 import app.linkpoint.viewer.host.ViewerHostPluralKey
@@ -2469,6 +2467,8 @@ class BackgroundNotificationManager constructor(
         if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
         if (isGroupMuted(notice.groupId)) return
         val classification = AlertEventClassifier.classifyGroupNotice(notice)
+        val senderId = classification.senderId
+        if (senderId != null && senderId in mutedIdsProvider()) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val showNames = canShowNames()

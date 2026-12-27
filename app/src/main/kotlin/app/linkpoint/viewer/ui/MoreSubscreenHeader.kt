@@ -35,6 +35,8 @@ internal fun MoreSubscreenInlineHeader(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     trailingContent: (@Composable () -> Unit)? = null,
+    backButtonTestTag: String = "more_back_button",
+    titleTestTag: String = "more_subscreen_title",
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
@@ -65,7 +67,7 @@ internal fun MoreSubscreenInlineHeader(
             onClick = onBack,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("more_back_button"),
+                .testTag(backButtonTestTag),
         ) {
             Icon(LinkpointIcons.Nav.Back, stringResource(R.string.shell_more_back_cd))
         }
@@ -77,7 +79,7 @@ internal fun MoreSubscreenInlineHeader(
             modifier = Modifier
                 .weight(1f)
                 .semantics { heading() }
-                .testTag("more_subscreen_title"),
+                .testTag(titleTestTag),
         )
         trailingContent?.invoke()
     }

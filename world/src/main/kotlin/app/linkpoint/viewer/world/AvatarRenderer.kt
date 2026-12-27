@@ -402,6 +402,7 @@ internal class AvatarRenderer(
                     compacted.faces,
                     maxIdx,
                     sharedPool.geometryScratchPool,
+                    remapVertexFetch = false,
                     retainWireframeIndices = retainWireframeIndices,
                 )
             } else {
@@ -409,6 +410,7 @@ internal class AvatarRenderer(
                     engine,
                     compacted.faces,
                     maxIdx,
+                    remapVertexFetch = false,
                     retainWireframeIndices = retainWireframeIndices,
                 )
             }
@@ -438,7 +440,13 @@ internal class AvatarRenderer(
             if (sharedPool.isBackendSwapPinned) {
                 val layout = Geometry.selectConsolidatedVertexLayout(compacted.faces)
                 val packed = compacted.faces.map {
-                    Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool, vertexLayout = layout)
+                    Geometry.packRiggedFace(
+                        it,
+                        maxIdx,
+                        sharedPool.geometryScratchPool,
+                        vertexLayout = layout,
+                        remapVertexFetch = false,
+                    )
                 }
                 val uploaded = Geometry.uploadPacked(
                     engine,
@@ -454,6 +462,7 @@ internal class AvatarRenderer(
                 compacted.faces,
                 maxIdx,
                 sharedPool.geometryScratchPool,
+                remapVertexFetch = false,
                 retainWireframeIndices = retainWireframeIndices,
             )
             sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
@@ -463,6 +472,7 @@ internal class AvatarRenderer(
             engine,
             compacted.faces,
             maxIdx,
+            remapVertexFetch = false,
             retainWireframeIndices = retainWireframeIndices,
         )
     }

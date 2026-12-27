@@ -255,12 +255,14 @@ internal fun OfflineTravelJournalTab(
                 }
 
                 else -> {
+                    val look = LocalLinkpointLook.current
+                    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_field_notes_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         for (group in groupedPinRegions) {
@@ -268,7 +270,10 @@ internal fun OfflineTravelJournalTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = LocalLinkpointDensity.current.microSpacing)
+                                        .padding(
+                                            top = LocalLinkpointDensity.current.microSpacing,
+                                            bottom = headerExtraBottomSpace,
+                                        )
                                         .testTag("offline_hub_field_notes_group_${group.regionName}"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -383,12 +388,14 @@ internal fun OfflineTravelJournalTab(
                 }
 
                 else -> {
+                    val look = LocalLinkpointLook.current
+                    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_journal_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         for (group in groupedRegions) {
@@ -399,7 +406,7 @@ internal fun OfflineTravelJournalTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp)
+                                        .padding(top = 4.dp, bottom = headerExtraBottomSpace)
                                         .testTag("offline_hub_journal_group_$headerKey"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
