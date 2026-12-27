@@ -10,6 +10,7 @@ import app.linkpoint.buildlogic.CompileNativeVorbisHostTask
 import app.linkpoint.buildlogic.CompilerVersionValueSource
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS
 import app.linkpoint.buildlogic.GenerateAppFunctionsSchemaTask
 import app.linkpoint.buildlogic.GenerateDesignTokensTask
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
@@ -27,6 +28,7 @@ import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
 import app.linkpoint.buildlogic.configureTestSharding
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
+import app.linkpoint.buildlogic.configureUnitTestMethodTimeoutWatchdog
 import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredExcludeRoborazzi
@@ -34,6 +36,7 @@ import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredRoborazziOnly
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredTestShard
+import app.linkpoint.buildlogic.resolveConfiguredUnitTestMethodTimeoutSeconds
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import com.google.firebase.appdistribution.gradle.firebaseAppDistribution
 import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
@@ -570,6 +573,11 @@ android {
             defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
         )
     val appUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 15L)
+    val appUnitTestMethodTimeoutSeconds =
+        resolveConfiguredUnitTestMethodTimeoutSeconds(
+            providers = providers,
+            defaultSeconds = DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+        )
     val appTestMaxHeapSize =
         providers
             .gradleProperty("linkpoint.appTestMaxHeapSize")
@@ -608,6 +616,10 @@ android {
             )
             test.maxHeapSize = appTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
+            configureUnitTestMethodTimeoutWatchdog(
+                test = test,
+                thresholdSeconds = appUnitTestMethodTimeoutSeconds,
+            )
             configureAdaptiveMaxParallelForks(test, configuredAppTestMaxParallelForks, appTestDefaultMaxForksCap)
             configureTestWorkerIsolation(
                 test = test,

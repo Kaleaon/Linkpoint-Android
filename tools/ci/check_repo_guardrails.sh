@@ -125,6 +125,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
+    "tools/ci/check_test_timeout_and_scope_guardrails.py"
     "tools/ci/promote_device_baselines.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -820,6 +821,7 @@ for script_name, args in (
     ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
     ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
     ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
+    ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
     ("sort_string_catalogs.py", ["--check"]),
     ("check_xml_localization_guardrails.py", ["--repo-root", repo_root_str]),
 ):

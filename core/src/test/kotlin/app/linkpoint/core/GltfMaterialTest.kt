@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -339,27 +340,42 @@ class GltfMaterialTest {
             assertTrue(url.startsWith("https://cap.example/asset/?material_id=$id"))
             HttpResponse(200, envelope(json))
         }
-        val fetcher = MaterialFetcher(http, CoroutineScope(Dispatchers.Default), { "https://cap.example/asset/" })
-        val first = fetcher.request(id)!!
-        assertEquals(0.4f, first.await().getOrThrow().metallicFactor, 0.001f)
-        assertEquals(0.4f, fetcher.peek(id)!!.metallicFactor, 0.001f)
-        assertSame(first, fetcher.request(id))
-        assertEquals(1, calls)
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            val fetcher = MaterialFetcher(http, scope, { "https://cap.example/asset/" })
+            val first = fetcher.request(id)!!
+            assertEquals(0.4f, first.await().getOrThrow().metallicFactor, 0.001f)
+            assertEquals(0.4f, fetcher.peek(id)!!.metallicFactor, 0.001f)
+            assertSame(first, fetcher.request(id))
+            assertEquals(1, calls)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun fetcherRecordsHttpFailure() = runBlocking {
         val id = UUID.randomUUID()
         val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-        val fetcher = MaterialFetcher(http, CoroutineScope(Dispatchers.Default), { "https://cap.example/asset/" })
-        val result = fetcher.request(id)!!.await()
-        assertTrue(result.isFailure)
-        assertNotNull(fetcher.failure(id))
-        assertNull(fetcher.peek(id))
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            val fetcher = MaterialFetcher(http, scope, { "https://cap.example/asset/" })
+            val result = fetcher.request(id)!!.await()
+            assertTrue(result.isFailure)
+            assertNotNull(fetcher.failure(id))
+            assertNull(fetcher.peek(id))
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun fetcherReturnsNullWithoutCapability() {
-        val fetcher = MaterialFetcher(FakeHttp { _, _ -> HttpResponse(200, ByteArray(0)) }, CoroutineScope(Dispatchers.Default), { null })
-        assertNull(fetcher.request(UUID.randomUUID()))
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            val fetcher = MaterialFetcher(FakeHttp { _, _ -> HttpResponse(200, ByteArray(0)) }, scope, { null })
+            assertNull(fetcher.request(UUID.randomUUID()))
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun khrMaterialsIorAndSpecularParseClampAndRoundTripJson() {

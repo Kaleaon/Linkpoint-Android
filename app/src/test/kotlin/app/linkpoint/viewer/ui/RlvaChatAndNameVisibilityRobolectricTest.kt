@@ -12,6 +12,11 @@ import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationOfferSubtype
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -254,5 +259,144 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         composeRule.waitForIdle()
 
         assertTrue(composeRule.onAllNodesWithText("Dana Mentor", substring = true).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun inventoryOfferDialogRedactsResidentSenderUnderShownamesAndRestoresOnLift() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val lockObjectId = UUID.randomUUID()
+        val senderId = UUID.randomUUID()
+        val offer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Evelyn Giver",
+            text = "Welcome Pack",
+            fromId = senderId,
+            assetType = 6,
+            isTaskOffer = false,
+        )
+
+        setSessionFlow(host.session, "_offers", listOf(offer))
+        applyRlvaCommand(app, lockObjectId, "@shownames=n")
+
+        composeRule.setContent {
+            LinkpointTheme {
+                SystemDialogSheetHost(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.onAllNodesWithText("Evelyn Giver", substring = true).fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithText("A resident", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Welcome Pack", substring = true).assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            applyRlvaCommand(app, lockObjectId, "@shownames=y")
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Evelyn Giver", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun objectInventoryOfferDialogKeepsScriptedObjectNameUnderShownames() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val lockObjectId = UUID.randomUUID()
+        val taskId = UUID.randomUUID()
+        val offer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Gift Vendor Box",
+            text = "Demo Crate",
+            fromId = taskId,
+            assetType = 6,
+            isTaskOffer = true,
+        )
+
+        setSessionFlow(host.session, "_offers", listOf(offer))
+        applyRlvaCommand(app, lockObjectId, "@shownames=n")
+
+        composeRule.setContent {
+            LinkpointTheme {
+                SystemDialogSheetHost(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Gift Vendor Box", substring = true).assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("A resident", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun notificationCardRedactsResidentOfferSubtitlesKeepsObjectOffersAndRestoresOnLift() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val lockObjectId = UUID.randomUUID()
+
+        setSessionFlow(
+            host.session,
+            "_notifications",
+            listOf(
+                NotificationRecord(
+                    id = "offer-resident-inv",
+                    category = NotificationCategory.ACTIONABLE,
+                    kind = NotificationKind.OFFER,
+                    title = "Inventory Offer",
+                    subtitle = "Fiona Resident",
+                    body = "Object: Gift Box",
+                    timestampMs = 5_000L,
+                    senderName = "Fiona Resident",
+                    senderIsObject = false,
+                    offerSubtype = NotificationOfferSubtype.INVENTORY,
+                ),
+                NotificationRecord(
+                    id = "offer-object-inv",
+                    category = NotificationCategory.ACTIONABLE,
+                    kind = NotificationKind.OFFER,
+                    title = "Object Inventory Offer",
+                    subtitle = "Automated Giver Prim",
+                    body = "Notecard: Instructions",
+                    timestampMs = 4_900L,
+                    senderName = "Automated Giver Prim",
+                    senderIsObject = true,
+                    offerSubtype = NotificationOfferSubtype.INVENTORY,
+                ),
+                NotificationRecord(
+                    id = "offer-group-invite",
+                    category = NotificationCategory.ACTIONABLE,
+                    kind = NotificationKind.OFFER,
+                    title = "Group Invitation",
+                    subtitle = "Builders Guild",
+                    body = "Free to join",
+                    timestampMs = 4_800L,
+                    senderName = "Builders Guild",
+                    senderIsObject = false,
+                    offerSubtype = NotificationOfferSubtype.GROUP_INVITATION,
+                ),
+            ),
+        )
+        applyRlvaCommand(app, lockObjectId, "@shownames=n")
+
+        composeRule.setContent {
+            LinkpointTheme {
+                NotificationCenterDrawer(
+                    host = host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.onAllNodesWithText("Fiona Resident", substring = true).fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithText("A resident", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Automated Giver Prim", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Builders Guild", substring = true).assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            applyRlvaCommand(app, lockObjectId, "@shownames=y")
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Fiona Resident", substring = true).assertIsDisplayed()
     }
 }

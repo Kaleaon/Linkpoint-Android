@@ -100,7 +100,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.AccessibilityAction
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -1750,6 +1749,7 @@ fun LinkpointInlineTextField(
                     .linkpointFieldLabel(fieldLabel)
                     .then(
                         if (onSubmit != null) {
+                            // ui-audio-primitive: inline text field delegates Enter submission to caller onSubmit callback
                             Modifier.onPreviewKeyEvent { keyEvent ->
                                 if (keyEvent.type == KeyEventType.KeyDown &&
                                     (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
@@ -1939,6 +1939,7 @@ fun Modifier.linkpointDpadCapture(
                 }
             }
         }
+        // ui-audio-primitive: exits D-pad capture via exitCapture(true) which dispatches TOGGLE_OFF audio
         .onPreviewKeyEvent { event ->
             val pendingUp = swallowNextExitKeyUp
             if (pendingUp != null && event.type == KeyEventType.KeyUp && event.key == pendingUp) {
@@ -3173,7 +3174,12 @@ fun ThemedLabeledSlider(
                                     stateDescription = formattedValue
                                     if (defaultValue != null && enabled) {
                                         customActions = listOf(
-                                            CustomAccessibilityAction(resetActionLabel) {
+                                            // applyDiscreteValue already emits BUTTON_TAP
+                                            audioCustomAccessibilityAction(
+                                                label = resetActionLabel,
+                                                performUiAudio = performUiAudio,
+                                                sound = null,
+                                            ) {
                                                 applyDiscreteValue(defaultValue, HapticEffect.CONFIRM)
                                                 true
                                             },
@@ -3409,6 +3415,7 @@ fun ThemedLabeledSlider(
                             commitNumericDraft(explicitDismiss = false)
                         }
                     }
+                    // ui-audio-quiet: Escape cancels inline numeric slider draft and restores focus
                     .onPreviewKeyEvent { keyEvent ->
                         if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
                             dismissEditingExplicitly()
@@ -3753,7 +3760,12 @@ private fun SliderNumericValueChip(
                         stateDescription = formattedValue
                         if (enabled) {
                             customActions = listOf(
-                                CustomAccessibilityAction(resetActionLabel) {
+                                // onResetToDefault already emits BUTTON_TAP
+                                audioCustomAccessibilityAction(
+                                    label = resetActionLabel,
+                                    performUiAudio = performUiAudio,
+                                    sound = null,
+                                ) {
                                     onResetToDefault()
                                     true
                                 },

@@ -131,6 +131,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -3333,6 +3334,7 @@ internal fun ParcelBoundsSelectorSection(
                                 onZoomOut = zoomOut,
                                 onSelect = confirmOrSelectAtCenter,
                                 onReset = resetGrid,
+                                performUiAudio = rememberUiAudioPerformer(),
                             ),
                         )
                         .pointerInput(dragMode, zoom, clampedCenterX, clampedCenterY, isConnected) {

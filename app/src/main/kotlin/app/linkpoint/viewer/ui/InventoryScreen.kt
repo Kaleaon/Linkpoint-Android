@@ -25,7 +25,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventoryLinkBatchRequest
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
@@ -921,15 +920,7 @@ fun InventoryScreen(
                 },
             ) { onProgress ->
                 val batch = host.session.createInventoryLinksBatchAsync(
-                    requests = linkableItems.map { item ->
-                        InventoryLinkBatchRequest(
-                            targetId = item.id,
-                            invType = item.invType,
-                            name = item.name,
-                            description = item.description,
-                            assetType = item.assetType,
-                        )
-                    },
+                    requests = InventoryActionLogic.buildLinkBatchRequests(linkableItems),
                     targetFolderId = dest.id,
                 )
                 onProgress(linkableItems.size, linkableItems.size)
@@ -2435,9 +2426,10 @@ private fun InventoryLoadingEffects(
         }
 
         // Pin active navigation path so LRU eviction never drops the visible folder or its breadcrumbs.
-        LaunchedEffect(host.session, isLibraryTab, root, libraryRoot, activePath) {
+        LaunchedEffect(host.session, instanceId, isLibraryTab, root, libraryRoot, activePath) {
             val activeRoot = if (isLibraryTab) libraryRoot else root
             host.session.setActiveInventoryPath(
+                instanceId,
                 buildList(activePath.size + 1) {
                     if (activeRoot != null) add(activeRoot)
                     addAll(activePath)
@@ -2456,10 +2448,10 @@ private fun InventoryLoadingEffects(
                 host.session.startInventoryCrawl()
             }
             onDispose {
+                host.session.clearActiveInventoryPath(instanceId)
                 val shouldStopCrawl = host.inventoryPaneCoordinator.onPaneUnmounted(instanceId)
                 if (shouldStopCrawl) {
                     host.session.stopInventoryCrawl()
-                    host.session.setActiveInventoryPath(emptyList())
                 }
             }
         }

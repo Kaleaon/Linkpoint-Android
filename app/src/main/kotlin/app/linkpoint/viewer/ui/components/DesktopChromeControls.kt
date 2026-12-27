@@ -717,6 +717,7 @@ internal fun DesktopInlineChatInput(
     val inputInteractionSource = remember { MutableInteractionSource() }
     val sayInteractionSource = remember { MutableInteractionSource() }
     val focusManager = LocalFocusManager.current
+    val performUiAudio = LocalUiAudioFeedback.current
     val isSayPressed by sayInteractionSource.collectIsPressedAsState()
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
@@ -886,6 +887,7 @@ internal fun DesktopInlineChatInput(
                         when {
                             keyEvent.type == KeyEventType.KeyDown &&
                                 (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
+                                submitSound?.let { performUiAudio(it) }
                                 onSubmit()
                                 true
                             }
@@ -1093,13 +1095,18 @@ internal fun resolveMacAquaControlGelColors(
 
 /**
  * Resolves the default shape for [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton]
- * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS]
- * and [SurfaceTreatment.FROSTED], and preserving [defaultShape] for other themes.
+ * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS],
+ * [SurfaceTreatment.AQUA_PORCELAIN], and [SurfaceTreatment.FROSTED], and preserving [defaultShape]
+ * for other themes.
  */
 internal fun resolveDesktopTaskbarControlShape(
     look: ResolvedLook,
     defaultShape: Shape,
-): Shape = if (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+): Shape = if (
+    look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+    look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+    look.surfaceTreatment == SurfaceTreatment.FROSTED
+) {
     RoundedCornerShape(look.desktopAdaptation.taskbar.buttonRadius)
 } else {
     defaultShape

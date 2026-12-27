@@ -18,7 +18,6 @@ import app.linkpoint.viewer.audio.SpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.PersistedGroupSilence
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -104,7 +103,7 @@ class CompanionAlertAndNotificationTest {
         val poster = RecordingPoster()
         val session = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val manager = BackgroundNotificationManager(
             session = session,
@@ -198,7 +197,7 @@ class CompanionAlertAndNotificationTest {
         val appInForeground = MutableStateFlow(true)
         val session = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val manager = BackgroundNotificationManager(
             session = session,
@@ -302,7 +301,7 @@ class CompanionAlertAndNotificationTest {
         var nowMs = 1_700_000_000_000L
         val session = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val matcher = KeywordAlertMatcher.compile(
             KeywordAlertConfig(enabled = true, rawKeywords = "urgent"),
@@ -422,7 +421,7 @@ class CompanionAlertAndNotificationTest {
         var nowMs = 1_700_000_000_000L
         val session = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         session.setDoNotDisturb(true)
         val manager = BackgroundNotificationManager(
@@ -644,7 +643,7 @@ class CompanionAlertAndNotificationTest {
         var nowMs = 1_700_000_000_000L
         val session = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val manager = BackgroundNotificationManager(
             session = session,
@@ -830,7 +829,7 @@ class CompanionAlertAndNotificationTest {
         var nowMs = 1_700_000_000_000L
         val session = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val manager = BackgroundNotificationManager(
             session = session,
@@ -895,11 +894,11 @@ class CompanionAlertAndNotificationTest {
     fun filterPolicyResolvesLiveCompanionStateCachesPrefsAndFailsSafelyOnDetach() = runTest(UnconfinedTestDispatcher()) {
         val primarySession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val companionSession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val primaryMutedId = UUID.randomUUID()
         val companionMutedId = UUID.randomUUID()
@@ -1006,11 +1005,11 @@ class CompanionAlertAndNotificationTest {
         val poster = RecordingPoster()
         val primarySession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val companionSession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
 
         val primaryMutedSenderId = UUID.randomUUID()
@@ -1231,11 +1230,11 @@ class CompanionAlertAndNotificationTest {
     fun foregroundRouterAndSpokenReadoutIsolateCompanionAlertsFromPrimarySession() = runTest(UnconfinedTestDispatcher()) {
         val primarySession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val companionSession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val primaryMutedSenderId = UUID.randomUUID()
         val companionMutedSenderId = UUID.randomUUID()
@@ -1478,11 +1477,11 @@ class CompanionAlertAndNotificationTest {
         val notifyWorldAlerts = MutableStateFlow(false)
         val primarySession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val companionSession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val scopeAria = "secondlife|aria.trader"
         val nowMs = 1_700_000_000_000L
@@ -1616,11 +1615,11 @@ class CompanionAlertAndNotificationTest {
         val poster = RecordingPoster()
         val primarySession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val companionSession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val primaryMutedId = UUID.randomUUID()
         val companionMutedSenderId = UUID.randomUUID()
@@ -1748,7 +1747,7 @@ class CompanionAlertAndNotificationTest {
         val poster = RecordingPoster()
         val session = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val esStrings = BackgroundNotificationStrings(
             fallbackResident = "Residente",
@@ -1855,7 +1854,7 @@ class CompanionAlertAndNotificationTest {
         var nowMs = 1_700_000_100_000L
         val session = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val manager = BackgroundNotificationManager(
             session = session,
@@ -1933,7 +1932,7 @@ class CompanionAlertAndNotificationTest {
         var mutedIds = setOf(serverMutedGroupId)
         val session = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val manager = BackgroundNotificationManager(
             session = session,

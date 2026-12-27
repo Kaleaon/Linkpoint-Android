@@ -67,6 +67,11 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 providers = target.providers,
                 defaultMinutes = 10L,
             )
+        val unitTestMethodTimeoutSeconds =
+            resolveConfiguredUnitTestMethodTimeoutSeconds(
+                providers = target.providers,
+                defaultSeconds = DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+            )
         val testMaxHeapSize =
             target.providers
                 .gradleProperty("linkpoint.${camelModuleName}TestMaxHeapSize")
@@ -104,6 +109,10 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                     test.enabled = hasModuleTestSources
                     test.maxHeapSize = testMaxHeapSize
                     test.timeout.set(Duration.ofMinutes(unitTestTimeoutMinutes))
+                    configureUnitTestMethodTimeoutWatchdog(
+                        test = test,
+                        thresholdSeconds = unitTestMethodTimeoutSeconds,
+                    )
                     configureAdaptiveMaxParallelForks(
                         test,
                         configuredMaxParallelForks,

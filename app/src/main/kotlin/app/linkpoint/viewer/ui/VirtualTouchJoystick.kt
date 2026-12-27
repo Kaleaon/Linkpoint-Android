@@ -43,7 +43,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -70,12 +69,15 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawMacAquaGelOrb
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import kotlinx.coroutines.Job
@@ -294,44 +296,45 @@ object VirtualJoystickAccessibility {
         labels: VirtualJoystickActionLabels,
         onStepDirection: (JoystickDirection) -> Unit,
         onSwitchToDpad: (() -> Unit)? = null,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         this.contentDescription = contentDescription
         this.stateDescription = stateDescription
         customActions = buildList {
             add(
-                CustomAccessibilityAction(labels.moveForward) {
+                audioCustomAccessibilityAction(labels.moveForward, performUiAudio) {
                     onStepDirection(JoystickDirection.FORWARD)
                     true
                 },
             )
             add(
-                CustomAccessibilityAction(labels.moveBackward) {
+                audioCustomAccessibilityAction(labels.moveBackward, performUiAudio) {
                     onStepDirection(JoystickDirection.BACKWARD)
                     true
                 },
             )
             if (horizontalMode == JoystickHorizontalMode.TURN) {
                 add(
-                    CustomAccessibilityAction(labels.turnLeft) {
+                    audioCustomAccessibilityAction(labels.turnLeft, performUiAudio) {
                         onStepDirection(JoystickDirection.LEFT)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.turnRight) {
+                    audioCustomAccessibilityAction(labels.turnRight, performUiAudio) {
                         onStepDirection(JoystickDirection.RIGHT)
                         true
                     },
                 )
             } else {
                 add(
-                    CustomAccessibilityAction(labels.strafeLeft) {
+                    audioCustomAccessibilityAction(labels.strafeLeft, performUiAudio) {
                         onStepDirection(JoystickDirection.LEFT)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.strafeRight) {
+                    audioCustomAccessibilityAction(labels.strafeRight, performUiAudio) {
                         onStepDirection(JoystickDirection.RIGHT)
                         true
                     },
@@ -339,7 +342,7 @@ object VirtualJoystickAccessibility {
             }
             if (onSwitchToDpad != null) {
                 add(
-                    CustomAccessibilityAction(labels.switchToDpad) {
+                    audioCustomAccessibilityAction(labels.switchToDpad, performUiAudio) {
                         onSwitchToDpad()
                         true
                     },
@@ -599,6 +602,7 @@ fun VirtualTouchJoystick(
                             callback()
                         }
                     },
+                    performUiAudio = rememberUiAudioPerformer(),
                 ),
             )
             .testTag("world_touch_joystick")

@@ -442,6 +442,7 @@ class BackgroundKeepaliveSchedulerTest {
             maxAttempts = 3,
             baseDelayMs = 30_000L,
             maxDelayMs = 30_000L,
+            monotonicClock = elapsed::get,
         )
         val attemptGate = CompletableDeferred<Unit>()
         val reconnectWakeLockAcquiredWhileBackgroundHeld = AtomicBoolean(false)
@@ -491,6 +492,7 @@ class BackgroundKeepaliveSchedulerTest {
             runCurrent()
             assertTrue(controller.state.value is AutoReconnectState.Scheduled)
 
+            elapsed.addAndGet(30_000L)
             scheduler.onAlarmTriggered(onComplete = { val _ = completeCount.incrementAndGet() })
             runCurrent()
 
@@ -1044,12 +1046,13 @@ class BackgroundKeepaliveSchedulerTest {
             assertEquals(1, backend.inexactSchedules.size)
             assertTrue(backend.exactSchedules.isEmpty())
 
-            // Granting exact-alarm permission upgrades the armed inexact alarm immediately on sync().
+            // Granting exact-alarm permission upgrades the armed inexact alarm immediately on sync()
+            // while preserving the anchored keepalive deadline (35_000L).
             backend.exactPermissionGranted = true
             elapsed.set(20_000L)
             scheduler.sync()
             assertTrue(scheduler.isArmed)
-            assertEquals(listOf(45_000L), backend.exactSchedules)
+            assertEquals(listOf(35_000L), backend.exactSchedules)
             assertEquals(1, backend.inexactSchedules.size)
             assertEquals(
                 BackgroundKeepaliveExactAlarmState(
@@ -1066,13 +1069,14 @@ class BackgroundKeepaliveSchedulerTest {
             scheduler.sync()
             assertEquals(1, backend.exactSchedules.size)
 
-            // Revoking exact-alarm permission downgrades cleanly to inexact on sync().
+            // Revoking exact-alarm permission downgrades cleanly to inexact on sync()
+            // while preserving the anchored keepalive deadline (35_000L).
             backend.exactPermissionGranted = false
             elapsed.set(30_000L)
             scheduler.sync()
             assertTrue(scheduler.isArmed)
             assertEquals(1, backend.exactSchedules.size)
-            assertEquals(listOf(35_000L, 55_000L), backend.inexactSchedules)
+            assertEquals(listOf(35_000L, 35_000L), backend.inexactSchedules)
             assertEquals(
                 BackgroundKeepaliveExactAlarmState(
                     canScheduleExactAlarms = false,
@@ -1083,20 +1087,21 @@ class BackgroundKeepaliveSchedulerTest {
             )
             assertTrue(scheduler.exactAlarmState.value.isDegradedToInexact)
 
-            // Concurrent SecurityException falls back to inexact and allows subsequent upgrade on sync().
+            // Concurrent SecurityException falls back to inexact (clamped to now=40_000L past 35_000L)
+            // and allows subsequent upgrade on sync() (clamped to now=50_000L).
             backend.exactPermissionGranted = true
             backend.throwSecurityExceptionOnExact = true
             elapsed.set(40_000L)
             scheduler.sync()
             assertEquals(1, backend.exactSchedules.size)
-            assertEquals(listOf(35_000L, 55_000L, 65_000L), backend.inexactSchedules)
+            assertEquals(listOf(35_000L, 35_000L, 40_000L), backend.inexactSchedules)
             assertFalse(scheduler.exactAlarmState.value.armedWithExactAlarm)
             assertTrue(scheduler.exactAlarmState.value.isDegradedToInexact)
 
             backend.throwSecurityExceptionOnExact = false
             elapsed.set(50_000L)
             scheduler.sync()
-            assertEquals(listOf(45_000L, 75_000L), backend.exactSchedules)
+            assertEquals(listOf(35_000L, 50_000L), backend.exactSchedules)
             assertTrue(scheduler.exactAlarmState.value.armedWithExactAlarm)
             assertFalse(scheduler.exactAlarmState.value.isDegradedToInexact)
 
@@ -1652,6 +1657,250 @@ class BackgroundKeepaliveSchedulerTest {
             assertEquals(listOf(130_000L, 160_000L, 175_000L, 206_000L), backend.exactSchedules)
         } finally {
             controller.cancel()
+            scheduler.stop()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun longReconnectBackoffDoesNotDelayShorterPauseTransitionOrKeepaliveAlarmForConnectedSession() {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(100_000L)
+        var state = ConnectionState.CONNECTED
+        var paused = false
+        var reconnectState: AutoReconnectState = AutoReconnectState.Scheduled(
+            attempt = 6,
+            maxAttempts = 10,
+            delayMs = 60_000L,
+            scheduledDeadlineElapsedMs = 160_000L,
+        )
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { state },
+            isAgentPausedProvider = { paused },
+            isOnlineProvider = { true },
+            autoReconnectStateProvider = { reconnectState },
+            isInForegroundProvider = { false },
+            withWakeLock = { _, _, block -> block() },
+            onHeartbeat = {},
+            wakeAutoReconnect = {},
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+        )
+
+        try {
+            // 60s reconnect backoff must NOT eclipse 10s PAUSE_TRANSITION for a connected unpaused session.
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(
+                listOf(100_000L + BACKGROUND_PAUSE_TRANSITION_DELAY_MS),
+                backend.exactSchedules,
+            )
+
+            // Once paused, 60s reconnect backoff must NOT eclipse 25s KEEPALIVE heartbeat alarm.
+            elapsed.set(110_000L)
+            paused = true
+            scheduler.sync()
+            assertEquals(
+                listOf(
+                    110_000L,
+                    110_000L + BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS,
+                ),
+                backend.exactSchedules,
+            )
+
+            // When reconnect backoff is shorter than the remaining 25s keepalive, earliest deadline wins.
+            elapsed.set(112_000L)
+            reconnectState = AutoReconnectState.Scheduled(
+                attempt = 1,
+                maxAttempts = 10,
+                delayMs = 4_000L,
+                scheduledDeadlineElapsedMs = 116_000L,
+            )
+            scheduler.sync()
+            assertEquals(listOf(110_000L, 135_000L, 116_000L), backend.exactSchedules)
+        } finally {
+            scheduler.stop()
+            sc.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun onPauseTransitionDueExecutesWhenPauseDeadlineElapsesAlongsideReconnectBackoff() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sc = CoroutineScope(SupervisorJob() + dispatcher)
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(100_000L)
+        var paused = false
+        var reconnectState: AutoReconnectState = AutoReconnectState.Scheduled(
+            attempt = 1,
+            maxAttempts = 10,
+            delayMs = 4_000L,
+            scheduledDeadlineElapsedMs = 104_000L,
+        )
+        val pauseDueCount = AtomicInteger(0)
+        val wakeCount = AtomicInteger(0)
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { ConnectionState.CONNECTED },
+            isAgentPausedProvider = { paused },
+            isOnlineProvider = { true },
+            autoReconnectStateProvider = { reconnectState },
+            isInForegroundProvider = { false },
+            withWakeLock = { _, _, block -> block() },
+            onHeartbeat = {},
+            wakeAutoReconnect = {
+                val _ = wakeCount.incrementAndGet()
+                val scheduled = reconnectState as? AutoReconnectState.Scheduled
+                val deadline = scheduled?.scheduledDeadlineElapsedMs
+                if (deadline != null && elapsed.get() >= deadline) {
+                    reconnectState = AutoReconnectState.Scheduled(
+                        attempt = scheduled.attempt + 1,
+                        maxAttempts = 10,
+                        delayMs = 12_000L,
+                        scheduledDeadlineElapsedMs = elapsed.get() + 12_000L,
+                    )
+                }
+            },
+            onPauseTransitionDue = {
+                val _ = pauseDueCount.incrementAndGet()
+                paused = true
+            },
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+        )
+
+        try {
+            // Pause anchored at 110_000L; shorter sibling reconnect at 104_000L wins the alarm slot.
+            scheduler.sync()
+            assertEquals(listOf(104_000L), backend.exactSchedules)
+
+            // At t=104_000L, reconnect alarm fires: pause is NOT due yet, and next alarm must arm
+            // for the preserved 110_000L pause deadline (ahead of the sibling's new 116_000L backoff).
+            elapsed.set(104_000L)
+            scheduler.onAlarmTriggered()
+            runCurrent()
+            assertEquals(0, pauseDueCount.get())
+            assertFalse(paused)
+            assertEquals(1, wakeCount.get())
+            assertEquals(listOf(104_000L, 110_000L), backend.exactSchedules)
+
+            // At t=110_000L, pause deadline is reached while sibling is still in RECONNECT_BACKOFF (116_000L).
+            elapsed.set(110_000L)
+            scheduler.onAlarmTriggered()
+            runCurrent()
+            assertEquals(1, pauseDueCount.get())
+            assertTrue(paused)
+            assertEquals(listOf(104_000L, 110_000L, 116_000L), backend.exactSchedules)
+
+            // Late delivery case: RECONNECT_BACKOFF wins the alarm slot at 209_000L ahead of
+            // PAUSE_TRANSITION at 210_000L, then alarm delivers at 210_500L -> pause must still run.
+            scheduler.cancel()
+            paused = false
+            elapsed.set(200_000L)
+            reconnectState = AutoReconnectState.Scheduled(
+                attempt = 1,
+                maxAttempts = 10,
+                delayMs = 9_000L,
+                scheduledDeadlineElapsedMs = 209_000L,
+            )
+            scheduler.sync()
+            assertEquals(209_000L, backend.exactSchedules.last())
+
+            elapsed.set(210_500L)
+            scheduler.onAlarmTriggered()
+            runCurrent()
+            assertEquals(2, pauseDueCount.get())
+            assertTrue(paused)
+        } finally {
+            scheduler.stop()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun rapidReconnectBackoffChurnInSyncDoesNotResetAnchoredPauseOrKeepaliveDeadline() {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(100_000L)
+        var paused = false
+        var reconnectState: AutoReconnectState = AutoReconnectState.Idle
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { ConnectionState.CONNECTED },
+            isAgentPausedProvider = { paused },
+            isOnlineProvider = { true },
+            autoReconnectStateProvider = { reconnectState },
+            isInForegroundProvider = { false },
+            withWakeLock = { _, _, block -> block() },
+            onHeartbeat = {},
+            wakeAutoReconnect = {},
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+        )
+
+        try {
+            // 1) Anchor PAUSE_TRANSITION at 110_000L.
+            scheduler.sync()
+            assertEquals(listOf(110_000L), backend.exactSchedules)
+
+            // Churn reconnect states with longer deadlines -> pause deadline must remain 110_000L without rescheduling.
+            elapsed.set(102_000L)
+            reconnectState = AutoReconnectState.Scheduled(1, 10, 60_000L, scheduledDeadlineElapsedMs = 162_000L)
+            scheduler.sync()
+            elapsed.set(104_000L)
+            reconnectState = AutoReconnectState.Scheduled(2, 10, 30_000L, scheduledDeadlineElapsedMs = 134_000L)
+            scheduler.sync()
+            assertEquals(listOf(110_000L), backend.exactSchedules)
+
+            // Briefly preempt with an earlier reconnect at 108_000L, then clear reconnect at 106_000L:
+            // scheduler must restore the original anchored 110_000L pause deadline (NOT 116_000L).
+            elapsed.set(105_000L)
+            reconnectState = AutoReconnectState.Scheduled(1, 10, 3_000L, scheduledDeadlineElapsedMs = 108_000L)
+            scheduler.sync()
+            assertEquals(listOf(110_000L, 108_000L), backend.exactSchedules)
+
+            elapsed.set(106_000L)
+            reconnectState = AutoReconnectState.Idle
+            scheduler.sync()
+            assertEquals(listOf(110_000L, 108_000L, 110_000L), backend.exactSchedules)
+
+            // 2) Transition to paused and anchor KEEPALIVE at 225_000L.
+            scheduler.cancel()
+            elapsed.set(200_000L)
+            paused = true
+            scheduler.sync()
+            assertEquals(225_000L, backend.exactSchedules.last())
+            val countAfterKeepaliveAnchor = backend.exactSchedules.size
+
+            // Rapid longer reconnect churn must not push back 225_000L or double-schedule.
+            elapsed.set(205_000L)
+            reconnectState = AutoReconnectState.Scheduled(3, 10, 60_000L, scheduledDeadlineElapsedMs = 265_000L)
+            scheduler.sync()
+            elapsed.set(212_000L)
+            reconnectState = AutoReconnectState.Scheduled(4, 10, 45_000L, scheduledDeadlineElapsedMs = 257_000L)
+            scheduler.sync()
+            assertEquals(countAfterKeepaliveAnchor, backend.exactSchedules.size)
+
+            // Brief earlier reconnect at 218_000L followed by Idle at 215_000L restores 225_000L (NOT 240_000L).
+            elapsed.set(214_000L)
+            reconnectState = AutoReconnectState.Scheduled(1, 10, 4_000L, scheduledDeadlineElapsedMs = 218_000L)
+            scheduler.sync()
+            assertEquals(218_000L, backend.exactSchedules.last())
+
+            elapsed.set(215_000L)
+            reconnectState = AutoReconnectState.Idle
+            scheduler.sync()
+            assertEquals(225_000L, backend.exactSchedules.last())
+        } finally {
             scheduler.stop()
             sc.cancel()
         }

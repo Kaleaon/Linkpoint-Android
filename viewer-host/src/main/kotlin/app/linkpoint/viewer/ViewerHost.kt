@@ -348,6 +348,7 @@ import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
@@ -418,6 +419,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import okhttp3.ConnectionPool
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -4478,7 +4480,7 @@ class ViewerHost(
     /** Currently selected companion alt account scope inside the Alt Monitor bottom sheet. */
     val selectedCompanionAccountScope = MutableStateFlow<String?>(null)
 
-    private fun companionHttpClientsFor(
+    internal fun companionHttpClientsFor(
         grid: Grid,
         gridPolicy: EndpointPolicy,
     ): Pair<Http, Http> {
@@ -9238,7 +9240,8 @@ class ViewerHost(
     }
 
     fun setAudio(change: (AudioSettings) -> AudioSettings) {
-        val n = change(audioSettings.value)
+        val prev = audioSettings.value
+        val n = change(prev)
         prefs.masterMuted = n.masterMuted
         prefs.masterVolume = n.masterVolume
         prefs.soundOn = n.soundOn
@@ -9276,6 +9279,9 @@ class ViewerHost(
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
         spokenReadout.onSettingsChanged(n)
+        if (prev.effectiveUiInteractionOn != n.effectiveUiInteractionOn) {
+            val _ = WearPresencePublisher.publishAudioPreferencesUpdate(app)
+        }
     }
 
     fun setSpokenReadoutEnabled(enabled: Boolean) {
@@ -14842,6 +14848,36 @@ class ViewerHost(
         manifestProvenanceToken = manifestProvenanceToken,
         allowInPlaceUpdates = allowInPlaceUpdates,
         replaceExistingItemId = replaceExistingItemId,
+    )
+
+    fun queueOfflineStudioBuildSync(
+        projectId: String,
+        projectName: String,
+        enqueueId: String = UUID.randomUUID().toString(),
+        targetRegionName: String? = null,
+        targetRegionHandle: Long? = null,
+        targetParcelName: String? = null,
+        uploadBundledAssets: Boolean = true,
+        approvedUploadFeeLinden: Int? = null,
+        conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        manifestProvenanceToken: String? = null,
+        allowInPlaceUpdates: Boolean = false,
+        replaceExistingItemId: String? = null,
+        writeArchive: (FileOutputStream) -> Unit,
+    ): OfflineOutboxResult<OfflineOutboxItem> = queueOfflineStudioBuildSyncImpl(
+        projectId = projectId,
+        projectName = projectName,
+        enqueueId = enqueueId,
+        targetRegionName = targetRegionName,
+        targetRegionHandle = targetRegionHandle,
+        targetParcelName = targetParcelName,
+        uploadBundledAssets = uploadBundledAssets,
+        approvedUploadFeeLinden = approvedUploadFeeLinden,
+        conflictResolution = conflictResolution,
+        manifestProvenanceToken = manifestProvenanceToken,
+        allowInPlaceUpdates = allowInPlaceUpdates,
+        replaceExistingItemId = replaceExistingItemId,
+        writeArchive = writeArchive,
     )
 
     fun updatePendingOutboxStudioBuild(

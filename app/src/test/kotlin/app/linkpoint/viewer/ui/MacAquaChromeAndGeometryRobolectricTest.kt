@@ -39,6 +39,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -119,11 +120,15 @@ class MacAquaChromeAndGeometryRobolectricTest {
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
         destinationBadges: Map<NavDestination, Int> = emptyMap(),
+        isCompactHeight: Boolean = false,
+        viewportWidthDp: Dp? = null,
     ): ShellChromeState = ShellChromeState(
         title = "World",
         subtitle = "Welcome Island · 128,128",
         balance = "L$1,250",
         isWide = isWide,
+        isCompactHeight = isCompactHeight,
+        viewportWidthDp = viewportWidthDp,
         snack = SnackbarHostState(),
         host = testHost(),
         destinationBadges = destinationBadges,
@@ -149,7 +154,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
             LookResolver.buttonShapeFor(LayoutPacks.PSP_XMB),
         )
         assertEquals(
-            RoundedCornerShape(999.dp),
+            RoundedCornerShape(10.dp),
             LookResolver.buttonShapeFor(LayoutPacks.POLISHED),
         )
         assertEquals(
@@ -1493,6 +1498,75 @@ class MacAquaChromeAndGeometryRobolectricTest {
                 "(${scheme.surfaceContainerHigh}, dist=$distToContainerHigh) closer than surface " +
                 "(${scheme.surface}, dist=$distToSurface)",
             distToContainerHigh <= 0.08f && distToContainerHigh < distToSurface,
+        )
+    }
+
+    @Test
+    fun macAquaShellCompactLandscapeRail_rendersPinstripeAndStackedTrafficLightsAboveOverflowTrigger() {
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("aqua_pinstripe"),
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                Box(Modifier.size(width = 840.dp, height = 420.dp)) {
+                    MacAquaShell(
+                        state = makeShellState(
+                            isWide = true,
+                            isCompactHeight = true,
+                            viewportWidthDp = 840.dp,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Aqua compact landscape content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_mac_aqua_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val headerNode = composeRule.onNodeWithTag("shell_compact_rail_header")
+        val headerBounds = headerNode
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val headerModifierNames = collectModifierNamesAndStrings(headerNode.fetchSemanticsNode())
+            .map { it.first }
+        assertTrue(
+            "Compact Mac Aqua rail header must attach ThemedMacAquaPinstripeElement, got: $headerModifierNames",
+            "ThemedMacAquaPinstripeElement" in headerModifierNames,
+        )
+
+        val trafficLightsBounds = composeRule.onNodeWithTag("mac_aqua_traffic_lights")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val overflowBounds = composeRule.onNodeWithTag("shell_rail_header_actions_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Traffic lights ($trafficLightsBounds) must sit inside compact rail header ($headerBounds)",
+            trafficLightsBounds.left >= headerBounds.left - 0.5.dp &&
+                trafficLightsBounds.right <= headerBounds.right + 0.5.dp &&
+                trafficLightsBounds.top >= headerBounds.top - 0.5.dp,
+        )
+        assertTrue(
+            "Traffic lights (${trafficLightsBounds.bottom}) must sit stacked above overflow trigger (${overflowBounds.top})",
+            trafficLightsBounds.bottom <= overflowBounds.top + 0.5.dp,
+        )
+        assertTrue(
+            "Overflow trigger width (${overflowBounds.width}) and height (${overflowBounds.height}) must be >= 48.dp",
+            overflowBounds.width >= 48.dp && overflowBounds.height >= 48.dp,
+        )
+        assertTrue(
+            "Compact rail header ($headerBounds) must stay inside shell_mac_aqua_rail ($railBounds)",
+            headerBounds.left >= railBounds.left - 0.5.dp &&
+                headerBounds.right <= railBounds.right + 0.5.dp &&
+                headerBounds.top >= railBounds.top - 0.5.dp,
         )
     }
 

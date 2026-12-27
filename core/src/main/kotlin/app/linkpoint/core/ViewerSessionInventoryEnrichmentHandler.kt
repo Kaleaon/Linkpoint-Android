@@ -473,22 +473,81 @@ internal suspend fun ViewerSession.associateMarketplaceListingImpl(
     directDeliveryDelegate.associateMarketplaceListing(listingId, listingFolderId, versionFolderId)
 }
 
+internal const val DEFAULT_INVENTORY_PATH_PANE_ID = "default"
+
 /**
  * Pin the currently visible inventory navigation path so LRU eviction never drops
  * the active folder or its breadcrumb ancestry while the resident is browsing.
+ * Passing an empty collection clears all pane pins for backward compatibility with single-caller tests.
  */
 internal fun ViewerSession.setActiveInventoryPathImpl(folderIds: Collection<UUID>) {
     synchronized(inventoryLock) {
-        activeInventoryPath.clear()
-        for (fid in folderIds) {
-            if (fid != Messages.NULL_UUID) {
-                val _ = activeInventoryPath.add(fid)
-                touchFolderAccessLocked(fid)
-            }
+        if (folderIds.isEmpty()) {
+            activeInventoryPathsByPane.clear()
+            rebuildActiveInventoryPathLocked()
+            return
         }
-        if (activeInventoryPath.isEmpty()) {
-            lastOpenedFolderId = null
+        setActiveInventoryPathForPaneLocked(DEFAULT_INVENTORY_PATH_PANE_ID, folderIds)
+    }
+}
+
+/**
+ * Pin the currently visible inventory navigation path for a specific inventory pane so LRU eviction
+ * protects every visible pane's folder and breadcrumb ancestry across dual-pane and multi-window layouts.
+ */
+internal fun ViewerSession.setActiveInventoryPathImpl(
+    paneId: String,
+    folderIds: Collection<UUID>,
+) {
+    synchronized(inventoryLock) {
+        setActiveInventoryPathForPaneLocked(paneId, folderIds)
+    }
+}
+
+/**
+ * Remove the pinned inventory navigation path for a closed or unmounted pane and recompute
+ * the union of remaining pinned panes.
+ */
+internal fun ViewerSession.clearActiveInventoryPathImpl(paneId: String) {
+    synchronized(inventoryLock) {
+        val _ = activeInventoryPathsByPane.remove(paneId)
+        rebuildActiveInventoryPathLocked()
+    }
+}
+
+internal fun ViewerSession.clearAllActiveInventoryPathsLocked() {
+    activeInventoryPathsByPane.clear()
+    activeInventoryPath.clear()
+}
+
+private fun ViewerSession.setActiveInventoryPathForPaneLocked(
+    paneId: String,
+    folderIds: Collection<UUID>,
+) {
+    val normalized = LinkedHashSet<UUID>(folderIds.size)
+    for (fid in folderIds) {
+        if (fid != Messages.NULL_UUID) {
+            val _ = normalized.add(fid)
         }
+    }
+    if (normalized.isEmpty()) {
+        val _ = activeInventoryPathsByPane.remove(paneId)
+    } else {
+        activeInventoryPathsByPane[paneId] = normalized
+        for (fid in normalized) {
+            touchFolderAccessLocked(fid)
+        }
+    }
+    rebuildActiveInventoryPathLocked()
+}
+
+private fun ViewerSession.rebuildActiveInventoryPathLocked() {
+    activeInventoryPath.clear()
+    for (panePath in activeInventoryPathsByPane.values) {
+        val _ = activeInventoryPath.addAll(panePath)
+    }
+    if (activeInventoryPath.isEmpty()) {
+        lastOpenedFolderId = null
     }
 }
 

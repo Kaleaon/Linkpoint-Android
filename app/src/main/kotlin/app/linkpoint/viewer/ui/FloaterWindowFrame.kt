@@ -168,8 +168,18 @@ internal fun shouldCollapseFloaterCaptionActions(
 ): Boolean {
     val inlineButtonCount = 2 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
     val buttonsWidth = minTouchTarget * inlineButtonCount
+    val elbowSeparatorWidth = if (
+        chrome.elbowBadge.visible &&
+        chrome.elbowBadge.separatorColor != Color.Unspecified &&
+        chrome.elbowBadge.separatorColor.alpha > 0f &&
+        chrome.elbowBadge.separatorWidth > 0.dp
+    ) {
+        chrome.elbowBadge.separatorWidth
+    } else {
+        0.dp
+    }
     val elbowBadgeWidth = if (chrome.elbowBadge.visible) {
-        chrome.elbowBadge.elbowWidth + (elbowBadgeHorizontalPadding * 2)
+        chrome.elbowBadge.elbowWidth + (elbowBadgeHorizontalPadding * 2) + elbowSeparatorWidth
     } else {
         0.dp
     }
@@ -509,6 +519,8 @@ internal fun FloaterWindowFrame(
     val tallerLabel = stringResource(R.string.desktop_floater_resize_taller_cd)
     val shorterLabel = stringResource(R.string.desktop_floater_resize_shorter_cd)
 
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
     val moveCustomActions = buildFloaterMoveCustomActions(
         moveLeftLabel = moveLeftLabel,
         moveRightLabel = moveRightLabel,
@@ -520,6 +532,7 @@ internal fun FloaterWindowFrame(
         currentHeaderHeightDp = { currentShadedHeaderHeightDp },
         onFocus = { currentOnFocus() },
         onRectChange = { updated -> currentOnRectChange(updated) },
+        performUiAudio = { currentPerformUiAudio(it) },
     )
     val resizeCustomActions = buildFloaterResizeCustomActions(
         widerLabel = widerLabel,
@@ -532,12 +545,11 @@ internal fun FloaterWindowFrame(
         currentHeaderHeightDp = { currentShadedHeaderHeightDp },
         onFocus = { currentOnFocus() },
         onRectChange = { updated -> currentOnRectChange(updated) },
+        performUiAudio = { currentPerformUiAudio(it) },
     )
 
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
-    val performUiAudio = rememberUiAudioPerformer()
-    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
     val focusInteractionSource = remember(panelId) { MutableInteractionSource() }
     var focusedByPointer by remember(panelId) { mutableStateOf(false) }
 
@@ -970,28 +982,46 @@ internal fun FloaterWindowFrame(
                         )
                     }
                     if (chrome.elbowBadge.visible) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .widthIn(min = chrome.elbowBadge.elbowWidth)
-                                .clip(chrome.elbowBadge.shape)
-                                .background(chrome.elbowBadge.background, chrome.elbowBadge.shape)
-                                .padding(horizontal = elbowBadgeHorizontalPadding)
-                                .clearAndSetSemantics {
-                                    testTag = "floater_elbow_badge_$panelId"
-                                    this[LcarsDecorativeLabelKey] = chrome.elbowBadge.label
-                                },
-                            contentAlignment = Alignment.Center,
+                        val hasElbowSeparator =
+                            chrome.elbowBadge.separatorColor != Color.Unspecified &&
+                                chrome.elbowBadge.separatorColor.alpha > 0f &&
+                                chrome.elbowBadge.separatorWidth > 0.dp
+                        Row(
+                            modifier = Modifier.fillMaxHeight(),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            LcarsDecorativeText(
-                                text = chrome.elbowBadge.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = chrome.elbowBadge.foreground,
-                                letterSpacing = chrome.elbowBadge.letterSpacingEm.em,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .widthIn(min = chrome.elbowBadge.elbowWidth)
+                                    .clip(chrome.elbowBadge.shape)
+                                    .background(chrome.elbowBadge.background, chrome.elbowBadge.shape)
+                                    .padding(horizontal = elbowBadgeHorizontalPadding)
+                                    .clearAndSetSemantics {
+                                        testTag = "floater_elbow_badge_$panelId"
+                                        this[LcarsDecorativeLabelKey] = chrome.elbowBadge.label
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                LcarsDecorativeText(
+                                    text = chrome.elbowBadge.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = chrome.elbowBadge.foreground,
+                                    letterSpacing = chrome.elbowBadge.letterSpacingEm.em,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (hasElbowSeparator) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .width(chrome.elbowBadge.separatorWidth)
+                                        .background(chrome.elbowBadge.separatorColor)
+                                        .testTag("floater_elbow_separator_$panelId"),
+                                )
+                            }
                         }
                     }
                     if (isMacAqua && !useTrafficLightControls) {

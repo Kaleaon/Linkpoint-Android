@@ -63,6 +63,7 @@ internal class ViewerSessionInventoryState(
     val folderChildrenIndex = HashMap<UUID, LinkedHashSet<UUID>>()
     val folderParentIndex = HashMap<UUID, UUID>()
     val folderAccessOrder = LinkedHashSet<UUID>()
+    val activeInventoryPathsByPane = LinkedHashMap<String, LinkedHashSet<UUID>>()
     val activeInventoryPath = LinkedHashSet<UUID>()
     var lastOpenedFolderId: UUID? = null
     var folderIndexDirty = true
@@ -212,6 +213,7 @@ internal var ViewerSession.directDeliveryFolderFetcherOverride: (suspend (UUID, 
 internal val ViewerSession.folderChildrenIndex get() = inventoryState.folderChildrenIndex
 internal val ViewerSession.folderParentIndex get() = inventoryState.folderParentIndex
 internal val ViewerSession.folderAccessOrder get() = inventoryState.folderAccessOrder
+internal val ViewerSession.activeInventoryPathsByPane get() = inventoryState.activeInventoryPathsByPane
 internal val ViewerSession.activeInventoryPath get() = inventoryState.activeInventoryPath
 internal var ViewerSession.lastOpenedFolderId: UUID?
     get() = inventoryState.lastOpenedFolderId

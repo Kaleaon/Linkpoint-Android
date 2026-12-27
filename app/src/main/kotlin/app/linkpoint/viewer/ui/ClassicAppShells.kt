@@ -334,23 +334,31 @@ internal fun WinampClassicShell(
                             desktopAdaptation = state.look.desktopAdaptation,
                             isSharpBevel = true,
                         ).height
-                        Row(
-                            modifier = Modifier
-                                .testTag("shell_winamp_desktop_menu_bar")
-                                .fillMaxWidth()
-                                .heightIn(min = winampMenuHeight)
-                                .background(cs.surfaceContainer)
-                                .bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
-                                .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            DesktopMenuButtonsRow(
-                                desktopChrome = state.desktopChrome,
-                                isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
-                                modifier = Modifier.weight(1f),
-                            )
-                            DesktopMenuTelemetryStrip(state = state)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val menuBarWidth = maxWidth
+                            Row(
+                                modifier = Modifier
+                                    .testTag("shell_winamp_desktop_menu_bar")
+                                    .fillMaxWidth()
+                                    .heightIn(min = winampMenuHeight)
+                                    .background(cs.surfaceContainer)
+                                    .bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
+                                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            ) {
+                                DesktopMenuButtonsRow(
+                                    desktopChrome = state.desktopChrome,
+                                    isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                                    surfaceBackground = cs.surfaceContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                DesktopMenuTelemetryStrip(
+                                    state = state,
+                                    surfaceBackground = cs.surfaceContainer,
+                                    menuBarWidth = menuBarWidth,
+                                )
+                            }
                         }
                     }
                 }
@@ -658,11 +666,7 @@ internal fun Win95ClassicShell(
                                 }
                             },
                             modifier = Modifier
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(cs.primary, cs.primary.copy(alpha = 0.85f)),
-                                    ),
-                                )
+                                .background(Brush.horizontalGradient(listOf(cs.primary, cs.primary.copy(alpha = 0.85f))))
                                 .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
                         )
                     } else {
@@ -676,11 +680,7 @@ internal fun Win95ClassicShell(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(3.dp)
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(cs.primary, cs.primary.copy(alpha = 0.85f)),
-                                        ),
-                                    )
+                                    .background(Brush.horizontalGradient(listOf(cs.primary, cs.primary.copy(alpha = 0.85f))))
                                     .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing, top = 3.dp, bottom = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -719,38 +719,42 @@ internal fun Win95ClassicShell(
                                 }
                             }
                             // Classic beveled interactive menu bar strip directly beneath titlebar
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(cs.surface)
-                                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = if (state.isDesktopMode) {
-                                    Arrangement.spacedBy(state.look.densityTokens.listSpacing)
-                                } else {
-                                    Arrangement.SpaceBetween
-                                },
-                            ) {
-                                if (state.isDesktopMode) {
-                                    DesktopMenuButtonsRow(
-                                        desktopChrome = state.desktopChrome,
-                                        isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 28.dp),
-                                    )
-                                    DesktopMenuTelemetryStrip(state = state)
-                                    HeaderActionIcons(
-                                        state = state.copy(isUltraCompactWidth = true),
-                                        forceCollapseSecondary = true,
-                                    )
-                                } else {
-                                    Win95MenuBarStrip(
-                                        state = state,
-                                        itemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    HeaderActionIcons(state)
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val menuBarWidth = maxWidth
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(cs.surface)
+                                        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = if (state.isDesktopMode) {
+                                        Arrangement.spacedBy(state.look.densityTokens.listSpacing)
+                                    } else {
+                                        Arrangement.SpaceBetween
+                                    },
+                                ) {
+                                    if (state.isDesktopMode) {
+                                        DesktopMenuButtonsRow(
+                                            desktopChrome = state.desktopChrome,
+                                            isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                                            surfaceBackground = cs.surface,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 28.dp),
+                                        )
+                                        DesktopMenuTelemetryStrip(
+                                            state = state,
+                                            surfaceBackground = cs.surface,
+                                            menuBarWidth = menuBarWidth,
+                                        )
+                                    } else {
+                                        Win95MenuBarStrip(
+                                            state = state,
+                                            itemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        HeaderActionIcons(state)
+                                    }
                                 }
                             }
                         }
@@ -2131,10 +2135,13 @@ internal fun MacAquaShell(
                     .fillMaxHeight(),
             ) {
                 val railBaseGap = (panelGap * 0.8f).coerceIn(6.dp, 10.dp)
+                val compactRailHeaderTopPadding = LocalLinkpointDensity.current.microSpacing
+                val compactRailHeaderExtraHeight = compactRailHeaderTopPadding + 12.dp + SHELL_COMPACT_RAIL_HEADER_STACK_GAP
                 val railBudget = resolveShellRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     dividerThickness = chromeRuleWidth,
+                    baseExtraFixedHeight = if (compactPolicy.mergeHeaderIntoRail) compactRailHeaderExtraHeight else 0.dp,
                 )
                 DecoratedScrollableShellRail(
                     color = cs.surfaceContainerHigh,
@@ -2161,7 +2168,19 @@ internal fun MacAquaShell(
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
-                        ShellCompactRailHeaderSection(state = state)
+                        ShellCompactRailHeaderSection(
+                            state = state,
+                            modifier = Modifier
+                                .clip(navShape)
+                                .macAquaPinstripe(
+                                    base = cs.surfaceContainerHigh,
+                                    stripeColor = cs.onSurface,
+                                )
+                                .padding(top = compactRailHeaderTopPadding),
+                            topContent = {
+                                MacAquaTrafficLights()
+                            },
+                        )
                         ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     }
                     state.navLayout.wideItems.forEach { dest ->

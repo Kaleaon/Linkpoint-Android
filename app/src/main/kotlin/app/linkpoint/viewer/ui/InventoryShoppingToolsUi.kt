@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -77,11 +76,15 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -356,13 +359,14 @@ internal object TexturePreviewAccessibility {
         previewDescription: String,
         zoomStateDescription: String,
         labels: PreviewSemanticsLabels,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = previewDescription
         stateDescription = zoomStateDescription
         customActions = buildList {
             if (zoom < MAX_ZOOM - 0.01f) {
                 add(
-                    CustomAccessibilityAction(labels.zoomIn) {
+                    audioCustomAccessibilityAction(labels.zoomIn, performUiAudio) {
                         onZoomIn()
                         true
                     },
@@ -370,7 +374,7 @@ internal object TexturePreviewAccessibility {
             }
             if (zoom > MIN_ZOOM + 0.01f) {
                 add(
-                    CustomAccessibilityAction(labels.zoomOut) {
+                    audioCustomAccessibilityAction(labels.zoomOut, performUiAudio) {
                         onZoomOut()
                         true
                     },
@@ -378,31 +382,31 @@ internal object TexturePreviewAccessibility {
             }
             if (zoom > 1.01f) {
                 add(
-                    CustomAccessibilityAction(labels.panLeft) {
+                    audioCustomAccessibilityAction(labels.panLeft, performUiAudio) {
                         onPan(PAN_STEP, 0f)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.panRight) {
+                    audioCustomAccessibilityAction(labels.panRight, performUiAudio) {
                         onPan(-PAN_STEP, 0f)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.panUp) {
+                    audioCustomAccessibilityAction(labels.panUp, performUiAudio) {
                         onPan(0f, PAN_STEP)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.panDown) {
+                    audioCustomAccessibilityAction(labels.panDown, performUiAudio) {
                         onPan(0f, -PAN_STEP)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.resetView) {
+                    audioCustomAccessibilityAction(labels.resetView, performUiAudio) {
                         onReset()
                         true
                     },
@@ -834,6 +838,7 @@ fun InventoryTexturePreviewDialog(
                                 panDown = stringResource(R.string.commerce_inv_pan_down_cd),
                                 resetView = stringResource(R.string.commerce_inv_reset_view_cd),
                             ),
+                            performUiAudio = rememberUiAudioPerformer(),
                         ),
                     )
                     .pointerInput(previewBitmap) {
@@ -1463,13 +1468,11 @@ fun NotecardEditorDialog(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(R.string.notecard_embedded_items_header, attachments.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.notecard_embedded_items_header, attachments.size),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("notecard_editor_attachments_header"),

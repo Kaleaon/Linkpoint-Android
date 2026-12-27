@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
@@ -9,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
@@ -908,5 +910,124 @@ class InventoryDualPaneAndMultiWindowUiTest {
         assertEquals("all", host.inventoryNavigation.activeSubViewKey())
         assertEquals(listOf(folderAlpha), host.inventoryNavigation.allPath.value)
         assertEquals(initialPrimaryHistory, host.inventoryNavigation.history.value)
+    }
+
+    @Test
+    fun targetFolderBannerClearsShellOverlayBottomInset() {
+        val overlayBottomInset = 84.dp
+        val containerHeight = 320.dp
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalShellOverlayInsets provides PaddingValues(bottom = overlayBottomInset),
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 480.dp, height = containerHeight)
+                            .testTag("inventory_target_banner_container"),
+                    ) {
+                        InventoryTargetFolderBanner(
+                            folderName = "Folder Beta",
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val containerBounds = composeRule.onNodeWithTag("inventory_target_banner_container")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bannerBounds = composeRule.onNodeWithTag("inventory_target_folder_banner")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Target folder banner bottom (${bannerBounds.bottom}) must clear bottom overlay inset ($overlayBottomInset) within container bottom (${containerBounds.bottom})",
+            bannerBounds.bottom <= containerBounds.bottom - overlayBottomInset,
+        )
+    }
+
+    @Test
+    fun dualPaneInventoryPinsBothVisibleFoldersAndClosingSecondaryKeepsPrimaryPinned() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryPaneCoordinator.clear()
+        host.inventoryUndoCoordinator.clear()
+        host.inventoryNavigation.reset()
+        host.session.setActiveInventoryPath(emptyList())
+        host.session.rlva.clearAll()
+        host.setRlvaEnabled(false)
+
+        val folderCold = UUID.fromString("00000000-0000-4000-8000-000000000030")
+        val invWithCold = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderAlpha to InventoryFolder(folderAlpha, rootId, "Folder Alpha", -1, 1),
+                folderBeta to InventoryFolder(folderBeta, rootId, "Folder Beta", -1, 1),
+                folderCold to InventoryFolder(folderCold, rootId, "Folder Cold", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderAlpha to listOf(itemJacket),
+                folderBeta to emptyList(),
+                folderCold to emptyList(),
+            ),
+            loaded = setOf(rootId, folderAlpha, folderBeta, folderCold),
+        )
+        setSessionInventory(host.session, invWithCold)
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        host.inventoryNavigation.navigateToAllPath(listOf(folderAlpha), recordHistory = false)
+        val _ = host.inventoryPaneCoordinator.updatePane(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID) {
+            it.copy(path = listOf(folderBeta), currentFolderId = folderBeta)
+        }
+
+        var showSecondary by mutableStateOf(true)
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            CompositionLocalProvider(
+                LocalSnackbarHostState provides snack,
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.fillMaxSize()) {
+                        InventoryScreen(host = host)
+                        if (showSecondary) {
+                            InventoryScreen(
+                                host = host,
+                                instanceId = InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // While both panes are mounted, aggressive trim evicts unpinned folderCold while keeping both visible folders pinned.
+        val evictedWhileBothOpen = host.session.trimInventoryMemory(aggressive = true)
+        assertTrue("Expected unpinned folderCold to be evicted", evictedWhileBothOpen >= 1)
+        val loadedWhileBothOpen = host.session.inventory.value.loaded
+        assertFalse("Unpinned folderCold should be evicted", folderCold in loadedWhileBothOpen)
+        assertTrue("Primary pane folderAlpha must remain pinned", folderAlpha in loadedWhileBothOpen)
+        assertTrue("Secondary pane folderBeta must remain pinned", folderBeta in loadedWhileBothOpen)
+
+        // Closing the secondary pane unpins folderBeta while preserving the surviving primary pane's folderAlpha pin.
+        composeRule.runOnIdle {
+            showSecondary = false
+        }
+        composeRule.waitForIdle()
+
+        val evictedAfterSecondaryClosed = host.session.trimInventoryMemory(aggressive = true)
+        assertTrue("Expected closed secondary folderBeta to be evicted", evictedAfterSecondaryClosed >= 1)
+        val loadedAfterSecondaryClosed = host.session.inventory.value.loaded
+        assertFalse("Closed secondary folderBeta should be evicted", folderBeta in loadedAfterSecondaryClosed)
+        assertTrue("Surviving primary folderAlpha must remain pinned", folderAlpha in loadedAfterSecondaryClosed)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
     }
 }
