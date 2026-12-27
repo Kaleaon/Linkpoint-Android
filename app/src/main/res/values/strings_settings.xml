@@ -1389,8 +1389,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s ms</string>
     <string name="settings_estate_pathfinding_character_owner">Owner: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Return</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Return</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">Return \"%1$s\" owned by %2$s to its owner\'s inventory?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Return Pathfinding Character</string>
     <string name="settings_estate_pathfinding_character_returned">Requested return for %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Take</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Take</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">Take \"%1$s\" owned by %2$s into your inventory?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Take Pathfinding Character</string>
     <string name="settings_estate_pathfinding_character_taken">Requested take for %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Teleporting to %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Teleport to</string>
@@ -1415,6 +1421,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">Updated %1$s (navmesh rebake pending)</string>
     <string name="settings_estate_pathfinding_linksets_empty">No matching Pathfinding linksets.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Rebake region</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Rebake region</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Rebuild the region navmesh now? This applies pending Pathfinding changes across the entire region.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Rebake Region Navmesh</string>
     <string name="settings_estate_pathfinding_rebake_failed">Could not start navmesh rebake.</string>
     <string name="settings_estate_pathfinding_rebake_started">Navmesh rebake requested.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Requesting navmesh rebake…</string>
@@ -2610,6 +2619,7 @@
     <string name="settings_privacy_system_search_summary_off">Off. All indexed landmarks, friends, and outfits are cleared from Android system search.</string>
     <string name="settings_privacy_system_search_summary_on">Index saved landmarks, friends, and outfits for Android system search. Chat messages and credentials are never indexed.</string>
     <string name="settings_privacy_system_search_title">System search indexing</string>
+    <string name="settings_proxy_apply_running">Applying proxy configuration…</string>
     <string name="settings_proxy_auth_label">Authentication</string>
     <string name="settings_proxy_auth_none">None</string>
     <string name="settings_proxy_auth_user_pass">Username &amp; Password</string>
@@ -2628,6 +2638,7 @@
     <string name="settings_proxy_other_summary">Choose how login, capabilities, and asset downloads connect</string>
     <string name="settings_proxy_password_label">Password</string>
     <string name="settings_proxy_port_label">Port</string>
+    <string name="settings_proxy_rebind_failed_banner">Proxy settings saved, but rebinding active simulator connections failed. Live traffic stayed on the previous transport.</string>
     <string name="settings_proxy_row_title">Proxy Settings</string>
     <string name="settings_proxy_save_apply">Save &amp; Apply</string>
     <string name="settings_proxy_saved_banner">Proxy configuration saved &amp; applied</string>

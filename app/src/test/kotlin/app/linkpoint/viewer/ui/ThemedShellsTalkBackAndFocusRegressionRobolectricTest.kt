@@ -66,6 +66,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
@@ -674,8 +675,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h1200dp-land")
     fun lcarsLowerSpineTerminatorAndPrimitives_clearDecorativeSemanticsWhilePreservingTestTags() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h1200dp-land")
         var selected by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {

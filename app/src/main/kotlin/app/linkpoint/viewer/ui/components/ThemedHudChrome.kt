@@ -196,10 +196,11 @@ internal fun resolveCyberpunkChromeCornerRadii(
 internal fun resolveHudSurfaceTopStripColor(
     accentColor: Color,
     surfaceBackground: Color,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): Color = ColorContrast.ensureMinContrast(
     fg = accentColor,
     bg = surfaceBackground.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = chromeFloor,
 )
 
 /**
@@ -813,6 +814,7 @@ fun ThemedHudSurface(
                 val clampedTopStripColor = resolveHudSurfaceTopStripColor(
                     accentColor = accentColor,
                     surfaceBackground = topStripBg,
+                    chromeFloor = resolvedLook.chromeFloor,
                 )
                 Column {
                     Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))

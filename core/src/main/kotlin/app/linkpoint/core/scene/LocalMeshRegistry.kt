@@ -7,6 +7,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
+/** Thrown when a local mesh source or decoded resident footprint exceeds the active tier budget. */
+class LocalMeshBudgetExceededException(
+    val maxBytes: Long,
+    message: String = "Local mesh exceeds resident mesh budget",
+) : IllegalArgumentException(message)
+
 /** Tier-derived entry-count and resident-byte quota limits for session-scoped local meshes. */
 data class LocalMeshBudget(
     val maxEntries: Int,
@@ -189,7 +195,10 @@ class LocalMeshRegistry(
         lastModifiedMs: Long? = null,
     ): Pair<LocalMeshEntry, List<UUID>> {
         require(decodedLods.isNotEmpty()) { "Local mesh must have at least one decoded LOD" }
-        require(sourceBytes.size.toLong() <= maxTotalBytes) { "Local mesh source exceeds resident mesh budget" }
+        val activeMaxBytes = maxTotalBytes
+        if (sourceBytes.size.toLong() > activeMaxBytes) {
+            throw LocalMeshBudgetExceededException(activeMaxBytes, "Local mesh source exceeds resident mesh budget")
+        }
         val cleanName = displayName.trim().ifBlank { sourceFileName.ifBlank { "Local Mesh" } }.take(63)
         val entry = LocalMeshEntry(
             id = nextSyntheticUuid(),
@@ -211,7 +220,9 @@ class LocalMeshRegistry(
         )
         val trimResult = synchronized(lock) {
             // Never evict existing previews to admit a single entry that cannot fit.
-            require(entry.residentBytes <= _maxTotalBytes) { "Local mesh exceeds resident mesh budget" }
+            if (entry.residentBytes > _maxTotalBytes) {
+                throw LocalMeshBudgetExceededException(_maxTotalBytes, "Local mesh exceeds resident mesh budget")
+            }
             entries[entry.id] = entry
             val result = evictToLimitsLocked(
                 targetMaxEntries = _maxEntries,
@@ -255,8 +266,9 @@ class LocalMeshRegistry(
     ): Pair<LocalMeshEntry, List<UUID>>? {
         if (!isLocalMeshId(localMeshId)) return null
         require(decodedLods.isNotEmpty()) { "Local mesh must have at least one decoded LOD" }
-        require(sourceBytes == null || sourceBytes.size.toLong() <= maxTotalBytes) {
-            "Local mesh source exceeds resident mesh budget"
+        val activeMaxBytes = maxTotalBytes
+        if (sourceBytes != null && sourceBytes.size.toLong() > activeMaxBytes) {
+            throw LocalMeshBudgetExceededException(activeMaxBytes, "Local mesh source exceeds resident mesh budget")
         }
         val trimResult = synchronized(lock) {
             val existing = entries[localMeshId] ?: return null
@@ -285,7 +297,9 @@ class LocalMeshRegistry(
                 contentVersion = existing.contentVersion + 1L,
             )
             // Recheck the active budget under the same lock before changing bindings or entries.
-            require(updated.residentBytes <= _maxTotalBytes) { "Local mesh exceeds resident mesh budget" }
+            if (updated.residentBytes > _maxTotalBytes) {
+                throw LocalMeshBudgetExceededException(_maxTotalBytes, "Local mesh exceeds resident mesh budget")
+            }
             entries[localMeshId] = updated
             val result = evictToLimitsLocked(
                 targetMaxEntries = _maxEntries,

@@ -1927,12 +1927,13 @@ internal object GlesSkyIblShaderSnippets {
                 highp vec4 mirrorClip = uMirrorViewProj * vec4(vWorldPos, 1.0);
                 if (mirrorClip.w > 0.0) {
                     vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));
-                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+                    vec2 mirrorNormalOffset = clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04));
+                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0));
                     float mirrorLod = roughness * max(uMirrorParams.z, 0.0);
                     vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb;
                     float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
                     float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);
-                    vec3 mirrorSpec = mirrorRefl * Fenv * mirrorStrength * ao;
+                    vec3 mirrorSpec = mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao;
                     envSpec = mix(envSpec, mirrorSpec, mirrorBlend);
                 }
             }
@@ -1946,7 +1947,8 @@ internal object GlesSkyIblShaderSnippets {
                 highp vec4 mirrorClip = uMirrorViewProj * vec4(vWorldPos, 1.0);
                 if (mirrorClip.w > 0.0) {
                     vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));
-                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+                    vec2 mirrorNormalOffset = clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04));
+                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0));
                     vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, 0.0).rgb;
                     float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
                     float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);

@@ -371,4 +371,72 @@ class CompactVertexLayoutAndCacheOptTest {
             worker.shutdown()
         }
     }
+
+    @Test
+    fun `packRiggedFace with remapVertexFetch false preserves vertex order while still reducing ACMR`() {
+        val original = buildGridMesh(cols = 12, rows = 12, scrambleTriangles = true, withSkinning = true)
+        val rawAcmr = VertexCacheOptimizer.computeAcmr(original.indices)
+
+        val packedPreserved = Geometry.packRiggedFace(
+            f = original,
+            maxBoneIndex = 11,
+            optimizeCache = true,
+            remapVertexFetch = false,
+        )
+        assertEquals(original.vertexCount, packedPreserved.vertexCount)
+        assertEquals(original.indices.size, packedPreserved.indexCount)
+
+        val preservedIb = packedPreserved.indexBuffer.duplicate().order(ByteOrder.nativeOrder())
+        val preservedIndices = IntArray(packedPreserved.indexCount) { preservedIb.getShort().toInt() and 0xFFFF }
+        val preservedAcmr = VertexCacheOptimizer.computeAcmr(preservedIndices)
+        assertTrue(
+            "Forsyth triangle reordering must still reduce ACMR when remapVertexFetch=false (raw=$rawAcmr, opt=$preservedAcmr)",
+            preservedAcmr < rawAcmr * 0.7f,
+        )
+
+        val vBuf = packedPreserved.vertexBuffer.duplicate().order(ByteOrder.nativeOrder())
+        val sBuf = packedPreserved.skinBuffer!!.duplicate().order(ByteOrder.nativeOrder())
+        val stride = packedPreserved.vertexLayout.strideBytes
+        for (v in 0 until original.vertexCount) {
+            val vBase = v * stride
+            if (packedPreserved.vertexLayout == FilamentVertexLayout.COMPACT_HALF) {
+                assertEquals(original.positions[v * 3], decodeHalfBitsToFloat(vBuf.getShort(vBase)), 2e-3f)
+                assertEquals(original.positions[v * 3 + 1], decodeHalfBitsToFloat(vBuf.getShort(vBase + 2)), 2e-3f)
+                assertEquals(original.positions[v * 3 + 2], decodeHalfBitsToFloat(vBuf.getShort(vBase + 4)), 2e-3f)
+                assertEquals(original.uvs[v * 2], decodeHalfBitsToFloat(vBuf.getShort(vBase + 16)), 2e-3f)
+                assertEquals(original.uvs[v * 2 + 1], decodeHalfBitsToFloat(vBuf.getShort(vBase + 18)), 2e-3f)
+            } else {
+                assertEquals(original.positions[v * 3], vBuf.getFloat(vBase), 1e-5f)
+                assertEquals(original.positions[v * 3 + 1], vBuf.getFloat(vBase + 4), 1e-5f)
+                assertEquals(original.positions[v * 3 + 2], vBuf.getFloat(vBase + 8), 1e-5f)
+                assertEquals(original.uvs[v * 2], vBuf.getFloat(vBase + 20), 1e-5f)
+                assertEquals(original.uvs[v * 2 + 1], vBuf.getFloat(vBase + 24), 1e-5f)
+            }
+            val sBase = v * Geometry.SKIN_STRIDE
+            assertEquals(original.skinJoints!![v * 4], sBuf.get(sBase).toInt() and 0xFF)
+            assertEquals(original.skinJoints!![v * 4 + 1], sBuf.get(sBase + 1).toInt() and 0xFF)
+            assertEquals(original.skinJoints!![v * 4 + 2], sBuf.get(sBase + 2).toInt() and 0xFF)
+            assertEquals(original.skinJoints!![v * 4 + 3], sBuf.get(sBase + 3).toInt() and 0xFF)
+        }
+
+        // Default remapVertexFetch = true still remaps vertex order for non-morphed rigged meshes.
+        val packedRemapped = Geometry.packRiggedFace(original, maxBoneIndex = 11)
+        val remappedBuf = packedRemapped.vertexBuffer.duplicate().order(ByteOrder.nativeOrder())
+        var displacedVertices = 0
+        for (v in 0 until original.vertexCount) {
+            val vBase = v * packedRemapped.vertexLayout.strideBytes
+            val px = if (packedRemapped.vertexLayout == FilamentVertexLayout.COMPACT_HALF) {
+                decodeHalfBitsToFloat(remappedBuf.getShort(vBase))
+            } else {
+                remappedBuf.getFloat(vBase)
+            }
+            if (kotlin.math.abs(px - original.positions[v * 3]) > 1e-2f) {
+                displacedVertices++
+            }
+        }
+        assertTrue(
+            "Default packRiggedFace(remapVertexFetch=true) should remap vertex order on scrambled rigged mesh",
+            displacedVertices > 0,
+        )
+    }
 }
