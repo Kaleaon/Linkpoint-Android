@@ -1,7 +1,8 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 1742,
+  "import_build_file_count": 1866,
   "included_exact_files": [
+    "tools/ci/baseline_common.py",
     "tools/ci/benchmark_baseline.json",
     "tools/ci/canonical_workloads.json",
     "tools/ci/collect_as_state_allowlist.txt",
@@ -16,6 +17,7 @@
     "tools/ci/source_scraping_test_allowlist.txt",
     "tools/ci/strict_json.py",
     "tools/ci/thermal_stability_baseline.json",
+    "tools/ci/ui_token_exemption_manifest.json",
     "tools/ci/wall_clock_polling_baseline.txt"
   ],
   "included_prefixes": [
@@ -49,7 +51,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "59c54e3035082fbc88821087e55fcfb7fd5095d0",
-  "tests_only_file_count": 4307,
-  "tests_only_total_files": 4308
+  "source_sha": "4fbef4325719319a80dd72bc61c55362a6205565",
+  "tests_only_file_count": 4316,
+  "tests_only_total_files": 4317
 }
