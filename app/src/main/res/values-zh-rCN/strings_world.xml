@@ -1624,6 +1624,14 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">贴图</string>
     <string name="world_build_edit_kind_transform">变换</string>
+    <string name="world_build_foliage_grass">草丛</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 种草丛或随机</string>
+    <string name="world_build_foliage_rez_grass">创建草丛 (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">创建树木 (%1$s)</string>
+    <string name="world_build_foliage_species_label">品种</string>
+    <string name="world_build_foliage_species_random">随机</string>
+    <string name="world_build_foliage_tree">树木</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 种树木或随机</string>
     <string name="world_build_import_oxp_linkset">导入链接组 (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
     <string name="world_build_redo_kind_applied">已重做%1$s编辑</string>
@@ -1802,6 +1810,7 @@
     <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
         <item quantity="other">模拟器未确认 %1$d 个链接集的链接。</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">林登植被（前方 2 米）</string>
     <string name="world_build_section_multiselect_linking">多选与链接</string>
     <string name="world_build_section_prim_flags">基本体标志</string>
     <string name="world_build_section_prim_type_preset">基本体类型预设</string>
@@ -2451,6 +2460,18 @@
     <string name="world_build_studio_shape_copied_status">已复制形状参数</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">复制雕塑形状前请输入有效的雕塑贴图 UUID</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">无法从上传的网格对象复制形状参数</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">水生植物</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">灌木</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">针叶林</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">阔叶林</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">地被植物</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">树冠类型</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">棕榈</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">林登草丛</string>
+    <string name="world_build_studio_shape_foliage_kind_label">对象类型</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">林登树木</string>
+    <string name="world_build_studio_shape_foliage_read_only">林登植被品种在创建时确定，几何基本体形状参数不适用。</string>
+    <string name="world_build_studio_shape_foliage_title">林登植被</string>
     <string name="world_build_studio_shape_mesh_read_only">已上传的网格对象的形状几何体为只读，无法在此修改。</string>
     <string name="world_build_studio_shape_pasted_status">已粘贴形状参数</string>
     <string name="world_build_studio_shininess">光泽度</string>
@@ -2503,7 +2524,10 @@
     <string name="world_build_studio_status_multi_select_on">多选已开启：在视口中点按 prim（最后点按的为根）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">物体 UUID 不可用</string>
     <string name="world_build_studio_status_removed_item">已移除 %1$s</string>
+    <string name="world_build_studio_status_rezzed_foliage">已创建 %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">已在前方 2 米处生成 %1$s</string>
+    <string name="world_build_studio_status_rezzed_random_grass">已创建随机草丛</string>
+    <string name="world_build_studio_status_rezzed_random_tree">已创建随机树木</string>
     <string name="world_build_studio_status_saved_object_info">已保存物体信息</string>
     <string name="world_build_studio_status_sent_shape_update">已发送形状更新</string>
     <string name="world_build_studio_status_updated_everyone_perms">已更新所有人权限</string>

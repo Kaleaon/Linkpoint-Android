@@ -1696,6 +1696,14 @@
     <string name="world_build_edit_kind_shape">Shape</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transform</string>
+    <string name="world_build_foliage_grass">Grass</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 grass species or Random</string>
+    <string name="world_build_foliage_rez_grass">Rez Grass (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">Rez Tree (%1$s)</string>
+    <string name="world_build_foliage_species_label">Species</string>
+    <string name="world_build_foliage_species_random">Random</string>
+    <string name="world_build_foliage_tree">Tree</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 tree species or Random</string>
     <string name="world_build_import_oxp_linkset">Import Linkset (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Move item to inventory</string>
     <string name="world_build_redo_kind_applied">Redid %1$s edit</string>
@@ -1906,6 +1914,7 @@
         <item quantity="one">%1$d linkset was not confirmed linked by the simulator.</item>
         <item quantity="other">%1$d linksets were not confirmed linked by the simulator.</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">Linden Foliage (2m Ahead)</string>
     <string name="world_build_section_multiselect_linking">Multi-Select &amp; Linking</string>
     <string name="world_build_section_prim_flags">Prim Flags</string>
     <string name="world_build_section_prim_type_preset">Prim Type Preset</string>
@@ -2578,6 +2587,18 @@
     <string name="world_build_studio_shape_copied_status">Shape parameters copied</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">Enter a valid sculpt map UUID before copying sculpted shape</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">Cannot copy shape parameters from uploaded mesh objects</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">Aquatic</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">Bush</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">Conifer</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">Deciduous</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">Ground Cover</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">Canopy Style</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">Palm</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">Linden Grass</string>
+    <string name="world_build_studio_shape_foliage_kind_label">Object Kind</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">Linden Tree</string>
+    <string name="world_build_studio_shape_foliage_read_only">Linden foliage species is set at creation time. Geometric prim shape parameters do not apply.</string>
+    <string name="world_build_studio_shape_foliage_title">Linden Foliage</string>
     <string name="world_build_studio_shape_mesh_read_only">Uploaded mesh objects have read-only shape geometry and cannot be modified here.</string>
     <string name="world_build_studio_shape_pasted_status">Shape parameters pasted</string>
     <string name="world_build_studio_shininess">Shininess</string>
@@ -2630,7 +2651,10 @@
     <string name="world_build_studio_status_multi_select_on">Multi-select on: tap prims in viewport (last tapped is root)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Object UUID unavailable</string>
     <string name="world_build_studio_status_removed_item">Removed %1$s</string>
+    <string name="world_build_studio_status_rezzed_foliage">Rezzed %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">Rezzed %1$s 2m ahead</string>
+    <string name="world_build_studio_status_rezzed_random_grass">Rezzed random grass</string>
+    <string name="world_build_studio_status_rezzed_random_tree">Rezzed random tree</string>
     <string name="world_build_studio_status_saved_object_info">Saved object info</string>
     <string name="world_build_studio_status_sent_shape_update">Sent shape update</string>
     <string name="world_build_studio_status_updated_everyone_perms">Updated Everyone permissions</string>
