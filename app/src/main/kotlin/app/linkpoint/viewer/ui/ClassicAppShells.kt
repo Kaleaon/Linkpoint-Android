@@ -331,23 +331,31 @@ internal fun WinampClassicShell(
                             desktopAdaptation = state.look.desktopAdaptation,
                             isSharpBevel = true,
                         ).height
-                        Row(
-                            modifier = Modifier
-                                .testTag("shell_winamp_desktop_menu_bar")
-                                .fillMaxWidth()
-                                .heightIn(min = winampMenuHeight)
-                                .background(cs.surfaceContainer)
-                                .bevel3DFrame(sunken = false, doubleBevel = false)
-                                .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            DesktopMenuButtonsRow(
-                                desktopChrome = state.desktopChrome,
-                                isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
-                                modifier = Modifier.weight(1f),
-                            )
-                            DesktopMenuTelemetryStrip(state = state)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val menuBarWidth = maxWidth
+                            Row(
+                                modifier = Modifier
+                                    .testTag("shell_winamp_desktop_menu_bar")
+                                    .fillMaxWidth()
+                                    .heightIn(min = winampMenuHeight)
+                                    .background(cs.surfaceContainer)
+                                    .bevel3DFrame(sunken = false, doubleBevel = false)
+                                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            ) {
+                                DesktopMenuButtonsRow(
+                                    desktopChrome = state.desktopChrome,
+                                    isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                                    surfaceBackground = cs.surfaceContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                DesktopMenuTelemetryStrip(
+                                    state = state,
+                                    surfaceBackground = cs.surfaceContainer,
+                                    menuBarWidth = menuBarWidth,
+                                )
+                            }
                         }
                     }
                 }
@@ -713,38 +721,42 @@ internal fun Win95ClassicShell(
                                 }
                             }
                             // Classic beveled interactive menu bar strip directly beneath titlebar
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(cs.surface)
-                                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = if (state.isDesktopMode) {
-                                    Arrangement.spacedBy(state.look.densityTokens.listSpacing)
-                                } else {
-                                    Arrangement.SpaceBetween
-                                },
-                            ) {
-                                if (state.isDesktopMode) {
-                                    DesktopMenuButtonsRow(
-                                        desktopChrome = state.desktopChrome,
-                                        isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 28.dp),
-                                    )
-                                    DesktopMenuTelemetryStrip(state = state)
-                                    HeaderActionIcons(
-                                        state = state.copy(isUltraCompactWidth = true),
-                                        forceCollapseSecondary = true,
-                                    )
-                                } else {
-                                    Win95MenuBarStrip(
-                                        state = state,
-                                        itemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    HeaderActionIcons(state)
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val menuBarWidth = maxWidth
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(cs.surface)
+                                        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = if (state.isDesktopMode) {
+                                        Arrangement.spacedBy(state.look.densityTokens.listSpacing)
+                                    } else {
+                                        Arrangement.SpaceBetween
+                                    },
+                                ) {
+                                    if (state.isDesktopMode) {
+                                        DesktopMenuButtonsRow(
+                                            desktopChrome = state.desktopChrome,
+                                            isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                                            surfaceBackground = cs.surface,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 28.dp),
+                                        )
+                                        DesktopMenuTelemetryStrip(
+                                            state = state,
+                                            surfaceBackground = cs.surface,
+                                            menuBarWidth = menuBarWidth,
+                                        )
+                                    } else {
+                                        Win95MenuBarStrip(
+                                            state = state,
+                                            itemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        HeaderActionIcons(state)
+                                    }
                                 }
                             }
                         }
