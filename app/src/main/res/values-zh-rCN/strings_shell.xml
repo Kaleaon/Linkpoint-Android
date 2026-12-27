@@ -1426,6 +1426,7 @@
     <string name="shell_desktop_shortcut_preferences">偏好设置</string>
     <string name="shell_desktop_shortcut_radar">雷达</string>
     <string name="shell_desktop_shortcut_search">搜索</string>
+    <string name="shell_desktop_shortcut_show_friends_only">切换仅显示好友</string>
     <string name="shell_desktop_shortcut_sit_stand">坐下 / 站起</string>
     <string name="shell_desktop_shortcut_take_snapshot">拍摄快照</string>
     <string name="shell_desktop_shortcut_teleport">远程传送</string>

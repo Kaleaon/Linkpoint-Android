@@ -96,6 +96,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
@@ -843,15 +844,14 @@ internal fun LureCard(
                 }
             }
             if (status == LureResponseStatus.PENDING) {
-                Row(
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = onAccept,
                         enabled = isConnected,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("lure_card_accept_${lure.id}"),
                     ) {
@@ -861,8 +861,7 @@ internal fun LureCard(
                         onClick = onDecline,
                         variant = ThemedButtonVariant.OUTLINED,
                         enabled = isConnected,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("lure_card_decline_${lure.id}"),
                     ) {
@@ -1301,7 +1300,7 @@ internal fun GroupRosterPanel(
                         .fillMaxWidth()
                         .weight(1f, fill = false),
                 ) {
-                    val stackRowActions = maxWidth < 220.dp || (canModerate && maxWidth < 260.dp)
+                    val stackRowActions = shouldStackCompactRosterActions(containerWidth = maxWidth, canModerate = canModerate)
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()

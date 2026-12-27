@@ -20,6 +20,7 @@ import app.linkpoint.core.model.RentalNoticeParser
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.GriefGuardSpamChannel
 import app.linkpoint.core.tools.LureReplyEvent
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.CancellationException
@@ -37,6 +38,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
     val entryTs = if (isOffline && m.timestamp > 0L) m.timestamp * 1000L else clock()
     when (m.dialog) {
         ImDialog.MESSAGE_FROM_AGENT -> {
+            if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.IM, includeNewlineCheck = true)) return
             if (!m.fromGroup) {
                 if (!RlvaImGate.canReceiveIm(rlva, from, m.fromName)) return
                 noteTypingPeer(from, typing = false)
@@ -68,6 +70,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         }
 
         ImDialog.BUSY_AUTO_RESPONSE -> {
+            if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.IM, includeNewlineCheck = true)) return
             if (!m.fromGroup && text.isNotBlank()) {
                 if (!RlvaImGate.canReceiveIm(rlva, from, m.fromName)) return
                 val _ = appendLiveChat { id ->
@@ -89,6 +92,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
 
         ImDialog.SESSION_INVITE -> {
             if (m.sessionId == Messages.NULL_UUID) return
+            if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.IM, includeNewlineCheck = true)) return
             if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
             val isKnownConference = m.sessionId in _conferenceSessions.value
             val isFormalGroup = !isKnownConference && (
@@ -116,6 +120,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
 
         ImDialog.SESSION_SEND -> {
             if (m.sessionId != UUID(0, 0) && text.isNotBlank()) {
+                if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.IM, includeNewlineCheck = true)) return
                 if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
                 if (m.sessionId in _conferenceSessions.value) {
                     if (!isMuted(m.sessionId, propertyFlag = MuteFlags.TEXT_CHAT)) {
@@ -142,6 +147,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         }
 
         ImDialog.MESSAGE_FROM_OBJECT -> {
+            if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.IM, includeNewlineCheck = true)) return
             val now = clock()
             val _ = appendLiveChat { id ->
                 ChatEntry(id, ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, now)
@@ -157,6 +163,12 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         }
 
         ImDialog.INVENTORY_OFFERED, ImDialog.TASK_INVENTORY_OFFERED -> {
+            if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.OFFER, includeNewlineCheck = false)) {
+                if (!isOffline) {
+                    autoDeclineInventoryOffer(m)
+                }
+                return
+            }
             val cfg = _presenceConfig.value
             val busyAutoDecline = cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineInventory
             val dndActive = _doNotDisturb.value
@@ -186,6 +198,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         }
 
         ImDialog.GROUP_INVITATION -> {
+            if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.OFFER, includeNewlineCheck = false)) return
             val parsed = Messages.parseGroupInvitationBucket(m.binaryBucket)
             val groupId = from
             val knownGroupName = resolveGroupNameOrNull(groupId) ?: Messages.extractGroupNameFromInvitationText(text)
@@ -242,6 +255,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         }
 
         ImDialog.LURE_USER -> {
+            if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.TELEPORT_LURE, includeNewlineCheck = false)) return
             val cfg = _presenceConfig.value
             val isFriend = _friends.value.any { it.id == from }
             val exemptFromBusyDecline = isFriend && cfg.busyExemptFriendsFromTpDecline
@@ -296,6 +310,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         }
 
         ImDialog.TELEPORT_REQUEST -> {
+            if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.TELEPORT_LURE, includeNewlineCheck = false)) return
             val offerId = if (m.sessionId != UUID(0, 0)) m.sessionId else UUID.randomUUID()
             val req = PendingOffer.TeleportRequest(
                 id = offerId,
@@ -371,6 +386,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         ImDialog.FRIENDSHIP_OFFERED -> if (m.fromGroup) {
             onGroupNoticeIm(m)
         } else {
+            if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.OFFER, includeNewlineCheck = false)) return
             system("${m.fromName} sent a friendship offer: $text")
             val friendOffer = PendingOffer.Friend(m.sessionId, m.fromName, text, from)
             _offers.update { it + friendOffer }

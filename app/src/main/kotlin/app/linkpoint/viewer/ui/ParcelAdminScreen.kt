@@ -103,6 +103,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
@@ -623,6 +625,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
         LaunchedEffect(activeTab, p?.localId) {
             if (p != null && p.localId >= 0) {
                 when (activeTab) {
+                    ParcelAdminTab.GENERAL -> {
+                        if (isConnected) {
+                            val _ = runCatching { host.session.requestParcelDwell() }
+                        }
+                    }
+
                     ParcelAdminTab.ACCESS -> {
                         val _ = runCatching { host.session.requestParcelAccessLists() }
                     }
@@ -1303,15 +1311,35 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                     .height(8.dp)
                     .testTag("parcel_prim_usage_meter"),
             )
-            Text(
-                text = stringResource(
-                    R.string.parcel_prim_remaining_label,
-                    remainingPrims?.toString() ?: "—",
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (remainingPrims == 0) cs.error else cs.onSurfaceVariant,
-                modifier = Modifier.testTag("parcel_prim_remaining"),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.parcel_prim_remaining_label,
+                        remainingPrims?.toString() ?: "—",
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (remainingPrims == 0) cs.error else cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_prim_remaining"),
+                )
+                val validDwell = p.dwell?.takeIf { it.isFinite() && it >= 0f }
+                Text(
+                    text = if (validDwell != null) {
+                        stringResource(
+                            R.string.parcel_traffic_label,
+                            LocaleFormatters.formatInteger(validDwell.roundToInt()),
+                        )
+                    } else {
+                        stringResource(R.string.parcel_traffic_loading)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (validDwell != null) cs.onSurface else cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_traffic_value"),
+                )
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1830,7 +1858,10 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("parcel_landing_coords"),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+            AdaptiveActionButtonGroup(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         val pos = host.session.agentPosition.value
@@ -1856,8 +1887,7 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
                     enabled = canManage,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier =
-                    Modifier
-                        .weight(1f)
+                    itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("parcel_landing_set_here"),
                 ) {
@@ -1873,8 +1903,7 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
                     enabled = canManage,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier =
-                    Modifier
-                        .weight(1f)
+                    itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("parcel_landing_clear"),
                 ) {
@@ -2395,7 +2424,10 @@ private fun ParcelAdminScreenState.AccessTabContent(
                 .testTag("parcel_resident_uuid_input"),
         )
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+    AdaptiveActionButtonGroup(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) { itemModifier ->
         ThemedButton(
             onClick = {
                 val fallbackQueryUuid = parseFallbackUuid(residentQuery)
@@ -2441,7 +2473,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
                 }
             },
             enabled = canManage,
-            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+            modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
             variant = ThemedButtonVariant.OUTLINED,
         ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
         ThemedButton(
@@ -2477,7 +2509,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
                 }
             },
             enabled = canManage,
-            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+            modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
             variant = ThemedButtonVariant.OUTLINED,
         ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
     }
@@ -3075,13 +3107,12 @@ internal fun ParcelBoundsSelectorSection(
         }
 
         // Interaction mode & zoom/reset controls (all >= 48dp touch targets)
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 onClick = { dragMode = ParcelGridDragMode.SELECT },
                 variant = if (dragMode == ParcelGridDragMode.SELECT) {
@@ -3091,8 +3122,7 @@ internal fun ParcelBoundsSelectorSection(
                 },
                 selected = dragMode == ParcelGridDragMode.SELECT,
                 semanticsRole = Role.RadioButton,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("parcel_grid_mode_select"),
             ) {
@@ -3107,8 +3137,7 @@ internal fun ParcelBoundsSelectorSection(
                 },
                 selected = dragMode == ParcelGridDragMode.PAN,
                 semanticsRole = Role.RadioButton,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("parcel_grid_mode_pan"),
             ) {
@@ -3642,15 +3671,14 @@ private fun ParcelBoundaryActionButtons(
     onSubdivide: () -> Unit,
     onJoin: () -> Unit,
 ) {
-    Row(
+    AdaptiveActionButtonGroup(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) { itemModifier ->
         ThemedButton(
             onClick = onSubdivide,
             enabled = actionsEnabled,
-            modifier = Modifier
-                .weight(1f)
+            modifier = itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("parcel_subdivide_btn"),
         ) {
@@ -3668,8 +3696,7 @@ private fun ParcelBoundaryActionButtons(
             onClick = onJoin,
             enabled = actionsEnabled,
             variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
+            modifier = itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("parcel_join_btn"),
         ) {
@@ -3747,54 +3774,54 @@ private fun ParcelAccessResidentSuggestions(
         }
     val suggestionDensityTokens = LocalLinkpointLook.current.densityTokens
     for (suggestion in suggestions) {
-        Row(
+        AdaptiveContentActionRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .minimumInteractiveComponentSize()
-                    .audioClickable(role = Role.Button) {
-                        onSelectResident(suggestion)
-                    }
-                    .padding(vertical = suggestionDensityTokens.rowVerticalPadding)
-                    .testTag("parcel_resident_suggestion_${suggestion.agentId}"),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
-                Text(
-                    suggestion.source,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            ThemedButton(
-                onClick = {
-                    if (host.session.updateParcelAccessList(
-                            false,
-                            (
-                                allowedList +
-                                    ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
-                                ).distinctBy { it.agentId },
-                        )
-                    ) {
-                        onAccessMutationResult(true, ctx.getString(R.string.settings_parcel_admin_allowed_requested_named, suggestion.name))
-                    } else {
-                        onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
-                    }
-                },
-                enabled = canManage,
-                variant = ThemedButtonVariant.OUTLINED,
-            ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
-            ThemedButton(
-                onClick = { onRequestBan(suggestion) },
-                enabled = canManage,
-                variant = ThemedButtonVariant.OUTLINED,
-            ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
-        }
+            content = {
+                Column(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .audioClickable(role = Role.Button) {
+                            onSelectResident(suggestion)
+                        }
+                        .padding(vertical = suggestionDensityTokens.rowVerticalPadding)
+                        .testTag("parcel_resident_suggestion_${suggestion.agentId}"),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        suggestion.source,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            actions = {
+                ThemedButton(
+                    onClick = {
+                        if (host.session.updateParcelAccessList(
+                                false,
+                                (
+                                    allowedList +
+                                        ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
+                                    ).distinctBy { it.agentId },
+                            )
+                        ) {
+                            onAccessMutationResult(true, ctx.getString(R.string.settings_parcel_admin_allowed_requested_named, suggestion.name))
+                        } else {
+                            onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                        }
+                    },
+                    enabled = canManage,
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
+                ThemedButton(
+                    onClick = { onRequestBan(suggestion) },
+                    enabled = canManage,
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
+            },
+        )
     }
 }
 

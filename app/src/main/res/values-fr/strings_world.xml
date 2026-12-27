@@ -1754,6 +1754,14 @@
     <string name="world_build_edit_kind_shape">Forme</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transformation</string>
+    <string name="world_build_foliage_grass">Herbe</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 espèces d\'herbe ou Aléatoire</string>
+    <string name="world_build_foliage_rez_grass">Créer de l\'herbe (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">Créer un arbre (%1$s)</string>
+    <string name="world_build_foliage_species_label">Espèce</string>
+    <string name="world_build_foliage_species_random">Aléatoire</string>
+    <string name="world_build_foliage_tree">Arbre</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 espèces d\'arbres ou Aléatoire</string>
     <string name="world_build_import_oxp_linkset">Importer un ensemble (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Déplacer l\'élément dans l\'inventaire</string>
     <string name="world_build_redo_kind_applied">Modification (%1$s) rétablie</string>
@@ -1994,6 +2002,7 @@
         <item quantity="many">La liaison de %1$d ensembles liés n\'a pas été confirmée par le simulateur.</item>
         <item quantity="other">La liaison de %1$d ensembles liés n\'a pas été confirmée par le simulateur.</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">Végétation Linden (2 m devant)</string>
     <string name="world_build_section_multiselect_linking">Sélection multiple et liaison</string>
     <string name="world_build_section_prim_flags">Options de primitive</string>
     <string name="world_build_section_prim_type_preset">Préréglage de type de primitive</string>
@@ -2035,6 +2044,37 @@
     <string name="world_build_studio_blank">En blanc</string>
     <string name="world_build_studio_blank_texture_name">Texture vierge</string>
     <string name="world_build_studio_browse">Parcourir</string>
+    <string name="world_build_studio_bulk_content_perms_all">Tout</string>
+    <string name="world_build_studio_bulk_content_perms_apply">Appliquer aux éléments correspondants</string>
+    <string name="world_build_studio_bulk_content_perms_asset_animation">Animation 3D</string>
+    <string name="world_build_studio_bulk_content_perms_asset_body_part">Partie du corps</string>
+    <string name="world_build_studio_bulk_content_perms_asset_clothing">Vêtement</string>
+    <string name="world_build_studio_bulk_content_perms_asset_gesture">Geste</string>
+    <string name="world_build_studio_bulk_content_perms_asset_landmark">Repère</string>
+    <string name="world_build_studio_bulk_content_perms_asset_notecard">Note</string>
+    <string name="world_build_studio_bulk_content_perms_asset_object">Objet</string>
+    <string name="world_build_studio_bulk_content_perms_asset_script">Script LSL</string>
+    <string name="world_build_studio_bulk_content_perms_asset_settings">Paramètres</string>
+    <string name="world_build_studio_bulk_content_perms_asset_sound">Son</string>
+    <string name="world_build_studio_bulk_content_perms_asset_texture">Texture 3D</string>
+    <string name="world_build_studio_bulk_content_perms_asset_types">Types de ressources</string>
+    <string name="world_build_studio_bulk_content_perms_clear">Effacer</string>
+    <string name="world_build_studio_bulk_content_perms_fetching">Chargement des inventaires des prims (%1$d sur %2$d)…</string>
+    <string name="world_build_studio_bulk_content_perms_hint">Le propriétaire suivant ne peut pas dépasser vos permissions et doit conserver Copier ou Transférer.</string>
+    <plurals name="world_build_studio_bulk_content_perms_modifiable_prims">
+        <item quantity="one">%1$d prim modifiable</item>
+        <item quantity="many">%1$d prims modifiables</item>
+        <item quantity="other">%1$d prims modifiables</item>
+    </plurals>
+    <string name="world_build_studio_bulk_content_perms_permissions">Autorisations</string>
+    <string name="world_build_studio_bulk_content_perms_progress">Mise à jour de %1$d sur %2$d éléments correspondants · %3$d ignorés</string>
+    <string name="world_build_studio_bulk_content_perms_scope_label">Portée</string>
+    <string name="world_build_studio_bulk_content_perms_scope_linkset">Tout l\'ensemble lié</string>
+    <string name="world_build_studio_bulk_content_perms_scope_selected">Prim sélectionné</string>
+    <string name="world_build_studio_bulk_content_perms_short">Permissions en lot</string>
+    <string name="world_build_studio_bulk_content_perms_summary">Mis à jour %1$d · Ignorés %2$d · Échecs %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">Annulé · Mis à jour %1$d · Ignorés %2$d · Échecs %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_title">Ajuster les permissions du contenu</string>
     <string name="world_build_studio_bumpiness">Relief</string>
     <string name="world_build_studio_bumpiness_bark">Écorce</string>
     <string name="world_build_studio_bumpiness_bricks">Briques</string>
@@ -2582,6 +2622,7 @@
     <string name="world_build_studio_scripts_recompile_status_failed">Échec</string>
     <string name="world_build_studio_scripts_recompile_status_failed_fallback">Échec de la compilation</string>
     <string name="world_build_studio_scripts_recompile_status_queued">En attente</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_experience_unauthorized">Ignoré · Expérience non autorisée</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_language">Ignoré · Langage cible incompatible</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Ignoré · Aucun droit de modification</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Ignoré · Autorisations insuffisantes</string>
@@ -2651,6 +2692,18 @@
     <string name="world_build_studio_shape_copied_status">Paramètres de forme copiés</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">Saisissez un UUID de carte de sculpture valide avant de copier la forme sculptée</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">Impossible de copier les paramètres de forme d\'objets maillés importés</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">Aquatique</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">Buisson</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">Conifère</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">Feuillu</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">Couvre-sol</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">Style de feuillage</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">Palmier</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">Herbe Linden</string>
+    <string name="world_build_studio_shape_foliage_kind_label">Type d\'objet</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">Arbre Linden</string>
+    <string name="world_build_studio_shape_foliage_read_only">L\'espèce de végétation Linden est définie à la création. Les paramètres de forme géométrique ne s\'appliquent pas.</string>
+    <string name="world_build_studio_shape_foliage_title">Végétation Linden</string>
     <string name="world_build_studio_shape_mesh_read_only">La géométrie des objets maillés importés est en lecture seule et ne peut pas être modifiée ici.</string>
     <string name="world_build_studio_shape_pasted_status">Paramètres de forme collés</string>
     <string name="world_build_studio_shininess">Brillance</string>
@@ -2703,7 +2756,10 @@
     <string name="world_build_studio_status_multi_select_on">Sélection multiple activée : touchez les prims dans la vue (le dernier touché est la racine)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID de l\'objet indisponible</string>
     <string name="world_build_studio_status_removed_item">%1$s supprimé</string>
+    <string name="world_build_studio_status_rezzed_foliage">%1$s créé</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s créé à 2 m devant</string>
+    <string name="world_build_studio_status_rezzed_random_grass">Herbe aléatoire créée</string>
+    <string name="world_build_studio_status_rezzed_random_tree">Arbre aléatoire créé</string>
     <string name="world_build_studio_status_saved_object_info">Informations de l\'objet enregistrées</string>
     <string name="world_build_studio_status_sent_shape_update">Mise à jour de la forme envoyée</string>
     <string name="world_build_studio_status_updated_everyone_perms">Permissions pour tous mises à jour</string>
@@ -3002,6 +3058,8 @@
     <string name="world_fly_parcel_restricted_cd">Voler (la parcelle restreint le vol)</string>
     <string name="world_focus_mode_hint_hud">Mode HUD · Menu pour bouger</string>
     <string name="world_focus_mode_hint_move">Mode déplacement · Menu/Retour pour HUD</string>
+    <string name="world_friends_only_banner_show_all">Tout afficher</string>
+    <string name="world_friends_only_banner_title">Mode amis uniquement actif</string>
     <string name="world_gesture_editor_action_create">Créer</string>
     <string name="world_gesture_editor_action_preview">Aperçu</string>
     <string name="world_gesture_editor_action_reload">Recharger</string>
@@ -3214,16 +3272,47 @@
     <string name="world_grief_guard_action_report_abuse">Signaler un abus</string>
     <string name="world_grief_guard_action_restore">Restaurer</string>
     <string name="world_grief_guard_action_turn_off">Désactiver</string>
+    <string name="world_grief_guard_action_unblock_all">Tout débloquer</string>
     <string name="world_grief_guard_action_undo">Annuler</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s attachement</item>
         <item quantity="many">%1$s attachements</item>
         <item quantity="other">%1$s attachements</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="one">%1$s message / %2$s</item>
+        <item quantity="many">%1$s messages / %2$s</item>
+        <item quantity="other">%1$s messages / %2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="one">ARC %1$s (%2$s attachement)</item>
         <item quantity="many">ARC %1$s (%2$s attachements)</item>
         <item quantity="other">ARC %1$s (%2$s attachements)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="one">%1$s MP/%2$s</item>
+        <item quantity="many">%1$s MP/%2$s</item>
+        <item quantity="other">%1$s MP/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="one">%1$s saut de ligne</item>
+        <item quantity="many">%1$s sauts de ligne</item>
+        <item quantity="other">%1$s sauts de ligne</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="one">%1$s saut de ligne en chat local</item>
+        <item quantity="many">%1$s sauts de ligne en chat local</item>
+        <item quantity="other">%1$s sauts de ligne en chat local</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="one">%1$s saut de ligne en MP</item>
+        <item quantity="many">%1$s sauts de ligne en MP</item>
+        <item quantity="other">%1$s sauts de ligne en MP</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="one">%1$s offre/%2$s</item>
+        <item quantity="many">%1$s offres/%2$s</item>
+        <item quantity="other">%1$s offres/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="one">%1$s particule</item>
@@ -3235,10 +3324,20 @@
         <item quantity="many">%1$s particules (%2$s %% du budget)</item>
         <item quantity="other">%1$s particules (%2$s %% du budget)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="one">%1$s dialogue/%2$s</item>
+        <item quantity="many">%1$s dialogues/%2$s</item>
+        <item quantity="other">%1$s dialogues/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="one">%1$s déclenchement/%2$s</item>
         <item quantity="many">%1$s déclenchements/%2$s</item>
         <item quantity="other">%1$s déclenchements/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="one">%1$s invitation/%2$s</item>
+        <item quantity="many">%1$s invitations/%2$s</item>
+        <item quantity="other">%1$s invitations/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Aucune source mise en quarantaine durant cette session.</string>
@@ -3249,9 +3348,15 @@
     <string name="world_grief_guard_panic_toggle_title">Bouclier anti-grief</string>
     <string name="world_grief_guard_quarantine_banner_title">Mis en quarantaine : %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">Rafale d\'attachements</string>
+    <string name="world_grief_guard_reason_chat_flood">Flood de chat</string>
     <string name="world_grief_guard_reason_crasher_arc">Avatar crasher (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">Flood de MP</string>
+    <string name="world_grief_guard_reason_newline_flood">Flood de sauts de ligne</string>
+    <string name="world_grief_guard_reason_offer_flood">Flood d\'offres d\'inventaire</string>
     <string name="world_grief_guard_reason_particle_flood">Flot de particules</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">Flood de dialogues de script</string>
     <string name="world_grief_guard_reason_sound_spam">Spam sonore</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">Flood d\'invitations de téléportation</string>
     <string name="world_grief_guard_status_permanent">Bloqué définitivement</string>
     <string name="world_grief_guard_status_restored">Restauré (exempté pour la session)</string>
     <string name="world_grief_guard_status_temporary">En quarantaine temporaire</string>
@@ -3646,6 +3751,21 @@
     <string name="world_lsl_script_editor_discard_keep">Continuer à éditer</string>
     <string name="world_lsl_script_editor_discard_title">Jeter les changements non enregistrés?</string>
     <string name="world_lsl_script_editor_download_failed">Le téléchargement a échoué : %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_bound">Exp. : %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_cd">Liaison d’Expérience : %1$s. Afficher ou masquer les options d’Expérience.</string>
+    <string name="world_lsl_script_editor_experience_chip_error">XP : Erreur</string>
+    <string name="world_lsl_script_editor_experience_chip_loading">Exp. : …</string>
+    <string name="world_lsl_script_editor_experience_chip_none">XP : Aucune</string>
+    <string name="world_lsl_script_editor_experience_metadata_error">Impossible de vérifier la liaison d’Expérience de ce script (%1$s). L’enregistrement est bloqué pour éviter de perdre une Expérience existante.</string>
+    <string name="world_lsl_script_editor_experience_none_available">Aucune Expérience autorisée disponible pour votre compte.</string>
+    <string name="world_lsl_script_editor_experience_profile">Profil</string>
+    <string name="world_lsl_script_editor_experience_profile_cd">Afficher le profil de l’Expérience %1$s</string>
+    <string name="world_lsl_script_editor_experience_retry">Réessayer</string>
+    <string name="world_lsl_script_editor_experience_select_cd">Expérience sélectionnée : %1$s. Ouvrir le menu des Expériences.</string>
+    <string name="world_lsl_script_editor_experience_select_placeholder">Choisir une Expérience</string>
+    <string name="world_lsl_script_editor_experience_unauthorized_warning">Lié à « %1$s », pour laquelle vous n’êtes pas autorisé à compiler. Décochez Utiliser une Expérience pour dissocier avant d’enregistrer.</string>
+    <string name="world_lsl_script_editor_experience_use_cd">Utiliser une Expérience pour ce script</string>
+    <string name="world_lsl_script_editor_experience_use_label">Utiliser une Expérience</string>
     <string name="world_lsl_script_editor_file_load">Charger depuis un fichier…</string>
     <string name="world_lsl_script_editor_file_load_binary">Le fichier semble contenir des données binaires et ne peut pas être chargé comme script.</string>
     <string name="world_lsl_script_editor_file_load_failed">Échec du chargement du fichier : %1$s</string>
@@ -4270,7 +4390,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources indisponible sur cette région — affichage du nombre de prims et des estimations de VRAM GPU résidente.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost indisponible sur cette région — affichage du nombre de prims et des estimations de VRAM GPU résidente.</string>
+    <string name="world_parcel_budget_cost_scan_error">Impossible de charger les coûts d\'impact au sol des objets. Affichage des compteurs en cache et des estimations de VRAM.</string>
     <string name="world_parcel_budget_empty">Aucun objet rezzé trouvé sur cette parcelle pour le moment.</string>
+    <string name="world_parcel_budget_land_resources_error">Impossible de charger les métriques de scripts de la parcelle. Les totaux de scripts peuvent être incomplets.</string>
     <string name="world_parcel_budget_metric_combined">Combiné</string>
     <string name="world_parcel_budget_metric_land_impact">Impact au sol</string>
     <string name="world_parcel_budget_metric_script_kb">Ko de scripts</string>
@@ -4280,6 +4402,9 @@
     <string name="world_parcel_budget_refresh">Actualiser</string>
     <string name="world_parcel_budget_return_confirm_message">Renvoyer « %1$s » dans le dossier Objets trouvés de son propriétaire ?</string>
     <string name="world_parcel_budget_return_confirm_title">Renvoyer l\'objet ?</string>
+    <string name="world_parcel_budget_return_error">Impossible de renvoyer l\'objet. Veuillez réessayer.</string>
+    <string name="world_parcel_budget_return_sent">Demande de renvoi envoyée pour « %1$s ».</string>
+    <string name="world_parcel_budget_return_unauthorized">Vous n\'avez pas l\'autorisation de renvoyer des objets sur cette parcelle.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">IS %1$s · %2$d prim</item>
         <item quantity="many">IS %1$s · %2$d prims</item>

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.BulkContentPermissionsProgress
+import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -12,6 +14,7 @@ import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.AlignResult
 import app.linkpoint.core.scene.FaceNormalAlignMode
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.GeometrySnapAlignMove
 import app.linkpoint.core.scene.GeometrySnapTarget
 import app.linkpoint.core.scene.GltfMaterial
@@ -22,6 +25,7 @@ import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PlanarAlignResult
 import app.linkpoint.core.scene.PlanarTextureAlignSolver
@@ -40,6 +44,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.UUID
+import kotlin.random.Random
 
 /**
  * Pure-JVM offline [BuildMutationBackend] backed by [OfflineBuildStudioState] and [SceneStore].
@@ -104,6 +109,28 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         val _ = state.createPrimFromPreset(preset)
+        return true
+    }
+
+    override fun rezFoliage(
+        pcode: Int,
+        speciesId: Int?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (!PCode.isFoliage(pcode)) return false
+        val isGrass = PCode.isGrass(pcode)
+        val wirePcode = if (isGrass) PCode.GRASS else PCode.TREE
+        val resolvedSpecies = if (speciesId == null) {
+            val keys = if (isGrass) {
+                FoliageMeshGenerator.GRASS_SPECIES_CATALOG.keys
+            } else {
+                FoliageMeshGenerator.TREE_SPECIES_CATALOG.keys
+            }
+            keys.elementAt(Random.nextInt(keys.size))
+        } else {
+            FoliageMeshGenerator.normalizedSpeciesId(wirePcode, speciesId)
+        }
+        val _ = state.createFoliage(pcode = wirePcode, speciesId = resolvedSpecies)
         return true
     }
 
@@ -423,7 +450,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         val existing = scene.get(localId) ?: return false
-        if (existing.sculpt?.kind == SculptKind.MESH) return false
+        if (existing.sculpt?.kind == SculptKind.MESH || PCode.isFoliage(existing.pcode)) return false
         if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.PRIM_PARAMS,
@@ -439,7 +466,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         val existing = scene.get(localId) ?: return false
-        if (existing.sculpt?.kind == SculptKind.MESH || sculpt?.kind == SculptKind.MESH) return false
+        if (existing.sculpt?.kind == SculptKind.MESH || sculpt?.kind == SculptKind.MESH || PCode.isFoliage(existing.pcode)) return false
         if (rejectIfLocked(localId, onError)) return false
         val active = sculpt?.takeIf {
             it.kind == SculptKind.SCULPT &&
@@ -985,6 +1012,20 @@ internal class OfflineSceneBuildBackend(
     ): Boolean {
         onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
         return false
+    }
+
+    override suspend fun bulkUpdateTaskInventoryPermissions(
+        selectedLocalId: Long,
+        includeLinkset: Boolean,
+        assetTypes: Set<Int>,
+        desiredNextOwnerMask: Long,
+        shareWithGroup: Boolean,
+        allowEveryoneCopy: Boolean,
+        onProgress: (BulkContentPermissionsProgress) -> Unit,
+        onError: (String) -> Unit,
+    ): BulkContentPermissionsResult? {
+        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        return null
     }
 
     companion object {

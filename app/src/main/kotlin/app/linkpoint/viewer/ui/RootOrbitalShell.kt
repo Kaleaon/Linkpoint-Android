@@ -396,8 +396,13 @@ internal fun OrbitalHudShell(
     val windowWidthDp = currentLinkpointWindowClass().widthDp.dp
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
     val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
+        outerHorizontalMarginDp = panelGap,
+        bookDockWidthDp = bookDockWidthDp,
+        viewportWidthDp = state.viewportWidthDp,
+    )
     val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
-        windowWidthDp = bookDockWidthDp,
+        windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
     )
     val adaptiveRailWidth = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
@@ -647,6 +652,7 @@ internal fun OrbitalHudShell(
                 applySurfaceTreatment = true,
                 verticalArrangement = Arrangement.Center,
                 clampToBookLeadingPane = false,
+                availableWidthDpOverride = dockAvailableWidthDp,
                 containerModifier = Modifier.testTag("shell_orbital_dock"),
             ) {
                 AdaptiveCompactNavBar(

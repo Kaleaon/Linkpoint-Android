@@ -521,11 +521,11 @@ class ViewerSession(
     /** User landmarks (from Inventory `Landmarks` & `Favorites`) resolved to World Map coordinates. */
     val resolvedLandmarks: StateFlow<Map<UUID, ResolvedLandmark>> = _resolvedLandmarks
 
-    /**
-     * Scoped inventory projection for the Outfits screen, updated only when COF, My Outfits,
-     * active base outfit link, or saved outfit folders/contents change.
-     */
+    /** Scoped inventory projection for the Outfits screen, updated only when outfit-relevant inventory changes. */
     val outfitsInventorySnapshot: StateFlow<OutfitsInventorySnapshot> = _outfitsInventorySnapshot.asStateFlow()
+
+    /** Scoped inventory projection for Places and Teleport UI, updated only when landmark-relevant inventory changes. */
+    val placesInventorySnapshot: StateFlow<PlacesInventorySnapshot> = _placesInventorySnapshot.asStateFlow()
 
     fun setFavoriteLandmarkOrder(order: List<UUID>) = setFavoriteLandmarkOrderImpl(order)
     init {
@@ -1693,17 +1693,14 @@ class ViewerSession(
         seeAvatars = seeAvatars,
     )
 
-    fun setParcelForSale(
-        forSale: Boolean,
-        salePrice: Int,
-        authBuyerId: UUID? = null,
-    ): Boolean = setParcelForSaleImpl(forSale, salePrice, authBuyerId)
+    fun setParcelForSale(forSale: Boolean, salePrice: Int, authBuyerId: UUID? = null): Boolean = setParcelForSaleImpl(forSale, salePrice, authBuyerId)
     fun requestParcelAccessLists() = requestParcelAccessListsImpl()
     fun updateParcelAccessList(isBanList: Boolean, entries: List<ParcelAccessEntry>): Boolean = updateParcelAccessListImpl(isBanList, entries)
     fun requestParcelExperienceLists() = requestParcelExperienceListsImpl()
     fun updateParcelExperienceList(blocked: Boolean, experienceIds: List<UUID>): Boolean = updateParcelExperienceListImpl(blocked, experienceIds)
     fun returnParcelObjects(returnType: Long, ownerIds: List<UUID> = emptyList()): Boolean = returnParcelObjectsImpl(returnType, ownerIds)
     fun requestParcelObjectOwners() = requestParcelObjectOwnersImpl()
+    fun requestParcelDwell() = requestParcelDwellImpl()
     fun setParcelAutoReturn(minutes: Int): Boolean = setParcelAutoReturnImpl(minutes)
 
     /** Unit forward look direction derived from the avatar's current body yaw. */
@@ -2554,6 +2551,8 @@ class ViewerSession(
         page: Int = 1,
         pageSize: Int = 20,
     ): Result<List<ExperienceSummary>> = findExperiencesByNameImpl(query, page, pageSize)
+    suspend fun fetchCreatorExperiences(): Result<List<ExperienceSummary>> = fetchCreatorExperiencesImpl()
+    suspend fun fetchTaskScriptExperience(taskId: UUID, itemId: UUID): Result<UUID?> = fetchTaskScriptExperienceImpl(taskId, itemId)
     fun releaseScriptControls() = releaseScriptControlsImpl()
 
     // ---- Avatar Health Recovery ----------------------------------------------------------------
@@ -2932,18 +2931,10 @@ class ViewerSession(
     fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) = updateObjectPhysicsImpl(localId, physics)
     fun requestTaskInventory(localId: Long) = requestTaskInventoryImpl(localId)
 
-    fun createTaskScript(
-        localId: Long,
-        name: String = "New Script",
-        enabled: Boolean = true,
-    ) = createTaskScriptImpl(localId, name, enabled)
+    fun createTaskScript(localId: Long, name: String = "New Script", enabled: Boolean = true) = createTaskScriptImpl(localId, name, enabled)
     fun copyInventoryToTask(localId: Long, item: InventoryItem) = copyInventoryToTaskImpl(localId, item)
-    fun updateTaskInventoryItemPermissions(
-        localId: Long,
-        objectId: UUID,
-        item: TaskInventoryItem,
-        desiredNextOwnerMask: Long,
-    ) = updateTaskInventoryItemPermissionsImpl(localId, objectId, item, desiredNextOwnerMask)
+    fun updateTaskInventoryItemPermissions(localId: Long, objectId: UUID, item: TaskInventoryItem, desiredNextOwnerMask: Long, desiredGroupMask: Long? = null, desiredEveryoneMask: Long? = null) = updateTaskInventoryItemPermissionsImpl(localId, objectId, item, desiredNextOwnerMask, desiredGroupMask, desiredEveryoneMask)
+    suspend fun bulkUpdateTaskInventoryPermissions(selectedLocalId: Long, includeLinkset: Boolean, assetTypes: Set<Int>, desiredNextOwnerMask: Long, shareWithGroup: Boolean, allowEveryoneCopy: Boolean, packetDelayMs: Long = BULK_TASK_INVENTORY_PACKET_DELAY_MS, inventoryFetchTimeoutMs: Long = BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS, onProgress: (BulkContentPermissionsProgress) -> Unit = {}): BulkContentPermissionsResult = bulkUpdateTaskInventoryPermissionsImpl(selectedLocalId, includeLinkset, assetTypes, desiredNextOwnerMask, shareWithGroup, allowEveryoneCopy, packetDelayMs, inventoryFetchTimeoutMs, onProgress)
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) = removeTaskInventoryItemImpl(localId, objectId, itemId)
     fun queryScriptRunning(objectId: UUID, itemId: UUID) = queryScriptRunningImpl(objectId, itemId)
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) = setScriptRunningImpl(objectId, itemId, running)
@@ -3001,20 +2992,15 @@ class ViewerSession(
         scriptName: String? = null,
         preprocess: Boolean = true,
         preprocessorConfig: LslPreprocessorConfig? = null,
-    ): ScriptCompileResult = saveTaskScriptImpl(taskId, itemId, source, target, running, scriptName, preprocess, preprocessorConfig)
+        experienceId: UUID? = null,
+    ): ScriptCompileResult = saveTaskScriptImpl(taskId, itemId, source, target, running, scriptName, preprocess, preprocessorConfig, experienceId)
     suspend fun recompileTaskScripts(
         taskId: UUID,
         scripts: List<TaskInventoryItem>,
         target: ScriptTarget,
         onProgress: (BulkScriptRecompileProgress) -> Unit = {},
     ): BulkScriptRecompileProgress = recompileTaskScriptsImpl(taskId, scripts, target, onProgress)
-    suspend fun saveTaskScript(
-        taskId: UUID,
-        itemId: UUID,
-        source: String,
-        isMono: Boolean,
-        running: Boolean = true,
-    ): ScriptCompileResult = saveTaskScriptImpl(taskId, itemId, source, isMono, running)
+    suspend fun saveTaskScript(taskId: UUID, itemId: UUID, source: String, isMono: Boolean, running: Boolean = true): ScriptCompileResult = saveTaskScriptImpl(taskId, itemId, source, isMono, running)
     suspend fun saveAgentScript(
         itemId: UUID,
         source: String,
@@ -3023,11 +3009,7 @@ class ViewerSession(
         preprocess: Boolean = true,
         preprocessorConfig: LslPreprocessorConfig? = null,
     ): ScriptCompileResult = saveAgentScriptImpl(itemId, source, target, scriptName, preprocess, preprocessorConfig)
-    suspend fun saveAgentScript(
-        itemId: UUID,
-        source: String,
-        isMono: Boolean,
-    ): ScriptCompileResult = saveAgentScriptImpl(itemId, source, isMono)
+    suspend fun saveAgentScript(itemId: UUID, source: String, isMono: Boolean): ScriptCompileResult = saveAgentScriptImpl(itemId, source, isMono)
     // ---- Outfits & Bakes on Mesh (Rebake & Save Outfit) ----------------------------------------
 
     fun rebakeAvatarTextures() = rebakeAvatarTexturesImpl()

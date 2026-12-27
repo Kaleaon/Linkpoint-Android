@@ -86,7 +86,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
 import kotlin.math.abs
 
 /**
@@ -591,10 +590,11 @@ fun VoiceLiveCaptionOverlay(
     modifier: Modifier = Modifier,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxWidth: Dp = Dp.Unspecified,
-    positionedSpeakerIds: Set<UUID> = emptySet(),
+    positionedSpeakerIds: SpeakerIdSet = SpeakerIdSet.EMPTY,
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
     recessed: Boolean = false,
 ) {
+    LocalRecompositionObserver.current?.invoke("VoiceLiveCaptionOverlay")
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
@@ -699,10 +699,11 @@ internal fun VoiceLiveCaptionOverlayContent(
     onSelectLayoutMode: ((VoiceCaptionLayoutMode) -> Unit)? = null,
     onConfirmModelDownload: (() -> Unit)? = null,
     onDismissModelDownload: (() -> Unit)? = null,
-    positionedSpeakerIds: Set<UUID> = emptySet(),
+    positionedSpeakerIds: SpeakerIdSet = SpeakerIdSet.EMPTY,
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
     recessed: Boolean = false,
 ) {
+    LocalRecompositionObserver.current?.invoke("VoiceLiveCaptionOverlayContent")
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -730,7 +731,7 @@ internal fun VoiceLiveCaptionOverlayContent(
             state.visibleLines(maxLines = 2)
         } else {
             state.unpositionedFallbackLines(
-                positionedSpeakerIds = positionedSpeakerIds,
+                positionedSpeakerIds = positionedSpeakerIds.ids,
                 maxLines = 2,
             )
         }

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -8,13 +11,28 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.setAntiSpamEnabled
+import app.linkpoint.viewer.setAntiSpamEventThreshold
+import app.linkpoint.viewer.setAntiSpamIncludeOwnObjects
+import app.linkpoint.viewer.setAntiSpamNewlineCap
+import app.linkpoint.viewer.setAntiSpamWindowSeconds
+import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.unblockAllGriefGuardSpam
+import kotlin.math.roundToInt
 
 /**
  * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
@@ -156,6 +174,92 @@ internal fun SettingsChatBehaviorPanel(
         )
         SettingsChatDisplaySection(host = host)
         SettingsOverheadChatBubblesSection(host = host)
+        SettingsAntiSpamSection(host = host)
+    }
+}
+
+@Composable
+internal fun SettingsAntiSpamSection(host: ViewerHost) {
+    val antiSpamEnabled by host.antiSpamEnabled.collectAsStateWithLifecycle()
+    val eventThreshold by host.antiSpamEventThreshold.collectAsStateWithLifecycle()
+    val windowSeconds by host.antiSpamWindowSeconds.collectAsStateWithLifecycle()
+    val newlineCap by host.antiSpamNewlineCap.collectAsStateWithLifecycle()
+    val includeOwnObjects by host.antiSpamIncludeOwnObjects.collectAsStateWithLifecycle()
+
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+    ThemedSectionTitle(stringResource(R.string.settings_anti_spam_section_title))
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_anti_spam_enabled_title),
+        summary = stringResource(
+            if (antiSpamEnabled) {
+                R.string.settings_anti_spam_enabled_summary_on
+            } else {
+                R.string.settings_anti_spam_enabled_summary_off
+            },
+        ),
+        checked = antiSpamEnabled,
+        onCheckedChange = { enabled -> host.setAntiSpamEnabled(enabled) },
+        modifier = Modifier.testTag("settings_anti_spam_enabled_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_anti_spam_own_objects_title),
+        summary = stringResource(
+            if (includeOwnObjects) {
+                R.string.settings_anti_spam_own_objects_summary_on
+            } else {
+                R.string.settings_anti_spam_own_objects_summary_off
+            },
+        ),
+        checked = includeOwnObjects,
+        onCheckedChange = { include -> host.setAntiSpamIncludeOwnObjects(include) },
+        enabled = antiSpamEnabled,
+        modifier = Modifier.testTag("settings_anti_spam_own_objects_toggle"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_anti_spam_event_threshold_label),
+        value = eventThreshold.toFloat(),
+        onValueChange = { host.setAntiSpamEventThreshold(it.roundToInt()) },
+        sliderModifier = Modifier.testTag("settings_anti_spam_event_threshold_slider"),
+        valueRange = Prefs.MIN_ANTI_SPAM_EVENT_THRESHOLD.toFloat()..Prefs.MAX_ANTI_SPAM_EVENT_THRESHOLD.toFloat(),
+        steps = Prefs.MAX_ANTI_SPAM_EVENT_THRESHOLD - Prefs.MIN_ANTI_SPAM_EVENT_THRESHOLD - 1,
+        unit = SliderValueUnit.INTEGER,
+        valueFormatter = { v -> v.roundToInt().toString() },
+        summary = stringResource(R.string.settings_anti_spam_event_threshold_summary),
+        enabled = antiSpamEnabled,
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_anti_spam_window_seconds_label),
+        value = windowSeconds.toFloat(),
+        onValueChange = { host.setAntiSpamWindowSeconds(it.roundToInt()) },
+        sliderModifier = Modifier.testTag("settings_anti_spam_window_seconds_slider"),
+        valueRange = Prefs.MIN_ANTI_SPAM_WINDOW_SECONDS.toFloat()..Prefs.MAX_ANTI_SPAM_WINDOW_SECONDS.toFloat(),
+        steps = Prefs.MAX_ANTI_SPAM_WINDOW_SECONDS - Prefs.MIN_ANTI_SPAM_WINDOW_SECONDS - 1,
+        unit = SliderValueUnit.INTEGER,
+        valueFormatter = { v -> "${v.roundToInt()}s" },
+        summary = stringResource(R.string.settings_anti_spam_window_seconds_summary),
+        enabled = antiSpamEnabled,
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_anti_spam_newline_cap_label),
+        value = newlineCap.toFloat(),
+        onValueChange = { host.setAntiSpamNewlineCap(it.roundToInt()) },
+        sliderModifier = Modifier.testTag("settings_anti_spam_newline_cap_slider"),
+        valueRange = Prefs.MIN_ANTI_SPAM_NEWLINE_CAP.toFloat()..Prefs.MAX_ANTI_SPAM_NEWLINE_CAP.toFloat(),
+        steps = (Prefs.MAX_ANTI_SPAM_NEWLINE_CAP - Prefs.MIN_ANTI_SPAM_NEWLINE_CAP) / 5 - 1,
+        unit = SliderValueUnit.INTEGER,
+        valueFormatter = { v -> v.roundToInt().toString() },
+        summary = stringResource(R.string.settings_anti_spam_newline_cap_summary),
+        enabled = antiSpamEnabled,
+    )
+    ThemedButton(
+        onClick = { val _ = host.unblockAllGriefGuardSpam() },
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("settings_anti_spam_unblock_all_button"),
+    ) {
+        Text(text = stringResource(R.string.settings_anti_spam_unblock_all_button))
     }
 }
 

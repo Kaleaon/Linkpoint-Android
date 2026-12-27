@@ -1284,16 +1284,15 @@ private fun BlockKeypadDigitMatrix(
                 }
             }
         }
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
+            horizontalSpacing = density.listSpacing,
+        ) { itemModifier ->
             val decimalCd = stringResource(R.string.block_keypad_decimal_cd)
             ThemedButton(
                 onClick = if (allowDecimal) onDecimal else onClear,
                 variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics {
                         contentDescription = if (allowDecimal) decimalCd else clearContentDescription
@@ -1309,8 +1308,7 @@ private fun BlockKeypadDigitMatrix(
             ThemedButton(
                 onClick = { onDigit(0) },
                 variant = ThemedButtonVariant.TONAL,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("block_keypad_digit_0"),
             ) {
@@ -1326,8 +1324,7 @@ private fun BlockKeypadDigitMatrix(
             ThemedButton(
                 onClick = onBackspace,
                 variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("block_keypad_backspace"),
             ) {

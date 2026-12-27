@@ -142,6 +142,15 @@ internal fun ViewerSession.publishDerivedLandmarks() {
         val nextFavId = if (sameFoldersRef) lastPublishedFavoritesFolderId else effective.favoritesFolderId()
         val nextTrashId = if (sameFoldersRef && sameLibraryRoot) lastPublishedTrashFolderId else effective.trashFolderId()
         val orderUnchanged = currentOrder == lastPublishedFavoriteOrder
+        val landmarkFoldersLoadedUnchanged = if (sameFoldersRef && lastPublishedLandmarkIndex != null) {
+            areLandmarkFoldersLoadedUnchanged(
+                loaded = effective.loaded,
+                trackedFolderIds = lastPublishedLandmarkFolderIds,
+                prevLoadedIds = lastPublishedLoadedLandmarkFolderIds,
+            )
+        } else {
+            false
+        }
         val indexUnchanged = lastPublishedLandmarkIndex != null &&
             nextIndex === lastPublishedLandmarkIndex &&
             sameFoldersRef &&
@@ -149,7 +158,8 @@ internal fun ViewerSession.publishDerivedLandmarks() {
             sameLibraryOwner &&
             nextFavId == lastPublishedFavoritesFolderId &&
             nextTrashId == lastPublishedTrashFolderId &&
-            orderUnchanged
+            orderUnchanged &&
+            landmarkFoldersLoadedUnchanged
         lastPublishedLandmarkState = effective
         lastPublishedFoldersRef = effective.folders
         lastPublishedLibraryRootId = effective.libraryRootId
@@ -161,10 +171,94 @@ internal fun ViewerSession.publishDerivedLandmarks() {
         lastPublishedLandmarkIndex = nextIndex
         val nextFavorites = extractFavoriteLandmarks(effective, currentOrder)
         val nextAll = extractAllLandmarks(effective)
+        val nextSnapshot = buildPlacesInventorySnapshot(
+            effective = effective,
+            favorites = nextFavorites,
+            allLandmarks = nextAll,
+            hasTrashFolder = nextTrashId != null,
+        )
+        val trackedFolderIds = nextSnapshot.landmarkTree.destinationFolders.map { it.folderId }
+        lastPublishedLandmarkFolderIds = trackedFolderIds
+        lastPublishedLoadedLandmarkFolderIds = trackedFolderIds.filterTo(HashSet()) { it in effective.loaded }
         _favoriteLandmarks.value = nextFavorites
         _allLandmarks.value = nextAll
+        if (nextSnapshot != _placesInventorySnapshot.value) {
+            _placesInventorySnapshot.value = nextSnapshot
+        }
         syncResolvedLandmarksCache(nextFavorites, nextAll)
     }
+}
+
+private fun areLandmarkFoldersLoadedUnchanged(
+    loaded: Set<UUID>,
+    trackedFolderIds: List<UUID>,
+    prevLoadedIds: Set<UUID>,
+): Boolean {
+    for (folderId in trackedFolderIds) {
+        if ((folderId in loaded) != (folderId in prevLoadedIds)) return false
+    }
+    return true
+}
+
+private fun buildPlacesInventorySnapshot(
+    effective: InventoryState,
+    favorites: List<InventoryItem>,
+    allLandmarks: List<InventoryItem>,
+    hasTrashFolder: Boolean,
+): PlacesInventorySnapshot {
+    val landmarkTree = effective.extractLandmarkFolderTree()
+    val resolvedTargetByItemId = LinkedHashMap<UUID, InventoryItem>()
+    val canMutateByItemId = LinkedHashMap<UUID, Boolean>()
+    val toggleableFavoriteItemIds = HashSet<UUID>()
+
+    fun indexItem(item: InventoryItem): InventoryItem {
+        resolvedTargetByItemId[item.id]?.let { return it }
+        val target = if (item.assetType == 3 || item.assetType == 24) {
+            effective.resolveLandmarkItem(item)
+        } else {
+            effective.resolveItem(item)
+        }
+        resolvedTargetByItemId[item.id] = target
+        canMutateByItemId[item.id] = !effective.isLibraryItem(item) && !effective.isLibraryItem(target)
+        if (item.parentId != Messages.NULL_UUID && effective.findLandmarkItem(item.id) != null) {
+            val _ = toggleableFavoriteItemIds.add(item.id)
+        }
+        return target
+    }
+
+    val favoriteTargetIds = HashSet<UUID>(favorites.size * 2)
+    for (fav in favorites) {
+        val target = indexItem(fav)
+        val _ = favoriteTargetIds.add(fav.id)
+        val _ = favoriteTargetIds.add(target.id)
+    }
+    for (item in allLandmarks) {
+        val _ = indexItem(item)
+    }
+    for (item in landmarkTree.rootLandmarks) {
+        val _ = indexItem(item)
+    }
+    fun indexNode(node: LandmarkFolderNode) {
+        for (item in node.directLandmarks) {
+            val _ = indexItem(item)
+        }
+        for (child in node.subfolders) {
+            indexNode(child)
+        }
+    }
+    for (folder in landmarkTree.subfolders) {
+        indexNode(folder)
+    }
+    landmarkTree.otherFoldersNode?.let(::indexNode)
+
+    return PlacesInventorySnapshot(
+        landmarkTree = landmarkTree,
+        hasTrashFolder = hasTrashFolder,
+        favoriteTargetIds = favoriteTargetIds,
+        resolvedTargetByItemId = resolvedTargetByItemId,
+        canMutateByItemId = canMutateByItemId,
+        toggleableFavoriteItemIds = toggleableFavoriteItemIds,
+    )
 }
 
 internal fun ViewerSession.publishDerivedOutfitsSnapshot() {

@@ -18,8 +18,10 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
@@ -1702,5 +1704,42 @@ class OfflineBuildStudioStateTest {
         } finally {
             val _ = tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun createFoliageAndBackendRezFoliageSupportUndoRedoAndBlockShapeMutations() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+
+        // 1. Direct state.createFoliage for Oak tree
+        val oak = state.createFoliage(pcode = PCode.TREE, speciesId = 1)
+        assertEquals(PCode.TREE, oak.pcode)
+        assertEquals(1, oak.treeSpecies)
+        assertEquals(listOf(oak.localId), state.selectedLocalIds)
+        assertTrue(state.canUndo)
+
+        // Undo removes the tree; redo restores it with matching pcode and treeSpecies
+        assertNotNull(state.undo())
+        assertNull(state.scene.get(oak.localId))
+        assertTrue(state.canRedo)
+        assertNotNull(state.redo())
+        val restoredOak = state.scene.get(oak.localId)
+        assertNotNull(restoredOak)
+        assertEquals(PCode.TREE, restoredOak!!.pcode)
+        assertEquals(1, restoredOak.treeSpecies)
+
+        // 2. Backend rezFoliage with Random grass species (speciesId = null)
+        assertTrue(backend.rezFoliage(pcode = PCode.GRASS, speciesId = null))
+        val grass = state.primarySelectedPrim()
+        assertNotNull(grass)
+        assertEquals(PCode.GRASS, grass!!.pcode)
+        assertTrue("Expected grass species in 0..5, got ${grass.treeSpecies}", grass.treeSpecies in 0..5)
+        assertEquals(10.0f, grass.scale.x, 1e-4f)
+        assertEquals(10.0f, grass.scale.y, 1e-4f)
+        assertEquals(1.5f, grass.scale.z, 1e-4f)
+
+        // 3. Shape updates on foliage are rejected
+        assertFalse(backend.updateObjectShape(oak.localId, PrimParams()))
+        assertFalse(backend.updateObjectShape(grass.localId, PrimParams()))
     }
 }

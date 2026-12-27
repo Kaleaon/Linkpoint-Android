@@ -171,6 +171,163 @@ object ColorContrast {
         return ensureMinContrastAgainstBoth(pref, opaqueBase, glossed, minRatio)
     }
 
+    /** Mac OS X Aqua porcelain upper crown highlight alpha on light backdrops (`macAquaPorcelainSurface`). */
+    const val AQUA_PORCELAIN_LIGHT_HIGHLIGHT_ALPHA: Float = 0.16f
+
+    /** Mac OS X Aqua porcelain upper crown highlight alpha on dark backdrops (`macAquaPorcelainSurface`). */
+    const val AQUA_PORCELAIN_DARK_HIGHLIGHT_ALPHA: Float = 0.08f
+
+    /** Mac OS X Aqua porcelain mid-crown highlight alpha on light backdrops (`macAquaPorcelainSurface`). */
+    const val AQUA_PORCELAIN_LIGHT_MID_HIGHLIGHT_ALPHA: Float = 0.04f
+
+    /** Mac OS X Aqua porcelain mid-crown highlight alpha on dark backdrops (`macAquaPorcelainSurface`). */
+    const val AQUA_PORCELAIN_DARK_MID_HIGHLIGHT_ALPHA: Float = 0.02f
+
+    /** Mac OS X Aqua porcelain lower luminance falloff alpha on light backdrops (`macAquaPorcelainSurface`). */
+    const val AQUA_PORCELAIN_LIGHT_SHADOW_ALPHA: Float = 0.04f
+
+    /** Mac OS X Aqua porcelain lower luminance falloff alpha on dark backdrops (`macAquaPorcelainSurface`). */
+    const val AQUA_PORCELAIN_DARK_SHADOW_ALPHA: Float = 0.08f
+
+    /** Mac OS X Aqua porcelain top inner hairline rim alpha on light backdrops (`macAquaPorcelainSurface`). */
+    const val AQUA_PORCELAIN_LIGHT_RIM_ALPHA: Float = 0.55f
+
+    /** Mac OS X Aqua porcelain top inner hairline rim alpha on dark backdrops (`macAquaPorcelainSurface`). */
+    const val AQUA_PORCELAIN_DARK_RIM_ALPHA: Float = 0.22f
+
+    /** Mac OS X Aqua horizontal pinstripe alpha (`drawMacAquaPinstripe`). */
+    const val MAC_AQUA_PINSTRIPE_ALPHA: Float = 0.10f
+
+    /**
+     * Resolves the Mac OS X Aqua porcelain highlight color for a backdrop with polarity
+     * [isLightBackdrop], matching `Modifier.macAquaPorcelainSurface`.
+     */
+    fun aquaPorcelainHighlightFor(
+        colorScheme: ColorScheme,
+        isLightBackdrop: Boolean,
+        specularHighlight: Color = specularHighlightFor(colorScheme),
+    ): Color = if (isLightBackdrop) colorScheme.surfaceContainerLowest else specularHighlight
+
+    /**
+     * Computes the worst-case opaque composited surface envelope across a Mac OS X Aqua porcelain
+     * container (`Modifier.macAquaPorcelainSurface`): the opaque [base] fill, the peak upper crown
+     * highlight (`0.16f` light / `0.08f` dark), and the lower luminance falloff (`0.04f` light /
+     * `0.08f` dark).
+     */
+    fun aquaPorcelainCompositeEnvelope(
+        base: Color,
+        highlight: Color,
+        shadow: Color,
+        isLightBackdrop: Boolean = isLightSurface(base),
+    ): List<Color> {
+        val opaqueBase = base.copy(alpha = 1f)
+        val opaqueHighlight = highlight.copy(alpha = 1f)
+        val opaqueShadow = shadow.copy(alpha = 1f)
+        val highlightAlpha = if (isLightBackdrop) {
+            AQUA_PORCELAIN_LIGHT_HIGHLIGHT_ALPHA
+        } else {
+            AQUA_PORCELAIN_DARK_HIGHLIGHT_ALPHA
+        }
+        val shadowAlpha = if (isLightBackdrop) {
+            AQUA_PORCELAIN_LIGHT_SHADOW_ALPHA
+        } else {
+            AQUA_PORCELAIN_DARK_SHADOW_ALPHA
+        }
+        return listOf(
+            opaqueBase,
+            blend(opaqueBase, opaqueHighlight, highlightAlpha),
+            blend(opaqueBase, opaqueShadow, shadowAlpha),
+        )
+    }
+
+    /**
+     * Picks the best legible foreground on a Mac OS X Aqua porcelain container, ensuring
+     * [minRatio] against the entire [aquaPorcelainCompositeEnvelope].
+     */
+    fun bestOnAquaPorcelainColor(
+        base: Color,
+        highlight: Color,
+        shadow: Color,
+        preferred: Color,
+        alternate: Color? = null,
+        isLightBackdrop: Boolean = isLightSurface(base),
+        minRatio: Double = WCAG_AA_TEXT,
+    ): Color {
+        val envelope = aquaPorcelainCompositeEnvelope(
+            base = base,
+            highlight = highlight,
+            shadow = shadow,
+            isLightBackdrop = isLightBackdrop,
+        )
+        val pref = preferred.copy(alpha = 1f)
+        if (envelope.all { contrastRatio(pref, it) >= minRatio }) {
+            return pref
+        }
+        if (alternate != null) {
+            val alt = alternate.copy(alpha = 1f)
+            if (envelope.all { contrastRatio(alt, it) >= minRatio }) {
+                return alt
+            }
+        }
+        return ensureMinContrastAgainstAll(pref, envelope, minRatio)
+    }
+
+    /**
+     * Computes the worst-case opaque surface envelope for Mac OS X Aqua horizontal pinstripes
+     * (`drawMacAquaPinstripe`), combining the opaque [base] fill, the `0.10f` composited stripe
+     * tone, and any [additionalBackgrounds] (such as an active/inactive titlebar tint).
+     */
+    fun macAquaPinstripeCompositeEnvelope(
+        base: Color,
+        stripeColor: Color,
+        additionalBackgrounds: List<Color> = emptyList(),
+    ): List<Color> {
+        val opaqueBase = base.copy(alpha = 1f)
+        val stripe = compositeOver(
+            foreground = stripeColor.copy(alpha = MAC_AQUA_PINSTRIPE_ALPHA),
+            background = opaqueBase,
+        )
+        return if (additionalBackgrounds.isEmpty()) {
+            listOf(opaqueBase, stripe)
+        } else {
+            buildList(additionalBackgrounds.size + 2) {
+                add(opaqueBase)
+                add(stripe)
+                additionalBackgrounds.forEach { add(it.copy(alpha = 1f)) }
+            }
+        }
+    }
+
+    /**
+     * Picks the best legible foreground over Mac OS X Aqua horizontal pinstripes, ensuring
+     * [minRatio] against the entire [macAquaPinstripeCompositeEnvelope].
+     */
+    fun bestOnMacAquaPinstripeColor(
+        base: Color,
+        stripeColor: Color,
+        preferred: Color,
+        alternate: Color? = null,
+        additionalBackgrounds: List<Color> = emptyList(),
+        minRatio: Double = WCAG_AA_TEXT,
+    ): Color {
+        val envelope = macAquaPinstripeCompositeEnvelope(
+            base = base,
+            stripeColor = stripeColor,
+            additionalBackgrounds = additionalBackgrounds,
+        )
+        val pref = preferred.copy(alpha = 1f)
+        if (envelope.all { contrastRatio(pref, it) >= minRatio }) {
+            return pref
+        }
+        if (alternate != null) {
+            val alt = alternate.copy(alpha = 1f)
+            if (envelope.all { contrastRatio(alt, it) >= minRatio }) {
+                return alt
+            }
+        }
+        return ensureMinContrastAgainstAll(pref, envelope, minRatio)
+    }
+
     /** Damped dark-mode AGSL upper meniscus specular gain matching `REFRACTIVE_GLASS_AGSL`. */
     const val LIQUID_GLASS_AGSL_DARK_SPECULAR_GAIN = 0.06f
 

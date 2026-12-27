@@ -2,6 +2,7 @@ package app.linkpoint.core.diagnostics
 
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -25,25 +26,6 @@ import kotlin.math.asin
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** Controls which parts of the self avatar and self attachments remain visible in Mouselook. */
-enum class MouselookSelfVisibility(val storageKey: String) {
-    /** Hide the self avatar and all self body attachments in Mouselook. */
-    HIDE_ALL("hide_all"),
-
-    /** Hide the classic head/eyes and the 14 head-region attachment slots while keeping body and held attachments visible. */
-    HIDE_HEAD_ONLY("hide_head_only"),
-
-    /** Render the entire self avatar and all self body attachments in Mouselook. */
-    SHOW_ALL("show_all"),
-    ;
-
-    companion object {
-        fun fromKey(key: String?): MouselookSelfVisibility = entries.firstOrNull {
-            it.storageKey.equals(key, ignoreCase = true) || it.name.equals(key, ignoreCase = true)
-        } ?: HIDE_ALL
-    }
-}
-
 /** Live non-destructive layer and per-object visibility filter controlled by the 3D Diagnostics Inspector. */
 data class RenderDebugFilter(
     val showSelfAvatar: Boolean = true,
@@ -51,6 +33,8 @@ data class RenderDebugFilter(
     val showSelfAttachments: Boolean = true,
     val showOtherAvatars: Boolean = true,
     val showOtherAttachments: Boolean = true,
+    /** Hide all non-self, non-friend avatars and their non-HUD body attachments locally. */
+    val renderFriendsOnly: Boolean = false,
     val showMeshes: Boolean = true,
     val showSculpts: Boolean = true,
     val showPrims: Boolean = true,
@@ -146,6 +130,7 @@ data class RenderDebugFilter(
             !showSelfAttachments ||
             !showOtherAvatars ||
             !showOtherAttachments ||
+            renderFriendsOnly ||
             !showMeshes ||
             !showSculpts ||
             !showPrims ||
@@ -211,6 +196,7 @@ data class RenderDebugFilter(
         isReflectionProbe: Boolean = false,
         attachmentPoint: Int = 0,
         isRiggedHeadAttachment: Boolean = false,
+        isFriendAvatar: Boolean = false,
     ): Boolean {
         val isolated = isolatedLocalId
         if (isolated != null) return localId == isolated
@@ -222,7 +208,7 @@ data class RenderDebugFilter(
                 if (MouselookSelfVisibilitySnapshot.shouldHideSelfAvatarForRender(isMouselook, mouselookSelfVisibility)) {
                     return false
                 }
-            } else if (!showOtherAvatars) {
+            } else if (!showOtherAvatars || (renderFriendsOnly && !isFriendAvatar)) {
                 return false
             }
             return true
@@ -239,7 +225,7 @@ data class RenderDebugFilter(
                 ) {
                     return false
                 }
-            } else if (!showOtherAttachments) {
+            } else if (!showOtherAttachments || (renderFriendsOnly && !isFriendAvatar && !AttachmentPoint.isHud(attachmentPoint))) {
                 return false
             }
         }

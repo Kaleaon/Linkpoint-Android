@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -982,18 +983,15 @@ internal fun AppearanceEditorTab(
                                 color = cs.onSurfaceVariant,
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                        AdaptiveActionButtonGroup(
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
                             verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        ) { buttonModifier ->
                             ThemedButton(
                                 onClick = {
                                     host.setLocalHoverHeight(hoverHeight - 0.01f, syncImmediately = true)
                                 },
-                                modifier =
-                                Modifier
-                                    .weight(1f)
+                                modifier = buttonModifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("shape_hover_minus"),
                                 variant = ThemedButtonVariant.TONAL,
@@ -1010,9 +1008,7 @@ internal fun AppearanceEditorTab(
                                 onClick = {
                                     host.setLocalHoverHeight(hoverHeight + 0.01f, syncImmediately = true)
                                 },
-                                modifier =
-                                Modifier
-                                    .weight(1f)
+                                modifier = buttonModifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("shape_hover_plus"),
                                 variant = ThemedButtonVariant.TONAL,

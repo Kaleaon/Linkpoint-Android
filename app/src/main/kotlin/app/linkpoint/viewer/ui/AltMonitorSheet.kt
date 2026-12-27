@@ -363,7 +363,10 @@ fun AltMonitorSheetContent(
     }
 
     BoxWithConstraints(modifier = modifier) {
-        val scrollTabsWithFeed = constraints.hasBoundedHeight && maxHeight < 380.dp
+        val scrollTabsWithFeed = shouldScrollAltMonitorTabsWithFeed(
+            hasBoundedHeight = constraints.hasBoundedHeight,
+            availableHeight = maxHeight,
+        )
 
         ViewportBoundedSheetBody(
             modifier = Modifier.testTag("alt_monitor_sheet_content"),

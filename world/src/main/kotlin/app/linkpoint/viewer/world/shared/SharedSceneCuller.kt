@@ -330,6 +330,7 @@ object SharedSceneCuller {
         planarMirrorCuller: FrustumCuller? = null,
         scratch: Scratch? = null,
         occlusionConfig: OcclusionCullingConfig? = null,
+        friendAvatarIds: Set<UUID> = emptySet(),
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val s = scratch ?: Scratch()
@@ -399,6 +400,7 @@ object SharedSceneCuller {
                 reflectionOnlyAvatarMasks[o.localId] = visMask
             }
             val isSelfAv = o.localId == selfLocalId
+            val isFriendAv = !isSelfAv && o.fullId != null && o.fullId in friendAvatarIds
             if (!filter.shouldDrawObject(
                     localId = o.localId,
                     isAvatar = true,
@@ -409,8 +411,14 @@ object SharedSceneCuller {
                     isSculpt = false,
                     isPrim = false,
                     isMouselook = isMouselook,
+                    isFriendAvatar = isFriendAv,
                 )
             ) {
+                if (!isSelfAv && filter.renderFriendsOnly && !isFriendAv) {
+                    val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
+                    culledIds += o.localId
+                    culled++
+                }
                 continue
             }
             val wt = scene.worldTransform(o) ?: continue
@@ -478,6 +486,7 @@ object SharedSceneCuller {
                 val d2 = dx * dx + dy * dy + dz * dz
                 if (!isIsolated && d2 > maxDistSq) continue
                 val isSelfAtt = ownerAvatar.localId == selfLocalId
+                val isFriendAtt = !isSelfAtt && ownerAvatar.fullId != null && ownerAvatar.fullId in friendAvatarIds
                 val isRiggedHeadAtt = isSelfAtt && attachRoot.localId in selfHeadRiggedRootIds
                 if (!filter.shouldDrawObject(
                         localId = o.localId,
@@ -492,6 +501,7 @@ object SharedSceneCuller {
                         isReflectionProbe = o.isReflectionProbe && o.reflectionProbe?.isMirror != true,
                         attachmentPoint = attachRoot.attachmentPoint,
                         isRiggedHeadAttachment = isRiggedHeadAtt,
+                        isFriendAvatar = isFriendAtt,
                     )
                 ) {
                     continue
@@ -691,6 +701,7 @@ object SharedSceneCuller {
         planarMirrorCuller: FrustumCuller? = null,
         scratch: Scratch? = null,
         occlusionConfig: OcclusionCullingConfig? = null,
+        friendAvatarIds: Set<UUID> = emptySet(),
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val isolatedId = filter.isolatedLocalId
@@ -785,6 +796,14 @@ object SharedSceneCuller {
             }
             var avWt: Pair<Vec3, Quat>? = null
             val isSelfAv = av.localId == selfLocalId
+            val isFriendAv = !isSelfAv && av.fullId != null && av.fullId in friendAvatarIds
+            if (!isSelfAv && filter.renderFriendsOnly && !isFriendAv) {
+                val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
+                culledIds += av.localId
+                culled++
+                culled += scene.bodyAttachmentsOf(av.localId).size
+                continue
+            }
             if (filter.shouldDrawObject(
                     localId = av.localId,
                     isAvatar = true,
@@ -795,6 +814,7 @@ object SharedSceneCuller {
                     isSculpt = false,
                     isPrim = false,
                     isMouselook = isMouselook,
+                    isFriendAvatar = isFriendAv,
                 )
             ) {
                 val wt = scene.worldTransform(av) ?: continue
@@ -862,6 +882,7 @@ object SharedSceneCuller {
                         isReflectionProbe = attObj.isReflectionProbe && attObj.reflectionProbe?.isMirror != true,
                         attachmentPoint = attachRoot.attachmentPoint,
                         isRiggedHeadAttachment = isRiggedHeadAtt,
+                        isFriendAvatar = isFriendAv,
                     )
                 ) {
                     continue

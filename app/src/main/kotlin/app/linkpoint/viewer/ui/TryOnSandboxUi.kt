@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -731,16 +732,15 @@ internal fun TryOnDiffBottomSheet(
                 )
 
                 // Footer actions
-                Row(
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
+                    horizontalSpacing = densityTokens.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = onRevert,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_diff_revert_button"),
                     ) {
@@ -754,8 +754,7 @@ internal fun TryOnDiffBottomSheet(
                         onClick = onKeep,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_diff_keep_button"),
                     ) {

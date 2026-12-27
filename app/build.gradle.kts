@@ -353,6 +353,23 @@ android {
                 ).trim()
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
 
+        val flickrConsumerKey =
+            (
+                providers.gradleProperty("flickrConsumerKey").orNull?.takeIf { it.isNotBlank() }
+                    ?: providers.environmentVariable("FLICKR_CONSUMER_KEY").orNull?.takeIf { it.isNotBlank() }
+                    ?: readDotEnvValue(dotEnvText, "FLICKR_CONSUMER_KEY")?.takeIf { it.isNotBlank() }
+                    ?: ""
+                ).trim()
+        val flickrConsumerSecret =
+            (
+                providers.gradleProperty("flickrConsumerSecret").orNull?.takeIf { it.isNotBlank() }
+                    ?: providers.environmentVariable("FLICKR_CONSUMER_SECRET").orNull?.takeIf { it.isNotBlank() }
+                    ?: readDotEnvValue(dotEnvText, "FLICKR_CONSUMER_SECRET")?.takeIf { it.isNotBlank() }
+                    ?: ""
+                ).trim()
+        buildConfigField("String", "FLICKR_CONSUMER_KEY", escapeBuildConfigString(flickrConsumerKey))
+        buildConfigField("String", "FLICKR_CONSUMER_SECRET", escapeBuildConfigString(flickrConsumerSecret))
+
         if (!skipNativeBuild) {
             val ccachePath = resolvedCcachePathProvider.orNull?.trim().orEmpty()
             if (ccachePath.isNotEmpty()) {

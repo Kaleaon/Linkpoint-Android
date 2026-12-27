@@ -84,20 +84,23 @@ class WaterFogStateCache {
  *
  * When disabled (`strength <= 0.001f`), transitions strength to `0f` once and returns `false`
  * on all subsequent frames so low-end / battery-saver tiers incur zero per-frame JNI calls.
+ * When active and unfrozen, writes [LIVE_TIME_SENTINEL] (`-1f`) so shaders drive live animation
+ * from Filament's built-in `getUserTime().x` without per-frame CPU uniform broadcasts.
  */
 class UnderwaterCausticsStateCache {
     var ready: Boolean = false
         private set
     var strength: Float = 0f
         private set
-    var timeSeconds: Float = 0f
+    var timeSeconds: Float = LIVE_TIME_SENTINEL
         private set
     val color = FloatArray(3)
 
     /**
      * Updates cached state and returns `true` when material instances need a uniform broadcast.
-     * Returns `false` when already disabled and remaining disabled, or when all uniforms are
-     * unchanged within epsilon.
+     * Returns `false` when already disabled and remaining disabled, or when all effective
+     * uniforms are unchanged within epsilon. Advancing [timeSeconds] while [frozen] is `false`
+     * maps to [LIVE_TIME_SENTINEL] and does not invalidate the cache.
      */
     fun updateIfChanged(
         strength: Float,
@@ -105,6 +108,7 @@ class UnderwaterCausticsStateCache {
         colorR: Float,
         colorG: Float,
         colorB: Float,
+        frozen: Boolean = false,
     ): Boolean {
         if (strength <= 0.001f) {
             if (this.strength <= 0f) {
@@ -112,15 +116,20 @@ class UnderwaterCausticsStateCache {
             }
             ready = true
             this.strength = 0f
-            this.timeSeconds = 0f
+            this.timeSeconds = LIVE_TIME_SENTINEL
             color[0] = 0f
             color[1] = 0f
             color[2] = 0f
             return true
         }
+        val effectiveTime = if (frozen) {
+            if (timeSeconds.isFinite()) timeSeconds.coerceAtLeast(0f) else 0f
+        } else {
+            LIVE_TIME_SENTINEL
+        }
         if (ready &&
             kotlin.math.abs(this.strength - strength) < 1e-4f &&
-            kotlin.math.abs(this.timeSeconds - timeSeconds) < 1e-4f &&
+            kotlin.math.abs(this.timeSeconds - effectiveTime) < 1e-4f &&
             kotlin.math.abs(color[0] - colorR) < 1e-4f &&
             kotlin.math.abs(color[1] - colorG) < 1e-4f &&
             kotlin.math.abs(color[2] - colorB) < 1e-4f
@@ -129,13 +138,28 @@ class UnderwaterCausticsStateCache {
         }
         ready = true
         this.strength = strength
-        this.timeSeconds = timeSeconds
+        this.timeSeconds = effectiveTime
         color[0] = colorR
         color[1] = colorG
         color[2] = colorB
         return true
     }
+
+    companion object {
+        /** Sentinel written to `uUnderwaterCausticsTime` so shaders read Filament `getUserTime().x`. */
+        const val LIVE_TIME_SENTINEL: Float = -1f
+    }
 }
+
+/**
+ * Resolves and caches whether [material] declares `uUnderwaterCausticsStrength`, invoking
+ * [hasParameter] at most once per distinct [material] identity.
+ */
+internal fun <M : Any> resolveUnderwaterCausticsSupport(
+    cache: MutableMap<M, Boolean>,
+    material: M,
+    hasParameter: (String) -> Boolean,
+): Boolean = cache.getOrPut(material) { hasParameter("uUnderwaterCausticsStrength") }
 
 /**
  * Pure-Kotlin dirty cache for the Z-up above-water aerial perspective uniforms

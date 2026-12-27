@@ -58,6 +58,8 @@
     <string name="avatar_render_settings_open_button">إعدادات عرض الأفاتار</string>
     <string name="avatar_render_settings_open_button_with_count">إعدادات عرض الأفاتار (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">البحث باسم المقيم أو معرّف UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">إخفاء الصور الرمزية لغير الأصدقاء وملحقاتها مع إبقاء صورتك والأصدقاء والعالم مرئيين.</string>
+    <string name="avatar_render_settings_show_friends_only_title">إظهار الأصدقاء فقط</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="zero">تم التحديث قبل %1$d يوم</item>
         <item quantity="one">تم التحديث قبل يوم واحد (%1$d)</item>
@@ -602,6 +604,20 @@
         <item quantity="other">RLVa نشط (%1$d قيد)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa معطّل</string>
+    <string name="settings_anti_spam_enabled_summary_off">الحماية من إغراق المحادثات والأسطر الجديدة متوقفة مؤقتًا</string>
+    <string name="settings_anti_spam_enabled_summary_on">عزل تلقائي لإغراق الدردشة والرسائل الفورية ونوافذ السكربت والعروض ودعوات الانتقال</string>
+    <string name="settings_anti_spam_enabled_title">تفعيل الحماية من الإزعاج</string>
+    <string name="settings_anti_spam_event_threshold_label">حد التدفق (الأحداث)</string>
+    <string name="settings_anti_spam_event_threshold_summary">عزل المصدر بعد هذا العدد من الرسائل أو النوافذ أو العروض في نافذة واحدة</string>
+    <string name="settings_anti_spam_newline_cap_label">الحد الأقصى للأسطر الجديدة</string>
+    <string name="settings_anti_spam_newline_cap_summary">حظر رسائل الدردشة أو الرسائل الفورية التي تتجاوز هذا العدد من فواصل الأسطر</string>
+    <string name="settings_anti_spam_own_objects_summary_off">العناصر التي تملكها مستثناة من حدود معدل الإزعاج</string>
+    <string name="settings_anti_spam_own_objects_summary_on">تطبيق حدود معدل الإزعاج على العناصر غير المثبتة على الشاشة التي تملكها</string>
+    <string name="settings_anti_spam_own_objects_title">فحص عناصرك الخاصة</string>
+    <string name="settings_anti_spam_section_title">الحماية من الرسائل المزعجة</string>
+    <string name="settings_anti_spam_unblock_all_button">إلغاء حظر كل الإزعاج</string>
+    <string name="settings_anti_spam_window_seconds_label">نافذة الكشف (ثوانٍ)</string>
+    <string name="settings_anti_spam_window_seconds_summary">النافذة الزمنية المتدحرجة المستخدمة لعد التدفقات السريعة</string>
     <string name="settings_appearance_badge_crt_off">CRT معطّل</string>
     <string name="settings_appearance_badge_crt_on">CRT مفعّل</string>
     <string name="settings_appearance_badge_crt_paused">CRT متوقف مؤقتًا</string>
@@ -1506,8 +1522,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s مللي ثانية</string>
     <string name="settings_estate_pathfinding_character_owner">المالك: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">إرجاع</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">إرجاع</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">إرجاع \"%1$s\" المملوك لـ %2$s إلى مخزون مالكه؟</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">إرجاع شخصية تحديد المسار</string>
     <string name="settings_estate_pathfinding_character_returned">تم طلب إرجاع %1$s</string>
     <string name="settings_estate_pathfinding_character_take">أخذ</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">أخذ</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">أخذ \"%1$s\" المملوك لـ %2$s إلى مخزونك؟</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">أخذ شخصية تحديد المسار</string>
     <string name="settings_estate_pathfinding_character_taken">تم طلب أخذ %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">جارٍ الانتقال الفوري إلى %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">انتقال فوري إلى</string>
@@ -1532,6 +1554,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">تم تحديث %1$s (بانتظار إعادة بناء شبكة التنقل)</string>
     <string name="settings_estate_pathfinding_linksets_empty">لا توجد مجموعات ربط تحديد مسار مطابقة.</string>
     <string name="settings_estate_pathfinding_rebake_btn">إعادة بناء المنطقة</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">إعادة بناء المنطقة</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">إعادة بناء شبكة الملاحة للمنطقة الآن؟ يطبّق هذا تغييرات تحديد المسار المعلّقة على كامل المنطقة.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">إعادة بناء شبكة الملاحة للمنطقة</string>
     <string name="settings_estate_pathfinding_rebake_failed">تعذّر بدء إعادة بناء شبكة التنقل.</string>
     <string name="settings_estate_pathfinding_rebake_started">تم طلب إعادة بناء شبكة التنقل.</string>
     <string name="settings_estate_pathfinding_rebaking_status">جارٍ طلب إعادة بناء شبكة التنقل…</string>
@@ -2844,6 +2869,7 @@
     <string name="settings_privacy_system_search_summary_off">متوقف. يتم مسح جميع المعالم والأصدقاء والأزياء المفهرسة من بحث نظام Android.</string>
     <string name="settings_privacy_system_search_summary_on">فهرسة المعالم المحفوظة والأصدقاء والأزياء لبحث نظام Android. لا تتم فهرسة رسائل الدردشة وبيانات الاعتماد أبداً.</string>
     <string name="settings_privacy_system_search_title">فهرسة بحث النظام</string>
+    <string name="settings_proxy_apply_running">جارٍ تطبيق إعدادات الوكيل…</string>
     <string name="settings_proxy_auth_label">المصادقة</string>
     <string name="settings_proxy_auth_none">بدون</string>
     <string name="settings_proxy_auth_user_pass">اسم المستخدم وكلمة المرور</string>
@@ -2860,6 +2886,7 @@
     <string name="settings_proxy_other_summary">اختر كيفية اتصال تسجيل الدخول والقدرات وتنزيلات الأصول</string>
     <string name="settings_proxy_password_label">كلمة المرور</string>
     <string name="settings_proxy_port_label">المنفذ</string>
+    <string name="settings_proxy_rebind_failed_banner">تم حفظ إعدادات الوكيل، لكن تعذّر إعادة ربط اتصالات المحاكي النشطة. بقيت حركة البيانات المباشرة على وسيلة النقل السابقة.</string>
     <string name="settings_proxy_row_title">إعدادات الوكيل</string>
     <string name="settings_proxy_save_apply">حفظ وتطبيق</string>
     <string name="settings_proxy_saved_banner">تم حفظ وتطبيق إعدادات الوكيل</string>

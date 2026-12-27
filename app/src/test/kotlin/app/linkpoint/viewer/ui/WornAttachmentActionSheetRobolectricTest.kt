@@ -827,4 +827,55 @@ class WornAttachmentActionSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("attach_picker_point_0").assertIsEnabled().performClick()
         assertEquals(0, selectedEncoded)
     }
+
+    @Test
+    fun attachmentPointPickerDialogDisablesPointsWhenSelectionDisabledWhileKeepingCancelClickable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var dismissed = false
+        var selectedEncoded: Int? = null
+        val addLockReason = "Attaching to Chest is blocked by RLVa restrictions."
+        val replaceLockReason = "Replacing attachments on Skull is blocked by RLVa restrictions."
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AttachmentPointPickerDialog(
+                    itemName = "Silver Signet Ring",
+                    onDismiss = { dismissed = true },
+                    onSelect = { encoded, _, _ -> selectedEncoded = encoded },
+                    pointBlockReason = { ptId, add ->
+                        when {
+                            ptId == 1 -> addLockReason
+                            !add && ptId == 2 -> replaceLockReason
+                            else -> null
+                        }
+                    },
+                    selectionEnabled = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // All point rows are disabled when selectionEnabled is false, while RLVa lock reasons still display.
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("attach_picker_point_1").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("attach_picker_point_2").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(addLockReason).assertIsDisplayed()
+
+        // Clicking a disabled row does not invoke onSelect.
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0").performClick()
+        composeRule.waitForIdle()
+        assertNull(selectedEncoded)
+
+        // Add/Replace selector stays enabled so users can inspect RLVa lock reasons.
+        val _ = composeRule.onNodeWithTag("attach_picker_mode_replace").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(replaceLockReason).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("attach_picker_point_2").assertIsNotEnabled()
+
+        // Cancel remains enabled and dismisses the dialog.
+        val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+        val _ = composeRule.onNodeWithText(cancelLabel).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertTrue(dismissed)
+    }
 }

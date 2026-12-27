@@ -83,8 +83,9 @@ internal fun chromeSurfaceUsesShaderBackdrop(
  * Resolves the `Surface` container color for a chrome surface using [chromeSurfaceUsesShaderBackdrop],
  * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill and
  * falling back to [fallbackContainerColor] otherwise (promoted to opaque `alpha = 1f` for disabled
- * or high-contrast [SurfaceTreatment.FROSTED]/[SurfaceTreatment.GLOSS] surfaces with any
- * non-transparent fallback color so elevated shadows and backdrops never bleed through).
+ * or high-contrast [SurfaceTreatment.FROSTED]/[SurfaceTreatment.AQUA_PORCELAIN] and high-contrast
+ * [SurfaceTreatment.GLOSS] surfaces with any non-transparent fallback color so elevated shadows
+ * and backdrops never bleed through).
  */
 internal fun resolveChromeSurfaceContainerColor(
     pack: LayoutPack,
@@ -94,7 +95,7 @@ internal fun resolveChromeSurfaceContainerColor(
     highContrast: Boolean = false,
 ): Color {
     val baseTreatment = LookResolver.effectiveSurfaceTreatment(pack, highContrast = false)
-    val promoteOpaque = ((!glassEnabled || highContrast) && baseTreatment == SurfaceTreatment.FROSTED) ||
+    val promoteOpaque = ((!glassEnabled || highContrast) && (baseTreatment == SurfaceTreatment.FROSTED || baseTreatment == SurfaceTreatment.AQUA_PORCELAIN)) ||
         (highContrast && baseTreatment == SurfaceTreatment.GLOSS)
     return when {
         chromeSurfaceUsesShaderBackdrop(

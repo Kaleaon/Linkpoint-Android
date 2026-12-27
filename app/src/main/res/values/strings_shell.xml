@@ -903,6 +903,8 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parcel prim usage</string>
     <string name="parcel_shared_media_title">Shared Media</string>
+    <string name="parcel_traffic_label">Traffic: %1$s</string>
+    <string name="parcel_traffic_loading">Traffic: Loading…</string>
     <string name="persistent_map_mini_footer">North-up · draw %1$dm</string>
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
     <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
@@ -1486,6 +1488,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_preferences">Preferences</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
     <string name="shell_desktop_shortcut_search">Search</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Toggle Show Friends Only</string>
     <string name="shell_desktop_shortcut_sit_stand">Sit / Stand</string>
     <string name="shell_desktop_shortcut_take_snapshot">Take Snapshot</string>
     <string name="shell_desktop_shortcut_teleport">Teleport</string>
