@@ -22,6 +22,7 @@ import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.data.avatarGroupTitleMode
 import app.linkpoint.viewer.data.avatarNameplateBriefSeconds
 import app.linkpoint.viewer.data.avatarNameplateMode
+import app.linkpoint.viewer.data.chatFontSize
 import app.linkpoint.viewer.data.colorizeContactSetNameplates
 import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.highlightFriendsNameplates
@@ -33,6 +34,8 @@ import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.resetDebugSetting
 import app.linkpoint.viewer.data.restoreDebugSettingRollback
+import app.linkpoint.viewer.data.showChatTimestampSeconds
+import app.linkpoint.viewer.data.showChatTimestamps
 import app.linkpoint.viewer.data.showOwnNameplate
 import app.linkpoint.viewer.data.writeDebugSetting
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -157,6 +160,9 @@ class ViewerHostSettingsBackupController(
         host.chatBubbleOpacity.value = prefs.chatBubbleOpacity
         host.chatBubbleFadeSeconds.value = prefs.chatBubbleFadeSeconds
         host.showObjectChatBubbles.value = prefs.showObjectChatBubbles
+        host.chatFontSize.value = prefs.chatFontSize
+        host.showChatTimestamps.value = prefs.showChatTimestamps
+        host.showChatTimestampSeconds.value = prefs.showChatTimestampSeconds
         host.showPropertyLines.value = prefs.showPropertyLines
         host.showLandOwners.value = prefs.showLandOwners
         host.banLineMode.value = prefs.banLineMode

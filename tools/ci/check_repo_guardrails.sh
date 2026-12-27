@@ -2660,7 +2660,7 @@ dynamic_ci_tasks = active_verification_job_ids.flat_map do |job_id|
     next [] unless step.is_a?(Hash)
 
     run_script = step["run"].to_s
-    next [] if run_script.empty? || run_script.include?("--dry-run")
+    next [] if run_script.empty? || run_script.include?("--dry-run") || run_script.include?("-Dorg.gradle.unsafe.isolated-projects=true")
 
     run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+)\b/).flatten
   end

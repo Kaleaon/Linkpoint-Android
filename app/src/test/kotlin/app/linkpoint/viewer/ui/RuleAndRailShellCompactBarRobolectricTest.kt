@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w360dp-h800dp-port")
+@Config(qualifiers = "w360dp-h800dp")
 class RuleAndRailShellCompactBarRobolectricTest {
 
     @get:Rule

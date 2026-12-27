@@ -45,6 +45,10 @@ fun ViewerHost.setAvatarNameplateMode(mode: AvatarNameplateMode) {
     showAvatarNameplates.value = mode.isEnabled
 }
 
+internal fun ViewerHost.setShowAvatarNameplatesEnabled(enabled: Boolean) {
+    setAvatarNameplateMode(if (enabled) AvatarNameplateMode.ON else AvatarNameplateMode.OFF)
+}
+
 fun ViewerHost.setAvatarNameplateBriefSeconds(seconds: Int) {
     val sanitized = AvatarNameplateDefaults.sanitizeBriefSeconds(seconds)
     prefs.avatarNameplateBriefSeconds = sanitized

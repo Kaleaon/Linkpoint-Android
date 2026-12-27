@@ -289,16 +289,22 @@ fun LinkpointApp(
                             posture = windowPosture,
                             desktopFloatersEnabled = loginDesktopFloatersEnabled,
                         )
+                        val currentLoginHostState = rememberUpdatedState(host)
+                        val loginBody = remember(host) {
+                            movableContentOf {
+                                LoginScreen(currentLoginHostState.value)
+                            }
+                        }
                         NonShellSoftKeyBarHost(isInPip = isInPip) {
                             LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
                                 if (loginSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
                                     DesktopOverlayModalContainer(
                                         paneTitle = stringResource(R.string.desktop_overlay_login_pane_title),
                                     ) {
-                                        LoginScreen(host)
+                                        loginBody()
                                     }
                                 } else {
-                                    LoginScreen(host)
+                                    loginBody()
                                 }
                             }
                         }

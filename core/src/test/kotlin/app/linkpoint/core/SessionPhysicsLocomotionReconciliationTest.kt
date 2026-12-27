@@ -129,8 +129,7 @@ class SessionPhysicsLocomotionReconciliationTest {
 
     @Test
     fun navigationHandoffDiscardsPreviousRegionDebounceWithoutClearingPreservedFlight() {
-        val sc = scope()
-        try {
+        withTestScope { sc ->
             val session = createTestViewerSession(noHttp, sc)
             val history = session.localLocomotionHysteresis
             session._isFlying.value = true
@@ -152,8 +151,6 @@ class SessionPhysicsLocomotionReconciliationTest {
             assertEquals(0L, history.noFlySinceMs)
             assertFalse(history.wasFalling)
             assertFalse(history.wasJumping)
-        } finally {
-            sc.cancel()
         }
     }
 

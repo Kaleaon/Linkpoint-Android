@@ -118,7 +118,6 @@
     <string name="commerce_grid_search_land_type">Tipo de terreno</string>
     <string name="commerce_grid_search_land_type_estate">Región privada</string>
     <string name="commerce_grid_search_land_type_mainland">Continente</string>
-    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">Tarifa de publicación: %1$s</string>
     <string name="commerce_grid_search_loading">Cargando</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>

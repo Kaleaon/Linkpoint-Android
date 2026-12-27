@@ -923,8 +923,8 @@ internal class ViewerSessionInventoryBulkMutationHandler(
                                 val resolved = resolution.targetItem
                                 val effType = state.effectiveAssetTypeForResolved(resolved)
                                 when (effType) {
-                                    5, 13 -> wearItemResultInternal(resolved, replace = false)
-                                    6, 49 -> attachInventoryItemResultInternal(resolved, attachmentPt = 0, add = true)
+                                    5, 13 -> wearItemResultInternal(item, replace = false)
+                                    6, 49 -> attachInventoryItemResultInternal(item, attachmentPt = 0, add = true)
                                     else -> OutfitActionResult.UnsupportedItem(effType, "Item cannot be worn or attached.")
                                 }
                             }
