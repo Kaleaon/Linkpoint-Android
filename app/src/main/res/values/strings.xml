@@ -2511,7 +2511,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr authorization expired. Please reconnect your account.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Did not return automatically? Enter the 9-digit Flickr verification code.</string>
     <string name="snapshot_preview_flickr_verifier_label">Verification Code</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Enter the verification code from Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Complete sign-in</string>
     <string name="snapshot_preview_freeze_frame_label">Freeze Frame</string>
@@ -2572,8 +2572,10 @@
     <string name="snapshot_preview_uploading">Uploading snapshot to Photo Album…</string>
     <string name="social_identity_alt_of_badge">Alt of %1$s</string>
     <string name="social_identity_alt_single_badge">1 linked alt</string>
-    <string name="social_identity_alts_count_badge">%1$d linked alts</string>
-    <string name="social_identity_encounter_history_section">Encounter history</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d linked alt</item>
+        <item quantity="other">%1$d linked alts</item>
+    </plurals>
     <string name="social_identity_link_alt_action">Link Alt</string>
     <string name="social_identity_link_alt_dialog_title">Link Alt to %1$s</string>
     <string name="social_identity_link_alt_empty">No matching residents available to link.</string>
@@ -2586,11 +2588,20 @@
     <string name="social_identity_shared_note_label">Shared from linked alt: %1$s</string>
     <string name="social_identity_unlink_alt_action">Unlink</string>
     <string name="social_identity_unlink_alt_cd">Unlink %1$s</string>
-    <string name="social_recent_encounter_count_only">Met %1$d times</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Met %1$d time</item>
+        <item quantity="other">Met %1$d times</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Met at %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Met at %1$s, %2$s · %3$d times</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Met at %1$s, %2$s · %3$d time</item>
+        <item quantity="other">Met at %1$s, %2$s · %3$d times</item>
+    </plurals>
     <string name="social_recent_encounter_region">Met in %1$s</string>
-    <string name="social_recent_encounter_region_count">Met in %1$s · %2$d times</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Met in %1$s · %2$d time</item>
+        <item quantity="other">Met in %1$s · %2$d times</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Radar Presence</string>
     <string name="sound_spoken_readout_channel_group_chat">Group &amp; Conference</string>
@@ -3156,7 +3167,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Pin curated viewer controls to the top of Quick-Prefs.</string>
     <string name="world_quick_prefs_catalog_title">Add Setting</string>
     <string name="world_quick_prefs_catalog_type_choice">Choice</string>
-    <string name="world_quick_prefs_catalog_type_slider">Slider</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Slider · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Toggle</string>
     <string name="world_quick_prefs_edit_add_setting">Add Setting</string>
@@ -3181,7 +3191,10 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">Reset Quick-Prefs Layout?</string>
     <string name="world_quick_prefs_edit_sections_header">SECTIONS</string>
     <string name="world_quick_prefs_edit_show_section_cd">Show %1$s section</string>
-    <string name="world_quick_prefs_edit_subtitle">Editing layout · %1$d pinned</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="one">Editing layout · %1$d pinned</item>
+        <item quantity="other">Editing layout · %1$d pinned</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">All Quick-Prefs sections are hidden. Tap Edit to customize or restore defaults.</string>
     <string name="world_quick_prefs_section_audio">Audio &amp; Chimes</string>
     <string name="world_quick_prefs_section_beacons">Beacons &amp; Highlights</string>

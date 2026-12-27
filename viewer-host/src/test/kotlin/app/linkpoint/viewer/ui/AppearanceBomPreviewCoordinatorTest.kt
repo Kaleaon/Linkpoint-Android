@@ -1260,6 +1260,175 @@ class AppearanceBomPreviewCoordinatorTest {
     }
 
     @Test
+    fun recompositeOwnedPreviewsForWearableTypesRecompositesOwnedChannelInNewOrderAndSkipsCleanChannels() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val localTextures = LocalTextureRegistry(maxEntries = 16)
+        val tattoo1Id = UUID.fromString("11111111-aaaa-4111-8111-111111111101")
+        val tattoo2Id = UUID.fromString("11111111-aaaa-4111-8111-111111111102")
+        val redTexId = UUID.fromString("22222222-aaaa-4222-8222-222222222201")
+        val blueTexId = UUID.fromString("22222222-aaaa-4222-8222-222222222202")
+
+        val tattoo1 = LLWearable.createDefault(WearableType.TATTOO, "Red Tattoo")
+            .withTexture(AvatarTextureSlots.UPPER_TATTOO, redTexId)
+            .withTexture(AvatarTextureSlots.HEAD_TATTOO, redTexId)
+        val tattoo2 = LLWearable.createDefault(WearableType.TATTOO, "Blue Tattoo")
+            .withTexture(AvatarTextureSlots.UPPER_TATTOO, blueTexId)
+            .withTexture(AvatarTextureSlots.HEAD_TATTOO, blueTexId)
+
+        val worn1 = WornWearable(WearableType.TATTOO, tattoo1Id, UUID.randomUUID(), "Red Tattoo")
+        val worn2 = WornWearable(WearableType.TATTOO, tattoo2Id, UUID.randomUUID(), "Blue Tattoo")
+        var wornMap = mapOf(WearableType.TATTOO to listOf(worn1, worn2))
+
+        val editorState = BodyShapeEditorState(
+            draftWearables = mapOf(
+                (WearableType.TATTOO to tattoo1Id) to tattoo1,
+                (WearableType.TATTOO to tattoo2Id) to tattoo2,
+            ),
+            dirtySlots = setOf(WearableType.TATTOO to tattoo1Id),
+        )
+        val texturesById = mapOf(
+            redTexId to solidBottomUpTexture(16, r = 220, g = 10, b = 10, a = 255),
+            blueTexId to solidBottomUpTexture(16, r = 10, g = 10, b = 220, a = 255),
+        )
+
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = coordinatorScope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { slot, id -> localTextures.bindBomChannel(slot, id) },
+            clearLocalBomOverride = { slot -> localTextures.unbindBomChannel(slot) },
+            hotReloadLocalTexture = { id, w, h, rgba, hasAlpha ->
+                localTextures.updatePixels(id, w, h, rgba, hasAlpha)?.first
+            },
+            removeLocalTexture = { id -> val _ = localTextures.removeTexture(id) },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = { wornMap },
+            editorStateProvider = { editorState },
+            fetchWornWearable = { _, _ -> null },
+            awaitTexture = { id, _ -> texturesById[id] },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        // Only UPPER_BAKED has an active owned preview; HEAD_BAKED and LOWER_BAKED are clean.
+        coordinator.previewTextureSlotEdit(AvatarTextureSlots.UPPER_TATTOO)
+        advanceUntilIdle()
+
+        val initialOverrideId = localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+        assertNotNull(initialOverrideId)
+        assertNull(localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+        assertNull(localTextures.resolveBomOverride(AvatarTextureSlots.LOWER_BAKED))
+
+        val beforePixels = localTextures.get(initialOverrideId!!)!!.textureData.levels.first()
+        assertEquals("Blue tattoo should be on top initially", 10, beforePixels[0].toInt() and 0xFF)
+        assertEquals("Blue tattoo should be on top initially", 220, beforePixels[2].toInt() and 0xFF)
+
+        // Reorder [worn1, worn2] -> [worn2, worn1] and trigger targeted recomposition.
+        wornMap = mapOf(WearableType.TATTOO to listOf(worn2, worn1))
+        coordinator.recompositeOwnedPreviewsForWearableTypes(listOf(WearableType.TATTOO))
+        advanceUntilIdle()
+
+        val afterOverrideId = localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+        assertEquals("Owned preview texture should be hot-reloaded in place", initialOverrideId, afterOverrideId)
+        val afterPixels = localTextures.get(afterOverrideId!!)!!.textureData.levels.first()
+        assertEquals("Red tattoo should now be on top after reorder", 220, afterPixels[0].toInt() and 0xFF)
+        assertEquals("Red tattoo should now be on top after reorder", 10, afterPixels[2].toInt() and 0xFF)
+
+        assertNull("Clean HEAD_BAKED channel must stay unbound", localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+        assertNull("Clean LOWER_BAKED channel must stay unbound", localTextures.resolveBomOverride(AvatarTextureSlots.LOWER_BAKED))
+    }
+
+    @Test
+    fun recompositeOwnedPreviewsForWearableTypesPreservesExternalStudioBomOverrideAndRestartsInFlightJob() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val localTextures = LocalTextureRegistry(maxEntries = 16)
+        val tattoo1Id = UUID.fromString("11111111-bbbb-4111-8111-111111111101")
+        val tattoo2Id = UUID.fromString("11111111-bbbb-4111-8111-111111111102")
+        val redTexId = UUID.fromString("22222222-bbbb-4222-8222-222222222201")
+        val blueTexId = UUID.fromString("22222222-bbbb-4222-8222-222222222202")
+
+        // Register a user-managed Studio BoM override on HEAD_BAKED.
+        val (studioEntry, _) = localTextures.register(
+            displayName = "studio_head_override",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidBottomUpTexture(16, r = 0, g = 255, b = 0, a = 255).levels.first(),
+            hasAlpha = false,
+        )
+        assertTrue(localTextures.bindBomChannel(AvatarTextureSlots.HEAD_BAKED, studioEntry.id))
+
+        val tattoo1 = LLWearable.createDefault(WearableType.TATTOO, "Red Tattoo")
+            .withTexture(AvatarTextureSlots.UPPER_TATTOO, redTexId)
+            .withTexture(AvatarTextureSlots.HEAD_TATTOO, redTexId)
+        val tattoo2 = LLWearable.createDefault(WearableType.TATTOO, "Blue Tattoo")
+            .withTexture(AvatarTextureSlots.UPPER_TATTOO, blueTexId)
+            .withTexture(AvatarTextureSlots.HEAD_TATTOO, blueTexId)
+        val worn1 = WornWearable(WearableType.TATTOO, tattoo1Id, UUID.randomUUID(), "Red Tattoo")
+        val worn2 = WornWearable(WearableType.TATTOO, tattoo2Id, UUID.randomUUID(), "Blue Tattoo")
+        var wornMap = mapOf(WearableType.TATTOO to listOf(worn1, worn2))
+        val editorState = BodyShapeEditorState(
+            draftWearables = mapOf(
+                (WearableType.TATTOO to tattoo1Id) to tattoo1,
+                (WearableType.TATTOO to tattoo2Id) to tattoo2,
+            ),
+            dirtySlots = setOf(WearableType.TATTOO to tattoo1Id),
+        )
+        val texturesById = mapOf(
+            redTexId to solidBottomUpTexture(16, r = 220, g = 10, b = 10, a = 255),
+            blueTexId to solidBottomUpTexture(16, r = 10, g = 10, b = 220, a = 255),
+        )
+
+        val firstGate = CompletableDeferred<Unit>()
+        var awaitCalls = 0
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = coordinatorScope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { slot, id -> localTextures.bindBomChannel(slot, id) },
+            clearLocalBomOverride = { slot -> localTextures.unbindBomChannel(slot) },
+            hotReloadLocalTexture = { id, w, h, rgba, hasAlpha ->
+                localTextures.updatePixels(id, w, h, rgba, hasAlpha)?.first
+            },
+            removeLocalTexture = { id -> val _ = localTextures.removeTexture(id) },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = { wornMap },
+            editorStateProvider = { editorState },
+            fetchWornWearable = { _, _ -> null },
+            awaitTexture = { id, _ ->
+                awaitCalls += 1
+                if (awaitCalls == 1) {
+                    firstGate.await()
+                }
+                texturesById[id]
+            },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        // Start an in-flight job for UPPER_BAKED (blocked on firstGate).
+        coordinator.previewTextureSlotEdit(AvatarTextureSlots.UPPER_TATTOO)
+        runCurrent()
+        assertNull(localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+
+        // Reorder while UPPER_BAKED is in-flight -> restarts UPPER_BAKED in new order and leaves Studio HEAD_BAKED alone.
+        wornMap = mapOf(WearableType.TATTOO to listOf(worn2, worn1))
+        coordinator.recompositeOwnedPreviewsForWearableTypes(listOf(WearableType.TATTOO))
+        val _ = firstGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(
+            "External Studio BoM override on HEAD_BAKED must remain untouched",
+            studioEntry.id,
+            localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED),
+        )
+        val upperOverrideId = localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+        assertNotNull("In-flight UPPER_BAKED preview must complete in new order", upperOverrideId)
+        val upperPixels = localTextures.get(upperOverrideId!!)!!.textureData.levels.first()
+        assertEquals("Restarted job must composite red tattoo on top", 220, upperPixels[0].toInt() and 0xFF)
+        assertEquals("Restarted job must composite red tattoo on top", 10, upperPixels[2].toInt() and 0xFF)
+    }
+
+    @Test
     fun draftLifecycleObserverRetainsBomPreviewAfterSliderResetOnTextureEditedBodypart() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val localTextures = LocalTextureRegistry(maxEntries = 16)

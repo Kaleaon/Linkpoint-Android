@@ -219,17 +219,28 @@ class AvatarSystemTest {
             AvatarAnimations.classify(listOf(id("7a4e87fe-de39-6fcb-6223-024b00893244")), 0f),
         )
         assertEquals(AvatarMotionPose.CROUCH, AvatarAnimations.classify(listOf(AvatarAnimations.CROUCH_WALK_ID), 0f))
+        // Canonical run variants: ANIM_AGENT_RUN_NEW, ANIM_AGENT_FEMALE_RUN_NEW.
         assertEquals(
             AvatarMotionPose.RUN,
-            AvatarAnimations.classify(listOf(id("33339176-7ddc-9397-94a4-bf3403cbc8f5")), 0f),
+            AvatarAnimations.classify(listOf(id("1ab1b236-cd08-21e6-0cbc-0d923fc6eca2")), 0f),
         )
+        assertEquals(
+            AvatarMotionPose.RUN,
+            AvatarAnimations.classify(listOf(id("85995026-eade-5d78-d364-94a64512cb66")), 0f),
+        )
+        // Canonical walk variants: ANIM_AGENT_FEMALE_WALK, ANIM_AGENT_WALK_NEW,
+        // ANIM_AGENT_FEMALE_WALK_NEW.
         assertEquals(
             AvatarMotionPose.WALK,
             AvatarAnimations.classify(listOf(id("f5fc7433-043d-e819-8298-f519a119b688")), 0f),
         )
         assertEquals(
             AvatarMotionPose.WALK,
-            AvatarAnimations.classify(listOf(id("3147d815-6338-b932-f011-16b56d9ac18b")), 0f),
+            AvatarAnimations.classify(listOf(id("33339176-7ddc-9397-94a4-bf3403cbc8f5")), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.WALK,
+            AvatarAnimations.classify(listOf(id("d60c41d2-7c24-7074-d3fa-6101cea22a51")), 0f),
         )
         // Stand variants have no pose branch: speed alone decides.
         for (stand in listOf(

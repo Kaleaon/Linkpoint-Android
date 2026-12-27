@@ -63,8 +63,6 @@ core/src/test/kotlin/app/linkpoint/core/AccountMaturitySessionTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/AgentUpdateCoordinatorTest.kt 6
 core/src/test/kotlin/app/linkpoint/core/AgentWearablesAndCofSyncTest.kt 10
 core/src/test/kotlin/app/linkpoint/core/AgentWearablesAndCofTest.kt 20
-core/src/test/kotlin/app/linkpoint/core/AppearanceBakeCoordinatorTest.kt 63
-core/src/test/kotlin/app/linkpoint/core/AppearanceBakingPipelineTest.kt 41
 core/src/test/kotlin/app/linkpoint/core/AreaPrefetchAndResidentLookupTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/AssetUploadFlowTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/AttachmentProtocolAndNameValueTest.kt 12
@@ -100,7 +98,6 @@ core/src/test/kotlin/app/linkpoint/core/FixedEnvironmentTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/FollowCamTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/GestureAuthoringSessionTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/GestureCofSyncAndOutfitReconciliationTest.kt 16
-core/src/test/kotlin/app/linkpoint/core/GesturePlaybackSessionTest.kt 8
 core/src/test/kotlin/app/linkpoint/core/GltfMaterialTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/GridCapabilityIsolationTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/GridSearchDirectoryTest.kt 1
@@ -190,15 +187,12 @@ core/src/test/kotlin/app/linkpoint/core/RegionRestartSessionTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/RegionSearchAndFavoritesTest.kt 7
 core/src/test/kotlin/app/linkpoint/core/RegionSwitchTest.kt 43
 core/src/test/kotlin/app/linkpoint/core/RemoveOutfitFolderTest.kt 6
-core/src/test/kotlin/app/linkpoint/core/RezAndDeRezTest.kt 11
 core/src/test/kotlin/app/linkpoint/core/RiggedMeshTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/RlvaAttachmentPolicyGateTest.kt 10
 core/src/test/kotlin/app/linkpoint/core/RlvaConventionTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/RlvaReachQueryTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/RlvaRegionCrossingTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/RlvaSharedFolderAndVisionTest.kt 21
 core/src/test/kotlin/app/linkpoint/core/RlvaStandTeleportTest.kt 15
-core/src/test/kotlin/app/linkpoint/core/RlvaWornOutfitPipelineTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/RuntimeTierPropagationCoreTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/ScriptCacheAndTaskInventoryRefreshTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/ScriptControlTest.kt 1
