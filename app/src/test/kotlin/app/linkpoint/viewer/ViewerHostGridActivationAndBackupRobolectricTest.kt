@@ -17,6 +17,16 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.data.saveAvatarOverrides
+import app.linkpoint.viewer.data.saveChatTranslationAutoThreadIds
+import app.linkpoint.viewer.data.saveContacts
+import app.linkpoint.viewer.data.saveGroupChatMuteRules
+import app.linkpoint.viewer.data.saveRlvaTrustedOwners
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

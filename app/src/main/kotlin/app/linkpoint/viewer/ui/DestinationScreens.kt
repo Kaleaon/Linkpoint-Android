@@ -2765,6 +2765,7 @@ fun GridConsoleScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .testTag("grid_console_log_row_${log.id}")
                                 .background(cs.background),
                         ) {
                             BoxWithConstraints(
