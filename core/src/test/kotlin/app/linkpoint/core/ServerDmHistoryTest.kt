@@ -1233,7 +1233,7 @@ class ServerDmHistoryTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `fetchInitialServerDmHistory bounds concurrency, runs in parallel waves, and emits once`() = runTest {
-        val threadCount = ViewerSession.MAX_INITIAL_SERVER_DM_THREADS
+        val threadCount = MAX_INITIAL_SERVER_DM_THREADS
         val peers = (0 until threadCount).map { testPeerId(it) }
         val peerByConvId = peers.withIndex().associate { (idx, peer) ->
             ServerDmHistoryClient.directConversationId(agentId, peer) to (idx to peer)
@@ -1308,10 +1308,10 @@ class ServerDmHistoryTest {
         assertEquals(threadCount, postCalls.get())
         assertEquals(
             "Peak concurrent fetchHistoryPage calls must equal SERVER_DM_FETCH_CONCURRENCY",
-            ViewerSession.SERVER_DM_FETCH_CONCURRENCY,
+            SERVER_DM_FETCH_CONCURRENCY,
             maxInFlight.get(),
         )
-        val expectedWaves = (threadCount + ViewerSession.SERVER_DM_FETCH_CONCURRENCY - 1) / ViewerSession.SERVER_DM_FETCH_CONCURRENCY
+        val expectedWaves = (threadCount + SERVER_DM_FETCH_CONCURRENCY - 1) / SERVER_DM_FETCH_CONCURRENCY
         assertEquals(
             "20 threads must complete in ceil(20 / SERVER_DM_FETCH_CONCURRENCY) wave times",
             expectedWaves * perRequestDelayMs,
@@ -1436,7 +1436,7 @@ class ServerDmHistoryTest {
         suspend fun verifyMidSyncCancellation(triggerCancel: suspend (ViewerSession) -> Unit) {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val peers = (0 until ViewerSession.MAX_INITIAL_SERVER_DM_THREADS).map { testPeerId(it) }
+                val peers = (0 until MAX_INITIAL_SERVER_DM_THREADS).map { testPeerId(it) }
                 val inFlight = AtomicInteger(0)
                 val cancelled = AtomicInteger(0)
                 val firstWaveActive = CompletableDeferred<Unit>()
@@ -1460,7 +1460,7 @@ class ServerDmHistoryTest {
                         maxResponseBytes: Int,
                     ): HttpResponse {
                         val active = inFlight.incrementAndGet()
-                        if (active >= ViewerSession.SERVER_DM_FETCH_CONCURRENCY) {
+                        if (active >= SERVER_DM_FETCH_CONCURRENCY) {
                             val _ = firstWaveActive.complete(Unit)
                         }
                         try {
@@ -1492,7 +1492,7 @@ class ServerDmHistoryTest {
 
                 assertTrue(
                     "All in-flight wave fetches must be cancelled, got ${cancelled.get()}",
-                    cancelled.get() >= ViewerSession.SERVER_DM_FETCH_CONCURRENCY,
+                    cancelled.get() >= SERVER_DM_FETCH_CONCURRENCY,
                 )
                 assertTrue("serverDmHistory must remain empty after mid-sync cancel", session.serverDmHistory.value.isEmpty())
                 assertTrue("chat must remain empty after mid-sync cancel", session.chat.value.isEmpty())

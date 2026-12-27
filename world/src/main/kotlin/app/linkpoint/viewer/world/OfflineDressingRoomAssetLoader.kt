@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptKind
@@ -114,34 +115,47 @@ fun maxOfflineGpuTexturesForTier(deviceTier: DeviceTier): Int = when (deviceTier
  *
  * Dispatches cached `SculptKind.MESH` faces, cached `SculptKind.SCULPT` maps via [Sculpt.build],
  * and falls back to [PrimVolume.build] for regular prims or missing/invalid sculpt maps.
+ * Bakes negative-scale mirroring via [Geometry.mirrorFace] and planar UV projection via
+ * [PlanarUvProjector.applyIfNeeded] so uploaded unit-space faces match live Filament and GLES
+ * rendering when paired with positive-only attachment scales.
  */
 fun resolveOfflineStaticAttachmentFaces(
     obj: SimObject,
     loaded: OfflineDecodedOutfitAssets?,
     sculptGridSize: Int = Sculpt.DEFAULT_MAX_GRID,
-): List<MeshFace> = when (val sculpt = obj.sculpt) {
-    null -> PrimVolume.build(obj.params).faces
+): List<MeshFace> {
+    val rawFaces = when (val sculpt = obj.sculpt) {
+        null -> PrimVolume.build(obj.params).faces
 
-    else -> when (sculpt.kind) {
-        SculptKind.MESH -> loaded?.meshes?.get(sculpt.assetId)?.faces.orEmpty()
+        else -> when (sculpt.kind) {
+            SculptKind.MESH -> loaded?.meshes?.get(sculpt.assetId)?.faces.orEmpty()
 
-        SculptKind.SCULPT -> {
-            val sculptImage = loaded?.sculpts?.get(sculpt.assetId)
-            if (sculptImage != null && sculptImage.width > 0 && sculptImage.height > 0 && sculptImage.components > 0) {
-                try {
-                    listOf(Sculpt.build(sculptImage, sculpt.type, maxGrid = sculptGridSize))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
+            SculptKind.SCULPT -> {
+                val sculptImage = loaded?.sculpts?.get(sculpt.assetId)
+                if (sculptImage != null && sculptImage.width > 0 && sculptImage.height > 0 && sculptImage.components > 0) {
+                    try {
+                        listOf(Sculpt.build(sculptImage, sculpt.type, maxGrid = sculptGridSize))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        PrimVolume.build(obj.params).faces
+                    }
+                } else {
                     PrimVolume.build(obj.params).faces
                 }
-            } else {
-                PrimVolume.build(obj.params).faces
             }
-        }
 
-        SculptKind.NONE -> PrimVolume.build(obj.params).faces
+            SculptKind.NONE -> PrimVolume.build(obj.params).faces
+        }
     }
+    if (rawFaces.isEmpty()) return rawFaces
+    val mirrorMask = Geometry.mirrorMask(obj.scale.x, obj.scale.y, obj.scale.z)
+    val mirroredFaces = if (mirrorMask == 0) {
+        rawFaces
+    } else {
+        rawFaces.map { Geometry.mirrorFace(it, mirrorMask) }
+    }
+    return PlanarUvProjector.applyIfNeeded(mirroredFaces, obj.scale, obj.textures)
 }
 
 /**
