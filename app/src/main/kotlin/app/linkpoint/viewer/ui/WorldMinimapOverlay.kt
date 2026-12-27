@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -2736,7 +2735,7 @@ internal fun MinimapResidentCalloutPill(
             ) {
                 ThemedHudChip(
                     label = lookAtLabel,
-                    icon = Icons.Filled.CenterFocusStrong,
+                    icon = LinkpointIcons.World.FocusCamera,
                     onClick = onFocusAvatar,
                     accent = cs.primary,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(

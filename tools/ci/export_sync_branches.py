@@ -744,6 +744,7 @@ def _mirror_tests_only_to_external_repo(
         mirror_repo.mkdir(parents=True, exist_ok=True)
 
         env = os.environ.copy()
+        env.pop("GIT_ASKPASS", None)
         env.update(
             {
                 "GIT_AUTHOR_NAME": author_name,

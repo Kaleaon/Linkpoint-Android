@@ -1,13 +1,115 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PlanarUvProjector
+import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Sculpt
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
+import java.util.UUID
 import kotlin.math.abs
+
+/**
+ * Builds mirrored (and optionally rest-pose flexible-deformed) CPU [MeshFace] geometry for a
+ * single offline Build Studio prim before planar UV projection.
+ */
+internal fun buildOfflineStudioUnprojectedPrimFaces(
+    obj: SimObject,
+    worldRot: Quat,
+    peekMesh: (UUID, String?) -> LlMesh.Decoded? = { _, _ -> null },
+    peekSculpt: (UUID) -> J2kImage? = { null },
+    sculptGridSize: Int = Sculpt.DEFAULT_MAX_GRID,
+): List<MeshFace> {
+    val baseFaces: List<MeshFace> = when (val sculpt = obj.sculpt) {
+        null -> PrimVolume.build(obj.params).faces
+
+        else -> when (sculpt.kind) {
+            SculptKind.MESH -> {
+                val decoded = peekMesh(sculpt.assetId, "high_lod")
+                if (decoded != null && decoded.faces.isNotEmpty()) {
+                    decoded.faces
+                } else {
+                    PrimVolume.build(obj.params).faces
+                }
+            }
+
+            SculptKind.SCULPT -> {
+                val image = peekSculpt(sculpt.assetId)
+                if (image != null) {
+                    listOf(Sculpt.build(image, sculpt.type, maxGrid = sculptGridSize))
+                } else {
+                    PrimVolume.build(obj.params).faces
+                }
+            }
+
+            SculptKind.NONE -> PrimVolume.build(obj.params).faces
+        }
+    }
+    if (baseFaces.isEmpty()) return baseFaces
+    val mirrorMask = Geometry.mirrorMask(obj.scale.x, obj.scale.y, obj.scale.z)
+    val mirroredFaces = if (mirrorMask == 0) {
+        baseFaces
+    } else {
+        baseFaces.map { Geometry.mirrorFace(it, mirrorMask) }
+    }
+    val flex = obj.flexible ?: return mirroredFaces
+    return mirroredFaces.map { face ->
+        val vertexCount = face.vertexCount
+        if (vertexCount == 0) {
+            face
+        } else {
+            val outPos = FloatArray(vertexCount * 3)
+            val outNormals = FloatArray(vertexCount * 3)
+            val _ = flex.deformFaceInto(
+                face = face,
+                timeSeconds = 0f,
+                outPositions = outPos,
+                outNormals = outNormals,
+                worldRot = worldRot,
+            )
+            MeshFace(
+                faceIndex = face.faceIndex,
+                positions = outPos,
+                normals = outNormals,
+                uvs = face.uvs,
+                indices = face.indices,
+                skinJoints = face.skinJoints,
+                skinWeights = face.skinWeights,
+            )
+        }
+    }
+}
+
+/**
+ * Builds CPU [MeshFace] geometry for a single offline Build Studio prim using pre-resolved
+ * in-memory meshes ([peekMesh]), pre-resolved sculpt maps ([peekSculpt] + [Sculpt.build]), or
+ * fallback [PrimVolume.build]. Applies negative-scale mirroring via [Geometry.mirrorFace],
+ * optional static rest-pose flexible deformation at `timeSeconds = 0f` via
+ * [app.linkpoint.core.scene.FlexibleParams.deformFaceInto], and planar UV projection via
+ * [PlanarUvProjector.applyIfNeeded].
+ */
+internal fun buildOfflineStudioPrimFaces(
+    obj: SimObject,
+    worldRot: Quat,
+    peekMesh: (UUID, String?) -> LlMesh.Decoded? = { _, _ -> null },
+    peekSculpt: (UUID) -> J2kImage? = { null },
+    sculptGridSize: Int = Sculpt.DEFAULT_MAX_GRID,
+): List<MeshFace> {
+    val unprojected = buildOfflineStudioUnprojectedPrimFaces(
+        obj = obj,
+        worldRot = worldRot,
+        peekMesh = peekMesh,
+        peekSculpt = peekSculpt,
+        sculptGridSize = sculptGridSize,
+    )
+    return PlanarUvProjector.applyIfNeeded(unprojected, obj.scale, obj.textures)
+}
 
 /**
  * Composes the Filament world TRS matrix for an Offline Build Studio prim using absolute scale
