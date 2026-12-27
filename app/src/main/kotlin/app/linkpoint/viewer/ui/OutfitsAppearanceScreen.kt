@@ -527,6 +527,7 @@ private fun OutfitsAndWornTab(
         host = host,
         candidateThumbnail = candidateThumbnail,
         scope = scope,
+        confirmEnabled = isConnected && !isOutfitMutationBusy,
         onDismiss = {
             showSaveOutfit = false
             candidateThumbnail = null
@@ -1936,7 +1937,9 @@ private fun OutfitsWornSubView(
             itemName = pendingAttach.name,
             onDismiss = { attachPickerItem = null },
             pointBlockReason = pointBlockReason,
+            selectionEnabled = isConnected && !isOutfitMutationBusy,
             onSelect = { encodedPt, ptName, add ->
+                if (!isConnected || isOutfitMutationBusy) return@AttachmentPointPickerDialog
                 val invNow = host.session.inventory.value
                 val isLibraryItem = invNow.isLibraryItem(invNow.resolveItem(pendingAttach))
                 val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)

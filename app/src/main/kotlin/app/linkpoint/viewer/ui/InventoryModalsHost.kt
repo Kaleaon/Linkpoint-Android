@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -1255,6 +1256,8 @@ private fun InventoryPreviewAndEditorModalsHost(
 
         // Shared Attachment Point Picker (Add vs Replace)
         attachPickerItem?.let { pendingAttach ->
+            val connState by host.session.state.collectAsStateWithLifecycle()
+            val canAttach = connState == ConnectionState.CONNECTED && !isOutfitSwapBusy
             val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
             val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
@@ -1278,19 +1281,14 @@ private fun InventoryPreviewAndEditorModalsHost(
                 itemName = pendingAttach.name,
                 onDismiss = { attachPickerItem = null },
                 pointBlockReason = pointBlockReason,
+                selectionEnabled = canAttach,
                 onSelect = { encodedPt, ptName, add ->
+                    if (!canAttach) return@AttachmentPointPickerDialog
                     val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                     val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
+                    val noticeRes = if (add) R.string.social_info_notice_added_to_point else R.string.social_info_notice_attached_to_point
                     val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
-                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: ctx.getString(
-                            if (add) {
-                                R.string.social_info_notice_added_to_point
-                            } else {
-                                R.string.social_info_notice_attached_to_point
-                            },
-                            pendingAttach.name,
-                            ptName,
-                        )
+                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: ctx.getString(noticeRes, pendingAttach.name, ptName)
                     }
                     InventoryActionLogic.dispatchOutfitActionOutcome(
                         outcome = outcome,
