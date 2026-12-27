@@ -1550,6 +1550,228 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun crouchJumpUnderLowCeilingIsBlockedUntilClear() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // Low beam with 1.5m clearance (fits crouch 1.2m, blocks standing 2.0m), spanning X in [127, 129].
+        val lowBeam = LocalSimPhysics.PrimCollider(
+            localId = 1021L,
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 2.0f,
+            sx = 2f,
+            sy = 4f,
+            sz = 1f,
+        )
+        val colliders = listOf(lowBeam)
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = true,
+        )
+
+        // Holding UP_NEG + UP_POS (crouch-jump) under the low ceiling must stay crouched and grounded.
+        val crouchJump = LocalSimPhysics.AvatarControlInput(
+            app.linkpoint.core.net.AgentControl.UP_NEG or app.linkpoint.core.net.AgentControl.UP_POS,
+        )
+        repeat(10) {
+            state = LocalSimPhysics.step(state, crouchJump, colliders, terrain)
+            assertTrue("Avatar must remain crouched on crouch-jump under low ceiling", state.crouching)
+            assertTrue("Avatar must remain grounded on blocked crouch-jump under low ceiling", state.grounded)
+            assertEquals(0f, state.vz, 1e-4f)
+            assertEquals(terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT, state.z, 1e-4f)
+            org.junit.Assert.assertFalse(
+                "Blocked crouch-jump must never intersect low ceiling",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Once clear of the low ceiling, crouch-jump (UP_NEG + UP_POS) performs a normal jump.
+        val clearState = state.copy(x = lowBeam.maxX + LocalSimPhysics.AVATAR_RADIUS + 0.5f)
+        val jumped = LocalSimPhysics.step(clearState, crouchJump, colliders, terrain)
+        org.junit.Assert.assertFalse("Open-sky crouch-jump should clear crouch", jumped.crouching)
+        org.junit.Assert.assertFalse("Open-sky crouch-jump should leave ground", jumped.grounded)
+        assertEquals(LocalSimPhysics.JUMP_VELOCITY, jumped.vz, 1e-4f)
+    }
+
+    @Test
+    fun flightToggleWhileCrouchedUnderLowCeilingWaitsUntilClear() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // Low beam with 1.5m clearance, spanning X in [127, 129].
+        val lowBeam = LocalSimPhysics.PrimCollider(
+            localId = 1022L,
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 2.0f,
+            sx = 2f,
+            sy = 4f,
+            sz = 1f,
+        )
+        val colliders = listOf(lowBeam)
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = true,
+        )
+
+        // Toggling FLY (including with UP_POS) under the low beam must keep flying=false and crouching=true.
+        val flyUp = LocalSimPhysics.AvatarControlInput(
+            app.linkpoint.core.net.AgentControl.FLY or app.linkpoint.core.net.AgentControl.UP_POS,
+        )
+        repeat(10) {
+            state = LocalSimPhysics.step(state, flyUp, colliders, terrain)
+            org.junit.Assert.assertFalse("Flight takeoff must be suppressed under low ceiling", state.flying)
+            assertTrue("Avatar must remain crouched when FLY is pressed under low ceiling", state.crouching)
+            assertTrue("Avatar must remain grounded when FLY is suppressed under low ceiling", state.grounded)
+            assertEquals(0f, state.vz, 1e-4f)
+            assertEquals(terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT, state.z, 1e-4f)
+            org.junit.Assert.assertFalse(
+                "Suppressed flight toggle must never intersect low ceiling",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Holding FLY while walking East (+X) out from under the low beam stays crouched until clear, then flies.
+        val flyEast = LocalSimPhysics.AvatarControlInput(
+            app.linkpoint.core.net.AgentControl.FLY or
+                app.linkpoint.core.net.AgentControl.AT_POS or
+                app.linkpoint.core.net.AgentControl.UP_POS,
+        )
+        var tookOffOnceClear = false
+        repeat(40) {
+            state = LocalSimPhysics.step(state, flyEast, colliders, terrain)
+            org.junit.Assert.assertFalse(
+                "Avatar must never intersect low beam while walking out with FLY held",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+            if (state.x - LocalSimPhysics.AVATAR_RADIUS < lowBeam.maxX) {
+                org.junit.Assert.assertFalse("Must not fly while horizontally under low beam", state.flying)
+                assertTrue("Must remain crouched while horizontally under low beam", state.crouching)
+            } else if (state.flying) {
+                tookOffOnceClear = true
+            }
+        }
+        assertTrue("Avatar should start flying once clear of low beam", tookOffOnceClear)
+        assertTrue(state.flying)
+        org.junit.Assert.assertFalse(state.crouching)
+    }
+
+    @Test
+    fun walkingOffDropUnderLowCeilingStaysCrouchedAndStandsWhenClear() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // Case 1: 0.2m ledge drop (> 0.05m step-down epsilon) under a continuous low ceiling
+        // (1.5m clearance above ledge, 1.7m clearance above terrain -> still < 2.0m standing height).
+        val lowLedge = LocalSimPhysics.PrimCollider(
+            localId = 1023L,
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 0.1f,
+            sx = 1.0f,
+            sy = 4.0f,
+            sz = 0.2f,
+        )
+        val continuousRoof = LocalSimPhysics.PrimCollider(
+            localId = 1024L,
+            x = LocalGridServer.SPAWN_X + 1.0f,
+            y = LocalGridServer.SPAWN_Y,
+            z = lowLedge.maxZ + 2.0f,
+            sx = 6.0f,
+            sy = 4.0f,
+            sz = 1.0f,
+        )
+        val lowDropColliders = listOf(lowLedge, continuousRoof)
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = lowLedge.maxX + LocalSimPhysics.AVATAR_RADIUS - 0.05f,
+            y = LocalGridServer.SPAWN_Y,
+            z = lowLedge.maxZ + LocalSimPhysics.CROUCH_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = true,
+        )
+        val walkEast = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        var sawAirborneCrouched = false
+        repeat(20) {
+            state = LocalSimPhysics.step(state, walkEast, lowDropColliders, terrain)
+            if (!state.grounded) {
+                sawAirborneCrouched = true
+            }
+            assertTrue("Avatar must stay crouched across ledge drop under low ceiling", state.crouching)
+            org.junit.Assert.assertFalse(
+                "Avatar must never intersect low ceiling during ledge drop",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, lowDropColliders),
+            )
+            assertTrue(
+                "Avatar head must stay below low ceiling underside",
+                state.z + state.halfHeight <= continuousRoof.minZ + 1e-4f,
+            )
+        }
+        assertTrue("Expected avatar to pass through at least one airborne tick on 0.2m drop", sawAirborneCrouched)
+        assertTrue("Avatar should land on terrain after drop", state.grounded)
+        assertTrue("Avatar must remain crouched on terrain under 1.7m ceiling", state.crouching)
+        assertEquals(terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT, state.z, 1e-4f)
+
+        // Case 2: 1.0m ledge drop under a ceiling 1.5m above the ledge (2.5m clearance above terrain).
+        // Avatar must stay crouched while near the ceiling, then stand up once clear when UP_NEG is not held.
+        val tallLedge = LocalSimPhysics.PrimCollider(
+            localId = 1025L,
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 0.5f,
+            sx = 1.0f,
+            sy = 4.0f,
+            sz = 1.0f,
+        )
+        val tallRoof = LocalSimPhysics.PrimCollider(
+            localId = 1026L,
+            x = LocalGridServer.SPAWN_X + 1.0f,
+            y = LocalGridServer.SPAWN_Y,
+            z = tallLedge.maxZ + 2.0f,
+            sx = 6.0f,
+            sy = 4.0f,
+            sz = 1.0f,
+        )
+        val deepDropColliders = listOf(tallLedge, tallRoof)
+        var deepState = LocalSimPhysics.AvatarPhysicsState(
+            x = tallLedge.maxX + LocalSimPhysics.AVATAR_RADIUS - 0.05f,
+            y = LocalGridServer.SPAWN_Y,
+            z = tallLedge.maxZ + LocalSimPhysics.CROUCH_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = true,
+        )
+        var stoodUpAfterClearingDrop = false
+        repeat(30) {
+            deepState = LocalSimPhysics.step(deepState, walkEast, deepDropColliders, terrain)
+            org.junit.Assert.assertFalse(
+                "Avatar must never intersect ceiling during 1.0m ledge drop",
+                LocalSimPhysics.intersectsAnyCollider(
+                    deepState.x,
+                    deepState.y,
+                    deepState.z,
+                    deepState.halfHeight,
+                    deepDropColliders,
+                ),
+            )
+            assertTrue(
+                "Avatar head must stay below ceiling underside during 1.0m ledge drop",
+                deepState.z + deepState.halfHeight <= tallRoof.minZ + 1e-4f,
+            )
+            if (!deepState.crouching) {
+                stoodUpAfterClearingDrop = true
+            }
+        }
+        assertTrue("Avatar should stand up once drop provides >= 2.0m clearance", stoodUpAfterClearingDrop)
+        assertTrue("Avatar should land on terrain after 1.0m drop", deepState.grounded)
+        org.junit.Assert.assertFalse(deepState.crouching)
+        assertEquals(terrain + LocalSimPhysics.STANDING_HALF_HEIGHT, deepState.z, 1e-4f)
+    }
+
+    @Test
     fun standUpUnderLowOverhangEntersCrouchAndHandlesPinchedClearance() {
         val terrain = LocalGridServer.TERRAIN_HEIGHT
         // Low canopy with 1.5m clearance (crouch fits, standing does not).
@@ -5925,7 +6147,7 @@ class LocalGridServerTest {
                 assertEquals(expectedPitchedPos.z, pitchedWorldPos.z, 0.01f)
                 assertQuatRotationEquals(Quat.aroundZ(initialYaw), pitchedWorldRot)
 
-                // 5. Stand up resets parentId to 0 and preserves initialYaw without a stale yaw jump from passive seated packets.
+                // 5. Stand up resets parentId to 0 and applies the deferred seated bodyYaw (turnedYaw).
                 sendMsg(
                     Messages.agentUpdate(
                         agentId = aid,
@@ -5952,7 +6174,7 @@ class LocalGridServerTest {
                 assertEquals(0L, stoodAvatar.parentId)
                 assertEquals(0f, stoodAvatar.rotation.x, 1e-4f)
                 assertEquals(0f, stoodAvatar.rotation.y, 1e-4f)
-                assertQuatRotationEquals(Quat.aroundZ(initialYaw), stoodAvatar.rotation)
+                assertQuatRotationEquals(Quat.aroundZ(turnedYaw), stoodAvatar.rotation)
             }
         } finally {
             server.close()
@@ -7498,5 +7720,577 @@ class LocalGridServerTest {
         assertFalse("Airborne avatar should remain airborne", airborneStep.grounded)
         assertEquals(expectedCurbStopX, airborneStep.x, 1e-4f)
         assertEquals(0f, airborneStep.vx, 1e-4f)
+    }
+
+    @Test
+    fun seatedBodyYawAppliesOnPrimStandUpAndWalksAlongNewHeading() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-prim-stand-yaw").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            val seatId = UUID.fromString("aaaaaaaa-1111-4222-8333-444444444444")
+            server.replaceSceneObjects(
+                listOf(
+                    LocalScenePrim(
+                        localId = 10L,
+                        name = "Yaw Seat",
+                        x = LocalGridServer.SPAWN_X + 2f,
+                        y = LocalGridServer.SPAWN_Y,
+                        z = LocalGridServer.TERRAIN_HEIGHT + 0.5f,
+                        sx = 1.5f,
+                        sy = 1.5f,
+                        sz = 1f,
+                        fullId = seatId,
+                    ),
+                ),
+            )
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Prim Yaw", "local", deviceId = "prim-stand-yaw"))
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val remote = InetSocketAddress(login.simIp, login.simPort)
+            var seq = 0
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 100
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
+
+                fun sendMsg(msg: Outgoing) {
+                    val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(++seq, flags, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, remote))
+                }
+
+                fun sendUpdate(controlFlags: Long, bodyYaw: Float) {
+                    sendMsg(
+                        Messages.agentUpdate(
+                            agentId = aid,
+                            sessionId = sid,
+                            cameraX = LocalGridServer.SPAWN_X,
+                            cameraY = LocalGridServer.SPAWN_Y,
+                            cameraZ = LocalGridServer.SPAWN_Z,
+                            controlFlags = controlFlags,
+                            bodyYaw = bodyYaw,
+                        ),
+                    )
+                }
+
+                fun decodeAvatar(packetBody: ByteArray) = ObjectDecoder.decode(Msg.ObjectUpdate, packetBody)
+                    .filterIsInstance<ObjectChange.Full>()
+                    .map { it.obj }
+                    .firstOrNull { it.fullId == aid }
+
+                fun yawOf(rot: Quat): Float = Messages.wrapAngle(2f * atan2(rot.z, rot.w))
+
+                fun awaitAvatar(
+                    timeoutMs: Long = 2_500L,
+                    predicate: (app.linkpoint.core.scene.SimObject) -> Boolean,
+                ): app.linkpoint.core.scene.SimObject? {
+                    val buf = ByteArray(65_507)
+                    val deadline = System.currentTimeMillis() + timeoutMs
+                    var last: app.linkpoint.core.scene.SimObject? = null
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            socket.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.ObjectUpdate) {
+                                val obj = decodeAvatar(p.body)
+                                if (obj != null) {
+                                    last = obj
+                                    if (predicate(obj)) return obj
+                                }
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {
+                        }
+                    }
+                    return last
+                }
+
+                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+                assertTrue("Peer should receive spawn ObjectUpdate", awaitAvatar { it.parentId == 0L } != null)
+
+                // Establish pre-sit yaw = 0f (+X).
+                sendUpdate(0L, 0f)
+
+                // Sit on prim, turn away and turn back to 0f, then stand up: yaw must remain 0f.
+                sendMsg(Messages.agentRequestSit(aid, sid, seatId, 0f, 0f, 0.55f))
+                sendMsg(Messages.agentSit(aid, sid))
+                assertTrue("Avatar should seat on prim", awaitAvatar { it.parentId == 10L }?.parentId == 10L)
+                sendUpdate(0L, -1.2f)
+                sendUpdate(0L, 0f)
+                sendUpdate(app.linkpoint.core.net.AgentControl.STAND_UP, 0f)
+                val stoodAfterTurnBack = requireNotNull(awaitAvatar { it.parentId == 0L })
+                assertEquals(0L, stoodAfterTurnBack.parentId)
+                assertEquals(0f, yawOf(stoodAfterTurnBack.rotation), 0.05f)
+
+                // Sit again, rotate bodyYaw to +PI/2 (+Y) while seated: must not spin while seated.
+                sendMsg(Messages.agentRequestSit(aid, sid, seatId, 0f, 0f, 0.55f))
+                sendMsg(Messages.agentSit(aid, sid))
+                assertTrue("Avatar should re-seat on prim", awaitAvatar { it.parentId == 10L }?.parentId == 10L)
+
+                val targetYaw = (Math.PI / 2.0).toFloat()
+                sendUpdate(0L, targetYaw)
+                val spunWhileSeated = awaitAvatar(timeoutMs = 250L) {
+                    it.parentId == 10L && abs(Messages.wrapAngle(yawOf(it.rotation))) > 0.05f
+                }
+                assertFalse(
+                    "Seated avatar must not spin while seated",
+                    spunWhileSeated != null &&
+                        spunWhileSeated.parentId == 10L &&
+                        abs(Messages.wrapAngle(yawOf(spunWhileSeated.rotation))) > 0.05f,
+                )
+
+                // Stand up with the same targetYaw: avatar must immediately face +PI/2.
+                sendUpdate(app.linkpoint.core.net.AgentControl.STAND_UP, targetYaw)
+                val stood = requireNotNull(awaitAvatar { it.parentId == 0L })
+                assertEquals(0L, stood.parentId)
+                assertEquals(
+                    "Standing up from prim must apply deferred seated yaw",
+                    targetYaw,
+                    yawOf(stood.rotation),
+                    0.05f,
+                )
+
+                // Walk forward with the exact same targetYaw (no further turn): must move along +Y, not stale +X.
+                sendUpdate(app.linkpoint.core.net.AgentControl.AT_POS, targetYaw)
+                val walked = requireNotNull(awaitAvatar { it.parentId == 0L && it.position.y > stood.position.y + 0.35f })
+                assertTrue(
+                    "Expected forward walk along +Y after prim stand-up, got delta=(${walked.position.x - stood.position.x}, ${walked.position.y - stood.position.y})",
+                    walked.position.y > stood.position.y + 0.35f,
+                )
+                assertEquals(stood.position.x, walked.position.x, 0.1f)
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun seatedBodyYawAppliesOnGroundStandUpAndWalksAlongNewHeading() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-ground-stand-yaw").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ground Yaw", "local", deviceId = "ground-stand-yaw"))
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val remote = InetSocketAddress(login.simIp, login.simPort)
+            var seq = 0
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 100
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
+
+                fun sendMsg(msg: Outgoing) {
+                    val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(++seq, flags, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, remote))
+                }
+
+                fun sendUpdate(controlFlags: Long, bodyYaw: Float) {
+                    sendMsg(
+                        Messages.agentUpdate(
+                            agentId = aid,
+                            sessionId = sid,
+                            cameraX = LocalGridServer.SPAWN_X,
+                            cameraY = LocalGridServer.SPAWN_Y,
+                            cameraZ = LocalGridServer.SPAWN_Z,
+                            controlFlags = controlFlags,
+                            bodyYaw = bodyYaw,
+                        ),
+                    )
+                }
+
+                fun decodeAvatar(packetBody: ByteArray) = ObjectDecoder.decode(Msg.ObjectUpdate, packetBody)
+                    .filterIsInstance<ObjectChange.Full>()
+                    .map { it.obj }
+                    .firstOrNull { it.fullId == aid }
+
+                fun decodeAnimations(packetBody: ByteArray): List<UUID>? {
+                    val r = app.linkpoint.core.net.WireReader(packetBody)
+                    if (r.uuid() != aid) return null
+                    val count = r.u8()
+                    return List(count) {
+                        val animId = r.uuid()
+                        r.s32()
+                        animId
+                    }
+                }
+
+                fun yawOf(rot: Quat): Float = Messages.wrapAngle(2f * atan2(rot.z, rot.w))
+
+                fun awaitAvatar(
+                    timeoutMs: Long = 2_500L,
+                    predicate: (app.linkpoint.core.scene.SimObject) -> Boolean,
+                ): app.linkpoint.core.scene.SimObject? {
+                    val buf = ByteArray(65_507)
+                    val deadline = System.currentTimeMillis() + timeoutMs
+                    var last: app.linkpoint.core.scene.SimObject? = null
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            socket.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.ObjectUpdate) {
+                                val obj = decodeAvatar(p.body)
+                                if (obj != null) {
+                                    last = obj
+                                    if (predicate(obj)) return obj
+                                }
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {
+                        }
+                    }
+                    return last
+                }
+
+                fun awaitAnimation(timeoutMs: Long = 2_500L, predicate: (List<UUID>) -> Boolean): Boolean {
+                    val buf = ByteArray(65_507)
+                    val deadline = System.currentTimeMillis() + timeoutMs
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            socket.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.AvatarAnimation) {
+                                val anims = decodeAnimations(p.body)
+                                if (anims != null && predicate(anims)) return true
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {
+                        }
+                    }
+                    return false
+                }
+
+                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+                assertTrue("Peer should receive spawn ObjectUpdate", awaitAvatar { it.parentId == 0L } != null)
+
+                sendUpdate(0L, 0f)
+                sendUpdate(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND, 0f)
+                assertTrue(
+                    "Avatar should enter ground sit",
+                    awaitAnimation { AvatarAnimations.isGroundSitting(it) },
+                )
+
+                // Rotate while ground-seated: avatar must not spin while seated.
+                val targetYaw = (Math.PI / 2.0).toFloat()
+                sendUpdate(0L, targetYaw)
+                val spunWhileSeated = awaitAvatar(timeoutMs = 250L) {
+                    abs(Messages.wrapAngle(yawOf(it.rotation))) > 0.05f
+                }
+                assertFalse(
+                    "Ground-seated avatar must not spin while seated",
+                    spunWhileSeated != null && abs(Messages.wrapAngle(yawOf(spunWhileSeated.rotation))) > 0.05f,
+                )
+
+                // Stand up with the same targetYaw: avatar must face +PI/2 and walk along +Y.
+                sendUpdate(app.linkpoint.core.net.AgentControl.STAND_UP, targetYaw)
+                val stood = requireNotNull(
+                    awaitAvatar { abs(Messages.wrapAngle(yawOf(it.rotation) - targetYaw)) < 0.05f },
+                )
+                assertEquals(
+                    "Standing up from ground sit must apply deferred seated yaw",
+                    targetYaw,
+                    yawOf(stood.rotation),
+                    0.05f,
+                )
+
+                sendUpdate(app.linkpoint.core.net.AgentControl.AT_POS, targetYaw)
+                val walked = requireNotNull(awaitAvatar { it.position.y > stood.position.y + 0.35f })
+                assertTrue(
+                    "Expected forward walk along +Y after ground stand-up, got delta=(${walked.position.x - stood.position.x}, ${walked.position.y - stood.position.y})",
+                    walked.position.y > stood.position.y + 0.35f,
+                )
+                assertEquals(stood.position.x, walked.position.x, 0.1f)
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun seatedBodyYawAppliesOnForcedStandUpWhenSeatRemoved() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-forced-stand-yaw").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            val seatId = UUID.fromString("bbbbbbbb-1111-4222-8333-444444444444")
+            server.replaceSceneObjects(
+                listOf(
+                    LocalScenePrim(
+                        localId = 10L,
+                        name = "Removable Seat",
+                        x = LocalGridServer.SPAWN_X + 2f,
+                        y = LocalGridServer.SPAWN_Y,
+                        z = LocalGridServer.TERRAIN_HEIGHT + 0.5f,
+                        sx = 1.5f,
+                        sy = 1.5f,
+                        sz = 1f,
+                        fullId = seatId,
+                    ),
+                ),
+            )
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Forced Yaw", "local", deviceId = "forced-stand-yaw"))
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val remote = InetSocketAddress(login.simIp, login.simPort)
+            var seq = 0
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 100
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
+
+                fun sendMsg(msg: Outgoing) {
+                    val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(++seq, flags, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, remote))
+                }
+
+                fun sendUpdate(controlFlags: Long, bodyYaw: Float) {
+                    sendMsg(
+                        Messages.agentUpdate(
+                            agentId = aid,
+                            sessionId = sid,
+                            cameraX = LocalGridServer.SPAWN_X,
+                            cameraY = LocalGridServer.SPAWN_Y,
+                            cameraZ = LocalGridServer.SPAWN_Z,
+                            controlFlags = controlFlags,
+                            bodyYaw = bodyYaw,
+                        ),
+                    )
+                }
+
+                fun decodeAvatar(packetBody: ByteArray) = ObjectDecoder.decode(Msg.ObjectUpdate, packetBody)
+                    .filterIsInstance<ObjectChange.Full>()
+                    .map { it.obj }
+                    .firstOrNull { it.fullId == aid }
+
+                fun yawOf(rot: Quat): Float = Messages.wrapAngle(2f * atan2(rot.z, rot.w))
+
+                fun awaitAvatar(
+                    timeoutMs: Long = 2_500L,
+                    predicate: (app.linkpoint.core.scene.SimObject) -> Boolean,
+                ): app.linkpoint.core.scene.SimObject? {
+                    val buf = ByteArray(65_507)
+                    val deadline = System.currentTimeMillis() + timeoutMs
+                    var last: app.linkpoint.core.scene.SimObject? = null
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            socket.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.ObjectUpdate) {
+                                val obj = decodeAvatar(p.body)
+                                if (obj != null) {
+                                    last = obj
+                                    if (predicate(obj)) return obj
+                                }
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {
+                        }
+                    }
+                    return last
+                }
+
+                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+                assertTrue("Peer should receive spawn ObjectUpdate", awaitAvatar { it.parentId == 0L } != null)
+
+                // Sit before sending any AgentUpdate (exercises hasPacketYaw == false path).
+                sendMsg(Messages.agentRequestSit(aid, sid, seatId, 0f, 0f, 0.55f))
+                val sitRespBuf = ByteArray(65_507)
+                val sitRespDeadline = System.currentTimeMillis() + 2_000L
+                var gotSitResp = false
+                while (System.currentTimeMillis() < sitRespDeadline && !gotSitResp) {
+                    val dp = DatagramPacket(sitRespBuf, sitRespBuf.size)
+                    try {
+                        socket.receive(dp)
+                        if (PacketCodec.decode(sitRespBuf, dp.length).messageId == Msg.AvatarSitResponse) {
+                            gotSitResp = true
+                        }
+                    } catch (_: java.net.SocketTimeoutException) {
+                    }
+                }
+                assertTrue("Expected AvatarSitResponse before AgentSit", gotSitResp)
+                sendMsg(Messages.agentSit(aid, sid))
+                assertTrue("Avatar should seat on prim", awaitAvatar { it.parentId == 10L }?.parentId == 10L)
+
+                // Rotate bodyYaw while seated: must not spin while seated.
+                val targetYaw = (Math.PI / 2.0).toFloat()
+                sendUpdate(0L, targetYaw)
+                val spunWhileSeated = awaitAvatar(timeoutMs = 250L) {
+                    it.parentId == 10L && abs(Messages.wrapAngle(yawOf(it.rotation))) > 0.05f
+                }
+                assertFalse(
+                    "Seated avatar must not spin before forced stand-up",
+                    spunWhileSeated != null &&
+                        spunWhileSeated.parentId == 10L &&
+                        abs(Messages.wrapAngle(yawOf(spunWhileSeated.rotation))) > 0.05f,
+                )
+
+                // Remove the seat prim to trigger forced stand-up in replaceSceneObjects.
+                server.replaceSceneObjects(emptyList())
+                val stood = requireNotNull(awaitAvatar { it.parentId == 0L })
+                assertEquals(0L, stood.parentId)
+                assertEquals(
+                    "Forced stand-up on seat removal must apply deferred seated yaw",
+                    targetYaw,
+                    yawOf(stood.rotation),
+                    0.05f,
+                )
+
+                // Walk forward with the exact same targetYaw: must walk along +Y without another turn.
+                sendUpdate(app.linkpoint.core.net.AgentControl.AT_POS, targetYaw)
+                val walked = requireNotNull(awaitAvatar { it.parentId == 0L && it.position.y > stood.position.y + 0.35f })
+                assertTrue(
+                    "Expected forward walk along +Y after forced stand-up, got delta=(${walked.position.x - stood.position.x}, ${walked.position.y - stood.position.y})",
+                    walked.position.y > stood.position.y + 0.35f,
+                )
+                assertEquals(stood.position.x, walked.position.x, 0.1f)
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun constantYawTurnLeftRetainsIntegratedYawAcrossSitAndStandUp() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-turn-left-sit-stand").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Turn Sit", "local", deviceId = "turn-sit-stand"))
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val remote = InetSocketAddress(login.simIp, login.simPort)
+            var seq = 0
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 100
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
+
+                fun sendMsg(msg: Outgoing) {
+                    val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(++seq, flags, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, remote))
+                }
+
+                fun sendUpdate(controlFlags: Long, bodyYaw: Float) {
+                    sendMsg(
+                        Messages.agentUpdate(
+                            agentId = aid,
+                            sessionId = sid,
+                            cameraX = LocalGridServer.SPAWN_X,
+                            cameraY = LocalGridServer.SPAWN_Y,
+                            cameraZ = LocalGridServer.SPAWN_Z,
+                            controlFlags = controlFlags,
+                            bodyYaw = bodyYaw,
+                        ),
+                    )
+                }
+
+                fun decodeAvatar(packetBody: ByteArray) = ObjectDecoder.decode(Msg.ObjectUpdate, packetBody)
+                    .filterIsInstance<ObjectChange.Full>()
+                    .map { it.obj }
+                    .firstOrNull { it.fullId == aid }
+
+                fun decodeAnimations(packetBody: ByteArray): List<UUID>? {
+                    val r = app.linkpoint.core.net.WireReader(packetBody)
+                    if (r.uuid() != aid) return null
+                    val count = r.u8()
+                    return List(count) {
+                        val animId = r.uuid()
+                        r.s32()
+                        animId
+                    }
+                }
+
+                fun yawOf(rot: Quat): Float = Messages.wrapAngle(2f * atan2(rot.z, rot.w))
+
+                fun awaitAvatar(
+                    timeoutMs: Long = 2_500L,
+                    predicate: (app.linkpoint.core.scene.SimObject) -> Boolean,
+                ): app.linkpoint.core.scene.SimObject? {
+                    val buf = ByteArray(65_507)
+                    val deadline = System.currentTimeMillis() + timeoutMs
+                    var last: app.linkpoint.core.scene.SimObject? = null
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            socket.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.ObjectUpdate) {
+                                val obj = decodeAvatar(p.body)
+                                if (obj != null) {
+                                    last = obj
+                                    if (predicate(obj)) return obj
+                                }
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {
+                        }
+                    }
+                    return last
+                }
+
+                fun awaitAnimation(timeoutMs: Long = 2_500L, predicate: (List<UUID>) -> Boolean): Boolean {
+                    val buf = ByteArray(65_507)
+                    val deadline = System.currentTimeMillis() + timeoutMs
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            socket.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.AvatarAnimation) {
+                                val anims = decodeAnimations(p.body)
+                                if (anims != null && predicate(anims)) return true
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {
+                        }
+                    }
+                    return false
+                }
+
+                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+                assertTrue("Peer should receive spawn ObjectUpdate", awaitAvatar { it.parentId == 0L } != null)
+
+                // Turn left with constant bodyYaw = 0f, then stop and capture integrated yaw.
+                sendUpdate(app.linkpoint.core.net.AgentControl.TURN_LEFT, 0f)
+                assertTrue("Expected integrated yaw > 0.25 rad", awaitAvatar { yawOf(it.rotation) > 0.25f } != null)
+                sendUpdate(0L, 0f)
+                val stopped = requireNotNull(awaitAvatar { abs(it.angularVelocity.z) < 1e-3f })
+                val integratedYaw = yawOf(stopped.rotation)
+                assertTrue("Expected non-zero integrated yaw, got $integratedYaw", integratedYaw > 0.25f)
+
+                // Sit on ground, send constant bodyYaw = 0f while seated, then stand up.
+                sendUpdate(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND, 0f)
+                assertTrue("Avatar should enter ground sit", awaitAnimation { AvatarAnimations.isGroundSitting(it) })
+                sendUpdate(0L, 0f)
+                sendUpdate(app.linkpoint.core.net.AgentControl.STAND_UP, 0f)
+                assertTrue("Avatar should leave ground sit", awaitAnimation { !AvatarAnimations.isGroundSitting(it) })
+
+                // Walk forward with constant bodyYaw = 0f: integrated yaw must remain intact instead of snapping to 0f.
+                sendUpdate(app.linkpoint.core.net.AgentControl.AT_POS, 0f)
+                val afterWalk = requireNotNull(awaitAvatar { it.velocity.x != 0f || it.velocity.y != 0f })
+                assertEquals(
+                    "Constant-yaw TURN_LEFT client must retain integrated yaw across sit and stand-up",
+                    integratedYaw,
+                    yawOf(afterWalk.rotation),
+                    0.05f,
+                )
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
     }
 }

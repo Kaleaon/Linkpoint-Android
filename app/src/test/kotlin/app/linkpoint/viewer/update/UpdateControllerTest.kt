@@ -335,6 +335,30 @@ class UpdateControllerTest {
     }
 
     @Test
+    fun `deferred tag is readable after dismiss and installDeferred launches after restart`() {
+        val controller = buildController(appInForeground = MutableStateFlow(false))
+        val release = sampleRelease("v2.0.0.254")
+        controller.downloadAndInstall(release)
+        val apk = (controller.state.value as UpdateUiState.ReadyToInstall).apk
+        controller.dismiss()
+        assertEquals(release.tag, controller.deferredInstallTag())
+
+        // Process restart: fresh controller, same prefs; the login row tap
+        // restores (signer re-verified) and launches without re-download.
+        val launched = mutableListOf<File>()
+        val relaunched = buildController(
+            appInForeground = MutableStateFlow(true),
+            launchedApks = launched,
+        )
+        assertEquals(release.tag, relaunched.deferredInstallTag())
+        relaunched.installDeferred()
+        assertEquals(listOf(apk), launched)
+        assertEquals(UpdateUiState.Idle, relaunched.state.value)
+        assertEquals("", prefs.updateDeferredInstall)
+        assertNull(relaunched.deferredInstallTag())
+    }
+
+    @Test
     fun `deferred install for a skipped tag clears itself and its APK on restore`() {
         val controller = buildController(appInForeground = MutableStateFlow(false))
         val release = sampleRelease("v2.0.0.253")

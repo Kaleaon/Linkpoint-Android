@@ -477,8 +477,13 @@
     <string name="hud_layout_edit_2d_banner_title">2D HUD 레이아웃 편집 중</string>
     <string name="hud_layout_edit_2d_button">2D HUD 레이아웃 편집</string>
     <string name="hud_layout_edit_2d_handle_cd">%1$s 드래그 핸들 (격자 열 %2$d, 행 %3$d)</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">%1$s을(를) 더 이상 아래로 이동할 수 없습니다</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">%1$s을(를) 더 이상 왼쪽으로 이동할 수 없습니다</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">%1$s을(를) 더 이상 오른쪽으로 이동할 수 없습니다</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">%1$s을(를) 더 이상 위로 이동할 수 없습니다</string>
     <string name="hud_layout_edit_2d_nudge_down">%1$s을(를) 격자 한 칸 아래로 이동</string>
     <string name="hud_layout_edit_2d_nudge_left">%1$s을(를) 격자 한 칸 왼쪽으로 이동</string>
+    <string name="hud_layout_edit_2d_nudge_moved">%1$s을(를) 그리드 열 %2$d, 행 %3$d(으)로 이동했습니다</string>
     <string name="hud_layout_edit_2d_nudge_right">%1$s을(를) 격자 한 칸 오른쪽으로 이동</string>
     <string name="hud_layout_edit_2d_nudge_up">%1$s을(를) 격자 한 칸 위로 이동</string>
     <string name="hud_layout_edit_2d_reset_button">%1$s 위치 초기화</string>
@@ -486,6 +491,7 @@
     <string name="hud_layout_edit_2d_reset_undo">%1$s 2D HUD 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_global_scale_label">전체 HUD 배율</string>
     <string name="hud_layout_global_scale_summary">개별 HUD 핀치 확대/축소와 함께 착용 중인 모든 HUD 오버레이에 적용됩니다.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">한 손 모드가 활성화된 동안 저장된 세로 사용자 지정 위치는 일시 중지되며, 끄면 복원됩니다.</string>
     <string name="hud_layout_one_handed_label">한 손 엄지 아크</string>
     <string name="hud_layout_one_handed_left">왼손 엄지</string>
     <string name="hud_layout_one_handed_off">끄기</string>
@@ -4376,6 +4382,10 @@
     <string name="world_quick_prefs_audio_section">오디오 및 차임</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI 효과음</string>
     <string name="world_quick_prefs_audio_world">월드</string>
+    <string name="world_quick_prefs_avatar_group_titles">그룹 칭호</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">잠시 표시</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">끄기</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">켜기</string>
     <string name="world_quick_prefs_avatar_nameplates">아바타 이름표</string>
     <string name="world_quick_prefs_ban_lines_collision">충돌 시</string>
     <string name="world_quick_prefs_ban_lines_hide">숨기기</string>
