@@ -52,11 +52,13 @@ internal fun resolvePipBoyRadialPieSliceColors(
     textFloor: Double,
     chromeFloor: Double,
     stateTokens: ThemedControlStateTokens,
+    highContrast: Boolean = look.highContrast,
 ): RadialPieSliceColors {
     val pipBoyTokens = resolvePipBoyRuntimeContrastTokens(
         colorScheme = colorScheme,
         isLight = extra.isLight,
-        trackOutline = extra.trackFill,
+        trackOutline = extra.trackOutline,
+        highContrast = highContrast,
     )
     val inactiveFill = colorScheme.hudOverlaySurface(look)
     val activeFill = colorScheme.primaryContainer

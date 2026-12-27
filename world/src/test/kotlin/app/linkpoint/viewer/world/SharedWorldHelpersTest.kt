@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RayTestableEntity
 import app.linkpoint.core.diagnostics.SceneObjectCategory
@@ -41,36 +42,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 class SharedWorldHelpersTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(File(relativePath), File("app/$relativePath"))
-        val file = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$relativePath not found; tried: ${candidates.joinToString()}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     private fun sampleMeshFace(rigged: Boolean = false): MeshFace {
         val pos = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f)
@@ -1546,10 +1524,10 @@ class SharedWorldHelpersTest {
 
     @Test
     fun `both renderers delegate all seven helpers to shared modules without picking drift`() {
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val hudControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt")
-        val pickingSupport = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedWorldPickingSupport.kt")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles") + "\n" + filament
+        val hudControls = loadPackage("world", "app.linkpoint.viewer.world.shared")
+        val pickingSupport = loadPackage("world", "app.linkpoint.viewer.world.shared", "SharedWorldPickingSupport")
 
         assertTrue("SharedHudControlCoordinator must use SharedWornHudTracker", hudControls.contains("SharedWornHudTracker("))
 
@@ -1572,11 +1550,11 @@ class SharedWorldHelpersTest {
         val allSurfaceRenderers = listOf(
             "WorldRenderer" to filament,
             "GlesWorldRenderer" to gles,
-            "PlanetRenderer" to readAppSource("src/main/kotlin/app/linkpoint/viewer/world/PlanetRenderer.kt"),
-            "GlesPlanetRenderer" to readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPlanetRenderer.kt"),
-            "OfflineDressingRoomRenderer" to readAppSource("src/main/kotlin/app/linkpoint/viewer/world/OfflineDressingRoomRenderer.kt"),
-            "OfflineBuildStudioRenderer" to readAppSource("src/main/kotlin/app/linkpoint/viewer/world/OfflineBuildStudioRenderer.kt"),
-            "ArSpatialInspectorRenderer" to readAppSource("src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt"),
+            "PlanetRenderer" to loadPackage("world", "app.linkpoint.viewer.world"),
+            "GlesPlanetRenderer" to loadPackage("world", "app.linkpoint.viewer.world.gles"),
+            "OfflineDressingRoomRenderer" to loadPackage("world", "app.linkpoint.viewer.world"),
+            "OfflineBuildStudioRenderer" to loadPackage("world", "app.linkpoint.viewer.world"),
+            "ArSpatialInspectorRenderer" to loadPackage("world", "app.linkpoint.viewer.world"),
         )
         val requiredPacingTokens = listOf(
             "SharedSurfaceFrameRateApplier(" to "SharedSurfaceFrameRateApplier",

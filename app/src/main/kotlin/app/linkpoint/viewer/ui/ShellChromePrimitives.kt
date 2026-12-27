@@ -99,9 +99,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -211,7 +208,7 @@ internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 
 private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
-private val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
+internal val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
 
 /**
  * Measured chrome insets for floating overlay shells (such as [LiquidGlassShell] and the floating
@@ -391,6 +388,54 @@ internal fun rememberWindowHeightDp(): Dp {
 internal fun rememberCompactNavBarAvailableWidthDp(
     viewportWidthDp: Dp = rememberWindowWidthDp(),
 ): Dp = rememberBookLeadingPaneWidthDp(viewportWidthDp = viewportWidthDp) ?: viewportWidthDp
+
+/**
+ * Resolves the [WindowInsetsSides] globally covered by floating overlay chrome so destination
+ * content does not double-count safe-area insets already included in [LocalShellOverlayInsets].
+ *
+ * When floating top or bottom chrome is clamped strictly to the leading book pane
+ * ([topCoversLeadingPaneOnly] / [bottomCoversLeadingPaneOnly]), `Top` and `Bottom` are excluded
+ * from global consumption so trailing-pane content retains status-bar, cutout, and gesture-bar
+ * insets while leading-pane split hosts still consume covered edges locally.
+ */
+internal fun resolveFloatingChromeCoveredSafeAreaSides(
+    hasTopOverlayInset: Boolean = false,
+    hasBottomOverlayInset: Boolean = false,
+    hasStartOverlayInset: Boolean = false,
+    topCoversLeadingPaneOnly: Boolean = false,
+    bottomCoversLeadingPaneOnly: Boolean = false,
+): WindowInsetsSides? {
+    var sides: WindowInsetsSides? = null
+    if (hasTopOverlayInset && !topCoversLeadingPaneOnly) {
+        sides = sides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+    }
+    if (hasBottomOverlayInset && !bottomCoversLeadingPaneOnly) {
+        sides = sides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+    }
+    if (hasStartOverlayInset) {
+        sides = sides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+    }
+    return sides
+}
+
+/**
+ * Resolves the maximum width in [Dp] available to top canopy chrome inside the leading BOOK pane.
+ *
+ * Returns `null` when [bookLeadingPaneWidthDp] is `null` (not in BOOK posture with valid split
+ * geometry). When [useStartRail] is `true`, subtracts [startRailWidthDp] (and any outer
+ * [horizontalPadding]) so the canopy fits strictly between the start rail and the vertical hinge.
+ */
+internal fun resolveBookLeadingPaneCanopyMaxWidth(
+    bookLeadingPaneWidthDp: Dp?,
+    useStartRail: Boolean,
+    startRailWidthDp: Dp = 0.dp,
+    horizontalPadding: Dp = 0.dp,
+): Dp? {
+    if (bookLeadingPaneWidthDp == null) return null
+    val occupiedStartWidth = if (useStartRail) startRailWidthDp.coerceAtLeast(0.dp) else 0.dp
+    return (bookLeadingPaneWidthDp - occupiedStartWidth - horizontalPadding.coerceAtLeast(0.dp))
+        .coerceAtLeast(0.dp)
+}
 
 @Composable
 internal fun rememberShouldScrollCompactNavBar(
@@ -578,27 +623,14 @@ internal fun AdaptiveCompactNavBar(
     overflowChevronTint: Color = Color.Unspecified,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
+    val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    val startPaddingPx = with(density) { contentPadding.calculateStartPadding(layoutDirection).roundToPx() }
-    val endPaddingPx = with(density) { contentPadding.calculateEndPadding(layoutDirection).roundToPx() }
-    var selectedBoundsPx by remember { mutableStateOf<IntRange?>(null) }
-    var hasCompletedInitialScrollSnap by remember { mutableStateOf(false) }
-    LaunchedEffect(isScrollable) {
-        if (!isScrollable) {
-            hasCompletedInitialScrollSnap = false
-            selectedBoundsPx = null
-        }
-    }
-    AdaptiveCompactNavBarInitialScrollSnapEffect(
+    val initialScrollSnap = rememberAdaptiveCompactNavBarInitialScrollSnap(
         isScrollable = isScrollable,
-        hasCompletedInitialScrollSnap = hasCompletedInitialScrollSnap,
-        selectedBoundsPx = selectedBoundsPx,
+        contentPadding = contentPadding,
         scrollState = scrollState,
-        onSnapComplete = { hasCompletedInitialScrollSnap = true },
     )
     val showStartOverflow by remember(scrollState, isScrollable) {
         derivedStateOf { isScrollable && scrollState.canScrollBackward }
@@ -655,26 +687,13 @@ internal fun AdaptiveCompactNavBar(
                 ): Modifier {
                     val bringIntoViewRequester = remember { BringIntoViewRequester() }
                     LaunchedEffect(selected, isScrollable) {
-                        if (isScrollable && selected && hasCompletedInitialScrollSnap) {
+                        if (isScrollable && selected && initialScrollSnap.hasCompletedInitialScrollSnap) {
                             bringIntoViewRequester.bringIntoView()
                         }
                     }
                     return if (isScrollable) {
                         defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(
-                                if (selected) {
-                                    Modifier.onPlaced { coordinates ->
-                                        selectedBoundsPx = computeAdaptiveNavSelectedBoundsPx(
-                                            coordinates = coordinates,
-                                            layoutDirection = layoutDirection,
-                                            startPaddingPx = startPaddingPx,
-                                            endPaddingPx = endPaddingPx,
-                                        )
-                                    }
-                                } else {
-                                    Modifier
-                                },
-                            )
+                            .then(initialScrollSnap.trackSelected(selected))
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -690,7 +709,7 @@ internal fun AdaptiveCompactNavBar(
             }
             CompositionLocalProvider(
                 LocalCompactNavBarScrollable provides isScrollable,
-                LocalCompactNavBarAvailableWidth provides availableWidthDp,
+                LocalCompactNavBarAvailableWidth provides resolvedAvailableWidthDp,
             ) {
                 navScope.content()
             }
@@ -742,27 +761,14 @@ internal fun <T> AdaptiveCompactNavBar(
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
+    val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    val startPaddingPx = with(density) { contentPadding.calculateStartPadding(layoutDirection).roundToPx() }
-    val endPaddingPx = with(density) { contentPadding.calculateEndPadding(layoutDirection).roundToPx() }
-    var selectedBoundsPx by remember { mutableStateOf<IntRange?>(null) }
-    var hasCompletedInitialScrollSnap by remember { mutableStateOf(false) }
-    LaunchedEffect(isScrollable) {
-        if (!isScrollable) {
-            hasCompletedInitialScrollSnap = false
-            selectedBoundsPx = null
-        }
-    }
-    AdaptiveCompactNavBarInitialScrollSnapEffect(
+    val initialScrollSnap = rememberAdaptiveCompactNavBarInitialScrollSnap(
         isScrollable = isScrollable,
-        hasCompletedInitialScrollSnap = hasCompletedInitialScrollSnap,
-        selectedBoundsPx = selectedBoundsPx,
+        contentPadding = contentPadding,
         scrollState = scrollState,
-        onSnapComplete = { hasCompletedInitialScrollSnap = true },
     )
     val showStartOverflow by remember(scrollState, isScrollable) {
         derivedStateOf { isScrollable && scrollState.canScrollBackward }
@@ -810,34 +816,21 @@ internal fun <T> AdaptiveCompactNavBar(
         ) {
             CompositionLocalProvider(
                 LocalCompactNavBarScrollable provides isScrollable,
-                LocalCompactNavBarAvailableWidth provides availableWidthDp,
+                LocalCompactNavBarAvailableWidth provides resolvedAvailableWidthDp,
             ) {
                 leadingContent?.invoke(this)
                 items.forEach { item ->
                     val isSelected = item == selectedItem
                     val bringIntoViewRequester = remember { BringIntoViewRequester() }
                     LaunchedEffect(isSelected, isScrollable) {
-                        if (isScrollable && isSelected && hasCompletedInitialScrollSnap) {
+                        if (isScrollable && isSelected && initialScrollSnap.hasCompletedInitialScrollSnap) {
                             bringIntoViewRequester.bringIntoView()
                         }
                     }
                     val baseSlotModifier = if (isScrollable) {
                         Modifier
                             .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(
-                                if (isSelected) {
-                                    Modifier.onPlaced { coordinates ->
-                                        selectedBoundsPx = computeAdaptiveNavSelectedBoundsPx(
-                                            coordinates = coordinates,
-                                            layoutDirection = layoutDirection,
-                                            startPaddingPx = startPaddingPx,
-                                            endPaddingPx = endPaddingPx,
-                                        )
-                                    }
-                                } else {
-                                    Modifier
-                                },
-                            )
+                            .then(initialScrollSnap.trackSelected(isSelected))
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -872,109 +865,6 @@ internal fun <T> AdaptiveCompactNavBar(
             )
         }
     }
-}
-
-private fun computeAdaptiveNavSelectedBoundsPx(
-    coordinates: LayoutCoordinates,
-    layoutDirection: LayoutDirection,
-    startPaddingPx: Int,
-    endPaddingPx: Int,
-): IntRange {
-    val parentWidth = coordinates.parentLayoutCoordinates?.size?.width ?: 0
-    val posX = coordinates.positionInParent().x
-    val itemWidth = coordinates.size.width
-    val itemStartFromStartEdge = if (layoutDirection == LayoutDirection.Rtl && parentWidth > 0) {
-        (parentWidth - (posX + itemWidth)).roundToInt()
-    } else {
-        posX.roundToInt()
-    }
-    val boundsStart = itemStartFromStartEdge.coerceAtLeast(0)
-    val boundsEnd = (startPaddingPx + itemStartFromStartEdge + itemWidth + endPaddingPx).coerceAtLeast(boundsStart)
-    return boundsStart..boundsEnd
-}
-
-@Composable
-private fun AdaptiveCompactNavBarInitialScrollSnapEffect(
-    isScrollable: Boolean,
-    hasCompletedInitialScrollSnap: Boolean,
-    selectedBoundsPx: IntRange?,
-    scrollState: ScrollState,
-    onSnapComplete: () -> Unit,
-) {
-    val observedScrollValue = if (hasCompletedInitialScrollSnap) 0 else scrollState.value
-    LaunchedEffect(
-        isScrollable,
-        hasCompletedInitialScrollSnap,
-        selectedBoundsPx,
-        scrollState.viewportSize,
-        scrollState.maxValue,
-        observedScrollValue,
-    ) {
-        if (!isScrollable || hasCompletedInitialScrollSnap) return@LaunchedEffect
-        val bounds = selectedBoundsPx ?: return@LaunchedEffect
-        val viewport = scrollState.viewportSize
-        if (viewport <= 0) return@LaunchedEffect
-        val maxScroll = scrollState.maxValue
-        val current = scrollState.value
-        val target = when {
-            bounds.last - bounds.first >= viewport -> bounds.first.coerceIn(0, maxScroll)
-            bounds.first < current -> bounds.first.coerceIn(0, maxScroll)
-            bounds.last > current + viewport -> (bounds.last - viewport).coerceIn(0, maxScroll)
-            else -> current
-        }
-        if (target != current) {
-            val _ = scrollState.scrollTo(target)
-        } else {
-            onSnapComplete()
-        }
-    }
-}
-
-private fun Modifier.adaptiveNavBarEdgeFadeMaskModifier(
-    useEdgeFadeMask: Boolean,
-    showStart: Boolean,
-    showEnd: Boolean,
-    maskColor: Color,
-    fadeWidth: Dp,
-): Modifier {
-    if (!useEdgeFadeMask || (!showStart && !showEnd)) return this
-    val maskOpaqueColor = maskColor.copy(alpha = 1f)
-    return this
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            val fadeWidthPx = fadeWidth.toPx().coerceAtMost(size.width * 0.45f)
-            if (fadeWidthPx > 0f) {
-                val isRtl = layoutDirection == LayoutDirection.Rtl
-                val fadeLeft = if (isRtl) showEnd else showStart
-                val fadeRight = if (isRtl) showStart else showEnd
-                if (fadeLeft) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, maskOpaqueColor),
-                            startX = 0f,
-                            endX = fadeWidthPx,
-                        ),
-                        topLeft = Offset.Zero,
-                        size = Size(fadeWidthPx, size.height),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-                if (fadeRight) {
-                    val rightStartX = (size.width - fadeWidthPx).coerceAtLeast(0f)
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(maskOpaqueColor, Color.Transparent),
-                            startX = rightStartX,
-                            endX = size.width,
-                        ),
-                        topLeft = Offset(rightStartX, 0f),
-                        size = Size(size.width - rightStartX, size.height),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-            }
-        }
 }
 
 /**
@@ -1031,7 +921,6 @@ internal fun FocusableHorizontalStrip(
 }
 
 private val ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH: Dp = 22.dp
-private val ADAPTIVE_NAV_OVERFLOW_EDGE_FADE_WIDTH: Dp = 12.dp
 
 /**
  * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) tint for [AdaptiveCompactNavBar] overflow
@@ -1452,6 +1341,35 @@ internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCom
         posture = posture,
     )
 }
+
+/**
+ * Resolves whether a shell header should collapse to a single line to preserve viewport height.
+ *
+ * Collapses when [compactPolicy] requests compact-height single-line collapse, when [fontScale]
+ * reaches or exceeds [COMPACT_FONT_SCALE_BREAKPOINT] (`1.5f`), or when [isUltraCompactWidth] is
+ * `true`.
+ */
+internal fun shouldCollapseShellHeader(
+    compactPolicy: ShellCompactHeightPolicy,
+    fontScale: Float,
+    isUltraCompactWidth: Boolean,
+): Boolean = compactPolicy.collapseHeaderToSingleLine ||
+    fontScale >= COMPACT_FONT_SCALE_BREAKPOINT ||
+    isUltraCompactWidth
+
+/**
+ * Composable wrapper around [shouldCollapseShellHeader] reading [currentEffectiveFontScale] and
+ * [ShellChromeState.isUltraCompactWidth] so shells share one single-line header collapse policy.
+ */
+@Composable
+internal fun rememberShouldCollapseShellHeader(
+    compactPolicy: ShellCompactHeightPolicy,
+    state: ShellChromeState,
+): Boolean = shouldCollapseShellHeader(
+    compactPolicy = compactPolicy,
+    fontScale = currentEffectiveFontScale(),
+    isUltraCompactWidth = state.isUltraCompactWidth,
+)
 
 /**
  * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
@@ -2321,6 +2239,26 @@ internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(W
 internal fun Modifier.safeBookLeadingBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
 
 /**
+ * Returns the horizontal safe-area chrome inset width in dp matching [safeBottomBarPadding]
+ * ([WindowInsetsSides.Horizontal]) or [safeBookLeadingBottomBarPadding]
+ * ([WindowInsetsSides.Start] when [bookLeadingPaneOnly] is true).
+ */
+@Composable
+internal fun rememberSafeAreaChromeHorizontalInsetWidthDp(
+    bookLeadingPaneOnly: Boolean = false,
+): Dp {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val sides = if (bookLeadingPaneOnly) WindowInsetsSides.Start else WindowInsetsSides.Horizontal
+    val insets = safeAreaChromeInsets().only(sides)
+    return with(density) {
+        (insets.getLeft(this, layoutDirection) + insets.getRight(this, layoutDirection))
+            .coerceAtLeast(0)
+            .toDp()
+    }
+}
+
+/**
  * Bottom-bar and IME safe-area inset modifier covering bottom and horizontal edges
  * (navigation bar, bottom/side display cutouts, and the soft keyboard).
  *
@@ -2499,11 +2437,20 @@ internal fun ShellBottomBarContainer(
     clampToBookLeadingPane: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val windowWidthDp = rememberWindowWidthDp()
     val bookLeadingPaneWidthDp = if (clampToBookLeadingPane) {
-        rememberBookLeadingPaneWidthDp(viewportWidthDp = rememberWindowWidthDp())
+        rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
     } else {
         null
     }
+    val horizontalInsetWidthDp = if (applySystemBarPadding) {
+        rememberSafeAreaChromeHorizontalInsetWidthDp(
+            bookLeadingPaneOnly = bookLeadingPaneWidthDp != null,
+        )
+    } else {
+        0.dp
+    }
+    val availableWidthDp = ((bookLeadingPaneWidthDp ?: windowWidthDp) - horizontalInsetWidthDp).coerceAtLeast(0.dp)
     val surfaceContent: @Composable () -> Unit = {
         DecoratedChromeSurface(
             color = color,
@@ -2544,8 +2491,13 @@ internal fun ShellBottomBarContainer(
                     .then(modifier),
                 verticalArrangement = verticalArrangement,
                 horizontalAlignment = horizontalAlignment,
-                content = content,
-            )
+            ) {
+                CompositionLocalProvider(
+                    LocalCompactNavBarAvailableWidth provides availableWidthDp,
+                ) {
+                    content()
+                }
+            }
         }
     }
     if (bookLeadingPaneWidthDp != null) {
@@ -3837,15 +3789,24 @@ internal fun ShellTitleHeading(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     textAlign: TextAlign? = null,
+    contentDescription: String? = null,
     semanticText: String? = null,
 ) {
     val headingModifier = if (semanticText != null) {
         modifier.clearAndSetSemantics {
             heading()
             this.text = AnnotatedString(semanticText)
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
         }
     } else {
-        modifier.semantics { heading() }
+        modifier.semantics {
+            heading()
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
+        }
     }
     Text(
         text = text,

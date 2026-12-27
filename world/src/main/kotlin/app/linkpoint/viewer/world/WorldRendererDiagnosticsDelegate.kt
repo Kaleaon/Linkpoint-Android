@@ -25,7 +25,10 @@ internal class WorldRendererDiagnosticsDelegate(
             if (destroyed) {
                 return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
             }
-            val gpuMem = computeGpuMemoryBreakdown(app.linkpoint.viewer.world.shared.GpuMemoryBreakdown())
+            val gpuMem = computeGpuMemoryBreakdown(
+                out = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown(),
+                includeShadowAndPassBuffers = false,
+            )
             return app.linkpoint.viewer.RendererMemoryResidency(
                 gpuTextureBytes = gpuMem.textureBytes,
                 gpuGeometryBytes = gpuMem.geometryBytes,
@@ -165,6 +168,7 @@ internal class WorldRendererDiagnosticsDelegate(
                         projectorShadowAvatarMoved = false
                         projectorShadowPass.releaseTargets()
                     },
+                    unbindAndReleaseProjectorGoboAtlas = { unbindAndReleaseProjectorGoboAtlas() },
                     unbindAndReleaseRefraction = ::releaseRefractionTargets,
                     unbindAndReleaseSceneDepth = ::releaseSceneDepthTarget,
                     unbindPlanarMirror = {

@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -85,6 +86,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -513,82 +516,29 @@ fun AppearanceBottomSheet(
                     }
                 }
                 val isCompactStudioViewport = rememberIsCompactViewport()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = sheetPad)
-                        .selectableGroup(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (tab in ThemeStudioTab.entries) {
-                        val selected = activeTab == tab
-                        val tabColor = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        val density = LocalDensity.current
-                        val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-                        val compactTabLayout = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 360.dp
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioSelectable(
-                                    selected = selected,
-                                    role = Role.Tab,
-                                    sound = UiInteractionSound.TAB_SWITCH,
-                                    onClick = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        activeTab = tab
-                                    },
-                                )
-                                .testTag(tab.tag),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    vertical = 8.dp,
-                                    horizontal = if (compactTabLayout) 2.dp else 4.dp,
-                                ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(
-                                    if (compactTabLayout) 2.dp else LocalLinkpointLook.current.densityTokens.compactSpacing,
-                                ),
-                            ) {
-                                if (!compactTabLayout && !isCompactStudioViewport) {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = null,
-                                        tint = tabColor,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(tab.labelRes),
-                                    style = if (compactTabLayout) {
-                                        MaterialTheme.typography.labelSmall
-                                    } else {
-                                        MaterialTheme.typography.labelLarge
-                                    },
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = tabColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.dp)
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    ),
-                            )
-                        }
-                    }
-                }
+                val density = LocalDensity.current
+                val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+                val compactTabLayout = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 360.dp
+                ThemedSegmentedSelector(
+                    options = ThemeStudioTab.entries.map { tab ->
+                        ThemedSegmentedOption(
+                            value = tab,
+                            label = stringResource(tab.labelRes),
+                            icon = if (!compactTabLayout && !isCompactStudioViewport) tab.icon else null,
+                            testTag = tab.tag,
+                        )
+                    },
+                    selectedValue = activeTab,
+                    onSelect = { tab ->
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        activeTab = tab
+                    },
+                    modifier = Modifier.padding(horizontal = sheetPad),
+                    role = Role.Tab,
+                    fillMaxWidth = true,
+                    compact = true,
+                    hapticEffect = null,
+                )
                 ThemedHorizontalDivider()
 
                 when (activeTab) {
@@ -1514,6 +1464,7 @@ internal fun LiveDesignPreviewCard(
                                                     MacAquaTrafficLights()
                                                 }
                                                 val useBracketedTitle = isPipBoy || chrome == NavChrome.BOTTOM_TERMINAL
+                                                val rawPreviewTitle = "$activeLayoutName · $activePaletteName"
                                                 val titleStyle = previewCardTitleStyle(
                                                     useEditorialInkRules = useEditorialInkRules,
                                                     activeLayout = activeLayout,
@@ -1521,7 +1472,7 @@ internal fun LiveDesignPreviewCard(
                                                 )
                                                 Text(
                                                     text = SettingsThemeStyle.formatTitle(
-                                                        if (useBracketedTitle) "[ $activeLayoutName · $activePaletteName ]" else "$activeLayoutName · $activePaletteName",
+                                                        if (useBracketedTitle) "[ $rawPreviewTitle ]" else rawPreviewTitle,
                                                         activeLayout,
                                                     ),
                                                     style = titleStyle,
@@ -1535,6 +1486,13 @@ internal fun LiveDesignPreviewCard(
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier
                                                         .weight(1f)
+                                                        .then(
+                                                            if (useBracketedTitle) {
+                                                                Modifier.semantics { contentDescription = rawPreviewTitle }
+                                                            } else {
+                                                                Modifier
+                                                            },
+                                                        )
                                                         .testTag("appearance_live_preview_title"),
                                                 )
                                             }
