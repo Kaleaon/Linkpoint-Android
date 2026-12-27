@@ -40,7 +40,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.input.WorldInput
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -530,7 +530,7 @@ internal fun BuildStudioPbrSection(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
+                        .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
                         .testTag("build_pbr_base_uuid"),
                 )
             }
@@ -850,7 +850,7 @@ private fun PbrTextureSlotRow(
     value: String,
     onValueChange: (String) -> Unit,
     enabled: Boolean,
-    worldInput: WorldInput?,
+    worldInput: WorldInputController?,
     assetDisplayNames: Map<UUID, String>,
     onBrowse: (onPickedName: (String) -> Unit) -> Unit,
     onApply: () -> Unit,
