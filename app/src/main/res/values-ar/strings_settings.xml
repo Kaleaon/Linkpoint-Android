@@ -745,6 +745,7 @@
     <string name="settings_auto_replace_new_list">قائمة جديدة</string>
     <string name="settings_auto_replace_new_list_dialog_title">قائمة استبدال جديدة</string>
     <string name="settings_auto_replace_no_entries">لا توجد إدخالات بعد. اضغط على إضافة إدخال لإنشاء استبدال كلمة.</string>
+    <string name="settings_auto_replace_no_entries_title">لا توجد إدخالات استبدال</string>
     <string name="settings_auto_replace_no_lists">لا توجد قوائم استبدال مكونة. اضغط على قائمة جديدة أو استيراد القائمة لإضافة واحدة.</string>
     <string name="settings_auto_replace_replacement_empty_error">لا يمكن أن يكون نص الاستبدال فارغًا.</string>
     <string name="settings_auto_replace_replacement_label">الاستبدال</string>
@@ -2459,6 +2460,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">يحدّث أحجام التصادم للشبكة المتلائمة محلياً ويزامن VisualParams مع الشبكة</string>
     <string name="settings_outfits_appearance_loading_wearable">التحمل قابل للارتداء</string>
     <string name="settings_outfits_appearance_no_inventory_textures">لم يتم تحميل أي خامات في المخزون بعد. افتح مجلد الخامات أو الصق معرّف UUID للخامة أدناه.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">لم يتم تحميل أي خامات</string>
     <string name="settings_outfits_appearance_no_modify_hint">بند عدم تعديل - استخدام نظام \" انقذوا \" كنسخة</string>
     <string name="settings_outfits_appearance_outfits">الأزياء</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">ارتداد البطن</string>
@@ -2524,6 +2526,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">تعذر حفظ شكل الجسم.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">البحث الواضح</string>
     <string name="settings_outfits_appearance_shape_search_empty">لا توجد منزلقات شكل تطابق \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">لا توجد أشرطة تمرير مطابقة</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="zero">البحث في %1$d شريط تمرير للشكل…</item>
         <item quantity="one">البحث في شريط تمرير واحد للشكل (%1$d)…</item>
@@ -2784,6 +2787,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">اختيار نسيج الاستبدال</string>
     <string name="settings_parcel_admin_media_width">العرض (px)</string>
     <string name="settings_parcel_admin_no_object_owners">لم يتم الإبلاغ عن أي كائنات على هذه القطعة بعد.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">لا توجد كائنات في القطعة</string>
     <string name="settings_parcel_admin_not_authorized">ليس لديك إذن لتعديل قطعة الأرض هذه.</string>
     <string name="settings_parcel_admin_object_owners_title">مالكو الكائنات</string>
     <string name="settings_parcel_admin_objects_section_title">كائنات القطعة والإرجاع التلقائي</string>
