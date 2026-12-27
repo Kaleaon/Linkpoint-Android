@@ -152,6 +152,9 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.NetworkTransport
+import app.linkpoint.core.net.ProxyConfig
+import app.linkpoint.core.net.ProxyReachabilityTester
+import app.linkpoint.core.net.ProxyTestResult
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AnimFetcher
@@ -374,10 +377,12 @@ import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
+import app.linkpoint.viewer.data.loadProxyConfig
 import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
+import app.linkpoint.viewer.data.saveProxyConfig
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -966,6 +971,20 @@ class ViewerHost(
         )
     }
 
+    private val _proxyConfig = MutableStateFlow(prefs.loadProxyConfig())
+    val proxyConfig: StateFlow<ProxyConfig> = _proxyConfig.asStateFlow()
+
+    fun updateProxyConfig(config: ProxyConfig): ProxyConfig {
+        val saved = prefs.saveProxyConfig(config)
+        _proxyConfig.value = saved
+        evictAllHttpIdleConnections()
+        return saved
+    }
+
+    suspend fun testProxyConfig(config: ProxyConfig): ProxyTestResult = withContext(Dispatchers.IO) {
+        ProxyReachabilityTester.testProxy(config)
+    }
+
     /** Dedicated HTTP client for simulator capability RPCs, login, and legacy materials. */
     val capabilityHttp: Http = httpOverride ?: OkHttpViewerHttp(
         endpointPolicy = endpointPolicy,
@@ -980,6 +999,7 @@ class ViewerHost(
             CAPABILITY_HTTP_MAX_REQUESTS_STANDARD
         },
         connectionPool = sharedHttpConnectionPool,
+        proxyConfigProvider = { _proxyConfig.value },
     )
 
     /** Dedicated HTTP client for `EventQueueGet` 45s long-polls so they never occupy capability slots. */
@@ -988,6 +1008,7 @@ class ViewerHost(
         maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
         maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
         connectionPool = sharedHttpConnectionPool,
+        proxyConfigProvider = { _proxyConfig.value },
     )
 
     /** Dedicated HTTP client for CDN asset streaming (textures, meshes, sculpts, materials, anims, sounds, tiles). */
@@ -1004,6 +1025,7 @@ class ViewerHost(
             ASSET_HTTP_MAX_REQUESTS_STANDARD
         },
         connectionPool = sharedHttpConnectionPool,
+        proxyConfigProvider = { _proxyConfig.value },
     )
 
     private val activeHttpClients: List<Http> = buildList {
@@ -1781,6 +1803,7 @@ class ViewerHost(
 
     val session = ViewerSession(
         capabilityHttp, scope,
+        socks5ProxyProvider = { _proxyConfig.value.activeSocks5UdpProxy() },
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
@@ -12240,7 +12263,11 @@ class ViewerHost(
         return ChatSessionScope.ofOrNull(gridKey = activeChatSessionGridKey(), accountId = activeChatSessionAccountId())
     }
 
-    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(activeDirectReplySessionScope().takeIf { session.state.value == ConnectionState.CONNECTED && session.selfId != null })
+    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(
+        activeDirectReplySessionScope().takeIf {
+            session.state.value == ConnectionState.CONNECTED && session.selfId != null
+        },
+    )
 
     /**
      * Returns `true` if sending an IM to [targetId] / [targetName] is permitted under the active
@@ -16397,7 +16424,10 @@ class ViewerHost(
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo {
         gridLiveInfoFetcherOverride?.let { return it(grid) }
         return withContext(Dispatchers.IO) {
-            val gridHttp: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicyForGrid(grid))
+            val gridHttp: Http = OkHttpViewerHttp(
+                endpointPolicy = endpointPolicyForGrid(grid),
+                proxyConfigProvider = { _proxyConfig.value },
+            )
             GridInfoClient.fetchLiveInfo(gridHttp, grid)
         }
     }
