@@ -35,6 +35,7 @@ from baseline_common import (
     HARDWARE_SOAK_CLASSIFICATION,
     SCHEMA_VERSION,
     build_baseline_provenance,
+    build_baseline_workload_contract,
     extract_provenance_kwargs,
     is_finite_number as _is_finite_number,
     load_baseline as _load_baseline_common,
@@ -42,7 +43,9 @@ from baseline_common import (
     resolve_threshold_defaults,
     run_validate_baseline_cli,
     validate_baseline_header,
+    validate_baseline_workload_contract,
     validate_hardware_soak_fidelity_errors,
+    validate_report_workload_contract,
     validate_utc_timestamp as _validate_utc_timestamp,
     write_baseline_file,
 )
@@ -61,6 +64,12 @@ DIAGNOSTICS_GLOB = "thermal-stability-diagnostics-*.json"
 LIVE_SOAK_REPORT_GLOB = "thermal-live-soak-report-*.json"
 LIVE_SOAK_DIAGNOSTICS_GLOB = "thermal-live-soak-diagnostics-*.json"
 REQUIRED_LIVE_SOAK_MODE = "live_sensor_soak"
+EXPECTED_STABILITY_WORKLOAD_TIER_ID = "teleport-churn"
+EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID = "dense-pbr"
+REQUIRED_BASELINE_WORKLOAD_TIERS = (
+    EXPECTED_STABILITY_WORKLOAD_TIER_ID,
+    EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID,
+)
 HARDWARE_MIN_PHASE_SAMPLE_COUNT = 24
 HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS = 500
 HARDWARE_MIN_PHASE_SAMPLING_WINDOW_MS = (HARDWARE_MIN_PHASE_SAMPLE_COUNT - 1) * HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS
@@ -153,6 +162,11 @@ def validate_baseline_document(
         source=source,
         expected_schema_version=SCHEMA_VERSION,
         require_run_provenance=require_run_provenance,
+    )
+    validate_baseline_workload_contract(
+        data,
+        source,
+        required_tiers=REQUIRED_BASELINE_WORKLOAD_TIERS,
     )
 
     backends = data.get("backends")
@@ -323,6 +337,13 @@ def validate_report_payload(
 
     if payload.get("schemaVersion") != SCHEMA_VERSION:
         errors.append(f"{path} ({backend}): unsupported schemaVersion {payload.get('schemaVersion')!r}")
+    errors.extend(
+        validate_report_workload_contract(
+            payload,
+            f"{path} ({backend})",
+            expected_tier_id=EXPECTED_STABILITY_WORKLOAD_TIER_ID,
+        )
+    )
 
     soak_classification_raw = payload.get("soakClassification")
     soak_classification = (
@@ -584,6 +605,13 @@ def validate_live_soak_report_payload(
     mode = payload.get("mode")
     if mode != REQUIRED_LIVE_SOAK_MODE:
         errors.append(f"{path} ({backend}): mode is {mode!r}, expected {REQUIRED_LIVE_SOAK_MODE!r}")
+    errors.extend(
+        validate_report_workload_contract(
+            payload,
+            f"{path} ({backend})",
+            expected_tier_id=EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID,
+        )
+    )
 
     if payload.get("thermalOverrideActive") is not False:
         errors.append(
@@ -1342,6 +1370,7 @@ def build_baseline_document(
     return {
         "schemaVersion": SCHEMA_VERSION,
         "provenance": provenance_doc,
+        "workloadContract": build_baseline_workload_contract(REQUIRED_BASELINE_WORKLOAD_TIERS),
         "defaults": {
             "softThresholdPct": resolved_soft,
             "hardThresholdPct": resolved_hard,
