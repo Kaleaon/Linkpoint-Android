@@ -297,9 +297,10 @@ internal fun PolishedGlassShell(
                                 if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
                                     ThemedChip(
                                         onClick = subscreenHeader.onReturnToTab,
-                                        label = { Text(subscreenHeader.returnToTabLabel) },
+                                        label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                         respectLookChips = true,
                                         modifier = Modifier
+                                            .widthIn(max = 176.dp)
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .testTag("more_return_tab_chip"),
                                     )
@@ -380,7 +381,8 @@ internal fun PolishedGlassShell(
                     }
                     LinkpointSnackbarHost(
                         hostState = state.snack,
-                        modifier = bookLeadingPaneOverlayHost(
+                        modifier = Modifier.bookLeadingPaneOverlayHost(
+                            boxScope = this,
                             bookLeadingPaneWidthDp = snackbarBookLeadingPaneWidthDp,
                             bookAlignment = Alignment.BottomStart,
                             defaultAlignment = Alignment.BottomCenter,

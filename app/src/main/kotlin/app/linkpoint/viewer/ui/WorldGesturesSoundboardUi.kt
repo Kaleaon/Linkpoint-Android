@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -196,15 +197,14 @@ internal fun WorldGesturesSoundboardView(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        LinkpointHorizontalScrollStrip(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("world_gestures_soundboard_filters"),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
+                    .weight(1f)
                     .selectableGroup()
                     .testTag("world_gestures_soundboard_filter_group"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -560,7 +560,8 @@ private fun GestureTileCustomizeDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_gesture_customize_toggle_favorite"),
+                    .testTag("world_gesture_customize_toggle_favorite")
+                    .semantics { selected = isFavorite },
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Favorite,

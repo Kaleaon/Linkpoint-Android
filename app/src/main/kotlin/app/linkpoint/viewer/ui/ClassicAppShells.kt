@@ -504,7 +504,6 @@ private fun WinampTransportTabButton(
             labelFontWeight = FontWeight.Bold,
             labelMaxLines = if (useRailLabel) 2 else 1,
             labelSoftWrap = true,
-            labelOverflow = TextOverflow.Ellipsis,
             badgedIconStartOffset = 0.dp,
         )
     }
@@ -2175,6 +2174,27 @@ internal fun MacAquaShell(
                     bookDockWidthDp = bookLeadingPaneWidthDp,
                     viewportWidthDp = state.viewportWidthDp,
                 )
+                val aquaBarHorizontalPadding = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)
+                val aquaInterTabSpacing = (listSpacing * 0.4f).coerceIn(2.dp, 6.dp)
+                val aquaTabHorizontalPadding = 2.dp
+                val aquaNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
+                    items = state.navLayout.compactItems,
+                    labelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    casing = ShellTabLabelCasing.DEFAULT,
+                    barHorizontalPadding = aquaBarHorizontalPadding,
+                    interTabSpacing = aquaInterTabSpacing,
+                    tabHorizontalPadding = aquaTabHorizontalPadding,
+                    availableWidthDp = dockAvailableWidthDp,
+                )
+                val aquaItemCount = state.navLayout.compactItems.size.coerceAtLeast(1)
+                val aquaEqualSlotWidthDp = (dockAvailableWidthDp - aquaBarHorizontalPadding * 2 -
+                    aquaInterTabSpacing * (aquaItemCount - 1)) / aquaItemCount
+                // Inner capsule width (340dp at a 360dp viewport) trips the compact
+                // scroll threshold even when every label fits an equal slot; keep the
+                // six-tab bar fully visible then. Book posture keeps threshold scroll.
+                val aquaFitsEqualSlots = bookLeadingPaneWidthDp == null &&
+                    !aquaNeedsOverflowScroll &&
+                    aquaEqualSlotWidthDp >= LocalLinkpointDensity.current.minTouchTarget
                 val aquaDockContent: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier
@@ -2215,11 +2235,13 @@ internal fun MacAquaShell(
                                 overflowFadeColor = cs.surfaceContainerHigh,
                                 // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                                 contentPadding = PaddingValues(
-                                    horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
+                                    horizontal = aquaBarHorizontalPadding,
                                     vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
                                 ),
-                                horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
-                                scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
+                                horizontalArrangement = Arrangement.spacedBy(aquaInterTabSpacing),
+                                scrollHorizontalArrangement = Arrangement.spacedBy(aquaInterTabSpacing),
+                                forceScroll = aquaNeedsOverflowScroll,
+                                forceNonScroll = aquaFitsEqualSlots,
                             ) { dest, itemModifier, isScrollable ->
                                 val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                                 Column(
@@ -2242,7 +2264,7 @@ internal fun MacAquaShell(
                                             shape = navShape,
                                             onClick = { state.onSelectDestination(dest) },
                                         )
-                                        .padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                        .padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else aquaTabHorizontalPadding)
                                         .testTag("nav_tab_${dest.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),

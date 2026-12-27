@@ -757,11 +757,16 @@ class LslFolderPersistenceUncertainException : IllegalStateException("Could not 
  * Local folder selection must be durable before an old app-wide URI grant can be released.
  * A failed commit also updates SharedPreferences' in-memory map, so restore the prior entry.
  */
+@android.annotation.SuppressLint("UseKtx") // explicit Editor: commit() Boolean is the result; KTX edit() discards it
 fun Prefs.commitLslLocalIncludeFolderUri(uri: String?): LslFolderCommit {
     val key = Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI
     val previous = sp.getString(key, null)
     val committed = runCatching {
-        sp.edit().putString(key, uri.orEmpty()).commit()
+        // Explicit Editor, not the KTX edit extension: commit()'s Boolean
+        // decides SAVED vs restoring the prior entry, and KTX discards it.
+        val editor = sp.edit()
+        val _ = editor.putString(key, uri.orEmpty())
+        editor.commit()
     }.getOrDefault(false)
     if (committed) return LslFolderCommit.SAVED
     val restored = runCatching {

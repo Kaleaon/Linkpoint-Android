@@ -105,13 +105,20 @@ internal class ViewerSessionHoverHeightSync(
     }
 
     private fun cancelAndResetHoverState() {
-        val jobToCancel = synchronized(session.hoverOverrideLock) {
+        synchronized(session.hoverOverrideLock) {
+            val jobToCancel = session.hoverPreferencesJob
+            session.hoverPreferencesJob = null
+            // Cancel before publishing the generation bump: the deferred legacy
+            // job observes _regionGeneration in awaitPopulatedSelfAppearance,
+            // so bumping first lets it wake and complete normally ahead of a
+            // later cancel(), leaving isCancelled false on region transition.
+            // cancel() does not wait for completion, so holding the lock here
+            // cannot deadlock against the job's finally block.
+            jobToCancel?.cancel()
             _regionGeneration.update { it + 1L }
             session.localHoverHeightOverride = null
             session.localHoverHeightOverrideSetAtMs = 0L
-            session.hoverPreferencesJob.also { session.hoverPreferencesJob = null }
         }
-        jobToCancel?.cancel()
         session._authoritativeSelfHoverHeight.value = null
     }
 

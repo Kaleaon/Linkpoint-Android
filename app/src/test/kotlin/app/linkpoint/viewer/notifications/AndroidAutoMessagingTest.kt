@@ -869,11 +869,13 @@ class AndroidAutoMessagingTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun seedUnreadImCount(host: ViewerHost, sessionId: UUID, count: Int) {
-        val backingField = host.session.javaClass.getDeclaredField("unreadImCountsBacking").apply { isAccessible = true }
-        val backing = backingField.get(host.session) as MutableMap<UUID, Int>
+        val socialField = host.session.javaClass.getDeclaredField("socialState").apply { isAccessible = true }
+        val socialState = checkNotNull(socialField.get(host.session))
+        val backingField = socialState.javaClass.getDeclaredField("unreadImCountsBacking").apply { isAccessible = true }
+        val backing = backingField.get(socialState) as MutableMap<UUID, Int>
         backing[sessionId] = count
-        val flowField = host.session.javaClass.getDeclaredField("_unreadImCounts").apply { isAccessible = true }
-        val flow = flowField.get(host.session) as MutableStateFlow<Map<UUID, Int>>
+        val flowField = socialState.javaClass.getDeclaredField("_unreadImCounts").apply { isAccessible = true }
+        val flow = flowField.get(socialState) as MutableStateFlow<Map<UUID, Int>>
         flow.value = LinkedHashMap(backing)
     }
 }

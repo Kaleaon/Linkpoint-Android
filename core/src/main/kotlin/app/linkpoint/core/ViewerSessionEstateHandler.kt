@@ -296,3 +296,8 @@ private fun parseSimConsoleBody(body: ByteArray): String {
         else -> ""
     }
 }
+
+internal fun ViewerSession.requestEstateCovenantImpl() {
+    requireConnected()
+    circuit!!.send(Messages.estateCovenantRequest(agentId, sessionId))
+}

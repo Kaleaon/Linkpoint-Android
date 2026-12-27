@@ -49,6 +49,14 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val BUCKET_FLIP_PHONE_320DP_SHELL_CHROME = "flipPhone320dpShellChrome"
     const val BUCKET_COMPACT_PHONE_360DP_LIGHT = "compactPhone360dpLight"
     const val BUCKET_NAV_CHROME_PACK_PREFIX = "compactPhone360dpShellChromePack"
+    const val BUCKET_LANDSCAPE_640DP_NAV_CHROME_PACK_PREFIX = "landscapePhone640dpShellChromePack"
+    const val BUCKET_COMPACT_320DP_NAV_CHROME_PACK_PREFIX = "compactPhone320dpShellChromePack"
+
+    val NAV_CHROME_PACK_BUCKET_PREFIXES: List<String> = listOf(
+        BUCKET_NAV_CHROME_PACK_PREFIX,
+        BUCKET_LANDSCAPE_640DP_NAV_CHROME_PACK_PREFIX,
+        BUCKET_COMPACT_320DP_NAV_CHROME_PACK_PREFIX,
+    )
 
     val REQUIRED_BUCKETS: List<String> = listOf(
         BUCKET_STANDARD_PHONE_412DP,
@@ -104,15 +112,20 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         else -> "phone_catalog_$bucket"
     }
 
-    fun navChromePackInvariantConfigName(pack: LayoutPack): String = "phone_catalog_${BUCKET_NAV_CHROME_PACK_PREFIX}_${pack.key}"
+    fun navChromePackInvariantConfigName(
+        pack: LayoutPack,
+        bucketPrefix: String = BUCKET_NAV_CHROME_PACK_PREFIX,
+    ): String = "phone_catalog_${bucketPrefix}_${pack.key}"
 
     override val invariantConfigNames: Set<String>
         get() = buildSet {
             for (bucket in REQUIRED_BUCKETS + EXPANDED_REPRESENTATIVE_BUCKETS) {
                 add(invariantConfigNameForBucket(bucket))
             }
-            for (pack in LayoutPacks.ALL) {
-                add(navChromePackInvariantConfigName(pack))
+            for (bucketPrefix in NAV_CHROME_PACK_BUCKET_PREFIXES) {
+                for (pack in LayoutPacks.ALL) {
+                    add(navChromePackInvariantConfigName(pack = pack, bucketPrefix = bucketPrefix))
+                }
             }
         }
 
@@ -128,8 +141,10 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
                     add(snapshotFileName(screenId = screenId, bucket = bucket))
                 }
             }
-            for (pack in LayoutPacks.ALL) {
-                add(navChromePackSnapshotFileName(pack))
+            for (bucketPrefix in NAV_CHROME_PACK_BUCKET_PREFIXES) {
+                for (pack in LayoutPacks.ALL) {
+                    add(navChromePackSnapshotFileName(pack = pack, bucketPrefix = bucketPrefix))
+                }
             }
         }
 
@@ -161,7 +176,10 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
     fun snapshotFileName(bucket: String, screenId: String): String = "$SNAPSHOT_PREFIX.${bucket}_$screenId.png"
 
-    fun navChromePackSnapshotFileName(pack: LayoutPack): String = "$SNAPSHOT_PREFIX.${BUCKET_NAV_CHROME_PACK_PREFIX}_${pack.key}_$NAV_CHROME_PACK_SCREEN_ID.png"
+    fun navChromePackSnapshotFileName(
+        pack: LayoutPack,
+        bucketPrefix: String = BUCKET_NAV_CHROME_PACK_PREFIX,
+    ): String = "$SNAPSHOT_PREFIX.${bucketPrefix}_${pack.key}_$NAV_CHROME_PACK_SCREEN_ID.png"
 }
 
 /**
@@ -273,6 +291,7 @@ class PhoneCatalogVisualSnapshotTest {
         }
 
         val allViolations = mutableListOf<LayoutInvariantViolation>()
+        val snapshotFailures = mutableListOf<String>()
         for ((index, entry) in entries.withIndex()) {
             if (index > 0) {
                 composeRule.runOnUiThread {
@@ -299,6 +318,7 @@ class PhoneCatalogVisualSnapshotTest {
                 entry = entry,
                 config = effectiveConfig,
                 file = snapshotFile,
+                collectFailures = snapshotFailures,
             )
         }
 
@@ -308,14 +328,16 @@ class PhoneCatalogVisualSnapshotTest {
             screenIds = entries.mapTo(linkedSetOf()) { it.id },
         )
         assertTrue(
-            evaluation.formatFailureReport(),
-            evaluation.isClean,
+            evaluation.formatFailureReport() +
+                "\nSnapshot failures (${snapshotFailures.size}):\n" +
+                snapshotFailures.joinToString("\n"),
+            evaluation.isClean && snapshotFailures.isEmpty(),
         )
     }
 
     private fun captureAll23CanonicalScreens(config: FormFactorMatrixConfig) {
         val entries = CatalogScreenRegistry.CATALOG_ENTRIES
-        assertTrue("Expected 45 catalog screens in registry, got ${entries.size}", entries.size == 45)
+        assertTrue("Expected 46 catalog screens in registry, got ${entries.size}", entries.size == 46)
         captureEntries(entries = entries, config = config)
     }
 
@@ -481,9 +503,11 @@ class PhoneCatalogVisualSnapshotTest {
         )
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpAll21NavChromePacksShellChrome() {
+    private fun captureAll21NavChromePacksShellChrome(
+        bucketPrefix: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+    ) {
         val packs = LayoutPacks.ALL
         assertEquals("Expected all 21 NavChrome layout packs in LayoutPacks.ALL", 21, packs.size)
         assertEquals(
@@ -503,9 +527,12 @@ class PhoneCatalogVisualSnapshotTest {
         entry.setup(app)
 
         fun configFor(pack: LayoutPack): FormFactorMatrixConfig = FormFactorMatrixConfig(
-            name = PhoneCatalogVisualSnapshotSpec.navChromePackInvariantConfigName(pack),
-            viewportWidthDp = 360f,
-            viewportHeightDp = 800f,
+            name = PhoneCatalogVisualSnapshotSpec.navChromePackInvariantConfigName(
+                pack = pack,
+                bucketPrefix = bucketPrefix,
+            ),
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
             postureKind = DevicePostureKind.FLAT,
             fontScale = 1.0f,
             useSplitHost = false,
@@ -535,7 +562,10 @@ class PhoneCatalogVisualSnapshotTest {
             advanceDeterministicFrames()
             val config = configFor(pack)
             val snapshotFile = snapshotOutputFile(
-                PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(pack),
+                PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(
+                    pack = pack,
+                    bucketPrefix = bucketPrefix,
+                ),
             )
             val violations = VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
                 composeRule = composeRule,
@@ -543,6 +573,7 @@ class PhoneCatalogVisualSnapshotTest {
                 config = config,
                 file = snapshotFile,
                 roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
+                collectFailures = failureReports,
             )
             val evaluation = LayoutInvariantBaseline.evaluate(
                 configName = config.name,
@@ -555,9 +586,39 @@ class PhoneCatalogVisualSnapshotTest {
         }
 
         assertTrue(
-            "NavChrome layout-pack invariant failures (${failureReports.size} pack(s)):\n" +
+            "NavChrome layout-pack failures (${failureReports.size} failure(s)):\n" +
                 failureReports.joinToString("\n"),
             failureReports.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpAll21NavChromePacksShellChrome() {
+        captureAll21NavChromePacksShellChrome(
+            bucketPrefix = PhoneCatalogVisualSnapshotSpec.BUCKET_NAV_CHROME_PACK_PREFIX,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscapePhone640dpAll21NavChromePacksShellChrome() {
+        captureAll21NavChromePacksShellChrome(
+            bucketPrefix = PhoneCatalogVisualSnapshotSpec.BUCKET_LANDSCAPE_640DP_NAV_CHROME_PACK_PREFIX,
+            viewportWidthDp = 640f,
+            viewportHeightDp = 360f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactPhone320dpAll21NavChromePacksShellChrome() {
+        captureAll21NavChromePacksShellChrome(
+            bucketPrefix = PhoneCatalogVisualSnapshotSpec.BUCKET_COMPACT_320DP_NAV_CHROME_PACK_PREFIX,
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
         )
     }
 }

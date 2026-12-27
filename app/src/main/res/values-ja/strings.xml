@@ -385,6 +385,7 @@
     <string name="core_notice_rlva_edit_restricted">オブジェクトの編集は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_environment_restricted">RLVa 制限が有効です：環境設定を変更できません</string>
     <string name="core_notice_rlva_flying_restricted">RLVa 制限が有効です：飛行は無効になっています</string>
+    <string name="core_notice_rlva_gesture_restricted">ジェスチャーの再生は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_ground_sitting_restricted">地面に座る操作は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_im_restricted">RLVa 制限が有効です：IM はブロックされています</string>
     <string name="core_notice_rlva_outfit_restricted">アウトフィットの変更は RLVa 制限によりブロックされています。</string>
@@ -2411,7 +2412,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr の認証期限が切れました。アカウントを再接続してください。</string>
     <string name="snapshot_preview_flickr_verifier_hint">自動で戻りませんでしたか？9 桁の Flickr 確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verifier_label">確認コード</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Flickr の確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
@@ -2472,8 +2473,9 @@
     <string name="snapshot_preview_uploading">スナップショットをフォトアルバムにアップロード…</string>
     <string name="social_identity_alt_of_badge">%1$s のサブ垢</string>
     <string name="social_identity_alt_single_badge">リンク済みサブ垢 1件</string>
-    <string name="social_identity_alts_count_badge">リンク済みサブ垢 %1$d件</string>
-    <string name="social_identity_encounter_history_section">遭遇履歴</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="other">リンク済みサブ垢 %1$d件</item>
+    </plurals>
     <string name="social_identity_link_alt_action">サブ垢をリンク</string>
     <string name="social_identity_link_alt_dialog_title">%1$s にサブ垢をリンク</string>
     <string name="social_identity_link_alt_empty">リンク可能な一致する住人がいません。</string>
@@ -2486,11 +2488,17 @@
     <string name="social_identity_shared_note_label">リンク済みサブ垢と共有: %1$s</string>
     <string name="social_identity_unlink_alt_action">リンク解除</string>
     <string name="social_identity_unlink_alt_cd">%1$s のリンクを解除</string>
-    <string name="social_recent_encounter_count_only">%1$d回遭遇</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="other">%1$d回遭遇</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">%1$s（%2$s）で遭遇</string>
-    <string name="social_recent_encounter_parcel_region_count">%1$s（%2$s）で遭遇 · %3$d回</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="other">%1$s（%2$s）で遭遇 · %3$d回</item>
+    </plurals>
     <string name="social_recent_encounter_region">%1$sで遭遇</string>
-    <string name="social_recent_encounter_region_count">%1$sで遭遇 · %2$d回</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="other">%1$sで遭遇 · %2$d回</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">レーダーが検出したアバターの出入り</string>
     <string name="sound_notif_channel_radar_alerts_title">レーダー在席通知</string>
     <string name="sound_spoken_readout_channel_group_chat">グループ・会議</string>
@@ -3044,7 +3052,6 @@
     <string name="world_quick_prefs_catalog_subtitle">厳選されたビューアー操作をクイック設定の上部にピン留めします。</string>
     <string name="world_quick_prefs_catalog_title">設定を追加</string>
     <string name="world_quick_prefs_catalog_type_choice">選択</string>
-    <string name="world_quick_prefs_catalog_type_slider">スライダー</string>
     <string name="world_quick_prefs_catalog_type_slider_range">スライダー · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">トグル</string>
     <string name="world_quick_prefs_edit_add_setting">設定を追加</string>
@@ -3069,7 +3076,9 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">クイック設定のレイアウトをリセットしますか？</string>
     <string name="world_quick_prefs_edit_sections_header">セクション</string>
     <string name="world_quick_prefs_edit_show_section_cd">%1$s セクションを表示</string>
-    <string name="world_quick_prefs_edit_subtitle">レイアウト編集中 · %1$d 件ピン留め</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="other">レイアウト編集中 · %1$d 件ピン留め</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">すべてのクイック設定セクションが非表示です。「編集」をタップしてカスタマイズするか既定値に戻してください。</string>
     <string name="world_quick_prefs_section_audio">オーディオとチャイム</string>
     <string name="world_quick_prefs_section_beacons">ビーコンとハイライト</string>

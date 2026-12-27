@@ -382,7 +382,7 @@ class PipBoyTelemetryHudComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("avatar_health_stop_anims")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(52.dp)
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("avatar_health_close_button")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
 
