@@ -329,6 +329,7 @@ fun TextureConsoleSheet(
                         style = MaterialTheme.typography.labelLarge,
                         color = contentColor,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -429,6 +430,7 @@ fun TextureConsoleSheet(
                                 style = monoLabelMedium,
                                 color = sortContentColor,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Icon(
                                 imageVector = LinkpointIcons.Nav.ExpandMore,
@@ -505,6 +507,7 @@ fun TextureConsoleSheet(
                                 text = filterLabel(filter),
                                 style = monoLabelMedium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         modifier = Modifier
@@ -758,6 +761,7 @@ private fun TextureConsoleRowCard(
                         style = MaterialTheme.typography.titleSmall.withTelemetryTabularMono(),
                         color = cs.onSurface,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("texture_console_row_uuid_${entry.id}"),
                     )
                     ThemedStatusBadge(
@@ -775,6 +779,7 @@ private fun TextureConsoleRowCard(
                         .copy(fontWeight = FontWeight.SemiBold),
                     color = cs.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("texture_console_row_vram_${entry.id}"),
                 )
             }
@@ -810,6 +815,7 @@ private fun TextureConsoleRowCard(
                             style = monoLabelMedium,
                             color = cs.primary,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Box(
@@ -826,6 +832,7 @@ private fun TextureConsoleRowCard(
                             style = monoLabelMedium,
                             color = cs.error,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
