@@ -644,6 +644,7 @@ class PersistentConnectionTest {
             maxDelayMs = 180_000L,
             monotonicClock = clockMs::get,
         )
+
         // Keep each schedule current until it has been checked, then skip the real delay.
         suspend fun checkScheduleAndWake(attempt: Int, expectedDelayMs: Long, expectedDeadlineMs: Long) {
             val scheduled = controller.state.awaitStateValue(what = "Scheduled attempt $attempt") { state ->
