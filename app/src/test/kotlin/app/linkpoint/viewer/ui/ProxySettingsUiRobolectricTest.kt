@@ -188,6 +188,65 @@ class ProxySettingsUiRobolectricTest {
     }
 
     @Test
+    fun proxySettingsSheetShowsRebindErrorWhenActiveSessionCannotReachSocks5() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = ViewerHost(
+            app = app,
+            initialEndpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        val mockGrid = app.linkpoint.core.mock.MockGrid().start()
+        val closedSocksPort = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        try {
+            host.updateProxyConfig(ProxyConfig.DIRECT)
+            val loginGrid = app.linkpoint.core.login.Grid("local", "MockGrid", mockGrid.loginUrl)
+            kotlinx.coroutines.runBlocking {
+                val login = app.linkpoint.core.login.LoginClient.login(
+                    host.capabilityHttp,
+                    app.linkpoint.core.login.LoginRequest(
+                        grid = loginGrid,
+                        username = "Proxy Tester",
+                        password = "secret",
+                        deviceId = "dev-proxy-ui-test",
+                    ),
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                host.session.connect(result = login, grid = loginGrid)
+            }
+            assertEquals(app.linkpoint.core.model.ConnectionState.CONNECTED, host.session.state.value)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.defaultPalette()) {
+                    ProxySettingsSheet(
+                        host = host,
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            composeRule.onNodeWithTag("proxy_socks5_toggle").performScrollTo().performClick()
+            composeRule.onNodeWithTag("proxy_socks5_host_input").performScrollTo().performTextInput("127.0.0.1")
+            composeRule.onNodeWithTag("proxy_socks5_port_input").performScrollTo().performTextClearance()
+            composeRule.onNodeWithTag("proxy_socks5_port_input").performScrollTo().performTextInput(closedSocksPort.toString())
+
+            composeRule.onNodeWithTag("proxy_save_button").performClick()
+
+            val expectedError = app.getString(app.linkpoint.viewer.R.string.settings_proxy_rebind_failed_banner)
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodes(androidx.compose.ui.test.hasText(expectedError)).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithTag("proxy_status_banner").performScrollTo().assertIsDisplayed()
+            assertTrue(host.proxyConfig.value.socks5Enabled)
+            assertEquals(closedSocksPort, host.proxyConfig.value.socks5Port)
+            assertEquals(app.linkpoint.core.model.ConnectionState.CONNECTED, host.session.state.value)
+        } finally {
+            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.close()
+            mockGrid.close()
+        }
+    }
+
+    @Test
     fun cyberpunkHighContrastStatusBannerUsesThemedFramingAndAssertiveLiveRegion() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(app)

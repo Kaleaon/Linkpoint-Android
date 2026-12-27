@@ -934,7 +934,14 @@ private fun DesktopFloaterAvatarAndEconomyContent(
 
         DesktopFloaterContentTarget.OUTFITS -> OutfitsAppearanceScreen(host)
 
-        DesktopFloaterContentTarget.PROFILE -> ProfileScreen(host)
+        DesktopFloaterContentTarget.PROFILE -> {
+            val activeProfileTarget by host.profileTarget.collectAsStateWithLifecycle()
+            ProfileScreen(
+                host = host,
+                targetId = activeProfileTarget?.first,
+                targetName = activeProfileTarget?.second,
+            )
+        }
 
         DesktopFloaterContentTarget.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }
 
@@ -954,10 +961,7 @@ private fun DesktopFloaterSystemAndToolsContent(
     target: DesktopFloaterContentTarget,
 ) {
     when (target) {
-        DesktopFloaterContentTarget.SETTINGS -> SettingsScreen(
-            host = host,
-            onOpenBugReports = { host.floatLayoutPanel("diagnostics") },
-        )
+        DesktopFloaterContentTarget.SETTINGS -> DesktopSettingsFloaterRouter(host = host)
 
         DesktopFloaterContentTarget.CACHE -> CacheScreen(host)
 

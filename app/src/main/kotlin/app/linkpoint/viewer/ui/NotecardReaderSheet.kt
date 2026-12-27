@@ -51,6 +51,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -394,16 +395,16 @@ internal fun NotecardReaderBottomSheet(
                             }
 
                             if (embeddedItems.isNotEmpty()) {
-                                ThemedHorizontalDivider()
+                                if (LocalLinkpointLook.current.sectionTitleChrome.dividerKind != SectionTitleDividerKind.DOUBLE_EDITORIAL) {
+                                    ThemedHorizontalDivider()
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.notecard_embedded_items_header, embeddedItems.size),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = cs.onSurface,
+                                    ThemedSectionTitle(
+                                        title = stringResource(R.string.notecard_embedded_items_header, embeddedItems.size),
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("notecard_embedded_items_header"),
@@ -616,7 +617,9 @@ internal fun NotecardReaderBottomSheet(
                             }
 
                             if (embeddedSlurls.isNotEmpty()) {
-                                ThemedHorizontalDivider()
+                                if (LocalLinkpointLook.current.sectionTitleChrome.dividerKind != SectionTitleDividerKind.DOUBLE_EDITORIAL) {
+                                    ThemedHorizontalDivider()
+                                }
                                 ThemedSectionTitle(stringResource(R.string.notecard_embedded_slurls_header))
                                 for (dest in embeddedSlurls) {
                                     ThemedChip(

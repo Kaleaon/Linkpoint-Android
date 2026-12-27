@@ -7,7 +7,10 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshOccluderProxyBox
+import app.linkpoint.core.scene.MeshOccluderProxyBuilder
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -1070,6 +1073,91 @@ class SoftwareOcclusionCullingTest {
         )
         assertEquals(1, opaqueResult.occludedCount)
         assertTrue(101L in opaqueResult.occludedLocalIds)
+    }
+
+    @Test
+    fun sparseMeshOccluderRejectsTrailingTransparentFaceWhenMaterialIdsAreEmpty() {
+        val sparseMeshAsset = UUID(0x6600L, 42L)
+        val positions = floatArrayOf(
+            -0.5f, -0.5f, -0.5f,
+            0.5f, -0.5f, -0.5f,
+            -0.5f, 0.5f, -0.5f,
+            0.5f, 0.5f, -0.5f,
+            -0.5f, -0.5f, 0.5f,
+            0.5f, -0.5f, 0.5f,
+            -0.5f, 0.5f, 0.5f,
+            0.5f, 0.5f, 0.5f,
+        )
+        val indices = intArrayOf(
+            0, 4, 6, 0, 6, 2,
+            1, 3, 7, 1, 7, 5,
+            0, 1, 5, 0, 5, 4,
+            2, 6, 7, 2, 7, 3,
+            0, 2, 3, 0, 3, 1,
+            4, 5, 7, 4, 7, 6,
+        )
+        val sparseMesh = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = listOf(
+                MeshFace(
+                    faceIndex = 3,
+                    positions = positions,
+                    normals = FloatArray(positions.size),
+                    uvs = FloatArray(16),
+                    indices = indices,
+                ),
+            ),
+            hasSkin = false,
+            skin = null,
+        )
+        val proxy = MeshOccluderProxyBuilder.buildConservativeInscribedBox(sparseMesh)
+        assertNotNull("Sparse closed mesh must produce a proxy box", proxy)
+        assertEquals(4, proxy!!.faceCount)
+
+        val opaqueFace = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val transparentFace = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 0.25f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val sparseWallWithTransparentTrailingFace = solidBox(
+            localId = 700L,
+            pos = Vec3(128f, 112f, 25f),
+            scale = Vec3(16f, 1f, 10f),
+            sculpt = SculptInfo(sparseMeshAsset, type = 5), // SculptKind.MESH
+            textures = TextureEntry(
+                default = opaqueFace,
+                faces = mapOf(3 to transparentFace),
+            ),
+            materialIds = emptyList(),
+        )
+        assertNull(
+            "Sparse mesh with transparent trailing slot 3 must be rejected as an occluder",
+            SoftwareOcclusionPolicy.resolveEligibleOpaqueMeshOccluderProxyBox(
+                o = sparseWallWithTransparentTrailingFace,
+                meshOccluderProxyBox = { id -> if (id == sparseMeshAsset) proxy else null },
+            ),
+        )
+
+        val sparseOpaqueWall = sparseWallWithTransparentTrailingFace.copy(
+            textures = TextureEntry(default = opaqueFace, faces = mapOf(3 to opaqueFace)),
+        )
+        assertNotNull(
+            "Sparse mesh with all slots 0..3 opaque remains eligible",
+            SoftwareOcclusionPolicy.resolveEligibleOpaqueMeshOccluderProxyBox(
+                o = sparseOpaqueWall,
+                meshOccluderProxyBox = { id -> if (id == sparseMeshAsset) proxy else null },
+            ),
+        )
     }
 
     @Test

@@ -254,7 +254,6 @@ import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
-import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.chat.ChatAiModelGovernance
@@ -349,6 +348,7 @@ import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
@@ -419,6 +419,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import okhttp3.ConnectionPool
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -855,12 +856,19 @@ class ViewerHost(
     private val _proxyConfig = MutableStateFlow(prefs.loadProxyConfig())
     val proxyConfig: StateFlow<ProxyConfig> = _proxyConfig.asStateFlow()
 
-    fun updateProxyConfig(config: ProxyConfig): ProxyConfig {
+    private val proxyTransportRebindCoordinator by lazy { createProxyTransportRebindCoordinator(this) }
+
+    internal fun commitProxyConfig(config: ProxyConfig): Pair<ProxyConfig, ProxyConfig> {
+        val previous = _proxyConfig.value
         val saved = prefs.saveProxyConfig(config)
         _proxyConfig.value = saved
         evictAllHttpIdleConnections()
-        return saved
+        return previous to saved
     }
+
+    fun updateProxyConfig(config: ProxyConfig): ProxyConfig = proxyTransportRebindCoordinator.updateProxyConfig(config)
+
+    suspend fun applyProxyConfig(config: ProxyConfig): ProxyApplyResult = proxyTransportRebindCoordinator.applyProxyConfig(config)
 
     suspend fun testProxyConfig(config: ProxyConfig): ProxyTestResult = withContext(Dispatchers.IO) {
         ProxyReachabilityTester.testProxy(config)
@@ -4472,7 +4480,7 @@ class ViewerHost(
     /** Currently selected companion alt account scope inside the Alt Monitor bottom sheet. */
     val selectedCompanionAccountScope = MutableStateFlow<String?>(null)
 
-    private fun companionHttpClientsFor(
+    internal fun companionHttpClientsFor(
         grid: Grid,
         gridPolicy: EndpointPolicy,
     ): Pair<Http, Http> {
@@ -4484,12 +4492,14 @@ class ViewerHost(
             maxRequestsPerHost = CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED,
             maxRequests = CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED,
             connectionPool = sharedHttpConnectionPool,
+            proxyConfigProvider = { _proxyConfig.value },
         )
         val companionEventQueueHttp = OkHttpViewerHttp(
             endpointPolicy = gridPolicy,
             maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
             maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
             connectionPool = sharedHttpConnectionPool,
+            proxyConfigProvider = { _proxyConfig.value },
         )
         return companionCapabilityHttp to companionEventQueueHttp
     }
@@ -4514,6 +4524,7 @@ class ViewerHost(
                         groupId = groupId,
                     )
                 },
+                socks5ProxyProvider = { _proxyConfig.value.activeSocks5UdpProxy() },
             )
         },
         loginAction = { grid, profile, password, mfaHash, gridPolicy ->
@@ -9229,7 +9240,8 @@ class ViewerHost(
     }
 
     fun setAudio(change: (AudioSettings) -> AudioSettings) {
-        val n = change(audioSettings.value)
+        val prev = audioSettings.value
+        val n = change(prev)
         prefs.masterMuted = n.masterMuted
         prefs.masterVolume = n.masterVolume
         prefs.soundOn = n.soundOn
@@ -9267,6 +9279,9 @@ class ViewerHost(
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
         spokenReadout.onSettingsChanged(n)
+        if (prev.effectiveUiInteractionOn != n.effectiveUiInteractionOn) {
+            val _ = WearPresencePublisher.publishAudioPreferencesUpdate(app)
+        }
     }
 
     fun setSpokenReadoutEnabled(enabled: Boolean) {
@@ -14833,6 +14848,36 @@ class ViewerHost(
         manifestProvenanceToken = manifestProvenanceToken,
         allowInPlaceUpdates = allowInPlaceUpdates,
         replaceExistingItemId = replaceExistingItemId,
+    )
+
+    fun queueOfflineStudioBuildSync(
+        projectId: String,
+        projectName: String,
+        enqueueId: String = UUID.randomUUID().toString(),
+        targetRegionName: String? = null,
+        targetRegionHandle: Long? = null,
+        targetParcelName: String? = null,
+        uploadBundledAssets: Boolean = true,
+        approvedUploadFeeLinden: Int? = null,
+        conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        manifestProvenanceToken: String? = null,
+        allowInPlaceUpdates: Boolean = false,
+        replaceExistingItemId: String? = null,
+        writeArchive: (FileOutputStream) -> Unit,
+    ): OfflineOutboxResult<OfflineOutboxItem> = queueOfflineStudioBuildSyncImpl(
+        projectId = projectId,
+        projectName = projectName,
+        enqueueId = enqueueId,
+        targetRegionName = targetRegionName,
+        targetRegionHandle = targetRegionHandle,
+        targetParcelName = targetParcelName,
+        uploadBundledAssets = uploadBundledAssets,
+        approvedUploadFeeLinden = approvedUploadFeeLinden,
+        conflictResolution = conflictResolution,
+        manifestProvenanceToken = manifestProvenanceToken,
+        allowInPlaceUpdates = allowInPlaceUpdates,
+        replaceExistingItemId = replaceExistingItemId,
+        writeArchive = writeArchive,
     )
 
     fun updatePendingOutboxStudioBuild(

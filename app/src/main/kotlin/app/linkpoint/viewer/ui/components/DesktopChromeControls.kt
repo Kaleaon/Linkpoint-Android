@@ -717,6 +717,7 @@ internal fun DesktopInlineChatInput(
     val inputInteractionSource = remember { MutableInteractionSource() }
     val sayInteractionSource = remember { MutableInteractionSource() }
     val focusManager = LocalFocusManager.current
+    val performUiAudio = LocalUiAudioFeedback.current
     val isSayPressed by sayInteractionSource.collectIsPressedAsState()
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
@@ -886,6 +887,7 @@ internal fun DesktopInlineChatInput(
                         when {
                             keyEvent.type == KeyEventType.KeyDown &&
                                 (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
+                                submitSound?.let { performUiAudio(it) }
                                 onSubmit()
                                 true
                             }

@@ -1607,7 +1607,7 @@ class ThemedSurfaceOverlaysContractTest {
             buildLinkpointColorScheme(palette, polishedPack),
             buildLinkpointExtraColors(palette, polishedPack),
         )
-        assertEquals(999.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.buttonShape))
+        assertEquals(10.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.buttonShape))
         assertEquals(999.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.chipShape))
         assertEquals(22.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.panelShape))
         assertEquals(10.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.inputShape))

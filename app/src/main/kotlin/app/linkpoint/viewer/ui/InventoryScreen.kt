@@ -25,7 +25,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventoryLinkBatchRequest
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
@@ -921,15 +920,7 @@ fun InventoryScreen(
                 },
             ) { onProgress ->
                 val batch = host.session.createInventoryLinksBatchAsync(
-                    requests = linkableItems.map { item ->
-                        InventoryLinkBatchRequest(
-                            targetId = item.id,
-                            invType = item.invType,
-                            name = item.name,
-                            description = item.description,
-                            assetType = item.assetType,
-                        )
-                    },
+                    requests = InventoryActionLogic.buildLinkBatchRequests(linkableItems),
                     targetFolderId = dest.id,
                 )
                 onProgress(linkableItems.size, linkableItems.size)

@@ -34,10 +34,14 @@ object WearPresenceDataMapCodec {
         val connected = dataMap.getBoolean(WearPresenceKeys.CONNECTED, false)
         val updatedAtMs = dataMap.getLong(WearPresenceKeys.UPDATED_AT_MS, 0L)
         val appLanguageTag = dataMap.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG).orEmpty().trim()
+        val uiSoundsEnabled = dataMap.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true)
+        val hapticFeedbackEnabled = dataMap.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true)
         if (!connected) {
             return WearPresenceSnapshot.OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
                 appLanguageTag = appLanguageTag,
+                uiSoundsEnabled = uiSoundsEnabled,
+                hapticFeedbackEnabled = hapticFeedbackEnabled,
             )
         }
         return WearPresenceSnapshot(
@@ -50,6 +54,8 @@ object WearPresenceDataMapCodec {
             presenceStatus = PresenceStatus.fromKey(dataMap.getString(WearPresenceKeys.PRESENCE_STATUS)),
             updatedAtMs = updatedAtMs,
             appLanguageTag = appLanguageTag,
+            uiSoundsEnabled = uiSoundsEnabled,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
         ).normalized()
     }
 
@@ -67,6 +73,8 @@ object WearPresenceDataMapCodec {
             putString(WearPresenceKeys.PRESENCE_STATUS, norm.presenceStatus.name)
             putLong(WearPresenceKeys.UPDATED_AT_MS, norm.updatedAtMs)
             putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, norm.appLanguageTag)
+            putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, norm.uiSoundsEnabled)
+            putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, norm.hapticFeedbackEnabled)
         }
     }
 
@@ -144,6 +152,7 @@ object WearPresenceStore {
     private const val KEY_CAMERA_STATUS_JSON = "camera_status_json"
     private const val KEY_OFFERS_JSON = "offers_pending_json"
     private const val KEY_OUTFITS_JSON = "outfits_saved_json"
+    private const val KEY_LOCAL_UI_AUDIO_MUTED = "local_ui_audio_muted"
 
     private val lock = Any()
     private val _snapshot = MutableStateFlow(WearPresenceSnapshot.OFFLINE)
@@ -153,6 +162,7 @@ object WearPresenceStore {
     private val _cameraStatus = MutableStateFlow(WearCameraStatusSnapshot.IDLE)
     private val _pendingOffers = MutableStateFlow(WearOffersSnapshot.EMPTY)
     private val _savedOutfits = MutableStateFlow(WearOutfitsSnapshot.EMPTY)
+    private val _localUiAudioMuted = MutableStateFlow(false)
 
     @Volatile
     private var hydrated = false
@@ -186,10 +196,24 @@ object WearPresenceStore {
     val cameraStatus: StateFlow<WearCameraStatusSnapshot> = _cameraStatus.asStateFlow()
     val pendingOffers: StateFlow<WearOffersSnapshot> = _pendingOffers.asStateFlow()
     val savedOutfits: StateFlow<WearOutfitsSnapshot> = _savedOutfits.asStateFlow()
+    val localUiAudioMuted: StateFlow<Boolean> = _localUiAudioMuted.asStateFlow()
 
     fun read(context: Context): WearPresenceSnapshot {
         ensureHydrated(context)
         return _snapshot.value
+    }
+
+    fun isLocalUiAudioMuted(context: Context): Boolean {
+        ensureHydrated(context)
+        return _localUiAudioMuted.value
+    }
+
+    fun setLocalUiAudioMuted(context: Context, muted: Boolean) {
+        ensureHydrated(context)
+        synchronized(lock) {
+            _localUiAudioMuted.value = muted
+        }
+        saveBooleanPreference(context, KEY_LOCAL_UI_AUDIO_MUTED, muted)
     }
 
     fun readUnreadIms(context: Context): WearImUnreadSnapshot {
@@ -362,6 +386,7 @@ object WearPresenceStore {
             _cameraStatus.value = WearCameraStatusSnapshot.IDLE
             _pendingOffers.value = WearOffersSnapshot.EMPTY
             _savedOutfits.value = WearOutfitsSnapshot.EMPTY
+            _localUiAudioMuted.value = false
         }
         tileUpdateDispatcher = { context ->
             val appContext = context.applicationContext ?: context
@@ -392,6 +417,7 @@ object WearPresenceStore {
         val cameraStatus: WearCameraStatusSnapshot,
         val pendingOffers: WearOffersSnapshot,
         val savedOutfits: WearOutfitsSnapshot,
+        val localUiAudioMuted: Boolean,
     )
 
     private fun ensureHydrated(context: Context) {
@@ -412,6 +438,7 @@ object WearPresenceStore {
         _cameraStatus.value = loaded.cameraStatus
         _pendingOffers.value = loaded.pendingOffers
         _savedOutfits.value = loaded.savedOutfits
+        _localUiAudioMuted.value = loaded.localUiAudioMuted
         hydrated = true
     }
 
@@ -426,15 +453,20 @@ object WearPresenceStore {
             cameraStatus = WearCameraStatusSnapshot.IDLE,
             pendingOffers = WearOffersSnapshot.EMPTY,
             savedOutfits = WearOutfitsSnapshot.EMPTY,
+            localUiAudioMuted = false,
         )
 
         val connected = prefs.getBoolean(WearPresenceKeys.CONNECTED, false)
         val updatedAtMs = prefs.getLong(WearPresenceKeys.UPDATED_AT_MS, 0L)
         val appLanguageTag = prefs.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, "").orEmpty().trim()
+        val uiSoundsEnabled = prefs.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true)
+        val hapticFeedbackEnabled = prefs.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true)
         val presence = if (!connected) {
             WearPresenceSnapshot.OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
                 appLanguageTag = appLanguageTag,
+                uiSoundsEnabled = uiSoundsEnabled,
+                hapticFeedbackEnabled = hapticFeedbackEnabled,
             )
         } else {
             WearPresenceSnapshot(
@@ -447,6 +479,8 @@ object WearPresenceStore {
                 presenceStatus = PresenceStatus.fromKey(prefs.getString(WearPresenceKeys.PRESENCE_STATUS, null)),
                 updatedAtMs = updatedAtMs,
                 appLanguageTag = appLanguageTag,
+                uiSoundsEnabled = uiSoundsEnabled,
+                hapticFeedbackEnabled = hapticFeedbackEnabled,
             ).normalized()
         }
 
@@ -458,6 +492,7 @@ object WearPresenceStore {
             cameraStatus = WearCameraStatusSnapshot.fromJsonString(prefs.getString(KEY_CAMERA_STATUS_JSON, null)),
             pendingOffers = WearOffersSnapshot.fromJsonString(prefs.getString(KEY_OFFERS_JSON, null)),
             savedOutfits = WearOutfitsSnapshot.fromJsonString(prefs.getString(KEY_OUTFITS_JSON, null)),
+            localUiAudioMuted = prefs.getBoolean(KEY_LOCAL_UI_AUDIO_MUTED, false),
         )
     }
 
@@ -477,6 +512,20 @@ object WearPresenceStore {
                 putString(WearPresenceKeys.PRESENCE_STATUS, snapshot.presenceStatus.name)
                 putLong(WearPresenceKeys.UPDATED_AT_MS, snapshot.updatedAtMs)
                 putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, snapshot.appLanguageTag)
+                putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, snapshot.uiSoundsEnabled)
+                putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, snapshot.hapticFeedbackEnabled)
+            }
+        }
+    }
+
+    private fun saveBooleanPreference(context: Context, key: String, value: Boolean) {
+        val prefs = runCatching {
+            (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        }.getOrNull() ?: return
+
+        val _ = runCatching {
+            prefs.edit {
+                putBoolean(key, value)
             }
         }
     }
