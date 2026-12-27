@@ -475,6 +475,8 @@ internal fun WorldRenderer.applyParticleDepthBinding(
 
 internal fun WorldRenderer.bindParticleSceneDepthMap(depthTexture: Texture?) = environmentDelegate.bindParticleSceneDepthMap(depthTexture)
 
+internal fun WorldRenderer.bindGodRaysSceneDepthMap(depthTexture: Texture?) = environmentDelegate.bindGodRaysSceneDepthMap(depthTexture)
+
 internal fun WorldRenderer.unbindPlanarMirrorForNonMonoPass() = environmentDelegate.unbindPlanarMirrorForNonMonoPass()
 
 internal fun WorldRenderer.unbindWaterPlanarReflectionForNonMonoPass() = environmentDelegate.unbindWaterPlanarReflectionForNonMonoPass()

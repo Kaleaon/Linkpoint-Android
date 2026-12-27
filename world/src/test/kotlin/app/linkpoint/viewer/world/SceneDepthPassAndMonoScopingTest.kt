@@ -636,6 +636,120 @@ class SceneDepthPassAndMonoScopingTest {
     }
 
     @Test
+    fun sharedSceneDepthPolicyActivatesOrReusesDepthForGodRaysWithoutParticles() {
+        val refractionDepth = "refraction_depth"
+        val sceneDepth = "scene_depth"
+
+        // God rays active alone with valid RefractionPass -> reuse RefractionPass depth and release duplicate SceneDepthPass.
+        val reuseRefraction = resolveParticleSceneDepthPlan(
+            hasActiveParticles = false,
+            hasActiveGodRays = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = true,
+            hasRefractionDepthTexture = true,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = true,
+            redrawSceneDepthThisFrame = false,
+            hasValidSceneDepthTexture = true,
+        )
+        assertEquals(ParticleSceneDepthSource.REFRACTION_DEPTH, reuseRefraction.source)
+        assertFalse(reuseRefraction.shouldRunSceneDepthPass)
+        assertTrue(reuseRefraction.shouldReleaseSceneDepthTarget)
+        assertSame(refractionDepth, selectParticleSceneDepthTexture(reuseRefraction, refractionDepth, sceneDepth))
+
+        // God rays active alone in dry region (refraction inactive) -> run SceneDepthPass.
+        val runSceneDepth = resolveParticleSceneDepthPlan(
+            hasActiveParticles = false,
+            hasActiveGodRays = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = false,
+            hasRefractionDepthTexture = false,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = false,
+            redrawSceneDepthThisFrame = true,
+            hasValidSceneDepthTexture = false,
+        )
+        assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, runSceneDepth.source)
+        assertTrue(runSceneDepth.shouldRunSceneDepthPass)
+        assertFalse(runSceneDepth.shouldReleaseSceneDepthTarget)
+        assertSame(sceneDepth, selectParticleSceneDepthTexture(runSceneDepth, refractionDepth, sceneDepth))
+
+        // Constrained tier, Battery Saver, and CONSERVE budget keep god rays depth pass disabled and release targets.
+        for ((tier, battery, conserve) in listOf(
+            Triple(DeviceTier.CONSTRAINED, false, false),
+            Triple(DeviceTier.HIGH_END, true, false),
+            Triple(DeviceTier.HIGH_END, false, true),
+        )) {
+            val blocked = resolveParticleSceneDepthPlan(
+                hasActiveParticles = false,
+                hasActiveGodRays = true,
+                deviceTier = tier,
+                batterySaverEnabled = battery,
+                conserveBudget = conserve,
+                refractionActiveAndValid = false,
+                hasRefractionDepthTexture = false,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = true,
+                redrawSceneDepthThisFrame = true,
+                hasValidSceneDepthTexture = true,
+            )
+            assertEquals(ParticleSceneDepthSource.NONE, blocked.source)
+            assertFalse(blocked.shouldRunSceneDepthPass)
+            assertTrue(blocked.shouldReleaseSceneDepthTarget)
+            assertNull(selectParticleSceneDepthTexture(blocked, refractionDepth, sceneDepth))
+        }
+    }
+
+    @Test
+    fun sharedSceneDepthUnbindOrderingCoversGodRaysBeforeRefractionAndSecondaryPasses() {
+        // Refraction redraw always forces unbind even when only god rays hold a bound depth texture.
+        assertTrue(
+            shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                redrawRefraction = true,
+                redrawLocalProbe = false,
+                redrawPlanarMirror = false,
+                redrawWaterPlanarReflection = false,
+                hasBoundParticleSceneDepthTexture = false,
+                hasActiveParticles = false,
+                hasBoundGodRaysSceneDepthTexture = true,
+                hasActiveGodRays = true,
+            ),
+        )
+
+        // Secondary pass redraw with bound god rays depth unbinds cleanly.
+        assertTrue(
+            shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                redrawRefraction = false,
+                redrawLocalProbe = true,
+                redrawPlanarMirror = false,
+                redrawWaterPlanarReflection = false,
+                hasBoundParticleSceneDepthTexture = false,
+                hasActiveParticles = false,
+                hasBoundGodRaysSceneDepthTexture = true,
+                hasActiveGodRays = true,
+            ),
+        )
+
+        // Throttled frame with no offscreen redraws skips redundant unbind.
+        assertFalse(
+            shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                redrawRefraction = false,
+                redrawLocalProbe = false,
+                redrawPlanarMirror = false,
+                redrawWaterPlanarReflection = false,
+                hasBoundParticleSceneDepthTexture = false,
+                hasActiveParticles = false,
+                hasBoundGodRaysSceneDepthTexture = true,
+                hasActiveGodRays = true,
+            ),
+        )
+    }
+
+    @Test
     fun depthOnlyShaderPathClassifierSwapsOpaqueAndSkipsAlphaMaskedAndBlended() {
         val swappableOpaque = listOf(
             "prim",

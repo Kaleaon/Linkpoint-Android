@@ -28,7 +28,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -802,6 +804,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         },
                     ) { overlayMetrics ->
                         if (perfLagActive) {
+                            var showTextureConsoleSheet by remember { mutableStateOf(false) }
                             val isBookConstrained = overlayMetrics.isConstrained &&
                                 overlayMetrics.postureKind == DevicePostureKind.BOOK
                             val isTabletopConstrained = overlayMetrics.isConstrained &&
@@ -872,6 +875,13 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                                     maxOverlayHeight = effectiveMaxHeightDp,
                                     telemetryVerbosity = telemetryVerbosity,
+                                    onOpenTextureConsole = { showTextureConsoleSheet = true },
+                                )
+                            }
+                            if (showTextureConsoleSheet) {
+                                TextureConsoleHostSheet(
+                                    host = host,
+                                    onDismiss = { showTextureConsoleSheet = false },
                                 )
                             }
                         } else {

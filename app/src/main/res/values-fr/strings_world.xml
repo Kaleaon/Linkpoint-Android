@@ -498,6 +498,7 @@
     <string name="hud_layout_edit_2d_reset_undo">Positions HUD 2D (%1$s) réinitialisées par défaut</string>
     <string name="hud_layout_global_scale_label">Échelle globale des HUD</string>
     <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus du zoom par pincement propre à chaque HUD.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">Les positions personnalisées enregistrées en portrait sont mises en pause en mode une main et restaurées à sa désactivation.</string>
     <string name="hud_layout_one_handed_label">Arc du pouce à une main</string>
     <string name="hud_layout_one_handed_left">Pouce gauche</string>
     <string name="hud_layout_one_handed_off">Désactivé</string>
@@ -4728,6 +4729,10 @@
     <string name="world_quick_prefs_audio_section">Audio et signaux</string>
     <string name="world_quick_prefs_audio_ui_chimes">Carillons de l\'interface</string>
     <string name="world_quick_prefs_audio_world">Monde</string>
+    <string name="world_quick_prefs_avatar_group_titles">Titres de groupe</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Brièvement</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Désactivé</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">Activé</string>
     <string name="world_quick_prefs_avatar_nameplates">Plaques de nom d\'avatar</string>
     <string name="world_quick_prefs_ban_lines_collision">À la collision</string>
     <string name="world_quick_prefs_ban_lines_hide">Masquer</string>
