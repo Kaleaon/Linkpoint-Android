@@ -1,12 +1,50 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+
+internal enum class FrostedControlSurfaceMode {
+    NONE,
+    STANDALONE_GLASS,
+    NESTED_INSET,
+    OPAQUE_FALLBACK,
+}
+
+/**
+ * Resolves how a frosted-capable interactive control should render its surface based on the
+ * active [SurfaceTreatment], [LocalGlassEffectsEnabled], and [LocalFrostedBackdropHost].
+ */
+internal fun resolveFrostedControlSurfaceMode(
+    surfaceTreatment: SurfaceTreatment,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedControlSurfaceMode = when {
+    surfaceTreatment != SurfaceTreatment.FROSTED -> FrostedControlSurfaceMode.NONE
+    !glassEnabled -> FrostedControlSurfaceMode.OPAQUE_FALLBACK
+    inFrostedHost -> FrostedControlSurfaceMode.NESTED_INSET
+    else -> FrostedControlSurfaceMode.STANDALONE_GLASS
+}
+
+@Composable
+internal fun rememberFrostedControlSurfaceMode(
+    look: ResolvedLook = LocalLinkpointLook.current,
+    glassEnabled: Boolean = LocalGlassEffectsEnabled.current,
+    inFrostedHost: Boolean = LocalFrostedBackdropHost.current,
+): FrostedControlSurfaceMode = resolveFrostedControlSurfaceMode(
+    surfaceTreatment = look.surfaceTreatment,
+    glassEnabled = glassEnabled,
+    inFrostedHost = inFrostedHost,
+)
 
 internal data class FrostedControlSurfaceSpec(
     val tint: Color,

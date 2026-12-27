@@ -244,6 +244,7 @@ ALLOWED_RAW_DIALOG_FILES = frozenset(
 ALLOWED_RAW_CONTROLS_FILES = frozenset(
     {
         "components/ThemedControls.kt",
+        "components/ThemedDialogsAndMenus.kt",
     }
 )
 

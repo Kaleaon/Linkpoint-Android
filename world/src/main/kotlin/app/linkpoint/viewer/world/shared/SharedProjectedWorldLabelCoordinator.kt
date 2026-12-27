@@ -6,9 +6,11 @@ import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
+import app.linkpoint.core.scene.NameplateAccentKind
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
@@ -70,6 +72,37 @@ class SharedProjectedWorldLabelCoordinator {
                 }
             }
         }
+
+    @Volatile var avatarNameplateConfig: AvatarNameplateRenderConfig = AvatarNameplateRenderConfig.DEFAULT
+        set(value) {
+            if (field != value) {
+                val enteringBrief = field.mode != AvatarNameplateMode.BRIEFLY && value.mode == AvatarNameplateMode.BRIEFLY
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (enteringBrief) {
+                    synchronized(briefRevealLock) {
+                        seenAvatarIds.clear()
+                    }
+                }
+                if (!value.mode.isEnabled) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    private val briefRevealLock = Any()
+    private val briefRevealTimestampsMs = HashMap<UUID, Long>()
+    private val seenAvatarIds = HashSet<UUID>()
+    private val lastChatTimestampBySpeaker = HashMap<UUID, Long>()
+    private val lastVoiceTimestampBySpeaker = HashMap<UUID, Long>()
+
+    fun revealAvatarNameplate(avatarId: UUID, nowMs: Long = System.currentTimeMillis()) {
+        synchronized(briefRevealLock) {
+            briefRevealTimestampsMs[avatarId] = nowMs
+            seenAvatarIds.add(avatarId)
+        }
+        lastProjectedLabelsNanos = 0L
+    }
 
     @Volatile var showComplexityXRay: Boolean = false
         set(value) {
@@ -398,7 +431,8 @@ class SharedProjectedWorldLabelCoordinator {
         riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
     ) {
         val allowHover = showHoverTextLabels
-        val showAvatars = showAvatarNameplateLabels
+        val nameplateConfig = avatarNameplateConfig
+        val showAvatars = showAvatarNameplateLabels && nameplateConfig.mode.isEnabled
         val allowAvatarNames = allowAvatarNameplateLabels
         val xrayEnabled = showComplexityXRay
         val allowAvatars = (showAvatars && allowAvatarNames) || xrayEnabled
@@ -452,6 +486,17 @@ class SharedProjectedWorldLabelCoordinator {
         val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
         val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
         if (allowHover || allowAvatars || includeBubbles || includeVoiceBubbles || includeSpatialPins || includeObjectBudget) {
+            val briefRevealSnapshot = if (showAvatars && allowAvatarNames && nameplateConfig.mode == AvatarNameplateMode.BRIEFLY) {
+                updateBriefRevealTimestamps(
+                    scene = scene,
+                    nowMs = nowMs,
+                    localTypingPeerIds = localTypingPeerIds,
+                    overheadChatUtterances = overheadChatUtterances,
+                    voiceCaptionInputs = activeVoiceInputs,
+                )
+            } else {
+                emptyMap()
+            }
             val worldLabels = WorldLabelProjector.projectLabels(
                 scene = scene,
                 selfAvatarId = selfAvatarId,
@@ -496,6 +541,8 @@ class SharedProjectedWorldLabelCoordinator {
                 spatialPins = activeSpatialPins,
                 showObjectBudgetXRay = showObjectBudgetXRay,
                 objectBudgetBadges = activeObjectBudgetBadges,
+                avatarNameplateConfig = nameplateConfig,
+                briefRevealTimestampsMs = briefRevealSnapshot,
             )
             val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -586,6 +633,47 @@ class SharedProjectedWorldLabelCoordinator {
         }
     }
 
+    private fun updateBriefRevealTimestamps(
+        scene: SceneStore,
+        nowMs: Long,
+        localTypingPeerIds: Set<UUID>,
+        overheadChatUtterances: Map<UUID, List<OverheadChatUtterance>>,
+        voiceCaptionInputs: Map<UUID, ProjectedVoiceCaptionInput>,
+    ): Map<UUID, Long> = synchronized(briefRevealLock) {
+        val presentIds = HashSet<UUID>()
+        for (avatar in scene.avatars()) {
+            val id = avatar.fullId ?: continue
+            presentIds.add(id)
+            if (seenAvatarIds.add(id)) {
+                briefRevealTimestampsMs[id] = nowMs
+            }
+            if (id in localTypingPeerIds) {
+                briefRevealTimestampsMs[id] = nowMs
+            }
+            val latestChatTs = overheadChatUtterances[id]?.maxOfOrNull { it.timestampMs }
+            if (latestChatTs != null) {
+                val prevChatTs = lastChatTimestampBySpeaker[id]
+                if (prevChatTs == null || latestChatTs > prevChatTs) {
+                    lastChatTimestampBySpeaker[id] = latestChatTs
+                    briefRevealTimestampsMs[id] = maxOf(briefRevealTimestampsMs[id] ?: 0L, latestChatTs)
+                }
+            }
+            val voiceTs = voiceCaptionInputs[id]?.timestampMs
+            if (voiceTs != null) {
+                val prevVoiceTs = lastVoiceTimestampBySpeaker[id]
+                if (prevVoiceTs == null || voiceTs > prevVoiceTs) {
+                    lastVoiceTimestampBySpeaker[id] = voiceTs
+                    briefRevealTimestampsMs[id] = maxOf(briefRevealTimestampsMs[id] ?: 0L, voiceTs)
+                }
+            }
+        }
+        seenAvatarIds.retainAll(presentIds)
+        briefRevealTimestampsMs.keys.retainAll(presentIds)
+        lastChatTimestampBySpeaker.keys.retainAll(presentIds)
+        lastVoiceTimestampBySpeaker.keys.retainAll(presentIds)
+        HashMap(briefRevealTimestampsMs)
+    }
+
     private fun pruneLookAtNamesImmediate() {
         val current = _projectedLookAtCrosshairs.value
         if (current.isEmpty() || current.none { it.displayName != null }) return
@@ -596,7 +684,7 @@ class SharedProjectedWorldLabelCoordinator {
         val current = _projectedWorldLabels.value
         if (current.isEmpty()) return
         val allowHover = showHoverTextLabels
-        val allowAvatars = (showAvatarNameplateLabels && allowAvatarNameplateLabels) || showComplexityXRay
+        val allowAvatars = (showAvatarNameplateLabels && avatarNameplateConfig.mode.isEnabled && allowAvatarNameplateLabels) || showComplexityXRay
         val allowBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val allowVoiceBubbles = showVoiceCaptionBubbles && allowVoiceCaptionBubbles && voiceCaptionInputs.isNotEmpty()
         val allowSpatialPins = showSpatialPinLabels && spatialPins.isNotEmpty()
@@ -619,8 +707,14 @@ class SharedProjectedWorldLabelCoordinator {
                             } else {
                                 label
                             }
-                            if (!allowAvatarNameplateLabels && (stripped.text.isNotEmpty() || stripped.isTyping)) {
-                                stripped.copy(text = "", isTyping = false)
+                            if (!allowAvatarNameplateLabels && (stripped.text.isNotEmpty() || stripped.isTyping || stripped.groupTitle != null)) {
+                                stripped.copy(
+                                    text = "",
+                                    isTyping = false,
+                                    groupTitle = null,
+                                    nameplateAccentKind = NameplateAccentKind.NONE,
+                                    nameplateAccentColorArgb = null,
+                                )
                             } else {
                                 stripped
                             }
