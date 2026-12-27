@@ -99,6 +99,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -123,6 +124,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -2190,6 +2192,105 @@ internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(W
  */
 @Composable
 internal fun Modifier.safeBookLeadingBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+
+/**
+ * Resolves which [safeAreaChromeInsets] edges are covered across the full shell width/height
+ * by floating shell chrome and should therefore be consumed on the ancestor content container.
+ *
+ * Edges whose floating chrome only covers the leading pane (such as a Book-posture clamped
+ * canopy or bottom dock, or a horizontal-split leading canopy) are omitted so trailing split
+ * panes continue receiving system-bar and display-cutout clearance.
+ */
+internal fun resolveCoveredShellSafeAreaSides(
+    topOverlayInsetDp: Dp = 0.dp,
+    bottomOverlayInsetDp: Dp = 0.dp,
+    startOverlayInsetDp: Dp = 0.dp,
+    canopyCoversLeadingPaneOnly: Boolean = false,
+    dockCoversLeadingPaneOnly: Boolean = false,
+): WindowInsetsSides? {
+    var sides: WindowInsetsSides? = null
+    if (topOverlayInsetDp > 0.dp && !canopyCoversLeadingPaneOnly) {
+        sides = sides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+    }
+    if (bottomOverlayInsetDp > 0.dp && !dockCoversLeadingPaneOnly) {
+        sides = sides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+    }
+    if (startOverlayInsetDp > 0.dp) {
+        sides = sides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+    }
+    return sides
+}
+
+/**
+ * Resolves horizontal [safeAreaChromeInsets] edges for a floating chrome host.
+ *
+ * - Omits [WindowInsetsSides.Start] when [startEdgeCovered] is `true` (e.g., a start navigation
+ *   rail already owns the leading safe-area edge).
+ * - Omits [WindowInsetsSides.End] when [bookLeadingPaneClamped] is `true` (the trailing edge sits
+ *   against the vertical Book hinge rather than the display's end edge) or when [endEdgeCovered]
+ *   is `true`.
+ */
+internal fun resolveBookLeadingPaneHorizontalSafeAreaSides(
+    bookLeadingPaneClamped: Boolean,
+    startEdgeCovered: Boolean = false,
+    endEdgeCovered: Boolean = false,
+): WindowInsetsSides? {
+    var sides: WindowInsetsSides? = null
+    if (!startEdgeCovered) {
+        sides = WindowInsetsSides.Start
+    }
+    if (!bookLeadingPaneClamped && !endEdgeCovered) {
+        sides = sides?.plus(WindowInsetsSides.End) ?: WindowInsetsSides.End
+    }
+    return sides
+}
+
+/**
+ * Shared Book-posture host modifier for floating overlay chrome (top bar frames, snackbar hosts,
+ * and floating World parcel audio bars).
+ *
+ * When [bookLeadingPaneWidthDp] is non-null, aligns to [bookAlignment] (logical leading pane) and
+ * clamps max width to [bookLeadingPaneWidthDp] before applying [startOffsetDp] so start-rail
+ * offsets never push the host across the vertical hinge. Optionally applies
+ * [safeAreaChromePadding] for [verticalSafeAreaSide] combined with
+ * [resolveBookLeadingPaneHorizontalSafeAreaSides] (omitting [WindowInsetsSides.End] whenever Book
+ * clamping is active).
+ */
+@Composable
+internal fun BoxScope.bookLeadingPaneOverlayHost(
+    bookLeadingPaneWidthDp: Dp?,
+    bookAlignment: Alignment,
+    defaultAlignment: Alignment,
+    startOffsetDp: Dp = 0.dp,
+    verticalSafeAreaSide: WindowInsetsSides? = null,
+    applySafeAreaPadding: Boolean = false,
+    startEdgeCovered: Boolean = startOffsetDp > 0.dp,
+    endEdgeCovered: Boolean = false,
+    onSizeChanged: ((IntSize) -> Unit)? = null,
+): Modifier {
+    val isBookClamped = bookLeadingPaneWidthDp != null
+    val horizontalSafeAreaSides = if (applySafeAreaPadding) {
+        resolveBookLeadingPaneHorizontalSafeAreaSides(
+            bookLeadingPaneClamped = isBookClamped,
+            startEdgeCovered = startEdgeCovered,
+            endEdgeCovered = endEdgeCovered,
+        )
+    } else {
+        null
+    }
+    val safeAreaSides = when {
+        !applySafeAreaPadding -> null
+        verticalSafeAreaSide != null && horizontalSafeAreaSides != null -> verticalSafeAreaSide + horizontalSafeAreaSides
+        verticalSafeAreaSide != null -> verticalSafeAreaSide
+        else -> horizontalSafeAreaSides
+    }
+    return Modifier
+        .align(if (isBookClamped) bookAlignment else defaultAlignment)
+        .then(if (bookLeadingPaneWidthDp != null) Modifier.widthIn(max = bookLeadingPaneWidthDp) else Modifier)
+        .then(if (startOffsetDp > 0.dp) Modifier.padding(start = startOffsetDp) else Modifier)
+        .then(if (onSizeChanged != null) Modifier.onSizeChanged(onSizeChanged) else Modifier)
+        .then(if (safeAreaSides != null) Modifier.safeAreaChromePadding(safeAreaSides) else Modifier)
+}
 
 /**
  * Bottom-bar and IME safe-area inset modifier covering bottom and horizontal edges

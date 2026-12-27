@@ -2377,31 +2377,35 @@ internal fun ShellBodyWithOverlayInsets(
                 content()
             }
             if (showParcelAudioBar) {
-                val uncoveredAudioBarSides = buildUncoveredTopHorizontalSides(
-                    startCovered = worldOverlayStart > 0.dp,
-                    topCovered = worldOverlayTop > 0.dp,
-                    endCovered = worldOverlayEnd > 0.dp,
-                )
+                val layout = LocalLinkpointLayout.current
+                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
+                val audioBarHorizontalMargin = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
+                    LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
+                } else {
+                    0.dp
+                }
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
+                    modifier = bookLeadingPaneOverlayHost(
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        bookAlignment = Alignment.TopStart,
+                        defaultAlignment = Alignment.TopStart,
+                        startOffsetDp = worldOverlayStart,
+                        verticalSafeAreaSide = if (worldOverlayTop <= 0.dp) WindowInsetsSides.Top else null,
+                        applySafeAreaPadding = true,
+                        startEdgeCovered = worldOverlayStart > 0.dp,
+                        endEdgeCovered = worldOverlayEnd > 0.dp,
+                        onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
+                    )
                         .fillMaxWidth()
-                        .onSizeChanged { parcelAudioOverlayBottomPx = it.height }
-                        .then(
-                            if (uncoveredAudioBarSides != null) {
-                                Modifier.safeAreaChromePadding(uncoveredAudioBarSides)
-                            } else {
-                                Modifier
-                            },
-                        )
                         .padding(
-                            start = worldOverlayStart,
                             top = worldOverlayTop,
-                            end = worldOverlayEnd,
-                        ),
+                            end = if (bookLeadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
+                        )
+                        .padding(horizontal = audioBarHorizontalMargin),
                 ) {
                     ParcelAudioBar(
                         host = host,
+                        floatingOverlay = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -2411,6 +2415,16 @@ internal fun ShellBodyWithOverlayInsets(
     }
     val nonWorldTopPadding = overlayInsets.calculateTopPadding()
     val nonWorldStartPadding = overlayInsets.calculateStartPadding(layoutDirection)
+    val nonWorldEndPadding = overlayInsets.calculateEndPadding(layoutDirection)
+    val nonWorldBottomPadding = overlayInsets.calculateBottomPadding()
+    val remainingNonWorldOverlayInsets = remember(nonWorldEndPadding, nonWorldBottomPadding) {
+        PaddingValues(
+            start = 0.dp,
+            top = 0.dp,
+            end = nonWorldEndPadding,
+            bottom = nonWorldBottomPadding,
+        )
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -2423,24 +2437,11 @@ internal fun ShellBodyWithOverlayInsets(
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            content()
+            CompositionLocalProvider(LocalShellOverlayInsets provides remainingNonWorldOverlayInsets) {
+                content()
+            }
         }
     }
-}
-
-private fun buildUncoveredTopHorizontalSides(
-    startCovered: Boolean,
-    topCovered: Boolean,
-    endCovered: Boolean,
-): WindowInsetsSides? {
-    var sides: WindowInsetsSides? = null
-    fun add(side: WindowInsetsSides) {
-        sides = sides?.plus(side) ?: side
-    }
-    if (!startCovered) add(WindowInsetsSides.Start)
-    if (!topCovered) add(WindowInsetsSides.Top)
-    if (!endCovered) add(WindowInsetsSides.End)
-    return sides
 }
 
 @Composable
@@ -4307,6 +4308,7 @@ private fun PolishedGlassShell(
         fontScale = currentEffectiveFontScale(),
     )
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
+    var startRailWidthPx by remember { mutableIntStateOf(0) }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
     val overlayInsets = remember(bottomOverlayInsetDp) {
         PaddingValues(bottom = bottomOverlayInsetDp)
@@ -4327,7 +4329,9 @@ private fun PolishedGlassShell(
                 contentColor = chromeFg,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 applySurfaceTreatment = true,
-                modifier = Modifier.testTag("shell_polished_rail"),
+                modifier = Modifier
+                    .onSizeChanged { startRailWidthPx = it.width }
+                    .testTag("shell_polished_rail"),
                 // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -4476,7 +4480,13 @@ private fun PolishedGlassShell(
                 } else {
                     pad
                 }
-                val consumeBottomSafeArea = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp
+                val coveredSafeAreaSides = resolveCoveredShellSafeAreaSides(
+                    bottomOverlayInsetDp = if (showBottomDock && !showSoftKeyBar) bottomOverlayInsetDp else 0.dp,
+                    dockCoversLeadingPaneOnly = state.isSplitCockpitOpen &&
+                        state.splitMode == SplitCockpitMode.BOOK &&
+                        bookDockWidthDp != null,
+                )
+                val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
                 val hasFloatingBottomDockPreIme = !compactPolicy.hideBottomBar && !keypadActive
                 val effectiveBottomChromeHeightDp = if (hasFloatingBottomDockPreIme) {
                     0.dp
@@ -4493,10 +4503,8 @@ private fun PolishedGlassShell(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(
-                                    if (consumeBottomSafeArea) {
-                                        Modifier.consumeWindowInsets(
-                                            safeAreaChromeInsets().only(WindowInsetsSides.Bottom),
-                                        )
+                                    if (coveredSafeAreaInsets != null) {
+                                        Modifier.consumeWindowInsets(coveredSafeAreaInsets)
                                     } else {
                                         Modifier
                                     },
@@ -4506,21 +4514,36 @@ private fun PolishedGlassShell(
                         }
                     }
                     val snackbarBottomOverlayInset = if (showSoftKeyBar) 0.dp else bottomOverlayInsetDp
-                    val snackbarWindowInsets = safeSnackbarInsets()
+                    val snackbarBookLeadingPaneWidthDp = if (bookLeadingPaneWidthDp != null && compactPolicy.useStartRail) {
+                        (bookLeadingPaneWidthDp - with(density) { startRailWidthPx.toDp() } - chromeRuleWidth).coerceAtLeast(0.dp)
+                    } else {
+                        bookLeadingPaneWidthDp
+                    }
+                    val snackbarHorizontalSides = resolveBookLeadingPaneHorizontalSafeAreaSides(
+                        bookLeadingPaneClamped = snackbarBookLeadingPaneWidthDp != null,
+                        startEdgeCovered = compactPolicy.useStartRail,
+                    )
+                    val baseSnackbarInsets = safeSnackbarInsets()
                         .only(WindowInsetsSides.Bottom)
                         .union(WindowInsets(bottom = snackbarBottomOverlayInset))
-                        .union(safeAreaChromeInsets().only(WindowInsetsSides.Horizontal))
+                    val snackbarWindowInsets = if (snackbarHorizontalSides != null) {
+                        baseSnackbarInsets.union(safeAreaChromeInsets().only(snackbarHorizontalSides))
+                    } else {
+                        baseSnackbarInsets
+                    }
                     LinkpointSnackbarHost(
                         hostState = state.snack,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .then(
-                                if (showSoftKeyBar && showBottomDock) {
-                                    Modifier.padding(bottom = bottomOverlayInsetDp)
-                                } else {
-                                    Modifier
-                                },
-                            ),
+                        modifier = bookLeadingPaneOverlayHost(
+                            bookLeadingPaneWidthDp = snackbarBookLeadingPaneWidthDp,
+                            bookAlignment = Alignment.BottomStart,
+                            defaultAlignment = Alignment.BottomCenter,
+                        ).then(
+                            if (showSoftKeyBar && showBottomDock) {
+                                Modifier.padding(bottom = bottomOverlayInsetDp)
+                            } else {
+                                Modifier
+                            },
+                        ),
                         windowInsets = snackbarWindowInsets,
                     )
                     if (showBottomDock) {
@@ -7650,16 +7673,13 @@ private fun OrbitalHudShell(
         val dockCoversLeadingPaneOnly = state.isSplitCockpitOpen &&
             state.splitMode == SplitCockpitMode.BOOK &&
             bookDockWidthDp != null
-        var coveredSafeAreaSides: WindowInsetsSides? = null
-        if (topOverlayInsetDp > 0.dp && !canopyCoversLeadingPaneOnly) {
-            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
-        }
-        if (bottomInset > 0.dp && !dockCoversLeadingPaneOnly) {
-            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
-        }
-        if (startInset > 0.dp) {
-            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
-        }
+        val coveredSafeAreaSides = resolveCoveredShellSafeAreaSides(
+            topOverlayInsetDp = topOverlayInsetDp,
+            bottomOverlayInsetDp = bottomInset,
+            startOverlayInsetDp = startInset,
+            canopyCoversLeadingPaneOnly = canopyCoversLeadingPaneOnly,
+            dockCoversLeadingPaneOnly = dockCoversLeadingPaneOnly,
+        )
         val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
         Box(Modifier.fillMaxSize()) {
             Box(

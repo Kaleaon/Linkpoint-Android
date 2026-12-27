@@ -1751,16 +1751,20 @@ internal fun LiquidGlassShell(
         )
     }
 
-    var coveredSafeAreaSides: WindowInsetsSides? = null
-    if (topOverlayInsetDp > 0.dp) {
-        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
-    }
-    if (bottomOverlayInsetDp > 0.dp) {
-        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
-    }
-    if (startOverlayInsetDp > 0.dp) {
-        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
-    }
+    val isHorizontalSplit = state.isSplitCockpitOpen &&
+        (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
+    val canopyCoversLeadingPaneOnly = isHorizontalSplit &&
+        (useStartRail || bookLeadingPaneWidthDp != null)
+    val dockCoversLeadingPaneOnly = state.isSplitCockpitOpen &&
+        state.splitMode == SplitCockpitMode.BOOK &&
+        bookDockWidthDp != null
+    val coveredSafeAreaSides = resolveCoveredShellSafeAreaSides(
+        topOverlayInsetDp = topOverlayInsetDp,
+        bottomOverlayInsetDp = bottomOverlayInsetDp,
+        startOverlayInsetDp = startOverlayInsetDp,
+        canopyCoversLeadingPaneOnly = canopyCoversLeadingPaneOnly,
+        dockCoversLeadingPaneOnly = dockCoversLeadingPaneOnly,
+    )
     val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
 
     var uncoveredSafeAreaSides: WindowInsetsSides = WindowInsetsSides.End
@@ -1948,18 +1952,17 @@ internal fun LiquidGlassShell(
         if (compactPolicy.mergeHeaderIntoRail) {
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = !compactPolicy.useStartRail && mergedHeaderErrorBannerActive,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .then(if (compactPolicy.useStartRail) Modifier.padding(start = startOverlayInsetDp) else Modifier)
-                    .onSizeChanged { mergedErrorBannerHeightPx = it.height }
-                    .then(
-                        if (compactPolicy.useStartRail && mergedHeaderErrorBannerActive) {
-                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
-                        } else {
-                            Modifier
-                        },
-                    ),
+                applyStatusBarsPadding = false,
+                modifier = bookLeadingPaneOverlayHost(
+                    bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                    bookAlignment = Alignment.TopStart,
+                    defaultAlignment = Alignment.TopCenter,
+                    startOffsetDp = if (useStartRail) startOverlayInsetDp else 0.dp,
+                    verticalSafeAreaSide = WindowInsetsSides.Top,
+                    applySafeAreaPadding = mergedHeaderErrorBannerActive,
+                    startEdgeCovered = useStartRail,
+                    onSizeChanged = { mergedErrorBannerHeightPx = it.height },
+                ),
             ) {}
         } else {
             val useBookLeadingTopChrome = bookLeadingPaneWidthDp != null
@@ -1970,24 +1973,17 @@ internal fun LiquidGlassShell(
             }
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = !useStartRail && !useBookLeadingTopChrome,
-                modifier = Modifier
-                    .align(if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter)
-                    .then(
-                        when {
-                            useStartRail -> Modifier.padding(start = startOverlayInsetDp)
-                            bookLeadingPaneWidthDp != null -> Modifier.widthIn(max = bookLeadingPaneWidthDp)
-                            else -> Modifier
-                        },
-                    )
-                    .onSizeChanged { topBarHeightPx = it.height }
-                    .then(
-                        when {
-                            useStartRail -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
-                            useBookLeadingTopChrome -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
-                            else -> Modifier
-                        },
-                    ),
+                applyStatusBarsPadding = false,
+                modifier = bookLeadingPaneOverlayHost(
+                    bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                    bookAlignment = Alignment.TopStart,
+                    defaultAlignment = Alignment.TopCenter,
+                    startOffsetDp = if (useStartRail) startOverlayInsetDp else 0.dp,
+                    verticalSafeAreaSide = WindowInsetsSides.Top,
+                    applySafeAreaPadding = true,
+                    startEdgeCovered = useStartRail,
+                    onSizeChanged = { topBarHeightPx = it.height },
+                ),
             ) {
                 Box(
                     modifier = Modifier
@@ -2065,20 +2061,26 @@ internal fun LiquidGlassShell(
         }
 
         // Floating snackbar host positioned cleanly above the floating bottom dock, navigation bar, or IME
-        val snackbarHorizontalSides = if (startOverlayInsetDp > 0.dp) {
-            WindowInsetsSides.End
-        } else {
-            WindowInsetsSides.Horizontal
-        }
-        val snackbarWindowInsets = safeSnackbarInsets()
+        val snackbarHorizontalSides = resolveBookLeadingPaneHorizontalSafeAreaSides(
+            bookLeadingPaneClamped = bookLeadingPaneWidthDp != null,
+            startEdgeCovered = startOverlayInsetDp > 0.dp,
+        )
+        val baseSnackbarInsets = safeSnackbarInsets()
             .only(WindowInsetsSides.Bottom)
             .union(WindowInsets(bottom = bottomOverlayInsetDp))
-            .union(safeAreaChromeInsets().only(snackbarHorizontalSides))
+        val snackbarWindowInsets = if (snackbarHorizontalSides != null) {
+            baseSnackbarInsets.union(safeAreaChromeInsets().only(snackbarHorizontalSides))
+        } else {
+            baseSnackbarInsets
+        }
         LinkpointSnackbarHost(
             hostState = state.snack,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = startOverlayInsetDp),
+            modifier = bookLeadingPaneOverlayHost(
+                bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                bookAlignment = Alignment.BottomStart,
+                defaultAlignment = Alignment.BottomCenter,
+                startOffsetDp = startOverlayInsetDp,
+            ),
             windowInsets = snackbarWindowInsets,
         )
 
