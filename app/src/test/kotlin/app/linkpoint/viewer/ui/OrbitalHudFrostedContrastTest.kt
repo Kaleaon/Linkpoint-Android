@@ -1439,7 +1439,14 @@ class OrbitalHudFrostedContrastTest {
     @Test
     fun orbitalBeaconControls_meetWcagContrastAndAlignmentInFrostedPanelCardAndOpaqueModesAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
-        val regressionPalettes = setOf("stargate_atlantis", "liquid_glass_dark", "liquid_glass")
+        val regressionPalettes = setOf(
+            "stargate_atlantis",
+            "liquid_glass_dark",
+            "noir",
+            "liquid_glass",
+            "aero_aurora",
+            "lcars_blue",
+        )
         var checkedRegressions = 0
 
         for (palette in Palettes.ALL) {
@@ -1489,6 +1496,31 @@ class OrbitalHudFrostedContrastTest {
                 look.controlTrackOn,
                 ColorContrast.WCAG_AA_TEXT,
             )
+            assertEquals(
+                "${palette.key} baseline look.frostedCardEnvelope must match frostedControlCompositeEnvelope",
+                baselineFrostedCardEnvelope,
+                look.frostedCardEnvelope,
+            )
+            assertTrue(
+                "${palette.key} highContrastLook.frostedCardEnvelope must be empty when frosted glass is disabled",
+                highContrastLook.frostedCardEnvelope.isEmpty(),
+            )
+            val baselineRadioOn = resolveOrbitalRadioColors(
+                resolved = look,
+                activeSurface = look.cardContrastSurface,
+                selected = true,
+                surfaceEnvelope = look.frostedCardEnvelope,
+            )
+            look.frostedCardEnvelope.forEachIndexed { idx, bg ->
+                val surfaceLabel = if (idx == 0) "opaque" else "frosted[$idx]"
+                val compositedRingBg = ColorContrast.compositeOver(baselineRadioOn.ringFill, bg)
+                assertMinContrast(
+                    "${palette.key} baseline radio inner dot vs composited ring fill on $surfaceLabel",
+                    baselineRadioOn.dotFill,
+                    compositedRingBg,
+                    look.chromeFloor,
+                )
+            }
 
             // 2. Frosted panel & frosted card modes via FrostedSurfaceTreatmentSpec + calibrateFrostedControlLook
             val frostedModes = listOf(
@@ -1514,6 +1546,11 @@ class OrbitalHudFrostedContrastTest {
                     "${palette.key} $modeLabel controlTrackOn must align with frostedSpec.primary",
                     spec.primary,
                     calibratedLook.controlTrackOn,
+                )
+                assertEquals(
+                    "${palette.key} $modeLabel calibratedLook.frostedCardEnvelope must align with frostedSpec.compositeEnvelope",
+                    spec.compositeEnvelope,
+                    calibratedLook.frostedCardEnvelope,
                 )
                 assertMinContrast(
                     "${palette.key} $modeLabel controlThumbOn vs controlTrackOn",
@@ -1661,5 +1698,56 @@ class OrbitalHudFrostedContrastTest {
         }
 
         assertEquals(regressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun orbitalRadioColors_enforceHighContrastChromeFloorOnLowHeadroomCustomPalette() {
+        val palette = Palettes.ALL.first { it.key == "stargate_atlantis" }
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+        val highContrastLook = LookResolver.resolve(
+            LayoutPacks.ORBITAL,
+            scheme,
+            extra,
+            palette.effects,
+            highContrast = true,
+        )
+        assertEquals(
+            "High-contrast mode must raise chromeFloor to WCAG_AA_TEXT (4.5:1)",
+            ColorContrast.WCAG_AA_TEXT,
+            highContrastLook.chromeFloor,
+            0.001,
+        )
+        assertTrue(
+            "High-contrast mode must disable frostedCardEnvelope",
+            highContrastLook.frostedCardEnvelope.isEmpty(),
+        )
+
+        // Simulate a custom palette with low-headroom accent that passes 3.0:1 (~3.4:1)
+        // against the opaque card surface, but falls short of the 4.5:1 high-contrast floor.
+        val opaqueSurface = Color(0xFF1E222B)
+        val lowHeadroomAccent = Color(0xFF6B80A3)
+        val customHighContrastLook = highContrastLook.copy(
+            cardContrastSurface = opaqueSurface,
+            controlTrackOn = lowHeadroomAccent,
+        )
+
+        val resolved = resolveOrbitalRadioColors(
+            resolved = customHighContrastLook,
+            activeSurface = customHighContrastLook.cardContrastSurface,
+            selected = true,
+            surfaceEnvelope = customHighContrastLook.frostedCardEnvelope,
+        )
+        val compositedRingBg = ColorContrast.compositeOver(resolved.ringFill, opaqueSurface)
+        assertTrue(
+            "Raw low-headroom accent should start below 4.5:1 against composited ring background",
+            ColorContrast.contrastRatio(lowHeadroomAccent, compositedRingBg) < ColorContrast.WCAG_AA_TEXT,
+        )
+        assertMinContrast(
+            "High-contrast orbital radio dotFill must meet resolved.chromeFloor (4.5:1)",
+            resolved.dotFill,
+            compositedRingBg,
+            customHighContrastLook.chromeFloor,
+        )
     }
 }

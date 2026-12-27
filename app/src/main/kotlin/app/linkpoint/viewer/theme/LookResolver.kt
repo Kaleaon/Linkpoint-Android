@@ -1391,6 +1391,7 @@ object LookResolver {
             lcars = lcarsTokens,
             desktopAdaptation = resolvedDesktopAdaptation,
             floaterChromeStates = floaterChromeStates,
+            frostedCardEnvelope = frostedCardEnvelope,
         )
     }
 

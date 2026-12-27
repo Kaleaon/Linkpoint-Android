@@ -183,7 +183,7 @@ internal fun resolveOrbitalRadioColors(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = resolved.controlTrackOn,
             backgrounds = compositedRingBackgrounds,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = resolved.chromeFloor,
         )
     } else {
         Color.Transparent
@@ -2929,6 +2929,7 @@ private fun SkinRadioIndicatorContent(
                 resolved = resolved,
                 activeSurface = resolved.cardContrastSurface,
                 selected = selected,
+                surfaceEnvelope = if (glassEnabled) resolved.frostedCardEnvelope else emptyList(),
             )
             Box(
                 modifier = modifier
