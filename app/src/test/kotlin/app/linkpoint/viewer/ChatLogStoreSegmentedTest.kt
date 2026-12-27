@@ -243,8 +243,8 @@ class ChatLogStoreSegmentedTest {
         assertTrue("startGroupNoticeChatLogging must exist", noticeFnStart >= 0)
         val noticeFnSnippet = viewerHost.substring(noticeFnStart, (noticeFnStart + 180).coerceAtMost(viewerHost.length))
         assertTrue(
-            "startGroupNoticeChatLogging must execute on Dispatchers.IO",
-            noticeFnSnippet.contains("scope.launch(Dispatchers.IO)"),
+            "startGroupNoticeChatLogging must execute on persistenceIoDispatcher",
+            noticeFnSnippet.contains("scope.launch(persistenceIoDispatcher)"),
         )
         assertTrue(
             "ViewerHost must pass DeviceTierDefaults.chatLogMaxBytes to ChatLogStore",
@@ -254,7 +254,7 @@ class ChatLogStoreSegmentedTest {
         val presenceLogs = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val sheetStart = presenceLogs.indexOf("fun ChatLogHistorySheet(")
         assertTrue("ChatLogHistorySheet must exist", sheetStart >= 0)
-        val sheetCode = presenceLogs.substring(sheetStart)
+        val sheetCode = presenceLogs.substring(sheetStart).split("\npackage ", limit = 2).first()
         assertTrue("ChatLogHistorySheet must debounce search input", sheetCode.contains("delay(180L)"))
         assertTrue("ChatLogHistorySheet must run ChatLogStore.filter on Dispatchers.Default", sheetCode.contains("withContext(Dispatchers.Default)"))
         assertTrue("ChatLogHistorySheet must stream SAF and share exports via exportChatLogsToStream", sheetCode.contains("host.exportChatLogsToStream("))

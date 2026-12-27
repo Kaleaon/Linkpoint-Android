@@ -667,9 +667,11 @@ class LocalizedContextAndStringsTest {
             extractMatches(DECLARED_STRING_PATTERN, loadLocaleStringsXml(File(resDir, folder)))
         }
 
+        val uiStateSrc = File(repoRoot, "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer")
         val missing = mutableListOf<String>()
         for (relPath in AUDITED_UI_SCREEN_FILES) {
-            val src = readSource(File(mainSrc, relPath))
+            val file = File(mainSrc, relPath).takeIf { it.exists() } ?: File(uiStateSrc, relPath)
+            val src = readSource(file)
             val referencedKeys = extractMatches(STRING_REF_PATTERN, src)
             for (key in referencedKeys) {
                 for (folder in SUPPORTED_LOCALE_FOLDERS) {
