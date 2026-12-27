@@ -290,7 +290,6 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
-import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.DoubleTapLandAction
@@ -401,8 +400,6 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceBomPreviewCoordinator
 import app.linkpoint.viewer.ui.AppearanceDraftController
-import app.linkpoint.viewer.ui.BuildStudioMaterialSwatchSession
-import app.linkpoint.viewer.ui.BuildStudioSwatchSessionRegistry
 import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
@@ -720,6 +717,7 @@ class ViewerHost(
     networkMonitorOverride: NetworkMonitor? = null,
     @Volatile
     var notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    internal val persistenceIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -1511,7 +1509,6 @@ class ViewerHost(
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
     val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())
-    internal val liveBuildStudioSwatchRegistry = BuildStudioSwatchSessionRegistry()
 
     private val _streamingCacheGeneration = MutableStateFlow(0L)
 
@@ -2708,6 +2705,8 @@ class ViewerHost(
 
     @Volatile internal var activeSessionResidentName: String = prefs.rememberedName
 
+    internal val sessionPersistenceScopeTracker = SessionPersistenceScopeTracker()
+
     /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
     val cachedFavoritesRevision = MutableStateFlow(0L)
 
@@ -3476,7 +3475,10 @@ class ViewerHost(
     }
     val palette: MutableStateFlow<String> = MutableStateFlow(ViewerHostBridge.resolvePaletteKey(prefs.paletteKey))
     val customTheme: MutableStateFlow<CustomTheme?> = MutableStateFlow(
-        CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson, localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER))),
+        CustomThemeJsonCodec.parsePersistedOrNull(
+            prefs.customThemeJson,
+            ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER),
+        ),
     )
     val layout: MutableStateFlow<String> = MutableStateFlow(ViewerHostBridge.resolveLayoutPackKey(prefs.layoutKey))
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
@@ -5039,7 +5041,7 @@ class ViewerHost(
         return syncJob
     }
 
-    private fun isLindenSessionActiveOrReconnecting(): Boolean = isEffectiveSessionActive(
+    internal fun isLindenSessionActiveOrReconnecting(): Boolean = isEffectiveSessionActive(
         connectionState = session.state.value,
         loginInProgress = loginUi.value is LoginUi.Working,
         autoReconnectActive = isAutoReconnectActive(),
@@ -5174,6 +5176,7 @@ class ViewerHost(
             updateLindenSession = effectiveGrid.kind != DestinationKind.LINKPOINT_WORLD,
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
+        val _ = drainPendingGridStoragePurgesLocked()
         return caches.activeGridKey() != previousCacheKey
     }
 
@@ -6190,6 +6193,7 @@ class ViewerHost(
         wirePresenceAndNotificationCollectors()
         wireAudioAndVoiceCollectors()
         wireWearAndShortcutCollectors()
+        scheduleStartupPendingGridStoragePurgeDrain()
     }
 
     fun silenceIncomingCallRingtone() = silenceIncomingCallRingtoneImpl()
@@ -6475,6 +6479,11 @@ class ViewerHost(
                 }
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
+                val _ = beginSessionPersistenceScope(
+                    gridKey = activeSessionGridKey,
+                    residentName = activeSessionResidentName,
+                    selfId = nextSelfId,
+                )
                 switchActiveGridCache(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
@@ -7434,50 +7443,20 @@ class ViewerHost(
     internal fun startGroupNoticeChatLoggingBridge() = startGroupNoticeChatLogging()
 
     private fun startGroupNoticeChatLogging() {
-        scope.launch(Dispatchers.IO) {
+        scope.launch(persistenceIoDispatcher) {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
             session.groupNotices.collect { notices ->
-                if (notices.isEmpty()) {
-                    seenNoticeIds.clear()
-                    firstEmission = false
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for (n in notices) seenNoticeIds.add(n.id)
-                    return@collect
-                }
-                val account = activeAccountKey()
-                val legacyAccount = legacyActiveAccountKey()
-                for (notice in notices) {
-                    if (!seenNoticeIds.add(notice.id)) continue
-                    if (chatLogsEnabled.value) {
-                        val groupLabel = notice.groupName.takeIf { it.isNotBlank() && it != "—" } ?: "Group"
-                        val logText = buildString {
-                            if (notice.subject.isNotBlank()) append("[Notice] ").append(notice.subject.trim())
-                            if (notice.body.isNotBlank()) {
-                                if (isNotEmpty()) append(" — ")
-                                append(notice.body.trim())
-                            }
-                        }
-                        if (logText.isNotEmpty()) {
-                            chatLogStore.append(
-                                account,
-                                ChatLogRecord(
-                                    timestampMs = notice.timestampMs,
-                                    channelKey = "group_${notice.groupId}",
-                                    channelLabel = "Group · $groupLabel",
-                                    senderName = notice.senderName.ifBlank { groupLabel },
-                                    message = logText,
-                                    outgoing = false,
-                                ),
-                                legacyAccountKey = legacyAccount,
-                            )
-                        }
-                    }
-                    backgroundNotifications.onIncomingGroupNotice(notice)
-                }
+                firstEmission = persistGroupNoticesBatch(
+                    notices = notices,
+                    seenNoticeIds = seenNoticeIds,
+                    firstEmission = firstEmission,
+                    chatLogsEnabled = chatLogsEnabled.value,
+                    resolveConnectedScope = ::connectedPersistenceScope,
+                    isScopeActive = ::isPersistenceScopeActive,
+                    chatLogStore = chatLogStore,
+                    onIncomingGroupNotice = backgroundNotifications::onIncomingGroupNotice,
+                )
             }
         }
     }
@@ -7661,6 +7640,7 @@ class ViewerHost(
         session.clearRetainedChat()
         parcelAudio.clearReconnectMediaContinuity()
         clearSessionTransientState(userInitiated = true)
+        invalidateSessionPersistenceScope()
         scheduleAppSearchClearAccount(signedOutScope)
         logoutJob = scope.launch {
             withContext(Dispatchers.Main) {
@@ -7676,7 +7656,10 @@ class ViewerHost(
             session.logout()
             stopSessionForegroundService()
             val resolvedCacheKey = GridCacheKey.fromGrid(resolveActiveGrid())
-            if (resolvedCacheKey != caches.activeGridKey() || resolvedCacheKey != prefs.activeGridCacheKey) {
+            if (resolvedCacheKey != caches.activeGridKey() ||
+                resolvedCacheKey != prefs.activeGridCacheKey ||
+                hasPendingGridStoragePurges()
+            ) {
                 activateGrid()
             }
         }
@@ -8808,12 +8791,6 @@ class ViewerHost(
         if (!sessionLiveOrReconnecting) return null
         return ChatSessionScope.ofOrNull(gridKey = activeChatSessionGridKey(), accountId = activeChatSessionAccountId())
     }
-
-    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(
-        activeDirectReplySessionScope().takeIf {
-            session.state.value == ConnectionState.CONNECTED && session.selfId != null
-        },
-    )
 
     /**
      * Returns `true` if sending an IM to [targetId] / [targetName] is permitted under the active
@@ -13114,6 +13091,7 @@ class ViewerHost(
             allowInsecureTls = allowInsecureTls,
             tlsFingerprintSha256 = if (sameLoginUrl) existingGrid.tlsFingerprintSha256 else null,
         )
+        requireCustomGridUrlChangeAllowed(existingGrid, updatedGrid)
         val updatedList = prefs.updateCustomGrid(existingGrid.key, updatedGrid)
         finishCustomGridUpdate(
             existingGrid = existingGrid,
@@ -13187,6 +13165,7 @@ class ViewerHost(
                 null
             },
         )
+        requireCustomGridUrlChangeAllowed(existingGrid, refreshedGrid)
         val updatedList = prefs.updateCustomGrid(existingGrid.key, refreshedGrid)
         finishCustomGridUpdate(
             existingGrid = existingGrid,
@@ -13200,65 +13179,13 @@ class ViewerHost(
         existingGrid: Grid,
         updatedGrid: Grid,
         updatedList: List<Grid>,
-    ): Grid {
-        val cleanKey = existingGrid.key.trim().lowercase(Locale.US)
-        val persistedGrid = updatedList.firstOrNull {
-            it.key.trim().lowercase(Locale.US) == cleanKey
-        } ?: updatedGrid
-        val oldCacheKey = GridCacheKey.fromGrid(existingGrid)
-        val newCacheKey = GridCacheKey.fromGrid(persistedGrid)
-        val oldCacheKeyInUse = updatedList.any { GridCacheKey.fromGrid(it) == oldCacheKey } ||
-            Grid.ALL.any { GridCacheKey.fromGrid(it) == oldCacheKey }
-        val shouldPurgeOldCacheKey = oldCacheKey != newCacheKey && !oldCacheKeyInUse
+    ): Grid = finishCustomGridUpdateImpl(
+        existingGrid = existingGrid,
+        updatedGrid = updatedGrid,
+        updatedList = updatedList,
+    )
 
-        customGrids.value = updatedList
-        val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
-            _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
-
-        if (shouldPurgeOldCacheKey) {
-            val _ = EventReminderScheduler.cancelRemindersForGrid(
-                context = app,
-                gridScope = oldCacheKey,
-            )
-            eventReadyKitCoordinator.cancelQueuedForGridScopes(setOf(oldCacheKey))
-            if (isSelectedOrActive) {
-                if (!isLindenSessionActiveOrReconnecting()) {
-                    retainedGrid = null
-                }
-                val _ = syncActiveGridStateInMemory()
-            } else {
-                refreshActiveGrid()
-            }
-            trackGridCacheJob(
-                scope.launch(Dispatchers.IO) {
-                    gridCacheMutex.withLock {
-                        if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
-                            !isPrimarySessionActiveOrReconnecting()
-                        ) {
-                            val _ = switchActiveGridCacheForResolvedGridLocked()
-                        }
-                        if (oldCacheKey != caches.activeGridKey()) {
-                            purgeUnusedGridStorageLocked(
-                                gridCacheKey = oldCacheKey,
-                                legacyGridKey = null,
-                            )
-                            publishCacheOverview(caches.overview())
-                        }
-                    }
-                },
-            )
-        } else if (isSelectedOrActive) {
-            if (!isLindenSessionActiveOrReconnecting()) {
-                retainedGrid = null
-            }
-            syncActiveGridSelection()
-        } else {
-            refreshActiveGrid()
-        }
-        return persistedGrid
-    }
-
-    private suspend fun purgeUnusedGridStorageLocked(
+    internal suspend fun purgeUnusedGridStorageLocked(
         gridCacheKey: String,
         exclusiveScopesToPurge: Set<String> = emptySet(),
         legacyGridKey: String? = null,

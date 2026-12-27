@@ -5,11 +5,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.DebugSettingEntry
 import app.linkpoint.viewer.data.PrefValueType
@@ -183,5 +185,39 @@ class DebugSettingsScreenTest {
         assertEquals(2.dp, look.controlBorderWidth)
         assertEquals(2.dp, look.borderStroke(color = cs.outlineVariant).width)
         assertEquals(2.dp, look.borderStroke(color = cs.primary).width)
+    }
+
+    @Test
+    fun lcarsLayoutPackFormatsHeaderTitleAndRendersRowsAndStatusBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val expectedTitle = SettingsThemeStyle.formatTitle(
+            app.getString(R.string.debug_settings_title),
+            LayoutPacks.LCARS,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                DebugSettingsScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("debug_settings_screen").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("debug_settings_search_input").performTextInput("draw_distance_meters")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("debug_setting_row_draw_distance_meters")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("debug_settings_editor_copy_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("debug_settings_status_banner").assertIsDisplayed()
     }
 }

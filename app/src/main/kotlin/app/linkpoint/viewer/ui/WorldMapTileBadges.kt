@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -35,12 +36,12 @@ import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedBorder
-import java.util.Locale
 
 internal const val WORLD_MAP_TILE_HEADER_MIN_SIZE_PX = 64f
 internal const val WORLD_MAP_TILE_METADATA_MIN_SIZE_PX = 96f
@@ -163,7 +164,10 @@ internal fun BoxScope.WorldMapTileBadges(
             } else {
                 R.string.world_map_sim_status_offline
             },
-        ).uppercase(Locale.getDefault())
+        ).uppercase(
+            LocalConfiguration.current.locales.get(0)
+                ?: LocaleFormatters.defaultLocale(),
+        )
         val statusAccent = if (isOnline) cs.primary else cs.error
         val statusFill = if (isOnline) {
             cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)

@@ -278,6 +278,7 @@ internal fun LcarsSplitFrameShell(
             tabVerticalPadding = LocalLinkpointDensity.current.microSpacing,
             effectiveFontScale = effectiveFontScale,
             labelSmallLineHeightSp = labelSmallLineHeightSp,
+            activeIndicatorHeight = lcars.activeTabIndicatorHeight,
         )
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
@@ -411,7 +412,7 @@ internal fun LcarsSplitFrameShell(
                                                 Box(
                                                     modifier = Modifier
                                                         .width(24.dp)
-                                                        .height(3.dp)
+                                                        .height(lcars.activeTabIndicatorHeight)
                                                         .clip(look.badgeShape)
                                                         .background(pillFg)
                                                         .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),

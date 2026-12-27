@@ -118,7 +118,6 @@
     <string name="commerce_grid_search_land_type">土地の種類</string>
     <string name="commerce_grid_search_land_type_estate">エステート</string>
     <string name="commerce_grid_search_land_type_mainland">メインランド</string>
-    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">掲載料: %1$s</string>
     <string name="commerce_grid_search_loading">読み込み中</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>

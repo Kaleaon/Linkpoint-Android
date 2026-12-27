@@ -128,15 +128,7 @@ class AppearanceBomPreviewCoordinator(
         debounceMs: Long = 0L,
     ) {
         if (wearableTypes.isEmpty()) return
-        val loadingByBakedIndex = LinkedHashMap<Int, LinkedHashSet<Int>>()
-        for (wearableType in wearableTypes) {
-            for (slot in AvatarTextureSlots.wearableSlotsFor(wearableType)) {
-                val _ = loadingByBakedIndex
-                    .getOrPut(slot.bakedIndex) { LinkedHashSet() }
-                    .add(slot.teIndex)
-            }
-        }
-        for ((bakedIndex, loadingIndices) in loadingByBakedIndex) {
+        for ((bakedIndex, loadingIndices) in loadingSlotsByBakedIndex(wearableTypes)) {
             val bakedLayer = BakedTextureLayer.fromBakeIndex(bakedIndex) ?: continue
             scheduleComposite(
                 bakedLayer = bakedLayer,
@@ -144,6 +136,44 @@ class AppearanceBomPreviewCoordinator(
                 debounceMs = debounceMs,
             )
         }
+    }
+
+    /**
+     * Reconcile BoM preview overrides for [wearableTypes] on editor re-entry, scheduling only
+     * baked channels that do not already hold an active owned preview in [ownedPreviewIds] and
+     * [localTextures] (or an in-flight composite job).
+     */
+    fun reconcileMissingPreviews(wearableTypes: Collection<WearableType>) {
+        if (wearableTypes.isEmpty()) return
+        for ((bakedIndex, loadingIndices) in loadingSlotsByBakedIndex(wearableTypes)) {
+            val bakedLayer = BakedTextureLayer.fromBakeIndex(bakedIndex) ?: continue
+            if (hasActiveOwnedPreview(bakedLayer.textureEntrySlot)) continue
+            scheduleComposite(
+                bakedLayer = bakedLayer,
+                loadingTeIndices = loadingIndices,
+            )
+        }
+    }
+
+    /**
+     * Observe [draftState] and clear all owned BoM preview overrides whenever
+     * [BodyShapeEditorState.dirtySlots] becomes empty while this coordinator still holds owned
+     * previews or in-flight composite jobs (for example, on `selfId` changes, `reset`,
+     * `onDiscardAll`, `onRevert`, or undoing the last dirty edit).
+     */
+    fun attachDraftLifecycleObserver(draftState: StateFlow<BodyShapeEditorState>) {
+        val _ = scope.launch {
+            draftState.collect { state ->
+                if (state.dirtySlots.isEmpty() && hasOwnedPreviews()) {
+                    clearAll()
+                }
+            }
+        }
+    }
+
+    /** Return true if this coordinator currently holds any owned preview IDs or active jobs. */
+    fun hasOwnedPreviews(): Boolean = synchronized(lock) {
+        ownedPreviewIds.isNotEmpty() || activeJobs.isNotEmpty()
     }
 
     /**
@@ -497,6 +527,30 @@ class AppearanceBomPreviewCoordinator(
         val ownedId = synchronized(lock) { ownedPreviewIds[bakedSlot] }
         val currentBinding = localTextures.bomBindingForSlot(bakedSlot)?.localTextureId
         return currentBinding != null && currentBinding != ownedId
+    }
+
+    private fun hasActiveOwnedPreview(bakedSlot: Int): Boolean {
+        val (ownedId, hasActiveJob) = synchronized(lock) {
+            ownedPreviewIds[bakedSlot] to (activeJobs[bakedSlot]?.isActive == true)
+        }
+        if (hasActiveJob) return true
+        if (ownedId == null) return false
+        val currentBinding = localTextures.bomBindingForSlot(bakedSlot)?.localTextureId
+        return currentBinding == ownedId && localTextures.resolveBomOverride(bakedSlot) == ownedId
+    }
+
+    private fun loadingSlotsByBakedIndex(
+        wearableTypes: Collection<WearableType>,
+    ): Map<Int, Set<Int>> {
+        val loadingByBakedIndex = LinkedHashMap<Int, LinkedHashSet<Int>>()
+        for (wearableType in wearableTypes) {
+            for (slot in AvatarTextureSlots.wearableSlotsFor(wearableType)) {
+                val _ = loadingByBakedIndex
+                    .getOrPut(slot.bakedIndex) { LinkedHashSet() }
+                    .add(slot.teIndex)
+            }
+        }
+        return loadingByBakedIndex
     }
 
     private fun hasOtherDirtyWearableForBakedSlot(

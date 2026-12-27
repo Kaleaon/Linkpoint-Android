@@ -1054,4 +1054,179 @@ class RlvaWornOutfitPipelineTest {
             }
         }
     }
+
+    @Test
+    fun `remoutfit force preserves #RLV folder-locked wearables while removing unlocked layers`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 81)
+        val lockedFolderId = UUID(0, 82)
+        val regularFolderId = UUID(0, 83)
+
+        val lockedShirtId = UUID(61, 1)
+        val unlockedShirtId = UUID(61, 2)
+        val unlockedPantsId = UUID(61, 3)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(lockedFolderId, rlvRootId, "Restraints", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(regularFolderId, MockGrid.INV_ROOT, "Clothing", typeDefault = 5)
+            extraFolderItems[lockedFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(lockedShirtId, lockedFolderId, "Locked Shirt", assetType = 5, invType = 18, assetId = UUID(62, 1), flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[regularFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(unlockedShirtId, regularFolderId, "Unlocked Shirt", assetType = 5, invType = 18, assetId = UUID(62, 2), flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(unlockedPantsId, regularFolderId, "Unlocked Pants", assetType = 5, invType = 18, assetId = UUID(62, 3), flags = WearableType.PANTS.code),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-remoutfit-folder-lock-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(rlvRootId)
+                session.fetchInventoryFolder(lockedFolderId)
+                session.fetchInventoryFolder(regularFolderId)
+
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHIRT to listOf(
+                            WornWearable(WearableType.SHIRT, lockedShirtId, UUID(62, 1), "Locked Shirt"),
+                            WornWearable(WearableType.SHIRT, unlockedShirtId, UUID(62, 2), "Unlocked Shirt"),
+                        ),
+                        WearableType.PANTS to listOf(
+                            WornWearable(WearableType.PANTS, unlockedPantsId, UUID(62, 3), "Unlocked Pants"),
+                        ),
+                    ),
+                    syncedFromServer = true,
+                )
+
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:Restraints=n")
+                val _ = session.rlvaRestrictions.awaitState(timeoutMs = 3_000L, what = "folder detach lock active") {
+                    !session.rlva.canDetachSharedFolder("Restraints")
+                }
+
+                // @remoutfit=force strips unlockedShirtId and unlockedPantsId while keeping lockedShirtId worn.
+                grid.sendOwnerSay(controllerId, "Collar", "@remoutfit=force,getoutfit:shirt=6101,getoutfit:pants=6102")
+                val shirtReply = grid.awaitState(timeoutMs = 5_000L, what = "shirt reply on 6101") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6101 }?.second
+                }
+                val pantsReply = grid.awaitState(timeoutMs = 5_000L, what = "pants reply on 6102") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6102 }?.second
+                }
+                assertEquals("1", shirtReply)
+                assertEquals("0", pantsReply)
+                assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+                assertTrue(session.wornWearables.value[WearableType.PANTS].isNullOrEmpty())
+
+                // Release folder lock -> @remoutfit=force removes the previously locked shirt.
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:Restraints=y,remoutfit=force,getoutfit:shirt=6103")
+                val shirtAfterUnlock = grid.awaitState(timeoutMs = 5_000L, what = "shirt reply on 6103") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6103 }?.second
+                }
+                assertEquals("0", shirtAfterUnlock)
+                assertTrue(session.wornWearables.value[WearableType.SHIRT].isNullOrEmpty())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `scripted shared-folder attach skips displacing wearables protected by #RLV folder detach locks`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 84)
+        val lockedFolderId = UUID(0, 85)
+        val replacementFolderId = UUID(0, 86)
+
+        val lockedSkinId = UUID(63, 1)
+        val lockedShirtId = UUID(63, 2)
+        val replacementSkinId = UUID(63, 3)
+        val replacementShirtId = UUID(63, 4)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(lockedFolderId, rlvRootId, "Restraints", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(replacementFolderId, rlvRootId, "Replacement", typeDefault = -1)
+            extraFolderItems[lockedFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(lockedSkinId, lockedFolderId, "Locked Skin", assetType = 13, invType = 18, assetId = UUID(64, 1), flags = WearableType.SKIN.code),
+                MockGrid.MockInventoryItemSpec(lockedShirtId, lockedFolderId, "Locked Shirt", assetType = 5, invType = 18, assetId = UUID(64, 2), flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[replacementFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(replacementSkinId, replacementFolderId, "Replacement Skin", assetType = 13, invType = 18, assetId = UUID(64, 3), flags = WearableType.SKIN.code),
+                MockGrid.MockInventoryItemSpec(replacementShirtId, replacementFolderId, "Replacement Shirt", assetType = 5, invType = 18, assetId = UUID(64, 4), flags = WearableType.SHIRT.code),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-shared-attach-folder-lock-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(rlvRootId)
+                session.fetchInventoryFolder(lockedFolderId)
+                session.fetchInventoryFolder(replacementFolderId)
+
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SKIN to listOf(WornWearable(WearableType.SKIN, lockedSkinId, UUID(64, 1), "Locked Skin")),
+                        WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, lockedShirtId, UUID(64, 2), "Locked Shirt")),
+                    ),
+                    syncedFromServer = true,
+                )
+
+                val controllerId = UUID.randomUUID()
+                // Under @detach:Restraints=n, @attach:Replacement=force (replaceExisting=true) must not displace lockedSkinId or lockedShirtId.
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:Restraints=n")
+                val _ = session.rlvaRestrictions.awaitState(timeoutMs = 3_000L, what = "Restraints detach lock active") {
+                    !session.rlva.canDetachSharedFolder("Restraints")
+                }
+                grid.sendOwnerSay(controllerId, "Collar", "@attach:Replacement=force,getoutfit:shirt=6201")
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on 6201") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6201 }?.second
+                }
+                assertEquals(listOf(lockedSkinId), session.wornWearables.value[WearableType.SKIN]?.map { it.itemId })
+                assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+
+                // Under @sharedunwear=n, replacement is still blocked.
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:Restraints=y,sharedunwear=n,attach:Replacement=force,getoutfit:shirt=6202")
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on 6202") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6202 }?.second
+                }
+                assertEquals(listOf(lockedSkinId), session.wornWearables.value[WearableType.SKIN]?.map { it.itemId })
+                assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+
+                // Clearing locks allows @attach:Replacement=force to replace both wearables.
+                grid.sendOwnerSay(controllerId, "Collar", "@sharedunwear=y,attach:Replacement=force,getoutfit:shirt=6203")
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on 6203") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6203 }?.second
+                }
+                assertEquals(listOf(replacementSkinId), session.wornWearables.value[WearableType.SKIN]?.map { it.itemId })
+                assertEquals(listOf(replacementShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

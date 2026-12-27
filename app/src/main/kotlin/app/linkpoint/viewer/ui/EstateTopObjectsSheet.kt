@@ -319,10 +319,10 @@ internal fun EstateTopObjectsContent(
     } else {
         EstateTopObjectsState.TAB_TOP_COLLIDERS
     }
-    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val defaultLocale = Locale.getDefault()
-    val visibleEntries = remember(reportState.entries, filterText, sortOrder, activeLocaleTags, defaultLocale) {
-        EstateTopObjectsState.filterAndSort(reportState.entries, filterText, sortOrder, locale = defaultLocale)
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val visibleEntries = remember(reportState.entries, filterText, sortOrder, activeLocale) {
+        EstateTopObjectsState.filterAndSort(reportState.entries, filterText, sortOrder, locale = activeLocale)
     }
     val msTemplate = stringResource(R.string.settings_estate_top_objects_score_ms)
 
@@ -471,7 +471,7 @@ internal fun EstateTopObjectsContent(
                             key("${entry.taskId}_${entry.taskLocalId}_${entry.taskName}") {
                                 EstateTopObjectCard(
                                     entry = entry,
-                                    scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate),
+                                    scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate, locale = activeLocale),
                                     isBeaconActive = EstateTopObjectsState.matchesBeacon(entry, activeBeacon),
                                     isConnected = isConnected,
                                     onToggleBeacon = { onToggleBeacon(entry) },
@@ -495,7 +495,7 @@ internal fun EstateTopObjectsContent(
                         ) { entry ->
                             EstateTopObjectCard(
                                 entry = entry,
-                                scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate),
+                                scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate, locale = activeLocale),
                                 isBeaconActive = EstateTopObjectsState.matchesBeacon(entry, activeBeacon),
                                 isConnected = isConnected,
                                 onToggleBeacon = { onToggleBeacon(entry) },

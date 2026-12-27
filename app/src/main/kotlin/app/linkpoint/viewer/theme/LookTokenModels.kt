@@ -626,6 +626,7 @@ data class LcarsChromeTokens(
     val hudSurfaceBorderWidth: Dp = 1.5.dp,
     val sliderSegmentGap: Dp = 4.dp,
     val sliderSegmentHeight: Dp = 12.dp,
+    val activeTabIndicatorHeight: Dp = 3.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
     val slimRailLabelLetterSpacing: TextUnit = 0.2.sp,
     val labelLetterSpacing: TextUnit = 0.8.sp,

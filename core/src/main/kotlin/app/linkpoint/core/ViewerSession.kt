@@ -204,7 +204,7 @@ class ViewerSession(
     private val mediaVoiceHandler = ViewerSessionMediaVoiceHandler(this)
     private val messageSyncHandler = ViewerSessionMessageSyncHandler(this)
     private val notificationMuteHandler = ViewerSessionNotificationMuteHandler(this)
-    private val outfitAppearanceHandler = ViewerSessionOutfitAppearanceHandler(this)
+    internal val outfitAppearanceHandler = ViewerSessionOutfitAppearanceHandler(this)
     private val profileLandMapHandler = ViewerSessionProfileLandMapHandler(this)
     private val shapeAppearanceHandler = ViewerSessionShapeAppearanceHandler(this)
     private val teleportHandler = ViewerSessionTeleportHandler(this)
@@ -2389,7 +2389,7 @@ class ViewerSession(
     val isTearingDown: Boolean get() = teardownDepth.get() > 0
 
     internal val agentId: UUID get() = checkNotNull(agentIdBacking) { "agentId accessed while disconnected" }
-    internal val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
+    val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
     internal fun snapshotSessionIdentity(): SessionIdentity? {
         val agent = agentIdBacking ?: return null

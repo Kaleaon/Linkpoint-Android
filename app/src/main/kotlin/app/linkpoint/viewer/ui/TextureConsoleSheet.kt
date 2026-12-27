@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
@@ -644,9 +645,7 @@ private fun TextureConsoleRowCard(
     val metaLine = "$dimText · $priorityLabel · $distText"
 
     ThemedSurface(
-        containerColor = cs.surfaceContainer,
-        border = look.borderStroke(color = cs.outlineVariant),
-        shape = MaterialTheme.shapes.medium,
+        role = ThemedSurfaceRole.CARD,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("texture_console_row_${entry.id}"),
@@ -713,7 +712,7 @@ private fun TextureConsoleRowCard(
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(look.buttonShape)
                             .audioClickable(role = Role.Button, onClick = onCopyUuid)
                             .semantics(mergeDescendants = true) { contentDescription = copyCd }
                             .testTag("texture_console_copy_${entry.id}"),
@@ -731,7 +730,7 @@ private fun TextureConsoleRowCard(
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(look.buttonShape)
                             .audioClickable(role = Role.Button, onClick = onEvict)
                             .semantics(mergeDescendants = true) { contentDescription = evictCd }
                             .testTag("texture_console_evict_${entry.id}"),

@@ -377,9 +377,13 @@ class ArtDecoChromeTest {
                 colorScheme = buildLinkpointColorScheme(decoPalette, pack),
                 extra = buildLinkpointExtraColors(decoPalette, pack),
             )
-            val expected = if (pack.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
+            val expected = when {
+                pack.look.card == CardStyle.CHAMFER -> LookResolver.badgeShapeFor(pack)
+                pack.cornerProfile == CornerProfile.SHARP -> RectangleShape
+                else -> CircleShape
+            }
             assertEquals(
-                "Pack ${pack.key} statusDotShape must follow CornerProfile.SHARP",
+                "Pack ${pack.key} statusDotShape must follow CardStyle.CHAMFER before CornerProfile.SHARP",
                 expected,
                 resolved.statusDotShape,
             )
@@ -890,6 +894,7 @@ class ArtDecoChromeTest {
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
                 border = sampleBorder,
+                highContrast = false,
             )
             assertTrue(
                 "Expected frameOwnsOuterBorder=true for ${frameOwnedPack.key}",
@@ -922,6 +927,7 @@ class ArtDecoChromeTest {
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
                 border = sampleBorder,
+                highContrast = false,
             )
             assertFalse(
                 "Expected frameOwnsOuterBorder=false for ${pack.key}",

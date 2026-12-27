@@ -177,6 +177,7 @@ object PrefsKeyRegistry {
         Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE,
         Prefs.KEY_DND_OVERRIDE_LOST_CHANNELS,
         Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM,
+        KEY_PENDING_GRID_STORAGE_PURGES,
     )
 
     /** Key prefixes that must NEVER be exported, overwritten, or reset. */

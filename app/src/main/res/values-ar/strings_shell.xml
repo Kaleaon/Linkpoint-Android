@@ -1975,6 +1975,7 @@
     <string name="shell_login_password_not_saved_disclosure">تُرسل كلمات المرور فقط إلى خدمة تسجيل الدخول الخاصة بالشبكة ولا يتم حفظها على هذا الجهاز.</string>
     <string name="shell_login_password_optional">كلمة السر (اختيارية)</string>
     <string name="shell_login_password_saved_disclosure">يتم تشفير كلمات المرور المحفوظة وتجزئات المصادقة متعددة العوامل في Android Keystore ولا تُرسل إلا إلى الشبكة المحددة.</string>
+    <string name="shell_login_proxy">الوكيل</string>
     <string name="shell_login_qr_destination_set">تم تعيين الوجهة: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">سجّل الدخول لفتح دعوة المجموعة الممسوحة.</string>
     <string name="shell_login_qr_mcp_hint">يتم مسح رموز QR الخاصة بـ MCP بواسطة عميل الذكاء الاصطناعي الخارجي.</string>

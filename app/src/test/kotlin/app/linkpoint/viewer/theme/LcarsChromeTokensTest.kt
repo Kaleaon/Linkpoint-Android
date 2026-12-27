@@ -88,6 +88,7 @@ class LcarsChromeTokensTest {
                 "${layout.key} sliderSegmentHeight must not exceed 14.dp slider track height",
                 tokens.sliderSegmentHeight <= 14.dp,
             )
+            assertTrue("${layout.key} activeTabIndicatorHeight must be > 0", tokens.activeTabIndicatorHeight > 0.dp)
             assertTrue(
                 "${layout.key} hudChipInactiveAlpha must be in (0, 1]",
                 tokens.hudChipInactiveAlpha > 0f && tokens.hudChipInactiveAlpha <= 1f,
