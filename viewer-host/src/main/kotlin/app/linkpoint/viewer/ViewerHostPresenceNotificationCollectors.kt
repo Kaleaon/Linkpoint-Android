@@ -257,7 +257,10 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     scope.launch {
         session.teleportHistory.collect { hist ->
             if (hist.recentLocations.isEmpty()) return@collect
-            val sessionGridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }.trim()
+            if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) return@collect
+            val persistenceScope = connectedPersistenceScope()
+            val sessionGridKey = persistenceScope?.gridKey?.trim()?.ifEmpty { null }
+                ?: activeSessionGridKey.trim()
             if (sessionGridKey.isEmpty()) return@collect
             val merged = TeleportHistoryFilter.mergeRecent(
                 incoming = hist.recentLocations,
@@ -267,9 +270,10 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             if (prefs.canonicalGridCacheKey(sessionGridKey) == prefs.canonicalGridCacheKey(resolveActiveGrid().key)) {
                 recentTeleportLocations.value = merged
             }
-            val residentName = activeSessionResidentName.trim()
-                .ifEmpty { session.selfName?.trim().orEmpty() }
-                .ifEmpty { prefs.rememberedName.trim() }
+            val residentName = persistenceScope?.residentName?.trim()?.ifEmpty { null }
+                ?: activeSessionResidentName.trim()
+                    .ifEmpty { session.selfName?.trim().orEmpty() }
+                    .ifEmpty { prefs.rememberedName.trim() }
             if (residentName.isNotEmpty()) {
                 scheduleAppSearchLandmarksSync(
                     accountScope = prefs.canonicalAccountScope(sessionGridKey, residentName),
@@ -282,10 +286,14 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     scope.launch {
         session.resolvedFavoriteLandmarks.collect { snapshot ->
             if (!snapshot.loaded) return@collect
-            val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
-            val residentName = activeSessionResidentName.trim()
-                .ifEmpty { session.selfName?.trim().orEmpty() }
-                .ifEmpty { prefs.rememberedName.trim() }
+            if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) return@collect
+            val persistenceScope = connectedPersistenceScope()
+            val gridKey = persistenceScope?.gridKey?.trim()?.ifEmpty { null }
+                ?: activeSessionGridKey.trim()
+            val residentName = persistenceScope?.residentName?.trim()?.ifEmpty { null }
+                ?: activeSessionResidentName.trim()
+                    .ifEmpty { session.selfName?.trim().orEmpty() }
+                    .ifEmpty { prefs.rememberedName.trim() }
             if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
             val cached = snapshot.items.map { lm ->
                 CachedFavoriteLandmark(
