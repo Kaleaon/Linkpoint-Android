@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -1492,7 +1493,7 @@ class ViewerServiceLifecycleTest {
 
     @Test
     fun `ViewerHost starts ViewerService eagerly at login on Main immediate and cleans up on cancel and logout`() {
-        val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         val loginFn = hostSrc.substringAfter("fun login(").substringBefore("fun cancelLogin()")
         val loginPreamble = loginFn.substringBefore("loginJob = scope.launch")
@@ -2229,11 +2230,8 @@ class ViewerServiceLifecycleTest {
 
     @Test
     fun `ViewerService and ViewerHost sources uphold START_NOT_STICKY, reconnect continuity, and guarded starts`() {
-        val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
-        val hostSrc = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
-        ).joinToString("\n") { resolveAppFile(it).readText() }
+        val serviceSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         assertFalse("ViewerService must never return START_STICKY", serviceSrc.contains("return START_STICKY"))
         assertFalse("ViewerService must not reference FOREGROUND_SERVICE_TYPE_DATA_SYNC", serviceSrc.contains("FOREGROUND_SERVICE_TYPE_DATA_SYNC"))

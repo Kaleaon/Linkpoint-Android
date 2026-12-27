@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.Friend
@@ -13,7 +14,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 /**
@@ -426,14 +426,7 @@ class ChatAndPeopleHubTest {
 
     @Test
     fun peopleScreensAdoptDisclosureSheetAndSingleRadarSelectionBar() {
-        val peopleSrc = listOf(
-            "PeopleScreens.kt",
-            "PeopleFriendsTab.kt",
-            "PeopleRadarTab.kt",
-            "PeopleRadarPlotCanvas.kt",
-            "PeopleRadarListSections.kt",
-            "FriendDetailSheet.kt",
-        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val peopleSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         // Friends disclosure sheet (bottom sheet on compact, side pane on >= 600.dp)
         listOf(
@@ -476,13 +469,8 @@ class ChatAndPeopleHubTest {
 
     @Test
     fun chatHubAdoptsActionSheetThreadSwitchersRichCardsAndGroupRoster() {
-        val chatSrc = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt",
-        ).joinToString("\n") { resolveAppFile(it).readText() }
-        val richSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt").readText()
+        val chatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val richSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         // Permanent per-message buttons removed
         assertFalse("ChatScreen must not render permanent chat_sender_profile_ buttons", chatSrc.contains("chat_sender_profile_"))
@@ -689,14 +677,5 @@ class ChatAndPeopleHubTest {
                 selfId = selfId,
             ),
         )
-    }
-
-    private fun resolveAppFile(relativePath: String): File {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: error("Could not find $relativePath from ${File(".").absolutePath}")
     }
 }

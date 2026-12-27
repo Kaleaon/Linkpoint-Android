@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MiniMapNavigation
@@ -9,56 +10,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import kotlin.math.PI
 
 class WorldMovementAndMinimapStateTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "ViewerHost.kt" -> listOf(
-                file,
-                File(file.parentFile, "ViewerHostSessionRegionCollectors.kt"),
-            )
-
-            "WorldScreen.kt" -> listOf(
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                file,
-                File(file.parentFile, "WorldScreenActiveContent.kt"),
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-                File(file.parentFile, "WorldInputHandlerEffects.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldMinimapHud.kt"),
-                File(file.parentFile, "WorldInputHandlerEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun decoupledTurningIntegratesFullTurnSpeedAcross16msTicks() {
-        val worldInput = readAppSource("src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt")
+        val worldInput = loadPackage("viewer-host", "app.linkpoint.viewer.input")
         assertTrue("val turnSpeedRadPerSec: Float = 2.1f" in worldInput)
         val turnSpeed = 2.1f
         val accumulator = DecoupledYawAccumulator(0f)
@@ -184,7 +144,7 @@ class WorldMovementAndMinimapStateTest {
         assertEquals(1, step.effectiveTurn)
 
         // Guardrail: WorldScreen.pulseTurnStep must not call host.session.setMovement with zeroed movement.
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
         val fnStart = worldScreen.indexOf("fun pulseTurnStep(")
         val fnEnd = worldScreen.indexOf("fun pulseVerticalStep(", fnStart)
         assertTrue(fnStart > 0 && fnEnd > fnStart)
@@ -207,7 +167,7 @@ class WorldMovementAndMinimapStateTest {
 
     @Test
     fun viewerHostObservesAutoPilotToClearWaypointAndPreservesNullableZ() {
-        val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val viewerHost = loadPackage("viewer-host", "app.linkpoint.viewer")
         assertTrue(
             "ViewerHost must collect session.autoPilot to clear activeWaypoint on Idle",
             "session.autoPilot.collect" in viewerHost,
@@ -225,7 +185,7 @@ class WorldMovementAndMinimapStateTest {
             "session.startAutoPilotTo(cx, cy, z, label = label)" in startBody,
         )
 
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "WorldScreen minimap onTapWalk must pass z = null with localized label",
             "host.startWalkToWaypoint(x, y, z = null, label = miniMapWaypointLabel)" in worldScreen,
@@ -234,7 +194,7 @@ class WorldMovementAndMinimapStateTest {
 
     @Test
     fun minimapOverlayStabilizesPointerInputWithUnitKeyAndUpdatedState() {
-        val overlay = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt")
+        val overlay = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("pointerInput must be keyed on Unit so motion/rotation never cancels gestures", ".pointerInput(Unit)" in overlay)
         assertTrue("rememberUpdatedState(selfPos)" in overlay)
         assertTrue("rememberUpdatedState(cameraYawRad)" in overlay)
@@ -272,7 +232,7 @@ class WorldMovementAndMinimapStateTest {
 
     @Test
     fun worldScreenGatesMovementLoopOnLifecycleResumeAndHaltsInputsOnPause() {
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "WorldScreen must track isLifecycleResumed from Lifecycle.State.RESUMED",
@@ -290,7 +250,7 @@ class WorldMovementAndMinimapStateTest {
                 "renderer.stop()" in worldScreen,
         )
 
-        val stateHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateHost.kt")
+        val stateHost = loadPackage("app", "app.linkpoint.viewer.ui")
         val haltFnStart = stateHost.indexOf("fun haltWorldInputs(")
         val haltFnEnd = stateHost.indexOf("fun setTouchFirePressedWithHaptic(", haltFnStart)
         assertTrue("Extracted state holder must retain haltWorldInputs helper", haltFnStart >= 0 && haltFnEnd > haltFnStart)
@@ -319,7 +279,7 @@ class WorldMovementAndMinimapStateTest {
             "Hidden viewport state must halt world input before stopping rendering",
             syncBlock.contains("haltWorldInputs()") && syncBlock.indexOf("renderer.stop()") > syncBlock.indexOf("haltWorldInputs()"),
         )
-        val lifecycleEffects = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldEngineLifecycleEffects.kt")
+        val lifecycleEffects = loadPackage("app", "app.linkpoint.viewer.ui")
         val lifecycleBlock = lifecycleEffects
             .substringAfter("DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver)", missingDelimiterValue = "")
             .substringBefore("// Destroy Filament engine", missingDelimiterValue = "")

@@ -56,6 +56,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupContributionResult
@@ -131,39 +132,7 @@ class ControlAudioCuesComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun segmentedSubViewBarEmitsTabSwitchOnlyWhenSelectingDifferentTab() {
@@ -206,7 +175,7 @@ class ControlAudioCuesComposeTest {
 
     @Test
     fun lcarsSpineSubViewsDispatchTabSwitchOnlyWhenSelectingDifferentSubView() {
-        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val lcarsBlock = rootSrc
             .substringAfter("lcars_subview_group_")
             .substringBefore("Decorative LCARS lower spine")
@@ -628,7 +597,7 @@ class ControlAudioCuesComposeTest {
 
     @Test
     fun camControlsExpandedAndWorldHudDrawerChipsEmitSingleDrawerCueWithoutDoubleFire() {
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val camEffectBlock = worldSrc
             .substringAfter("LaunchedEffect(camControlsExpanded)")
             .substringBefore("LaunchedEffect(activeTool, camControlsExpanded)")
@@ -930,7 +899,7 @@ class ControlAudioCuesComposeTest {
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun worldScreenModalToolSheetHasSingleAudioOwnerWithoutDoubleEmit() {
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val modalSheetHostBlock = worldSrc
             .substringAfter("activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET")
             .substringBefore("world_tools_drawer")
@@ -992,7 +961,7 @@ class ControlAudioCuesComposeTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun placesAndNotificationDrawersRouteAllDismissPathsThroughOverlayHostOnce() {
-        val placesSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
+        val placesSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "PlacesDrawer must route PredictiveBackDrawerContainer through dismissOverlay",
             placesSrc.contains("PredictiveBackDrawerContainer(\n            onDismiss = dismissOverlay,"),
@@ -1002,7 +971,7 @@ class ControlAudioCuesComposeTest {
             placesSrc.contains("UiInteractionSound.DRAWER_CLOSE"),
         )
 
-        val notifSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        val notifSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "NotificationCenterDrawer must route PredictiveBackDrawerContainer through dismissOverlay",
             notifSrc.contains("PredictiveBackDrawerContainer(\n            onDismiss = dismissOverlay,"),
@@ -1279,7 +1248,7 @@ class ControlAudioCuesComposeTest {
 
     @Test
     fun sharedMediaScrubberEmitsSliderDetentAcrossIntervals() {
-        val mediaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt")
+        val mediaSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val scrubberBlock = mediaSrc
             .substringAfter("val scrubberState = stringResource(")
             .substringBefore(".testTag(\"shared_media_scrubber\")")

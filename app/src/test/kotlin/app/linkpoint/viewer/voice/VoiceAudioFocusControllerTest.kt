@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
 import org.junit.Assert.assertEquals
@@ -796,10 +797,7 @@ class VoiceAudioFocusControllerTest {
         val rootDir = listOf(File("."), File("..")).first {
             File(it, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
         }
-        val hostSrc = listOf(
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
-        ).joinToString("\n") { File(rootDir, it).readText() }
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(hostSrc.contains("session.probeOrReconnectAfterHandover()"))
         // Two wiring sites: DozeExitRecoveryCoordinator and NetworkHandoverCoordinator.
         assertEquals(

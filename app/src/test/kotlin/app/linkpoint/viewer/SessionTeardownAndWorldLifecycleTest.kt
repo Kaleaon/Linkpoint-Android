@@ -1,12 +1,12 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.ui.ActiveWorldTool
 import app.linkpoint.viewer.ui.WorldHudOverlayState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Unit and source-contract tests verifying:
@@ -21,33 +21,7 @@ import java.io.File
  */
 class SessionTeardownAndWorldLifecycleTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("app/src/main/kotlin/$relativePath"),
-            File("viewer-host/src/main/kotlin/$relativePath"),
-            File("../viewer-host/src/main/kotlin/$relativePath"),
-            File("src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
-            )
-
-            "ViewerHost.kt" -> listOf(
-                file,
-                File(file.parentFile, "ViewerHostSessionRegionCollectors.kt"),
-                File(file.parentFile, "ViewerHostCacheTopologyExtensions.kt"),
-                File(file.parentFile, "ViewerHostAccountSwitcherExtensions.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun defaultWorldHudOverlayStateClearsAllTransientOverlays() {
@@ -64,7 +38,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun switchToSavedAccountHasFullTeardownParityWithLogout() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         val helperStart = hostSrc.indexOf("private fun clearSessionTransientState(userInitiated: Boolean)")
         assertTrue("ViewerHost must define private fun clearSessionTransientState(userInitiated: Boolean)", helperStart >= 0)
@@ -143,7 +117,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun unexpectedDisconnectDismissesIncomingVoiceCallWhilePreservingDisconnectNotice() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         val disconnectedBody = sliceBetween(
             hostSrc,
@@ -176,7 +150,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun loginSessionChangedInvokesClearSessionTransientState() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
         val sessionChangedBody = sliceBetween(
             hostSrc,
             "if (sessionChanged) {",
@@ -190,7 +164,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun worldScreenClearsRegionOverlaysOnRegionChangeAndAllTransientOverlaysOnDisconnect() {
-        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "WorldScreen must collect host.session.region",
@@ -256,7 +230,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun worldScreenCaptureStatusAutoDismissesAfterFourSecondsAndSupportsManualDismiss() {
-        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val captureEffectStart = worldSrc.indexOf("AccessibleAutoDismissEffect(\n        key = captureStatus,")
         val rlvaEffectStart = worldSrc.indexOf(
@@ -274,7 +248,7 @@ class SessionTeardownAndWorldLifecycleTest {
             captureEffectBody.contains("baseTimeoutMs = 4_000L") && captureEffectBody.contains("captureStatus = null"),
         )
 
-        val bannerSrc = readAppSource("app/linkpoint/viewer/ui/WorldStatusBanners.kt")
+        val bannerSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val bannerStart = bannerSrc.indexOf("internal fun WorldCaptureStatusBanner(")
         val bannerEnd = bannerSrc.indexOf("internal fun WorldQuickTouchBanner(", bannerStart)
         val bannerBody = bannerSrc.substring(bannerStart, bannerEnd)
@@ -299,7 +273,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun deleteCustomGridSwitchesActiveCacheToAgniBeforeClearingDirectory() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ViewerHost must declare gridCacheMutex = Mutex() to serialize cache transitions",
@@ -337,7 +311,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun enterWorldSynchronizesGridCacheWithoutTouchingSecondLifeSessionState() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         val enterWorldBody = sliceBetween(
             hostSrc,
@@ -409,12 +383,12 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun assetCacheClearsInvokeLandmarkAssetCacheClear() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
         val blocks = listOf(
             "clearInMemoryAssetCaches" to sliceBetween(
                 hostSrc,
-                "internal fun ViewerHost.clearInMemoryAssetCaches(",
-                "internal fun ViewerHost.setCacheLocationExternalImpl(",
+                "private fun clearInMemoryAssetCaches(",
+                "fun setCacheLocationExternal(",
             ),
             "clearCacheBucket(CacheBucket.MESHES_ASSETS)" to sliceBetween(
                 hostSrc,

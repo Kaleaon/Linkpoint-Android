@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
@@ -138,25 +139,15 @@ class MobileNetworkHandoverAndDisconnectUiTest {
             listOf(File("."), File("..")).first {
                 File(it, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
             }
-        val hostSrc = listOf(
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostReconnectExtensions.kt",
-        ).joinToString("\n") { File(rootDir, it).readText() }
-        val rootSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        val designPackSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val designPackSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val recoverySrc =
             File(
                 rootDir,
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
             ).readText()
-        val loginSrc = listOf(
-            "LoginScreen.kt",
-            "LoginHeaderAndBanners.kt",
-            "LoginFormSections.kt",
-            "LoginAuthAndLayoutHelpers.kt",
-            "LoginCardShell.kt",
-        ).joinToString("\n") { File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val loginSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         // ViewerHost wires monitor, recovery manager, reconnect-aware ViewerService retention/stop on DISCONNECTED, and login cancel.
         assertTrue(hostSrc.contains("networkMonitor = networkMonitor"))
@@ -206,7 +197,7 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(loginSrc.contains("login_auto_reconnect_cancel"))
 
         // ViewerHost wires SessionLifecycleTracker -> session.setAppForeground and AutoReconnectController.
-        val mainActivitySrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
+        val mainActivitySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
         assertTrue(mainActivitySrc.contains("host.onActivityStarted()"))
         assertTrue(mainActivitySrc.contains("host.onActivityStopped()"))
         assertTrue(hostSrc.contains("session.setAppForeground(inForeground)"))
