@@ -1,6 +1,7 @@
 package app.linkpoint.core.lsl
 
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +34,7 @@ class LslFolderSnapshotTest {
                 maxResponseBytes: Int,
             ): HttpResponse = error("Synthetic includes must not perform network writes")
         }
-        val viewer = ViewerSession(http, scope)
+        val viewer = createTestViewerSession(http, scope)
         try {
             viewer.lslPreprocessorConfigProvider = { live }
             viewer.lslLocalIncludeReader = { folder, name ->
