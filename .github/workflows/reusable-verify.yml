@@ -491,7 +491,7 @@ jobs:
           scope: app-compile-debug
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/build

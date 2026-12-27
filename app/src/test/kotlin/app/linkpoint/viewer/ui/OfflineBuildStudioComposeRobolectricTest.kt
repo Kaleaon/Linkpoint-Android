@@ -1441,7 +1441,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         ): Cursor? {
             val file = filesByPath[uri.path] ?: return null
             return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
-                addRow(arrayOf(file.name, file.length()))
+                addRow(arrayOf<Any>(file.name, file.length()))
             }
         }
 
@@ -1969,8 +1969,8 @@ class OfflineBuildStudioComposeRobolectricTest {
         // 1. Unapplied numeric transform edit guards tab switch.
         val posX = composeRule.onNodeWithTag("build_pos_x")
         val _ = posX.performScrollTo()
-        val _ = posX.performTextClearance()
-        val _ = posX.performTextInput("42.5")
+        posX.performTextClearance()
+        posX.performTextInput("42.5")
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
@@ -1994,7 +1994,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         val nameLabel = app.getString(R.string.world_build_studio_name)
         val nameField = composeRule.onNodeWithText(nameLabel)
         val _ = nameField.performScrollTo()
-        val _ = nameField.performTextInput(" Draft")
+        nameField.performTextInput(" Draft")
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${prim2.localId}").performScrollTo().performClick()
