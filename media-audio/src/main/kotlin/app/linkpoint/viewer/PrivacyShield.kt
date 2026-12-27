@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
@@ -45,6 +46,15 @@ data class PrivacyShieldState(
         savedShowAvatarNameplates: Boolean,
         rlvaAllowsNames: Boolean,
     ): Boolean = savedShowAvatarNameplates && rlvaAllowsNames && !isActive
+
+    /**
+     * Effective visibility mode of projected 3D avatar nameplates without mutating the user's saved
+     * `avatarNameplateMode` preference, while strictly preserving RLVa `@shownames` precedence.
+     */
+    fun effectiveAvatarNameplateMode(
+        savedMode: AvatarNameplateMode,
+        rlvaAllowsNames: Boolean,
+    ): AvatarNameplateMode = if (rlvaAllowsNames && !isActive) savedMode else AvatarNameplateMode.OFF
 
     /**
      * Effective visibility of projected 3D overhead chat bubbles without mutating the user's saved

@@ -686,6 +686,19 @@
     <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثية الأبعاد فوراً عند انتهاء التعرف</string>
     <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المُملاة تلقائياً</string>
     <string name="settings_automation_default_rule_name">قاعدة تلقائية</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_summary">تطبيق ألوان مجموعات جهات الاتصال على لوحات الأسماء ثلاثية الأبعاد (يبقى المحظورون بلا لون)</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_title">ألوان مجموعات جهات الاتصال</string>
+    <string name="settings_avatar_nameplates_fade_label">التلاشي بعد</string>
+    <string name="settings_avatar_nameplates_group_titles_all">الكل</string>
+    <string name="settings_avatar_nameplates_group_titles_label">ألقاب المجموعات</string>
+    <string name="settings_avatar_nameplates_group_titles_off">إيقاف</string>
+    <string name="settings_avatar_nameplates_group_titles_own">لقبي فقط</string>
+    <string name="settings_avatar_nameplates_highlight_friends_summary">تمييز لوحات أسماء الأصدقاء بلون دافئ</string>
+    <string name="settings_avatar_nameplates_highlight_friends_title">تمييز الأصدقاء</string>
+    <string name="settings_avatar_nameplates_panel_title">لوحات أسماء الأفاتار</string>
+    <string name="settings_avatar_nameplates_show_own_summary">عرض اسمك ولقب مجموعتك فوق أفاتارك</string>
+    <string name="settings_avatar_nameplates_show_own_title">إظهار لوحة اسمي</string>
+    <string name="settings_avatar_nameplates_visibility_label">وضع العرض</string>
     <string name="settings_background_battery_opt_badge_optimized">على الوجه الأمثل</string>
     <string name="settings_background_battery_opt_badge_restricted">مقيّد</string>
     <string name="settings_background_battery_opt_badge_unrestricted">غير مقيدة</string>
@@ -2812,6 +2825,7 @@
     <string name="settings_search_keywords_advanced">متقدم القيود المالكون الأوامر</string>
     <string name="settings_search_keywords_appearance">المظهر السمة التخطيط الألوان داكن فاتح النمط</string>
     <string name="settings_search_keywords_audio_voice">صوت مستوى كتم محادثة مكاني موسيقى قطعة وسائط تشغيل تلقائي vivox moap</string>
+    <string name="settings_search_keywords_avatar_nameplates">لوحات الأسماء ألقاب المجموعات الأصدقاء مجموعات جهات الاتصال تلاشي مؤقت</string>
     <string name="settings_search_keywords_backup_restore_reset">نسخ احتياطي استعادة إعادة تعيين تصدير استيراد الافتراضي التخزين</string>
     <string name="settings_search_keywords_brand_header">نظرة عامة إصدار قناة لوحة ألوان تخطيط معلومات التطبيق</string>
     <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>

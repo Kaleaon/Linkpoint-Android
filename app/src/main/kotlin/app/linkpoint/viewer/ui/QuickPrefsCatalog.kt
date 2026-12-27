@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -67,8 +69,8 @@ sealed interface QuickPrefsControlSpec {
         val unit: SliderValueUnit,
         val readValue: @Composable (ViewerHost) -> Float,
         val writeValue: (ViewerHost, Float) -> Unit,
-        val valueFormatter: (Float) -> String,
-        val rangeFormatter: (Float, Float) -> String,
+        val valueFormatter: (Float, Locale) -> String,
+        val rangeFormatter: (Float, Float, Locale) -> String,
     ) : QuickPrefsControlSpec
 
     data class SegmentedChoice(
@@ -126,9 +128,10 @@ object QuickPrefsCatalog {
             )
             val min = bounds?.min ?: spec.defaultMin
             val max = bounds?.max ?: spec.defaultMax
+            val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
             stringResource(
                 R.string.world_quick_prefs_catalog_type_slider_range,
-                spec.rangeFormatter(min, max),
+                spec.rangeFormatter(min, max, activeLocale),
             )
         }
     }
@@ -148,8 +151,13 @@ object QuickPrefsCatalog {
                     v
                 },
                 writeValue = { host, value -> host.setDrawDistanceMeters(value) },
-                valueFormatter = { "${it.roundToInt()} m" },
-                rangeFormatter = { min, max -> "${min.roundToInt()}–${max.roundToInt()} m" },
+                valueFormatter = { value, locale ->
+                    "${LocaleFormatters.formatInteger(value.roundToInt(), locale)} m"
+                },
+                rangeFormatter = { min, max, locale ->
+                    "${LocaleFormatters.formatInteger(min.roundToInt(), locale)}–" +
+                        "${LocaleFormatters.formatInteger(max.roundToInt(), locale)} m"
+                },
             ),
         ),
         catalogEntry(
@@ -165,8 +173,13 @@ object QuickPrefsCatalog {
                     v.toFloat()
                 },
                 writeValue = { host, value -> host.setMaxAvatarComplexity(value.roundToInt()) },
-                valueFormatter = { "${(it / 1_000f).roundToInt()}k ARC" },
-                rangeFormatter = { min, max -> "${(min / 1_000f).roundToInt()}k–${(max / 1_000f).roundToInt()}k ARC" },
+                valueFormatter = { value, locale ->
+                    "${LocaleFormatters.formatInteger((value / 1_000f).roundToInt(), locale)}k ARC"
+                },
+                rangeFormatter = { min, max, locale ->
+                    "${LocaleFormatters.formatInteger((min / 1_000f).roundToInt(), locale)}k–" +
+                        "${LocaleFormatters.formatInteger((max / 1_000f).roundToInt(), locale)}k ARC"
+                },
             ),
         ),
         catalogEntry(
@@ -225,8 +238,11 @@ object QuickPrefsCatalog {
                     v
                 },
                 writeValue = { host, value -> host.setLodFactor(value) },
-                valueFormatter = { String.format(Locale.US, "%.2fx", it) },
-                rangeFormatter = { min, max -> String.format(Locale.US, "%.1f–%.1fx", min, max) },
+                valueFormatter = { value, locale -> LocaleFormatters.formatMultiplier(value, locale = locale) },
+                rangeFormatter = { min, max, locale ->
+                    "${LocaleFormatters.formatDecimal(min, decimals = 1, locale = locale)}–" +
+                        LocaleFormatters.formatDecimal(max, decimals = 1, template = "%sx", locale = locale)
+                },
             ),
         ),
         catalogEntry(
@@ -242,8 +258,11 @@ object QuickPrefsCatalog {
                     v.toFloat()
                 },
                 writeValue = { host, value -> host.setMaxDrawnObjects(value.roundToInt()) },
-                valueFormatter = { "${it.roundToInt()}" },
-                rangeFormatter = { min, max -> "${min.roundToInt()}–${max.roundToInt()}" },
+                valueFormatter = { value, locale -> LocaleFormatters.formatInteger(value.roundToInt(), locale) },
+                rangeFormatter = { min, max, locale ->
+                    "${LocaleFormatters.formatInteger(min.roundToInt(), locale)}–" +
+                        LocaleFormatters.formatInteger(max.roundToInt(), locale)
+                },
             ),
         ),
         catalogEntry(
@@ -259,8 +278,13 @@ object QuickPrefsCatalog {
                     v
                 },
                 writeValue = { host, value -> host.setAvatarPhysicsDetail(value) },
-                valueFormatter = { "${(it * 100f).roundToInt()}%" },
-                rangeFormatter = { min, max -> "${(min * 100f).roundToInt()}–${(max * 100f).roundToInt()}%" },
+                valueFormatter = { value, locale ->
+                    "${LocaleFormatters.formatInteger((value * 100f).roundToInt(), locale)}%"
+                },
+                rangeFormatter = { min, max, locale ->
+                    "${LocaleFormatters.formatInteger((min * 100f).roundToInt(), locale)}–" +
+                        "${LocaleFormatters.formatInteger((max * 100f).roundToInt(), locale)}%"
+                },
             ),
         ),
         catalogEntry(
@@ -639,8 +663,13 @@ object QuickPrefsCatalog {
                     v.toFloat()
                 },
                 writeValue = { host, value -> host.setMaxBandwidthKbps(value.roundToInt()) },
-                valueFormatter = { "${it.roundToInt()} kbps" },
-                rangeFormatter = { min, max -> "${min.roundToInt()}–${max.roundToInt()} kbps" },
+                valueFormatter = { value, locale ->
+                    "${LocaleFormatters.formatInteger(value.roundToInt(), locale)} kbps"
+                },
+                rangeFormatter = { min, max, locale ->
+                    "${LocaleFormatters.formatInteger(min.roundToInt(), locale)}–" +
+                        "${LocaleFormatters.formatInteger(max.roundToInt(), locale)} kbps"
+                },
             ),
         ),
         // ---- Social & AO ----
@@ -757,6 +786,8 @@ internal fun PinnedQuickPrefsSection(
                         defaultStep = spec.defaultStep,
                     )
                     val rawValue = spec.readValue(host).coerceIn(bounds.min, bounds.max)
+                    val activeLocale = LocalConfiguration.current.locales.get(0)
+                        ?: LocaleFormatters.defaultLocale()
                     ThemedLabeledSlider(
                         label = label,
                         value = rawValue,
@@ -772,7 +803,7 @@ internal fun PinnedQuickPrefsSection(
                         valueRange = bounds.min..bounds.max,
                         unit = spec.unit,
                         precisionStep = bounds.step,
-                        valueFormatter = spec.valueFormatter,
+                        valueFormatter = { value -> spec.valueFormatter(value, activeLocale) },
                         sliderModifier = Modifier.testTag("quick_prefs_pinned_${pinned.prefKey}"),
                     )
                 }
