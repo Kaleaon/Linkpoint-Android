@@ -24,6 +24,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
@@ -3243,5 +3244,60 @@ class ThemedControlStatesComposeRobolectricTest {
                 alphas.any { kotlin.math.abs(it - stdAlpha) < 0.001f },
             )
         }
+    }
+
+    @Test
+    fun themedDropdownMenuItemUsesFrostedCalibratedTokensInsideFrostedBackdropScope() {
+        var capturedTextColor by mutableStateOf<Color?>(null)
+        var expectedFrostedColor by mutableStateOf<Color?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("aurora"),
+                layout = LayoutPacks.LIQUID_GLASS,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                expectedFrostedColor = ThemedControlStateTokens.resolve(
+                    look = look,
+                    colorScheme = cs,
+                    trackFill = lp.trackFill,
+                    highContrast = false,
+                    frostedBackdrop = true,
+                    isLight = lp.isLight,
+                    specularHighlight = lp.specularHighlight,
+                ).dropdownUnselectedContentColor
+
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    FrostedBackdropScope(
+                        active = true,
+                        containerTint = look.panelSurface,
+                        rawContentColor = cs.onSurface,
+                        glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = {
+                                capturedTextColor = LocalContentColor.current
+                                Text("Frosted Menu Item")
+                            },
+                            onClick = {},
+                            selected = false,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("frosted_dropdown_item"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("frosted_dropdown_item").assertIsDisplayed()
+        assertEquals(
+            "ThemedDropdownMenuItem inside FrostedBackdropScope must use frosted-calibrated dropdownUnselectedContentColor",
+            requireNotNull(expectedFrostedColor),
+            requireNotNull(capturedTextColor),
+        )
     }
 }

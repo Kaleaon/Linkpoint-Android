@@ -235,7 +235,7 @@ internal fun resolveFrostedInsetContainerColor(
 
 /**
  * Returns a single subtle hairline border for child tiles/cards nested inside an active frosted
- * glass host, avoiding a second rim shader while maintaining clear visual separation.
+ * glass host, avoiding a second rim shader while maintaining WCAG 2.2 AA chrome contrast.
  */
 internal fun resolveFrostedInsetBorder(
     look: ResolvedLook,
@@ -246,7 +246,22 @@ internal fun resolveFrostedInsetBorder(
     } else {
         colorScheme.outlineVariant
     }
-    return look.borderStroke(color = borderColor.copy(alpha = 0.42f), width = 1.dp)
+    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+    val resolvedColor = resolveFrostedInsetBorderColor(
+        baseBorderColor = borderColor,
+        colorScheme = colorScheme,
+        baseSurface = look.cardContrastSurface,
+        isLight = look.isLight,
+        highlight = look.specularHighlight,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
+    )
+    return look.borderStroke(color = resolvedColor, width = 1.dp)
 }
 
 /**

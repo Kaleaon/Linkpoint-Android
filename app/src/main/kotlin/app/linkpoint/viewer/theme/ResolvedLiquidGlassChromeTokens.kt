@@ -141,3 +141,59 @@ internal fun resolveLiquidGlassChromeTokens(
         activePillBorder = liquidGlassActivePillBorder,
     )
 }
+
+/**
+ * Resolves a contrast-verified hairline border color for nested controls, tiles, or cards hosted
+ * inside an active frosted glass surface. Starts from [baseBorderColor] at `0.42f` alpha and
+ * minimally raises alpha (or adjusts lightness if opaque contrast is still insufficient) so the
+ * composited border meets [minChromeContrast] against every sample in the host frosted composite
+ * envelope and the nested [resolveFrostedInsetContainerColor] fill.
+ */
+internal fun resolveFrostedInsetBorderColor(
+    baseBorderColor: Color,
+    colorScheme: ColorScheme,
+    baseSurface: Color,
+    isLight: Boolean,
+    highlight: Color = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight),
+    overlayColor: Color = Color.Unspecified,
+    overlayOpacity: Float = 0f,
+    overlayBlendMode: String? = null,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+    minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
+): Color {
+    val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = baseSurface,
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = minTextContrast,
+    )
+    val surfaceHighOpaque = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val hostBackgrounds = if (surfaceHighOpaque != baseSurface.copy(alpha = 1f)) {
+        hostEnvelope + ColorContrast.frostedControlCompositeEnvelope(
+            baseSurface = surfaceHighOpaque,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+            minTextContrast = minTextContrast,
+        )
+    } else {
+        hostEnvelope
+    }
+    val insetFill = resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLight)
+    val allBackgrounds = hostBackgrounds + hostBackgrounds.map { ColorContrast.compositeOver(insetFill, it) }
+    return ColorContrast.resolveInteractiveBorderColor(
+        borderColor = baseBorderColor.copy(alpha = 0.42f),
+        backgrounds = allBackgrounds,
+        minRatio = minChromeContrast,
+        clampOpaque = true,
+    )
+}

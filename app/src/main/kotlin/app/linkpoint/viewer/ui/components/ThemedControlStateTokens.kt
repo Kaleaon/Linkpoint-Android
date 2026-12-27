@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorderColor
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 /**
@@ -308,12 +309,20 @@ data class ThemedControlStateTokens(
                 alternate = dropdownSelectedContentColor,
                 minRatio = chromeFloor,
             )
-            val dropdownUnselectedContentColor = ColorContrast.bestOnColor(
-                container = dropdownBaseSurface,
-                preferred = colorScheme.onSurface,
-                alternate = null,
-                minRatio = textFloor,
-            )
+            val dropdownUnselectedContentColor = if (frostedBackdropEnvelope.isEmpty()) {
+                ColorContrast.bestOnColor(
+                    container = dropdownBaseSurface,
+                    preferred = colorScheme.onSurface,
+                    alternate = null,
+                    minRatio = textFloor,
+                )
+            } else {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = colorScheme.onSurface,
+                    backgrounds = listOf(dropdownBaseSurface) + frostedBackdropEnvelope,
+                    minRatio = textFloor,
+                )
+            }
             val dropdownDisabledContentColor = if (frostedBackdropEnvelope.isEmpty()) {
                 ColorContrast.ensureMinContrast(
                     fg = ColorContrast.blend(dropdownUnselectedContentColor, dropdownBaseSurface, 0.35f),
@@ -533,7 +542,7 @@ data class ThemedControlStateTokens(
                 opaqueOverSurface(look.cardContrastSurface, surfaceOpaque),
                 opaqueOverSurface(colorScheme.background, surfaceOpaque),
                 trackFill?.let { opaqueOverSurface(it, surfaceOpaque) },
-            )
+            ) + frostedBackdropEnvelope
             val switchUncheckedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
                 backgrounds = activeInactiveControlBackgrounds,
@@ -570,17 +579,17 @@ data class ThemedControlStateTokens(
             // against panel, card, and surface containers across all 64 palettes x 21 layout packs.
             val hoveredBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.primary, colorScheme.onSurface, 0.25f),
-                backgrounds = listRowDisabledBackgrounds,
+                backgrounds = listRowDisabledCalibratedBackgrounds,
                 minRatio = chromeFloor,
             )
             val pressedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = colorScheme.primary,
-                backgrounds = listRowDisabledBackgrounds,
+                backgrounds = listRowDisabledCalibratedBackgrounds,
                 minRatio = chromeFloor,
             )
             val draggedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.primary, colorScheme.tertiary, 0.30f),
-                backgrounds = listRowDisabledBackgrounds,
+                backgrounds = listRowDisabledCalibratedBackgrounds,
                 minRatio = chromeFloor,
             )
             val hoveredSurfaceOverlayColor = hoveredBorderColor.copy(alpha = HOVER_OVERLAY_ALPHA)
@@ -1196,6 +1205,11 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     highContrast: Boolean = false,
     minTextContrast: Double = ColorContrast.textFloor(highContrast),
     minChromeContrast: Double = ColorContrast.chromeFloor(highContrast),
+    isLight: Boolean? = null,
+    specularHighlight: Color = Color.Unspecified,
+    overlayColor: Color = Color.Unspecified,
+    overlayOpacity: Float = 0f,
+    overlayBlendMode: String? = null,
 ): ThemedSurfaceBackdropPolicy {
     val eligibleForBackdrop = resolvedContainerColor != Color.Transparent &&
         resolvedContainerColor.alpha >= minBackdropAlpha
@@ -1212,7 +1226,12 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     } else {
         resolvedContainerColor.copy(alpha = 1f)
     }
-    val isLightBackdrop = ColorContrast.relativeLuminance(contrastRef) >= 0.35
+    val isLightBackdrop = isLight ?: (ColorContrast.relativeLuminance(contrastRef) >= 0.35)
+    val resolvedHighlight = if (specularHighlight != Color.Unspecified) {
+        specularHighlight
+    } else {
+        ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
+    }
     val isNeutralSurfaceContainer = resolvedContainerColor != Color.Transparent &&
         isNeutralSurfaceRoleColor(resolvedContainerColor.copy(alpha = 1f), colorScheme)
     val surfaceColor = when {
@@ -1270,12 +1289,33 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         (callerBorder == null || callerSolidColor != null)
     val surfaceBorder = when {
         suppressSharpBevelBorder -> null
+
         isFrostedShader && callerBorder == null -> null
+
         routeCallerBorderToFrostedRim -> null
+
         nestedInFrostedHost && callerBorder != null -> callerBorder
-        nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(color = defaultFrostedRimBorderColor.copy(alpha = 0.42f), width = 1.dp)
+
+        nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(
+            color = resolveFrostedInsetBorderColor(
+                baseBorderColor = defaultFrostedRimBorderColor,
+                colorScheme = colorScheme,
+                baseSurface = contrastRef,
+                isLight = isLightBackdrop,
+                highlight = resolvedHighlight,
+                overlayColor = overlayColor,
+                overlayOpacity = overlayOpacity,
+                overlayBlendMode = overlayBlendMode,
+                minTextContrast = minTextContrast,
+                minChromeContrast = minChromeContrast,
+            ),
+            width = 1.dp,
+        )
+
         nestedInFrostedHost -> null
+
         useShaderBackdrop -> callerBorder
+
         else -> resolvedBorder
     }
     val frostedRimBorderColor = if (routeCallerBorderToFrostedRim) {
@@ -1552,6 +1592,11 @@ internal fun resolveThemedCardSurfacePolicy(
         allowRuleBorderRouting = allowRuleBorderRouting,
         minTextContrast = look.textFloor,
         minChromeContrast = look.chromeFloor,
+        isLight = look.isLight,
+        specularHighlight = look.specularHighlight,
+        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+        overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null,
     )
 }
 
@@ -1650,6 +1695,11 @@ internal fun resolveThemedSurfacePolicy(
         allowRuleBorderRouting = allowRuleBorderRouting,
         minTextContrast = look.textFloor,
         minChromeContrast = look.chromeFloor,
+        isLight = look.isLight,
+        specularHighlight = look.specularHighlight,
+        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+        overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null,
     )
     return style to policy
 }
