@@ -1663,4 +1663,158 @@ class InventoryBoundedCrawlAndEvictionTest {
             }
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `per-pane active inventory paths protect all visible panes during eviction and trim until each pane clears`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val sharedAncestor = UUID(84, 1)
+        val folderA = UUID(84, 2)
+        val folderB = UUID(84, 3)
+        val cold1 = UUID(84, 4)
+        val cold2 = UUID(84, 5)
+
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(sharedAncestor, rootId, "Shared Ancestor", typeDefault = -1, version = 1),
+            InventoryFolder(folderA, sharedAncestor, "Pane A Folder", typeDefault = -1, version = 1),
+            InventoryFolder(folderB, sharedAncestor, "Pane B Folder", typeDefault = -1, version = 1),
+            InventoryFolder(cold1, rootId, "Cold 1", typeDefault = -1, version = 1),
+            InventoryFolder(cold2, rootId, "Cold 2", typeDefault = -1, version = 1),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.STANDARD,
+                    inventoryMaxLoadedFolders = 4,
+                    inventoryMaxLoadedItems = 200,
+                ) { requestedIds ->
+                    val records = requestedIds.map { fid ->
+                        llsdFolderRecord(
+                            fid,
+                            listOf(
+                                llsdItemRecord(
+                                    id = UUID(fid.mostSignificantBits + 1000L, fid.leastSignificantBits),
+                                    parentId = fid,
+                                    name = "Item_${fid.leastSignificantBits}",
+                                ),
+                            ),
+                        )
+                    }
+                    mapOf("folders" to records)
+                }
+
+                // Pin paneA (including NULL_UUID which must be ignored) and paneB sharing rootId + sharedAncestor.
+                session.setActiveInventoryPath("paneA", listOf(rootId, sharedAncestor, folderA, app.linkpoint.core.net.Messages.NULL_UUID))
+                session.setActiveInventoryPath("paneB", listOf(rootId, sharedAncestor, folderB))
+                assertEquals(setOf(rootId, sharedAncestor, folderA, folderB), session.activeInventoryPath.toSet())
+                assertFalse(app.linkpoint.core.net.Messages.NULL_UUID in session.activeInventoryPath)
+
+                // Load sharedAncestor, folderA, folderB, and cold1 (4 loaded = cap), then cold2 (triggers evictColdFoldersLocked).
+                session.fetchInventoryFolder(sharedAncestor)
+                session.fetchInventoryFolder(folderA)
+                session.fetchInventoryFolder(folderB)
+                session.fetchInventoryFolder(cold1)
+                session.fetchInventoryFolder(cold2)
+
+                val afterEvict = session.inventory.value
+                assertFalse("Cold folder should be evicted at folder cap", cold1 in afterEvict.loaded)
+                assertTrue("Shared ancestor must remain loaded", sharedAncestor in afterEvict.loaded)
+                assertTrue("Pane A folder must remain loaded", folderA in afterEvict.loaded)
+                assertTrue("Pane B folder must remain loaded", folderB in afterEvict.loaded)
+
+                // Aggressive memory trim evicts cold2 while keeping both panes' paths pinned.
+                val evictedWhileBothOpen = session.trimInventoryMemory(aggressive = true)
+                assertTrue("Aggressive trim should evict unpinned cold2", evictedWhileBothOpen >= 1)
+                val afterFirstTrim = session.inventory.value
+                assertFalse(cold2 in afterFirstTrim.loaded)
+                assertTrue(sharedAncestor in afterFirstTrim.loaded)
+                assertTrue(folderA in afterFirstTrim.loaded)
+                assertTrue(folderB in afterFirstTrim.loaded)
+
+                // Closing paneB removes only folderB; sharedAncestor and folderA stay pinned and lastOpenedFolderId is preserved.
+                session.clearActiveInventoryPath("paneB")
+                assertEquals(setOf(rootId, sharedAncestor, folderA), session.activeInventoryPath.toSet())
+                assertNotNull("lastOpenedFolderId must remain set while another pane is pinned", session.lastOpenedFolderId)
+
+                val evictedAfterPaneBClose = session.trimInventoryMemory(aggressive = true)
+                assertTrue("Closing paneB should allow folderB to be evicted", evictedAfterPaneBClose >= 1)
+                val afterPaneBTrim = session.inventory.value
+                assertFalse("Closed paneB folder must be evicted", folderB in afterPaneBTrim.loaded)
+                assertTrue("Shared ancestor must stay pinned for paneA", sharedAncestor in afterPaneBTrim.loaded)
+                assertTrue("Surviving paneA folder must stay pinned", folderA in afterPaneBTrim.loaded)
+
+                // Closing the last pane clears activeInventoryPath and lastOpenedFolderId, allowing full eviction.
+                session.clearActiveInventoryPath("paneA")
+                assertTrue(session.activeInventoryPath.isEmpty())
+                assertTrue(session.activeInventoryPathsByPane.isEmpty())
+                assertNull("lastOpenedFolderId must clear once all panes close", session.lastOpenedFolderId)
+
+                val evictedAfterAllClose = session.trimInventoryMemory(aggressive = true)
+                assertTrue("Closing last pane should allow remaining folders to evict", evictedAfterAllClose >= 2)
+                val afterFinalTrim = session.inventory.value
+                assertFalse(folderA in afterFinalTrim.loaded)
+                assertFalse(sharedAncestor in afterFinalTrim.loaded)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `legacy empty setActiveInventoryPath and session logout clear all per-pane pins`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val folderA = UUID(85, 1)
+        val folderB = UUID(85, 2)
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(folderA, rootId, "Folder A", typeDefault = -1, version = 1),
+            InventoryFolder(folderB, rootId, "Folder B", typeDefault = -1, version = 1),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.STANDARD,
+                ) { requestedIds ->
+                    mapOf("folders" to requestedIds.map { fid -> llsdFolderRecord(fid, emptyList()) })
+                }
+
+                session.fetchInventoryFolder(folderA)
+                session.setActiveInventoryPath("paneA", listOf(rootId, folderA))
+                session.setActiveInventoryPath("paneB", listOf(rootId, folderB))
+                assertEquals(2, session.activeInventoryPathsByPane.size)
+                assertEquals(setOf(rootId, folderA, folderB), session.activeInventoryPath.toSet())
+
+                // Single-argument overload with emptyList clears all panes and lastOpenedFolderId.
+                session.setActiveInventoryPath(emptyList())
+                assertTrue(session.activeInventoryPathsByPane.isEmpty())
+                assertTrue(session.activeInventoryPath.isEmpty())
+                assertNull(session.lastOpenedFolderId)
+
+                // Disconnecting / resetting the session also clears both the per-pane map and union set.
+                session.setActiveInventoryPath("paneA", listOf(rootId, folderA))
+                session.setActiveInventoryPath("paneB", listOf(rootId, folderB))
+                session.logout()
+                assertTrue(session.activeInventoryPathsByPane.isEmpty())
+                assertTrue(session.activeInventoryPath.isEmpty())
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }
