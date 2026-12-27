@@ -93,12 +93,13 @@ import java.util.concurrent.atomic.AtomicReference
 internal fun LocalTexturePickerSheet(
     host: ViewerHost,
     onApplyLocalTexture: (LocalTextureEntry) -> Boolean,
-    onPromoteToUpload: (UUID) -> Unit,
+    onPromoteToUpload: ((UUID) -> Unit)?,
     onDismiss: () -> Unit,
     textureStore: LocalTextureStore = host.session.localTextures,
     undoTimeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
     initialImporting: Boolean = false,
 ) {
+    val dependencies = remember(host) { LocalTexturePickerDependencies.live(host) }
     LocalTexturePickerSheet(
         textureStore = textureStore,
         onApplyLocalTexture = onApplyLocalTexture,
@@ -106,7 +107,7 @@ internal fun LocalTexturePickerSheet(
         onDismiss = onDismiss,
         onRemoveLocalTexture = host::removeLocalTexture,
         onEvictLocalTextureIds = host::evictLocalTextureIds,
-        host = host,
+        dependencies = dependencies,
         undoTimeoutMs = undoTimeoutMs,
         initialImporting = initialImporting,
     )
@@ -116,11 +117,11 @@ internal fun LocalTexturePickerSheet(
 internal fun LocalTexturePickerSheet(
     textureStore: LocalTextureStore,
     onApplyLocalTexture: (LocalTextureEntry) -> Boolean,
-    onPromoteToUpload: (UUID) -> Unit,
+    onPromoteToUpload: ((UUID) -> Unit)? = null,
     onDismiss: () -> Unit,
     onRemoveLocalTexture: (UUID) -> Unit = { id -> val _ = textureStore.removeTexture(id) },
     onEvictLocalTextureIds: (Collection<UUID>) -> Unit = {},
-    host: ViewerHost? = null,
+    dependencies: LocalTexturePickerDependencies = LocalTexturePickerDependencies(),
     undoTimeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
     initialImporting: Boolean = false,
 ) {
@@ -202,11 +203,11 @@ internal fun LocalTexturePickerSheet(
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         reason = CameraPermissionReason.TEXTURE_CAPTURE,
         hasRequestedPermission = {
-            host?.hasRequestedCameraPermission() ?: localCameraPermissionRequested
+            dependencies.hasRequestedCameraPermission() || localCameraPermissionRequested
         },
         markPermissionRequested = {
             localCameraPermissionRequested = true
-            host?.markCameraPermissionRequested()
+            dependencies.markCameraPermissionRequested()
         },
     )
 
@@ -481,16 +482,24 @@ internal fun LocalTexturePickerSheet(
                                 onApply = {
                                     applyAndMaybeDismiss(entry)
                                 },
-                                onEditSketch = {
-                                    statusError = null
-                                    statusNotice = null
-                                    sketchpadInitialEntryId = entry.id
-                                    showSketchpadDialog = true
+                                onEditSketch = if (dependencies.sketchpadSupport != null) {
+                                    {
+                                        statusError = null
+                                        statusNotice = null
+                                        sketchpadInitialEntryId = entry.id
+                                        showSketchpadDialog = true
+                                    }
+                                } else {
+                                    null
                                 },
-                                onUpload = {
-                                    flushPendingRemoval()
-                                    onDismiss()
-                                    onPromoteToUpload(entry.id)
+                                onUpload = if (onPromoteToUpload != null) {
+                                    {
+                                        flushPendingRemoval()
+                                        onDismiss()
+                                        onPromoteToUpload(entry.id)
+                                    }
+                                } else {
+                                    null
                                 },
                                 onRemove = {
                                     scheduleRemoval(entry)
@@ -521,16 +530,24 @@ internal fun LocalTexturePickerSheet(
                                 onApply = {
                                     applyAndMaybeDismiss(entry)
                                 },
-                                onEditSketch = {
-                                    statusError = null
-                                    statusNotice = null
-                                    sketchpadInitialEntryId = entry.id
-                                    showSketchpadDialog = true
+                                onEditSketch = if (dependencies.sketchpadSupport != null) {
+                                    {
+                                        statusError = null
+                                        statusNotice = null
+                                        sketchpadInitialEntryId = entry.id
+                                        showSketchpadDialog = true
+                                    }
+                                } else {
+                                    null
                                 },
-                                onUpload = {
-                                    flushPendingRemoval()
-                                    onDismiss()
-                                    onPromoteToUpload(entry.id)
+                                onUpload = if (onPromoteToUpload != null) {
+                                    {
+                                        flushPendingRemoval()
+                                        onDismiss()
+                                        onPromoteToUpload(entry.id)
+                                    }
+                                } else {
+                                    null
                                 },
                                 onRemove = {
                                     scheduleRemoval(entry)
@@ -551,7 +568,7 @@ internal fun LocalTexturePickerSheet(
     if (showCameraDialog) {
         CameraTextureCaptureDialog(
             maxDimension = textureStore.maxDimension,
-            memoryTrimEvents = host?.creativeToolTrimEvent,
+            memoryTrimEvents = dependencies.memoryTrimEvents,
             onCaptured = { bitmap, suggestedName ->
                 showCameraDialog = false
                 if (isImporting) {
@@ -590,7 +607,8 @@ internal fun LocalTexturePickerSheet(
         )
     }
 
-    if (showSketchpadDialog && host != null) {
+    val sketchpadSupport = dependencies.sketchpadSupport
+    if (showSketchpadDialog && sketchpadSupport != null) {
         val defaultName = remember(sketchpadInitialEntryId) {
             val existingName = sketchpadInitialEntryId?.let { textureStore.get(it)?.displayName }
             if (existingName != null) {
@@ -600,20 +618,26 @@ internal fun LocalTexturePickerSheet(
             }
         }
         LocalTextureSketchpadDialog(
-            host = host,
+            textureStore = sketchpadSupport.textureStore,
+            deviceTier = sketchpadSupport.deviceTier,
             displayName = defaultName,
             initialUvOverlay = SecondLifeUvOverlay.NONE,
             initialLocalTextureId = sketchpadInitialEntryId,
             onBoundLocalTexture = { entry ->
                 val _ = onApplyLocalTexture(entry)
             },
-            onPromoteToUpload = { id ->
-                showSketchpadDialog = false
-                flushPendingRemoval()
-                onDismiss()
-                onPromoteToUpload(id)
+            onPromoteToUpload = onPromoteToUpload?.let { promote ->
+                { id ->
+                    showSketchpadDialog = false
+                    flushPendingRemoval()
+                    onDismiss()
+                    promote(id)
+                }
             },
             onDismiss = { showSketchpadDialog = false },
+            memoryTrimEvents = sketchpadSupport.memoryTrimEvents,
+            onEvictLocalTextureIds = sketchpadSupport.onEvictLocalTextureIds,
+            hotReloadLocalTexture = sketchpadSupport.onHotReloadLocalTexture,
         )
     }
 }
@@ -623,8 +647,8 @@ private fun LocalTextureEntryRow(
     entry: LocalTextureEntry,
     textureStore: LocalTextureStore,
     onApply: () -> Unit,
-    onEditSketch: () -> Unit,
-    onUpload: () -> Unit,
+    onEditSketch: (() -> Unit)?,
+    onUpload: (() -> Unit)?,
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -707,22 +731,26 @@ private fun LocalTextureEntryRow(
                     style = EntityActionButtonStyle.OUTLINED,
                     modifier = Modifier.testTag("local_texture_apply_btn"),
                 )
-                ThemedEntityIconButton(
-                    icon = LinkpointIcons.Action.Edit,
-                    actionLabel = stringResource(R.string.world_build_studio_local_texture_edit_sketch),
-                    entityName = entry.displayName,
-                    onClick = onEditSketch,
-                    tint = cs.secondary,
-                    modifier = Modifier.testTag("local_texture_edit_sketch_btn"),
-                )
-                ThemedEntityIconButton(
-                    icon = LinkpointIcons.System.CloudUpload,
-                    actionLabel = stringResource(R.string.world_build_studio_local_texture_upload),
-                    entityName = entry.displayName,
-                    onClick = onUpload,
-                    tint = cs.primary,
-                    modifier = Modifier.testTag("local_texture_upload_btn"),
-                )
+                if (onEditSketch != null) {
+                    ThemedEntityIconButton(
+                        icon = LinkpointIcons.Action.Edit,
+                        actionLabel = stringResource(R.string.world_build_studio_local_texture_edit_sketch),
+                        entityName = entry.displayName,
+                        onClick = onEditSketch,
+                        tint = cs.secondary,
+                        modifier = Modifier.testTag("local_texture_edit_sketch_btn"),
+                    )
+                }
+                if (onUpload != null) {
+                    ThemedEntityIconButton(
+                        icon = LinkpointIcons.System.CloudUpload,
+                        actionLabel = stringResource(R.string.world_build_studio_local_texture_upload),
+                        entityName = entry.displayName,
+                        onClick = onUpload,
+                        tint = cs.primary,
+                        modifier = Modifier.testTag("local_texture_upload_btn"),
+                    )
+                }
                 ThemedEntityIconButton(
                     icon = LinkpointIcons.Action.DeleteOutline,
                     actionLabel = stringResource(R.string.world_build_studio_local_texture_remove),

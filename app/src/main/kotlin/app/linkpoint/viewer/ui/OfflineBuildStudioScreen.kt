@@ -47,7 +47,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -482,21 +481,24 @@ internal fun OfflineBuildStudioScreen(
         provider
     }
 
-    val resolvedOfflineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? =
-        offlineBaseMaterialLookup ?: remember(controller, host, gridKey, projectBaseMaterialProvider) {
-            val cache = host?.caches
-            val effectiveGrid = GridCacheKey.sanitize(gridKey)
-            val lookup: suspend (UUID) -> GltfMaterial? = { matId: UUID ->
-                projectBaseMaterialProvider(matId)
-                    ?: cache?.let { caches ->
-                        withContext(Dispatchers.IO) {
-                            caches.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
-                                ?.let { runCatching { GltfMaterial.parseAsset(it) }.getOrNull() }
-                        }
-                    }
-            }
-            lookup
-        }
+    val resolvedOfflineBaseMaterialLookup: suspend (UUID) -> GltfMaterial? = rememberOfflineBaseMaterialLookup(
+        explicitLookup = offlineBaseMaterialLookup,
+        controllerKey = controller,
+        host = host,
+        gridKey = gridKey,
+        projectBaseMaterialProvider = projectBaseMaterialProvider,
+    )
+    val offlineMaterialEnv = rememberOfflineBuildMaterialEnvironment(
+        textureStore = effectiveTextureStore,
+        deviceTier = deviceTier,
+        host = host,
+        projectBaseMaterialProvider = projectBaseMaterialProvider,
+        resolvedBaseMaterialPeek = studioAssetResolver::peekBaseMaterial,
+        asyncBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
+        meshPeek = studioAssetResolver::peekMesh,
+        onApplyLocalTextureOverride = { localId, faceIdx, textureId -> state.updateFaceAppearance(localId, faceIdx) { it.copy(textureId = textureId) } != null },
+        onClearLocalTextureOverride = { localId, faceIdx -> val _ = state.updateFaceAppearance(localId, faceIdx) { it.copy(textureId = FaceAppearance.BLANK_ID) } },
+    )
     var activeAssetPicker by remember { mutableStateOf<OfflineAssetPickerRequest?>(null) }
     val openOfflineAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit = { assetType, title, onPicked ->
         activeAssetPicker = OfflineAssetPickerRequest(
@@ -723,14 +725,14 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
-    val launchRecoverPfs: () -> Unit = launchRecover@{
-        val activeController = controller ?: return@launchRecover
+    fun launchRecoverPfs(discardSessionEdits: Boolean = false) {
+        val activeController = controller ?: return
         pfsWorking = true
         statusBanner = null
         val _ = scope.launch {
             try {
                 val result = try {
-                    Result.success(activeController.recoverFromStore())
+                    Result.success(activeController.recoverFromStore(discardSessionEdits = discardSessionEdits))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1236,7 +1238,7 @@ internal fun OfflineBuildStudioScreen(
                     onClick = {
                         pendingPfsOverwriteAction = null
                         if (isRecover) {
-                            launchRecoverPfs()
+                            launchRecoverPfs(discardSessionEdits = true)
                         } else {
                             launchOpenPfsPicker()
                         }
@@ -2419,19 +2421,7 @@ internal fun OfflineBuildStudioScreen(
                         onStartFaceDropper = { faceDropperActive = true },
                         onStatus = setStatus,
                         onClose = {},
-                        host = host,
-                        localTextureStore = effectiveTextureStore,
-                        onApplyLocalTextureOverride = { localId, faceIdx, textureId ->
-                            state.updateFaceAppearance(localId, faceIdx) {
-                                it.copy(textureId = textureId)
-                            } != null
-                        },
-                        onClearLocalTextureOverride = { localId, faceIdx ->
-                            val _ = state.updateFaceAppearance(localId, faceIdx) {
-                                it.copy(textureId = FaceAppearance.BLANK_ID)
-                            }
-                        },
-                        offlineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
+                        materialEnv = offlineMaterialEnv,
                         onSceneVersionRefresh = { state.notifySceneVersionChanged() },
                     )
                 }
@@ -2658,11 +2648,9 @@ internal fun OfflineBuildStudioScreen(
                 state.notifySceneVersionChanged()
                 true
             },
-            onPromoteToUpload = {
-                setStatus(backend.disconnectedMessage, true)
-            },
+            onPromoteToUpload = null,
             onDismiss = { activeAssetPicker = null },
-            host = host,
+            dependencies = offlineMaterialEnv.localTexturePickerDependencies,
         )
     }
 }

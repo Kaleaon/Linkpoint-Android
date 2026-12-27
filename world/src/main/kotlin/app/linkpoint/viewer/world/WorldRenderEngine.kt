@@ -5,6 +5,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
@@ -548,6 +549,14 @@ interface WorldRenderEngine :
 
     /** Schedule GPU eviction of specific texture UUIDs on the owning render/GL thread. */
     fun evictTextures(ids: Collection<UUID>) = Unit
+
+    /**
+     * Thread-safe, bounded per-texture diagnostics snapshot combining GPU residency and active
+     * streamer metadata for the live Texture Console without acquiring render-thread locks.
+     */
+    fun textureConsoleSnapshot(
+        maxEntries: Int = TextureConsoleSnapshot.DEFAULT_MAX_ENTRIES,
+    ): TextureConsoleSnapshot = TextureConsoleSnapshot.EMPTY
 
     /** Schedule GPU eviction of all synthetic Local Texture UUIDs on the owning render/GL thread. */
     fun evictLocalTextures() = Unit
