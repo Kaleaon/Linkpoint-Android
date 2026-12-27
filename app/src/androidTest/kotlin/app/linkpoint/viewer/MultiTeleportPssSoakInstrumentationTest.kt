@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.benchmark.CanonicalWorkloadTier
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -73,17 +74,16 @@ class MultiTeleportPssSoakInstrumentationTest {
     @Test
     fun soakTextureWorkloadExceedsStandardGpuBudgetAndUiHiddenEnforcesCacheDropAcrossTiers() {
         val standardBudgetBytes = MemoryBudgetProfile.DEFAULT_VRAM_BUDGET_MB.toLong() * 1024L * 1024L
-        val visitedRegions = TELEPORT_COUNT + 1
-        val primCount = resolveSoakPrimTexturesPerRegion(
+        val teleportChurnTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+        val teleportCount = resolveSoakTeleportCount(
             gpuTextureBudgetBytes = standardBudgetBytes,
-            visitedRegionCount = visitedRegions,
-            textureSizePx = SOAK_TEXTURE_SIZE_PX,
+            tier = teleportChurnTier,
         )
-        val cumulativeBytes = visitedRegions.toLong() *
-            (primCount + SOAK_TERRAIN_TEXTURES_PER_REGION).toLong() *
-            SOAK_TEXTURE_SIZE_PX.toLong() * SOAK_TEXTURE_SIZE_PX.toLong() * 4L
+        val visitedRegions = teleportCount + 1
+        val cumulativeBytes = visitedRegions.toLong() * canonicalRegionUncompressedTextureBytes(teleportChurnTier)
         assertTrue(
-            "Expected cumulative soak texture bytes ($cumulativeBytes) to exceed 256 MiB standard budget ($standardBudgetBytes)",
+            "Expected cumulative soak texture bytes ($cumulativeBytes) across $visitedRegions canonical " +
+                "${teleportChurnTier.id} regions to exceed 256 MiB standard budget ($standardBudgetBytes)",
             cumulativeBytes > standardBudgetBytes,
         )
         for (tier in DeviceTier.entries) {
@@ -411,21 +411,19 @@ class MultiTeleportPssSoakInstrumentationTest {
             deviceTier = app.deviceTier,
         )
         val ceiling = MemorySoakBudgetCeiling.fromProfile(profile, warmupCycles = WARMUP_CYCLES)
-        val visitedRegionCount = TELEPORT_COUNT + 1
-        val soakPrimTexturesPerRegion = resolveSoakPrimTexturesPerRegion(
+        val teleportChurnTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+        val teleportCount = resolveSoakTeleportCount(
             gpuTextureBudgetBytes = profile.gpuTextureBudgetBytes,
-            visitedRegionCount = visitedRegionCount,
-            textureSizePx = SOAK_TEXTURE_SIZE_PX,
+            tier = teleportChurnTier,
         )
+        val visitedRegionCount = teleportCount + 1
 
         val externalLoginUrl = InstrumentationRegistry.getArguments().getString("mockGridLoginUrl")
             ?.takeIf { it.isNotBlank() }
         val localGrid = if (externalLoginUrl == null) {
             AndroidLoopbackMultiRegionGrid(
-                workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
-                regionCount = TELEPORT_COUNT + 2,
-                textureSizePx = SOAK_TEXTURE_SIZE_PX,
-                primTexturesPerRegion = soakPrimTexturesPerRegion,
+                workloadTier = teleportChurnTier,
+                regionCount = teleportCount + 2,
             ).start()
         } else {
             null
@@ -685,7 +683,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         frameDiagnostics = ::frameDiagnosticsSummary,
                     )
 
-                    val teleportSamples = ArrayList<PssMemorySample>(TELEPORT_COUNT + 1)
+                    val teleportSamples = ArrayList<PssMemorySample>(teleportCount + 1)
                     teleportSamples += captureMemorySample(
                         label = host.session.region.value?.name ?: "Region 00",
                         cycleIndex = 0,
@@ -693,9 +691,9 @@ class MultiTeleportPssSoakInstrumentationTest {
                         residency = snapshotResidency(),
                     )
 
-                    // Execute >= 10 consecutive cross-region teleports with distinct assets per region.
+                    // Execute >= 10 consecutive cross-region teleports with distinct canonical regions.
                     markStage("initial-region-settled")
-                    for (cycle in 1..TELEPORT_COUNT) {
+                    for (cycle in 1..teleportCount) {
                         markStage("teleport-cycle-$cycle")
                         val targetRegion = localGrid?.regions?.get(cycle)
                         val targetName = targetRegion?.name ?: "Mock Region %02d".format(cycle)
@@ -725,9 +723,9 @@ class MultiTeleportPssSoakInstrumentationTest {
 
                     if (localGrid != null) {
                         markStage("await-assets")
-                        val minTextureRequests = TELEPORT_COUNT * soakPrimTexturesPerRegion
+                        val minTextureRequests = teleportCount * teleportChurnTier.textureBudgetPerRegion
                         val minMeshRequests = localGrid.regions
-                            .take(TELEPORT_COUNT)
+                            .take(teleportCount)
                             .sumOf { it.meshAssetIds.size }
                         val assetsRequested = awaitCondition(timeoutMs = 5_000L) {
                             localGrid.textureRequests.size >= minTextureRequests &&
@@ -750,7 +748,9 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 "gpuTextureBudgetBytes=${profile.gpuTextureBudgetBytes} " +
                                 "(${profile.gpuTextureBudgetBytes / (1024L * 1024L)}MiB) " +
                                 "peakGpuTextureBytes=$peakGpuTextureBytes finalGpuTextureBytes=$finalGpuTextureBytes " +
-                                "textureSizePx=$SOAK_TEXTURE_SIZE_PX primTexturesPerRegion=$soakPrimTexturesPerRegion",
+                                "visitedRegions=$visitedRegionCount tier=${teleportChurnTier.id} " +
+                                "textureDimensions=${teleportChurnTier.textureDimensions} " +
+                                "primTexturesPerRegion=${teleportChurnTier.textureBudgetPerRegion}",
                         )
                         android.util.Log.i(
                             "PssSoakSuite",
@@ -786,7 +786,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     // Capture pre-trim baseline while the 3D scene and caches are populated.
                     val preTrimSample = captureMemorySample(
                         label = "pre-trim",
-                        cycleIndex = TELEPORT_COUNT + 1,
+                        cycleIndex = teleportCount + 1,
                         host = host,
                         residency = snapshotResidency(),
                     )
@@ -812,7 +812,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     requestGcAndSettle()
                     val postUiHidden = captureMemorySample(
                         label = "post-TRIM_MEMORY_UI_HIDDEN",
-                        cycleIndex = TELEPORT_COUNT + 2,
+                        cycleIndex = teleportCount + 2,
                         host = host,
                         residency = snapshotResidency(),
                     )
@@ -837,7 +837,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     requestGcAndSettle()
                     val postBackground = captureMemorySample(
                         label = "post-TRIM_MEMORY_BACKGROUND",
-                        cycleIndex = TELEPORT_COUNT + 3,
+                        cycleIndex = teleportCount + 3,
                         host = host,
                         residency = snapshotResidency(),
                     )
@@ -861,7 +861,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     requestGcAndSettle()
                     val postLowMemory = captureMemorySample(
                         label = "post-onLowMemory",
-                        cycleIndex = TELEPORT_COUNT + 4,
+                        cycleIndex = teleportCount + 4,
                         host = host,
                         residency = snapshotResidency(),
                     )
@@ -892,10 +892,11 @@ class MultiTeleportPssSoakInstrumentationTest {
                         MemorySoakReport.SOAK_CLASSIFICATION_HARDWARE
                     }
                     val usedSoftwareGlFallback = trimEvaluations.any { it.usedSoftwareGlFallback }
+                    val canonicalContract = CanonicalWorkloads.contractFor(CanonicalWorkloads.TELEPORT_CHURN_ID)
                     val report = MemorySoakReport(
                         suiteName = "MultiTeleportPssSoakInstrumentationTest",
                         backend = backendName,
-                        regionCount = TELEPORT_COUNT,
+                        regionCount = teleportCount,
                         budgetCeiling = ceiling,
                         teleportSamples = teleportSamples,
                         plateauEvaluation = plateauEval,
@@ -906,6 +907,13 @@ class MultiTeleportPssSoakInstrumentationTest {
                         soakClassification = soakClassification,
                         viewportWidthPx = viewportWidthPx,
                         viewportHeightPx = viewportHeightPx,
+                        workloadContract = WorkloadContractMetadata(
+                            manifest = canonicalContract.manifest,
+                            schemaVersion = canonicalContract.schemaVersion,
+                            tierId = canonicalContract.tierId,
+                            manifestSha256 = canonicalContract.manifestSha256,
+                            tierFingerprint = canonicalContract.tierFingerprint,
+                        ),
                     )
                     markStage("report-emitted")
                     emitSoakReport(context, backendName, report)
@@ -1249,23 +1257,38 @@ class MultiTeleportPssSoakInstrumentationTest {
         )
 
         /**
-         * Resolves per-region prim texture count so cumulative uncompressed RGBA8 textures across
-         * [visitedRegionCount] regions strictly exceed [gpuTextureBudgetBytes] on standard and
-         * high-end devices while staying below `AndroidLoopbackMultiRegionGrid`'s 64-slot stride.
+         * Computes uncompressed RGBA8 texture bytes for a single canonical region using
+         * the tier's exact `textureBudgetPerRegion`, mixed `textureDimensions`, 4 terrain
+         * textures at `baseTextureDimension`, and optional sculpt texture.
          */
-        internal fun resolveSoakPrimTexturesPerRegion(
+        internal fun canonicalRegionUncompressedTextureBytes(tier: CanonicalWorkloadTier): Long {
+            val dims = tier.textureDimensions
+            var total = 0L
+            for (slot in 0 until tier.textureBudgetPerRegion) {
+                val dim = dims[slot % dims.size].toLong()
+                total += dim * dim * 4L
+            }
+            val baseDim = tier.baseTextureDimension.toLong()
+            total += SOAK_TERRAIN_TEXTURES_PER_REGION.toLong() * baseDim * baseDim * 4L
+            if (tier.sculptCount > 0) {
+                total += baseDim * baseDim * 4L
+            }
+            return total
+        }
+
+        /**
+         * Scales the number of cross-region teleports so cumulative uncompressed RGBA8 textures
+         * across `teleportCount + 1` canonical regions strictly exceed [gpuTextureBudgetBytes]
+         * without overriding canonical per-region texture counts or dimensions.
+         */
+        internal fun resolveSoakTeleportCount(
             gpuTextureBudgetBytes: Long,
-            visitedRegionCount: Int = TELEPORT_COUNT + 1,
-            textureSizePx: Int = SOAK_TEXTURE_SIZE_PX,
+            tier: CanonicalWorkloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
         ): Int {
-            val safeRegions = visitedRegionCount.coerceAtLeast(1)
-            val bytesPerTexture = textureSizePx.toLong() * textureSizePx.toLong() * 4L
-            if (bytesPerTexture <= 0L) return SOAK_PRIM_TEXTURES_PER_REGION
-            val requiredTotalTextures = (gpuTextureBudgetBytes / bytesPerTexture) + 1L
-            val requiredTexturesPerRegion = ((requiredTotalTextures + safeRegions - 1L) / safeRegions).toInt()
-            val requiredPrimTextures = (requiredTexturesPerRegion - SOAK_TERRAIN_TEXTURES_PER_REGION)
-                .coerceAtLeast(SOAK_PRIM_TEXTURES_PER_REGION)
-            return requiredPrimTextures.coerceAtMost(MAX_SOAK_PRIM_TEXTURES_PER_REGION)
+            val perRegionBytes = canonicalRegionUncompressedTextureBytes(tier)
+            if (perRegionBytes <= 0L) return TELEPORT_COUNT
+            val requiredVisitedRegions = (gpuTextureBudgetBytes / perRegionBytes) + 1L
+            return maxOf(TELEPORT_COUNT, (requiredVisitedRegions - 1L).toInt())
         }
 
         /**

@@ -94,11 +94,7 @@ class LitShaderContractTest {
         "prim_lit_ext_proj_instanced",
         "prim_lit_ext_proj_mask",
         "prim_lit_ext_proj_mask_instanced",
-        "avatar_skin_sss",
-        "avatar_skin_sss_mask",
-        "terrain",
         "prim_mirror",
-        "water_lit",
     )
 
     private fun materialsDir(): File {

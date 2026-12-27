@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,9 +61,12 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,6 +79,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 /**
  * Dynamic foldable posture transition tests verifying that [FoldableTwoPaneScaffold],
@@ -1697,16 +1706,29 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertEquals(410f, imeSecondaryBounds.top.value, 1f)
         assertEquals(460f, imeSecondaryBounds.bottom.value, 1f)
 
-        // Extreme IME shrinkage (< leading + hingeGap) clamps leading so the container never overflows,
-        // while keeping structural LocalFoldableLeadingPaneSpanDp stable.
+        // IME intersecting the hinge must clip the spacer, not pull it above the physical fold.
+        composeRule.runOnIdle { containerHeightPx = 400f }
+        composeRule.waitForIdle()
+        val partialSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val partialPrimaryBounds = composeRule.onNodeWithTag("narrow_tabletop_primary").getUnclippedBoundsInRoot()
+        assertEquals(390f, partialPrimaryBounds.bottom.value, 1f)
+        assertEquals(390f, partialSpacer.top.value, 1f)
+        assertEquals(400f, partialSpacer.bottom.value, 1f)
+
+        // When the keyboard covers the entire hinge, all visible space belongs to the
+        // primary pane. Keep structural classification and restore the spacer on close.
         composeRule.runOnIdle { containerHeightPx = 300f }
         composeRule.waitForIdle()
-        val extremeSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val extremePrimaryBounds = composeRule.onNodeWithTag("narrow_tabletop_primary").getUnclippedBoundsInRoot()
-        assertEquals(280f, extremePrimaryBounds.bottom.value, 1f)
-        assertEquals(280f, extremeSpacer.top.value, 1f)
-        assertEquals(300f, extremeSpacer.bottom.value, 1f)
+        assertEquals(300f, extremePrimaryBounds.bottom.value, 1f)
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
         assertEquals(390f, requireNotNull(observedLeadingSpanDp).value, 1f)
+
+        composeRule.runOnIdle { containerHeightPx = 720f }
+        composeRule.waitForIdle()
+        val restoredSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        assertEquals(390f, restoredSpacer.top.value, 1f)
+        assertEquals(410f, restoredSpacer.bottom.value, 1f)
     }
 
     @Test
@@ -2827,5 +2849,199 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         for (token in primaryTokens) {
             assertSame(initialToken, token)
         }
+    }
+
+    private fun renderNodeToBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(
+            rootView.width.coerceAtLeast(1),
+            rootView.height.coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
+        fullBitmap.recycle()
+        return cropped
+    }
+
+    private fun assertHingeBackdropVisibility(
+        layout: LayoutPack,
+        splitMode: SplitCockpitMode,
+        posture: WindowPostureState,
+        expectBackdropVisible: Boolean,
+        glassEffectsEnabled: Boolean = true,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var capturedView: View? = null
+        var showWaveBackdrop by mutableStateOf(false)
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = layout,
+                    glassEffectsEnabled = glassEffectsEnabled,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        if (showWaveBackdrop) {
+                            XmbSilkWaveBackdrop(animate = false)
+                        }
+                        NonWorldSplitHost(
+                            host = app.host,
+                            destination = NavDestination.FRIENDS,
+                            splitMode = splitMode,
+                            posture = posture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 411f,
+                            containerHeightPx = 891f,
+                            paneMode = PersistentSidePaneMode.BOTH,
+                            onCyclePaneMode = {},
+                            onSelectPaneMode = {},
+                            sidePaneVisible = true,
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+
+        val rootView = requireNotNull(capturedView)
+        val withoutWaves = renderNodeToBitmap(rootView, "posture_hinge_spacer")
+        try {
+            composeRule.runOnUiThread {
+                showWaveBackdrop = true
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
+
+            val withWaves = renderNodeToBitmap(rootView, "posture_hinge_spacer")
+            try {
+                if (expectBackdropVisible) {
+                    assertFalse(
+                        "posture_hinge_spacer in $splitMode under ${layout.key} must transmit XmbSilkWaveBackdrop pixels",
+                        withoutWaves.sameAs(withWaves),
+                    )
+                } else {
+                    assertTrue(
+                        "posture_hinge_spacer in $splitMode under ${layout.key} must remain opaque",
+                        withoutWaves.sameAs(withWaves),
+                    )
+                }
+            } finally {
+                withWaves.recycle()
+            }
+        } finally {
+            withoutWaves.recycle()
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_tabletopHingeTransmitsXmbSilkWaveBackdropUnderPspXmb() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.PSP_XMB,
+            splitMode = SplitCockpitMode.TABLETOP,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = true,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_tabletopHingeFallsBackToOpaqueWhenGlassDisabledUnderPspXmb() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.PSP_XMB,
+            splitMode = SplitCockpitMode.TABLETOP,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = false,
+            glassEffectsEnabled = false,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_tabletopHingeRemainsOpaqueUnderDefaultPack() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.DEFAULT,
+            splitMode = SplitCockpitMode.TABLETOP,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = false,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_bookHingeTransmitsXmbSilkWaveBackdropUnderPspXmb() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.PSP_XMB,
+            splitMode = SplitCockpitMode.BOOK,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 195, top = 0, right = 216, bottom = 891),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = true,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_bookHingeFallsBackToOpaqueWhenGlassDisabledUnderPspXmb() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.PSP_XMB,
+            splitMode = SplitCockpitMode.BOOK,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 195, top = 0, right = 216, bottom = 891),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = false,
+            glassEffectsEnabled = false,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_bookHingeRemainsOpaqueUnderDefaultPack() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.DEFAULT,
+            splitMode = SplitCockpitMode.BOOK,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 195, top = 0, right = 216, bottom = 891),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = false,
+        )
     }
 }
