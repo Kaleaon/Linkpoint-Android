@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.net.OtherHttpProxyMode
@@ -43,6 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class ProxySettingsUiRobolectricTest {
@@ -365,5 +371,52 @@ class ProxySettingsUiRobolectricTest {
             "ProxySettingsSheet status banner contrast failures:\n${failures.joinToString("\n")}",
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscapeImeAnd2xFontScaleUnpinsChromeAndKeepsFormAndActionsReachable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = ViewerHost(app)
+        var dismissed = false
+        try {
+            host.updateProxyConfig(ProxyConfig())
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val baseDensity = LocalDensity.current
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                    ) {
+                        ProxySettingsSheet(
+                            host = host,
+                            onDismiss = { dismissed = true },
+                            modifier = Modifier.heightIn(max = 240.dp),
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("proxy_settings_sheet").assertIsDisplayed()
+            composeRule.onNodeWithTag("proxy_socks5_card").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("proxy_http_card").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("proxy_test_button")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("proxy_save_button")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("proxy_settings_close_button")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertTrue("Expected ProxySettingsSheet close button to invoke onDismiss", dismissed)
+        } finally {
+            host.close()
+        }
     }
 }
