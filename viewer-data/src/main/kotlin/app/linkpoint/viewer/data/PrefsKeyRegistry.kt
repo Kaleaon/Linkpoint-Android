@@ -221,6 +221,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_HIDDEN, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_COMPACT_SLOTS, SettingsCategory.APPEARANCE_UI, PrefValueType.INT))
         add(ExactPrefKeySpec(KEY_QUICK_PREFS_LAYOUT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(KEY_HUD_TOOLBAR_LAYOUT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("crt_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("glass_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("large_type_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -342,6 +343,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("vram_budget_mb", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_texture_dimension", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_avatar_complexity", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
+        add(ExactPrefKeySpec("max_non_impostor_avatars", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("avatar_physics_detail", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("always_show_friends", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("render_friends_only", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
@@ -757,6 +759,7 @@ class LslFolderPersistenceUncertainException : IllegalStateException("Could not 
  * Local folder selection must be durable before an old app-wide URI grant can be released.
  * A failed commit also updates SharedPreferences' in-memory map, so restore the prior entry.
  */
+@android.annotation.SuppressLint("UseKtx") // explicit Editor: commit() Boolean is the result; KTX edit() discards it
 fun Prefs.commitLslLocalIncludeFolderUri(uri: String?): LslFolderCommit {
     val key = Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI
     val previous = sp.getString(key, null)

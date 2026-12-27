@@ -89,8 +89,8 @@ internal fun ChatImInboxSection(
     onComposeNewMessage: () -> Unit,
     onOpenImThread: (UUID, String) -> Unit,
     onCloseImThread: (UUID) -> Unit,
-    compactHeaderContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
+    compactHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val look = LocalLinkpointLook.current
     val chatDisplayPrefs = rememberChatDisplayPrefs(host)

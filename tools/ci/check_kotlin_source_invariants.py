@@ -117,7 +117,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
     strip_top_level_default_value as _strip_top_level_default_value,
 )
 from ui_semantic_token_invariants import (  # noqa: E402
-    THEME_KOTLIN_REL_PATH,
+    THEME_KOTLIN_REL_PATHS,
     UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
     UiTokenExemptionManifest,
     check_ui_semantic_token_invariants,
@@ -1899,6 +1899,11 @@ def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str)
     return violations
 
 
+def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
+    """Return True when LookResolver.kt exists under any candidate theme source path."""
+    return any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS)
+
+
 def check_repo(
     repo_root: Path,
     *,
@@ -2017,7 +2022,7 @@ def check_repo(
             manifest_path
         )
         violations.extend(manifest_errors)
-        strict_manifest_checks = (repo_root / THEME_KOTLIN_REL_PATH / "LookResolver.kt").is_file()
+        strict_manifest_checks = should_enable_strict_manifest_checks(repo_root)
     else:
         effective_ui_token_manifest = default_ui_token_exemption_manifest()
         strict_manifest_checks = False
