@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -586,7 +585,7 @@ internal fun NonMeshAssetInspectionCard(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(160.dp)
+                                .heightIn(min = 160.dp, max = 200.dp)
                                 .clip(MaterialTheme.shapes.small)
                                 .background(cs.surfaceContainerLowest)
                                 .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small),
@@ -964,7 +963,11 @@ internal fun TelemetryStatRow(label: String, value: String) {
         fontWeight = FontWeight.Medium,
     )
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val stackVertically = maxWidth < 280.dp || fontScale >= 1.5f
+        val stackVertically = shouldUseSingleColumnLayout(
+            containerWidth = maxWidth,
+            effectiveFontScale = fontScale,
+            minTwoColumnWidth = NARROW_CARD_STACK_MIN_WIDTH,
+        )
         if (stackVertically) {
             Column(
                 modifier = Modifier.fillMaxWidth(),

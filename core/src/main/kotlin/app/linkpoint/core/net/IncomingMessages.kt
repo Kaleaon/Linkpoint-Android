@@ -535,6 +535,7 @@ sealed class Incoming {
     data class DirClassifiedReply(val queryId: UUID, val results: List<DirClassifiedResult>, val hasMore: Boolean = false) : Incoming()
     data class ParcelAccessListReply(val localId: Int, val flags: Long, val entries: List<ParcelAccessEntry>) : Incoming()
     data class ParcelObjectOwnersReply(val owners: List<ParcelObjectOwner>) : Incoming()
+    data class ParcelDwellReply(val localId: Int, val parcelId: UUID, val dwell: Float) : Incoming()
 
     /** MuteListUpdate (Low 318): simulator announces a mute list file ready for Xfer download from LL_PATH_CACHE. */
     data class MuteListUpdate(val agentId: UUID, val filename: String) : Incoming()

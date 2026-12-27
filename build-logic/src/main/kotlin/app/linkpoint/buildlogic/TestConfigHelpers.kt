@@ -18,10 +18,18 @@ import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.testing.Test
+import org.gradle.api.tasks.testing.TestDescriptor
+import org.gradle.api.tasks.testing.TestListener
+import org.gradle.api.tasks.testing.TestResult
 import org.gradle.process.CommandLineArgumentProvider
+import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.Serializable
 import java.lang.management.ManagementFactory
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 
 private const val MEMORY_CONSTRAINED_HOST_BYTES = 10L * 1024L * 1024L * 1024L
 const val SHARED_ROBOLECTRIC_DEPS_TASK_NAME = "prepareSharedRobolectricDependencies"
@@ -37,6 +45,9 @@ const val TEST_SHARD_TIMING_MANIFEST_PROPERTY = "linkpoint.testShardTimingManife
 const val TEST_SHARD_MODE_PROPERTY = "linkpoint.testShardMode"
 const val ROBORAZZI_ONLY_PROPERTY = "linkpoint.roborazziOnly"
 const val EXCLUDE_ROBORAZZI_PROPERTY = "linkpoint.excludeRoborazzi"
+const val UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY = "linkpoint.unitTestMethodTimeoutSeconds"
+const val DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS = 30L
+const val DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS = 60L
 
 val ROBORAZZI_TEST_CLASS_PATTERNS: List<String> =
     listOf(
@@ -536,6 +547,178 @@ fun resolveConfiguredUnitTestTimeoutMinutes(
         )
     }
     return parsed
+}
+
+fun resolveConfiguredUnitTestMethodTimeoutSeconds(
+    providers: ProviderFactory,
+    defaultSeconds: Long = DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+): Long {
+    val raw =
+        providers.gradleProperty(UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY).orNull
+            ?: return defaultSeconds
+    val trimmed = raw.trim()
+    val parsed =
+        trimmed.toLongOrNull()
+            ?: throw GradleException(
+                "Invalid integer value '$raw' for $UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY.",
+            )
+    if (parsed < 1L) {
+        throw GradleException(
+            "$UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY must be >= 1, got $parsed.",
+        )
+    }
+    return parsed
+}
+
+class UnitTestMethodTimeoutWatchdogListener(
+    private val taskPath: String,
+    private val thresholdMillis: Long,
+) : TestListener,
+    Serializable {
+    @Transient
+    private var activeTests: ConcurrentHashMap<String, Long>? = null
+
+    @Transient
+    private var warnedTests: MutableSet<String>? = null
+
+    @Transient
+    private var scheduler: ScheduledExecutorService? = null
+
+    private fun ensureInitialized(): ConcurrentHashMap<String, Long> {
+        val existing = activeTests
+        if (existing != null) return existing
+        synchronized(this) {
+            var map = activeTests
+            if (map == null) {
+                map = ConcurrentHashMap()
+                activeTests = map
+                warnedTests = ConcurrentHashMap.newKeySet()
+            }
+            if (scheduler == null) {
+                val pollIntervalMillis = (thresholdMillis / 4L).coerceIn(1_000L, 5_000L)
+                val executor =
+                    Executors.newSingleThreadScheduledExecutor { runnable ->
+                        Thread(runnable, "linkpoint-test-watchdog-$taskPath").apply {
+                            isDaemon = true
+                        }
+                    }
+                val _ =
+                    executor.scheduleAtFixedRate(
+                        { checkActiveTests(System.nanoTime()) },
+                        pollIntervalMillis,
+                        pollIntervalMillis,
+                        TimeUnit.MILLISECONDS,
+                    )
+                scheduler = executor
+            }
+            return map
+        }
+    }
+
+    private fun descriptorKey(descriptor: TestDescriptor): String {
+        val className = descriptor.className ?: descriptor.parent?.name ?: "<unknown-class>"
+        return "$className.${descriptor.name}"
+    }
+
+    override fun beforeSuite(suite: TestDescriptor) {
+        if (suite.parent == null) {
+            val _ = ensureInitialized()
+        }
+    }
+
+    override fun afterSuite(
+        suite: TestDescriptor,
+        result: TestResult,
+    ) {
+        if (suite.parent == null) {
+            shutdown()
+        }
+    }
+
+    override fun beforeTest(testDescriptor: TestDescriptor) {
+        val map = ensureInitialized()
+        val _ = map.put(descriptorKey(testDescriptor), System.nanoTime())
+    }
+
+    override fun afterTest(
+        testDescriptor: TestDescriptor,
+        result: TestResult,
+    ) {
+        val key = descriptorKey(testDescriptor)
+        val startNanos = activeTests?.remove(key)
+        val wasWarned = warnedTests?.remove(key) == true
+        if (wasWarned && startNanos != null) {
+            val elapsedSeconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startNanos)
+            LoggerFactory
+                .getLogger(UnitTestMethodTimeoutWatchdogListener::class.java)
+                .warn(
+                    "[unit-test-watchdog] {}: slow test {} finished with {} after {}s",
+                    taskPath,
+                    key,
+                    result.resultType,
+                    elapsedSeconds,
+                )
+        }
+    }
+
+    internal fun checkActiveTests(
+        nowNanos: Long,
+        sink: ((String) -> Unit)? = null,
+    ) {
+        val map = activeTests ?: return
+        val warned = warnedTests ?: return
+        val thresholdNanos = TimeUnit.MILLISECONDS.toNanos(thresholdMillis)
+        val thresholdSeconds = TimeUnit.MILLISECONDS.toSeconds(thresholdMillis)
+        val logger =
+            if (sink == null) {
+                LoggerFactory.getLogger(UnitTestMethodTimeoutWatchdogListener::class.java)
+            } else {
+                null
+            }
+        for ((testName, startNanos) in map.entries) {
+            val elapsedNanos = nowNanos - startNanos
+            if (elapsedNanos >= thresholdNanos && warned.add(testName)) {
+                val elapsedSeconds = TimeUnit.NANOSECONDS.toSeconds(elapsedNanos)
+                val message =
+                    "[unit-test-watchdog] $taskPath: test $testName has been running for " +
+                        "${elapsedSeconds}s (threshold=${thresholdSeconds}s)"
+                if (sink != null) {
+                    sink(message)
+                } else {
+                    logger?.warn(message)
+                }
+            }
+        }
+    }
+
+    internal fun shutdown() {
+        synchronized(this) {
+            val _ = scheduler?.shutdownNow()
+            scheduler = null
+            activeTests?.clear()
+            warnedTests?.clear()
+        }
+    }
+
+    companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
+
+fun configureUnitTestMethodTimeoutWatchdog(
+    test: Test,
+    thresholdSeconds: Long,
+) {
+    require(thresholdSeconds >= 1L) {
+        "$UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY must be >= 1, got $thresholdSeconds."
+    }
+    val _ = test.systemProperty(UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY, thresholdSeconds.toString())
+    test.addTestListener(
+        UnitTestMethodTimeoutWatchdogListener(
+            taskPath = test.path,
+            thresholdMillis = TimeUnit.SECONDS.toMillis(thresholdSeconds),
+        ),
+    )
 }
 
 fun resolveConfiguredTestForkEvery(

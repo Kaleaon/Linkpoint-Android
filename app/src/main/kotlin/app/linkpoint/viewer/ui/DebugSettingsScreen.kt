@@ -7,8 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,6 +64,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -573,7 +572,7 @@ private fun DebugSettingRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DebugSettingEditorSheet(
     entry: DebugSettingEntry,
@@ -680,12 +679,10 @@ private fun DebugSettingEditorSheet(
                 )
             }
 
-            FlowRow(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
+                horizontalSpacing = densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         val copyVal = if (entry.valueType == PrefValueType.BOOLEAN) {
@@ -699,7 +696,7 @@ private fun DebugSettingEditorSheet(
                     },
                     shape = buttonShape,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
+                    modifier = itemModifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("debug_settings_editor_copy_button"),
                 ) {
@@ -719,7 +716,7 @@ private fun DebugSettingEditorSheet(
                     },
                     shape = buttonShape,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
+                    modifier = itemModifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("debug_settings_editor_reset_button"),
                 ) {
@@ -755,7 +752,7 @@ private fun DebugSettingEditorSheet(
                     },
                     shape = buttonShape,
                     variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
+                    modifier = itemModifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("debug_settings_editor_apply_button"),
                 ) {

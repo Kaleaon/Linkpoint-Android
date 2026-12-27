@@ -407,23 +407,26 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                     causticsTintScratch[1] > 1e-4f ||
                     causticsTintScratch[2] > 1e-4f
             val effectiveStrength = if (hasCausticLight) causticsConfig.strength else 0f
+            val causticsTime = if (frozen) envTimeSeconds.coerceAtLeast(0f) else UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL
             terrain.updateUnderwaterCaustics(
                 strength = if (renderDebugFilter.showTerrain) effectiveStrength else 0f,
-                timeSeconds = envTimeSeconds,
+                timeSeconds = causticsTime,
                 colorR = causticsTintScratch[0],
                 colorG = causticsTintScratch[1],
                 colorB = causticsTintScratch[2],
+                frozen = frozen,
             )
             materials.updateUnderwaterCaustics(
                 strength = effectiveStrength,
-                timeSeconds = envTimeSeconds,
+                timeSeconds = causticsTime,
                 colorR = causticsTintScratch[0],
                 colorG = causticsTintScratch[1],
                 colorB = causticsTintScratch[2],
+                frozen = frozen,
             )
         } else {
-            terrain.updateUnderwaterCaustics(0f, 0f, 0f, 0f, 0f)
-            materials.updateUnderwaterCaustics(0f, 0f, 0f, 0f, 0f)
+            terrain.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
+            materials.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
         }
         if (!frozen) {
             waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
@@ -777,6 +780,8 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
             maxDrawnObjects = effectiveMaxDrawnObjects(),
             occlusionConfig = buildOcclusionConfig(filter),
+            friendAvatarIds = friendAvatarIds,
+            friendIdsVersion = friendIdsVersion.get(),
         )
     }
 }

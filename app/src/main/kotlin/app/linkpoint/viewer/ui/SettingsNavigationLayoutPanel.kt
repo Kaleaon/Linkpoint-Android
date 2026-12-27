@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CoroutineScope
@@ -352,7 +352,7 @@ private fun NavigationLayoutDestinationRow(
     val rowActions = buildList {
         if (canMoveUp) {
             add(
-                CustomAccessibilityAction(moveUpLabel) {
+                audioCustomAccessibilityAction(moveUpLabel) {
                     onMoveUp()
                     true
                 },
@@ -360,21 +360,21 @@ private fun NavigationLayoutDestinationRow(
         }
         if (canMoveDown) {
             add(
-                CustomAccessibilityAction(moveDownLabel) {
+                audioCustomAccessibilityAction(moveDownLabel) {
                     onMoveDown()
                     true
                 },
             )
         }
         add(
-            CustomAccessibilityAction(swapLabel) {
+            audioCustomAccessibilityAction(swapLabel) {
                 onSwapClick()
                 true
             },
         )
         if (!isProtected) {
             add(
-                CustomAccessibilityAction(visibilityLabel) {
+                audioCustomAccessibilityAction(visibilityLabel) {
                     onToggleHidden()
                     true
                 },

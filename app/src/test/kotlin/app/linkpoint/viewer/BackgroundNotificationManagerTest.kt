@@ -31,8 +31,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -45,6 +47,14 @@ import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
 
 class BackgroundNotificationManagerTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
 
     private class RecordingPoster : BackgroundNotificationPoster {
         data class PostedConversation(
@@ -129,7 +139,7 @@ class BackgroundNotificationManagerTest {
         isVipFriend: (UUID) -> Boolean = { false },
         isPrivacyShieldActive: () -> Boolean = { false },
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val poster = RecordingPoster()
         val manager = BackgroundNotificationManager(
@@ -1954,7 +1964,7 @@ class BackgroundNotificationManagerTest {
     @Test
     fun `transient disconnect with willAutoReconnect preserves posted notifications and presentation queue while terminal clear preserves FGS ID 1`() {
         val (manager, poster, _) = createTestFixture()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val presentation = NotificationPresentationCoordinator(
             scope = scope,
             isDoNotDisturb = { false },

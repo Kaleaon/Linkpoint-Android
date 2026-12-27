@@ -26,6 +26,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -253,13 +254,15 @@ internal fun ParcelObjectsSection(
     }
 
     ThemedHorizontalDivider()
-    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+    AdaptiveActionButtonGroup(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) { itemModifier ->
         ThemedButton(
             onClick = onRequestReturnOthers,
             enabled = canManage,
             modifier =
-            Modifier
-                .weight(1f)
+            itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("parcel_return_others"),
             variant = ThemedButtonVariant.OUTLINED,
@@ -268,8 +271,7 @@ internal fun ParcelObjectsSection(
             onClick = onRequestReturnGroup,
             enabled = canManage,
             modifier =
-            Modifier
-                .weight(1f)
+            itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("parcel_return_group"),
             variant = ThemedButtonVariant.OUTLINED,

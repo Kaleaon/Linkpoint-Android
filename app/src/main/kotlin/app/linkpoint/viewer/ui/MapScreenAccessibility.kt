@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -17,6 +16,8 @@ import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -159,35 +160,36 @@ internal object MapScreenAccessibility {
         onZoomIn: () -> Unit,
         onZoomOut: () -> Unit,
         onRecenter: () -> Unit,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = canvasDescription
         stateDescription = canvasState
         customActions = listOf(
-            CustomAccessibilityAction(panNorthLabel) {
+            audioCustomAccessibilityAction(panNorthLabel, performUiAudio) {
                 onPanNorth()
                 true
             },
-            CustomAccessibilityAction(panSouthLabel) {
+            audioCustomAccessibilityAction(panSouthLabel, performUiAudio) {
                 onPanSouth()
                 true
             },
-            CustomAccessibilityAction(panEastLabel) {
+            audioCustomAccessibilityAction(panEastLabel, performUiAudio) {
                 onPanEast()
                 true
             },
-            CustomAccessibilityAction(panWestLabel) {
+            audioCustomAccessibilityAction(panWestLabel, performUiAudio) {
                 onPanWest()
                 true
             },
-            CustomAccessibilityAction(zoomInLabel) {
+            audioCustomAccessibilityAction(zoomInLabel, performUiAudio) {
                 onZoomIn()
                 true
             },
-            CustomAccessibilityAction(zoomOutLabel) {
+            audioCustomAccessibilityAction(zoomOutLabel, performUiAudio) {
                 onZoomOut()
                 true
             },
-            CustomAccessibilityAction(recenterLabel) {
+            audioCustomAccessibilityAction(recenterLabel, performUiAudio) {
                 onRecenter()
                 true
             },

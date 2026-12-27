@@ -16,11 +16,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,6 +33,14 @@ import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppearanceBomPreviewCoordinatorTest {
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
+
     private fun solidBottomUpTexture(
         size: Int,
         r: Int,
@@ -97,7 +107,7 @@ class AppearanceBomPreviewCoordinatorTest {
         val clearedOverrides = ArrayList<Int>()
         val serverBakedId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -237,7 +247,7 @@ class AppearanceBomPreviewCoordinatorTest {
             alphaTexId to solidBottomUpTexture(16, r = 255, g = 255, b = 255, a = 128),
         )
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -314,7 +324,7 @@ class AppearanceBomPreviewCoordinatorTest {
             dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
         )
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -394,7 +404,7 @@ class AppearanceBomPreviewCoordinatorTest {
             dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
         )
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -449,7 +459,7 @@ class AppearanceBomPreviewCoordinatorTest {
             dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
         )
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -533,7 +543,7 @@ class AppearanceBomPreviewCoordinatorTest {
             shirtTexId to solidBottomUpTexture(16, r = 0, g = 200, b = 0, a = 128),
         )
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -640,7 +650,7 @@ class AppearanceBomPreviewCoordinatorTest {
             shirtUpperTexId to solidBottomUpTexture(16, r = 0, g = 200, b = 0, a = 128),
         )
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -701,7 +711,7 @@ class AppearanceBomPreviewCoordinatorTest {
             dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
         )
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -767,7 +777,7 @@ class AppearanceBomPreviewCoordinatorTest {
         )
         var decodeCalls = 0
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -852,7 +862,7 @@ class AppearanceBomPreviewCoordinatorTest {
         )
         var decodeCount = 0
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -934,7 +944,7 @@ class AppearanceBomPreviewCoordinatorTest {
         val wornMap = mapOf(
             WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Shirt")),
         )
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -996,7 +1006,7 @@ class AppearanceBomPreviewCoordinatorTest {
             dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
         )
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -1115,7 +1125,7 @@ class AppearanceBomPreviewCoordinatorTest {
             dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
         )
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,
@@ -1208,7 +1218,7 @@ class AppearanceBomPreviewCoordinatorTest {
             isTopDown = false,
         )
 
-        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
         val coordinator = AppearanceBomPreviewCoordinator(
             scope = coordinatorScope,
             localTextures = localTextures,

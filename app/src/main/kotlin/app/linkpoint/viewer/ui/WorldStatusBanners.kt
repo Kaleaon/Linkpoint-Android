@@ -85,6 +85,79 @@ internal fun DecoupledCameraResetPill(
 }
 
 @Composable
+internal fun ShowFriendsOnlyHudBanner(
+    onShowAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val actionColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+    val bannerSurface = cs.hudOverlaySurface(look)
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = bannerSurface,
+        contentColor = cs.onSurface,
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            minAlpha = look.hudBannerBorderAlpha,
+            surfaceBackground = bannerSurface,
+        ),
+        modifier = modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("world_friends_only_banner"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            modifier = Modifier.padding(
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = LocalLinkpointDensity.current.rowVerticalPadding,
+                top = 2.dp,
+                bottom = 2.dp,
+            ),
+        ) {
+            Text(
+                text = stringResource(R.string.world_friends_only_banner_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            ThemedClickableSurface(
+                onClick = onShowAll,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                shape = look.buttonShape,
+                color = actionColors.container,
+                contentColor = actionColors.content,
+                borderColor = cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.primary,
+                    surfaceBackground = actionColors.container,
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_friends_only_show_all_button"),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_friends_only_banner_show_all),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = actionColors.content,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun WorldFrozenBanner(
     onResume: () -> Unit,
     modifier: Modifier = Modifier,

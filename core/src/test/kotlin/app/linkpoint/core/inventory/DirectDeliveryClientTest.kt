@@ -18,6 +18,7 @@ import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -152,9 +153,14 @@ class DirectDeliveryClientTest {
         )
         assertEquals(mktRootId, state.marketplaceListingsFolderId())
 
-        val session = createTestViewerSession(http = FakeHttp(), scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
-        assertTrue(session.isEssentialPinnedFolder(mktRoot))
-        assertFalse(session.isEssentialPinnedFolder(listingFolder))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = createTestViewerSession(http = FakeHttp(), scope = scope)
+            assertTrue(session.isEssentialPinnedFolder(mktRoot))
+            assertFalse(session.isEssentialPinnedFolder(listingFolder))
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

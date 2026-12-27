@@ -72,10 +72,10 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
-import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LandmarkDestinationFolder
 import app.linkpoint.core.model.LandmarkFolderNode
 import app.linkpoint.core.model.LandmarkFolderTree
+import app.linkpoint.core.model.PlacesInventorySnapshot
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.MapBlockInfo
@@ -243,7 +243,7 @@ fun PlacesDrawer(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
     val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val placesSnapshot by host.session.placesInventorySnapshot.collectAsStateWithLifecycle()
     val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
     val showFavoritesBar by host.showFavoritesBar.collectAsStateWithLifecycle()
@@ -297,15 +297,14 @@ fun PlacesDrawer(
     val scope = rememberCoroutineScope()
     LocalRecompositionObserver.current?.invoke("PlacesDrawer")
     val currentRegion by host.session.region.collectAsStateWithLifecycle()
-    val currentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
     val currentParcel by host.session.parcel.collectAsStateWithLifecycle()
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
     val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
     val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
     val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
-    val hasTrashFolder = remember(inv) { PlacesUiLogic.hasTrashFolder(inv) }
-    val landmarkTree = remember(inv) { inv.extractLandmarkFolderTree() }
+    val hasTrashFolder = placesSnapshot.hasTrashFolder
+    val landmarkTree = placesSnapshot.landmarkTree
 
     val homeSetSuccessMsg = stringResource(R.string.world_map_home_set_success)
     val homeSetFailedMsg = stringResource(R.string.world_map_home_set_failed)
@@ -379,6 +378,7 @@ fun PlacesDrawer(
     }
 
     fun requestMoveLandmark(item: InventoryItem) {
+        val inv = host.session.inventory.value
         if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
             statusIsError = true
             statusMessage = readOnlyMsg
@@ -412,7 +412,7 @@ fun PlacesDrawer(
 
     suspend fun resolveLandmarkLocation(item: InventoryItem): ResolvedLandmarkDestination? = PlacesUiLogic.resolveLandmarkDestination(
         item = item,
-        inv = inv,
+        inv = host.session.inventory.value,
         resolvedLandmarks = resolvedLandmarks,
         mapBlocks = mapBlocks,
         currentRegion = currentRegion,
@@ -420,6 +420,7 @@ fun PlacesDrawer(
     )
 
     fun addLandmarkToTour(item: InventoryItem) {
+        val inv = host.session.inventory.value
         val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
         val assetId = target.assetId ?: item.assetId
         val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
@@ -476,6 +477,7 @@ fun PlacesDrawer(
     }
 
     fun copyLandmarkSlurl(item: InventoryItem) {
+        val inv = host.session.inventory.value
         val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
         val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
         val immediate = PlacesUiLogic.formatLandmarkSlurl(cached, fallbackItem = null)
@@ -505,6 +507,7 @@ fun PlacesDrawer(
     }
 
     fun shareLandmarkSlurl(item: InventoryItem) {
+        val inv = host.session.inventory.value
         val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
         val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
         val immediate = PlacesUiLogic.formatLandmarkSlurl(cached, fallbackItem = null)
@@ -526,6 +529,7 @@ fun PlacesDrawer(
     }
 
     fun previewLandmarkOnMap(item: InventoryItem) {
+        val inv = host.session.inventory.value
         val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
         val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
         val cachedRegion = cached?.regionName?.takeIf { it.isNotBlank() }
@@ -547,6 +551,7 @@ fun PlacesDrawer(
     }
 
     fun requestEditLandmark(item: InventoryItem) {
+        val inv = host.session.inventory.value
         if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
             statusIsError = true
             statusMessage = readOnlyMsg
@@ -557,6 +562,7 @@ fun PlacesDrawer(
     }
 
     fun requestDeleteLandmark(item: InventoryItem) {
+        val inv = host.session.inventory.value
         if (!PlacesUiLogic.canMutateLandmark(item, inv)) {
             statusIsError = true
             statusMessage = readOnlyMsg
@@ -707,7 +713,7 @@ fun PlacesDrawer(
 
                     PlacesHomeActionsBar(
                         currentRegion = currentRegion,
-                        currentPosition = currentPosition,
+                        agentPosition = host.session.agentPosition,
                         canTeleportHome = canTeleportHome,
                         canSetHome = canSaveHere,
                         onTeleportHome = {
@@ -966,7 +972,7 @@ fun PlacesDrawer(
                 PlacesTab.FAVORITES -> {
                     PlacesFavoritesTabContent(
                         host = host,
-                        inv = inv,
+                        placesSnapshot = placesSnapshot,
                         favorites = favorites,
                         resolvedLandmarks = resolvedLandmarks,
                         mapBlocks = mapBlocks,
@@ -1000,7 +1006,7 @@ fun PlacesDrawer(
                 PlacesTab.LANDMARKS -> {
                     PlacesLandmarksTabContent(
                         host = host,
-                        inv = inv,
+                        placesSnapshot = placesSnapshot,
                         favorites = favorites,
                         resolvedLandmarks = resolvedLandmarks,
                         mapBlocks = mapBlocks,
@@ -1397,7 +1403,7 @@ fun PlacesDrawer(
 @Composable
 private fun ColumnScope.PlacesFavoritesTabContent(
     host: ViewerHost,
-    inv: InventoryState,
+    placesSnapshot: PlacesInventorySnapshot,
     favorites: List<InventoryItem>,
     resolvedLandmarks: Map<UUID, ResolvedLandmark>,
     mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
@@ -1488,16 +1494,16 @@ private fun ColumnScope.PlacesFavoritesTabContent(
     }
     val renderFavoriteRow: @Composable (Int) -> Unit = { idx ->
         val item = favorites[idx]
-        val assetId = remember(item, inv) {
-            inv.resolveItem(item).assetId ?: item.assetId
+        val assetId = remember(item, placesSnapshot) {
+            placesSnapshot.resolvedTarget(item).assetId ?: item.assetId
         }
-        val canMutate = remember(item, inv) {
-            PlacesUiLogic.canMutateLandmark(item, inv)
+        val canMutate = remember(item, placesSnapshot) {
+            placesSnapshot.canMutate(item)
         }
-        val resolvedDestination = remember(item, inv, resolvedLandmarks) {
+        val resolvedDestination = remember(item, placesSnapshot, resolvedLandmarks) {
             PlacesUiLogic.resolveCachedLandmarkDestination(
                 item = item,
-                inv = inv,
+                placesSnapshot = placesSnapshot,
                 resolvedLandmarks = resolvedLandmarks,
             )
         }
@@ -1510,7 +1516,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
             canDelete = isConnected && canMutate && !isMutatingLandmark,
             canMove = isConnected && canMutate && !isMutatingLandmark && hasDestinationFolders,
             resolvedDestination = resolvedDestination,
-            regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
+            regionHealth = placesLandmarkRegionHealth(item, placesSnapshot, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
             reorderMode = favoritesReorderMode,
             canMoveUp = idx > 0,
             canMoveDown = idx < favorites.lastIndex,
@@ -1622,7 +1628,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
 @Composable
 private fun ColumnScope.PlacesLandmarksTabContent(
     host: ViewerHost,
-    inv: InventoryState,
+    placesSnapshot: PlacesInventorySnapshot,
     favorites: List<InventoryItem>,
     resolvedLandmarks: Map<UUID, ResolvedLandmark>,
     mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
@@ -1735,19 +1741,19 @@ private fun ColumnScope.PlacesLandmarksTabContent(
         )
     }
     val renderSearchLandmarkRow: @Composable (InventoryItem) -> Unit = { item ->
-        val assetId = remember(item, inv) {
-            inv.resolveItem(item).assetId ?: item.assetId
+        val assetId = remember(item, placesSnapshot) {
+            placesSnapshot.resolvedTarget(item).assetId ?: item.assetId
         }
-        val pinned = remember(item, favorites, inv) {
-            PlacesUiLogic.isLandmarkPinned(item, favorites, inv)
+        val pinned = remember(item, favorites, placesSnapshot) {
+            PlacesUiLogic.isLandmarkPinned(item, favorites, placesSnapshot)
         }
-        val canMutate = remember(item, inv) {
-            PlacesUiLogic.canMutateLandmark(item, inv)
+        val canMutate = remember(item, placesSnapshot) {
+            placesSnapshot.canMutate(item)
         }
-        val resolvedDestination = remember(item, inv, resolvedLandmarks) {
+        val resolvedDestination = remember(item, placesSnapshot, resolvedLandmarks) {
             PlacesUiLogic.resolveCachedLandmarkDestination(
                 item = item,
-                inv = inv,
+                placesSnapshot = placesSnapshot,
                 resolvedLandmarks = resolvedLandmarks,
             )
         }
@@ -1761,7 +1767,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
             canMove = isConnected && canMutate && !isMutatingLandmark && landmarkTree.destinationFolders.isNotEmpty(),
             folderPathLabel = landmarkTree.folderPathByItemId[item.id],
             resolvedDestination = resolvedDestination,
-            regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
+            regionHealth = placesLandmarkRegionHealth(item, placesSnapshot, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
             onTeleport = {
                 if (assetId != null) {
                     if (runConnectedSessionAction(
@@ -1837,19 +1843,19 @@ private fun ColumnScope.PlacesLandmarksTabContent(
 
             is LandmarkTreeDisplayRow.LandmarkItemRow -> {
                 val item = row.item
-                val assetId = remember(item, inv) {
-                    inv.resolveItem(item).assetId ?: item.assetId
+                val assetId = remember(item, placesSnapshot) {
+                    placesSnapshot.resolvedTarget(item).assetId ?: item.assetId
                 }
-                val pinned = remember(item, favorites, inv) {
-                    PlacesUiLogic.isLandmarkPinned(item, favorites, inv)
+                val pinned = remember(item, favorites, placesSnapshot) {
+                    PlacesUiLogic.isLandmarkPinned(item, favorites, placesSnapshot)
                 }
-                val canMutate = remember(item, inv) {
-                    PlacesUiLogic.canMutateLandmark(item, inv)
+                val canMutate = remember(item, placesSnapshot) {
+                    placesSnapshot.canMutate(item)
                 }
-                val resolvedDestination = remember(item, inv, resolvedLandmarks) {
+                val resolvedDestination = remember(item, placesSnapshot, resolvedLandmarks) {
                     PlacesUiLogic.resolveCachedLandmarkDestination(
                         item = item,
-                        inv = inv,
+                        placesSnapshot = placesSnapshot,
                         resolvedLandmarks = resolvedLandmarks,
                     )
                 }
@@ -1867,7 +1873,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         canDelete = isConnected && canMutate && !isMutatingLandmark,
                         canMove = isConnected && canMutate && !isMutatingLandmark && landmarkTree.destinationFolders.isNotEmpty(),
                         resolvedDestination = resolvedDestination,
-                        regionHealth = placesLandmarkRegionHealth(item, inv, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
+                        regionHealth = placesLandmarkRegionHealth(item, placesSnapshot, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
                         onTeleport = {
                             if (assetId != null) {
                                 if (runConnectedSessionAction(
@@ -2659,12 +2665,12 @@ internal fun EditLandmarkDialog(
 
 private fun placesLandmarkRegionHealth(
     item: InventoryItem,
-    inv: InventoryState,
+    placesSnapshot: PlacesInventorySnapshot,
     resolvedLandmarks: Map<java.util.UUID, ResolvedLandmark>,
     mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
     mapBlocksFetchedAtMs: Long,
 ): MapTiles.RegionHealth {
-    val target = inv.resolveItem(item)
+    val target = placesSnapshot.resolvedTarget(item)
     val resolved = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
     val gx = resolved?.gridX ?: return MapTiles.RegionHealth.UNKNOWN
     val gy = resolved.gridY ?: return MapTiles.RegionHealth.UNKNOWN

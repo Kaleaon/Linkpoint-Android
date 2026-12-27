@@ -849,6 +849,8 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         planarMirrorCuller = reflectionCulling.planarMirrorFrustumCuller,
         planarMirrorLocalId = reflectionCulling.activePlanarMirror?.localId,
         occlusionConfig = buildOcclusionConfig(filter),
+        friendAvatarIds = friendAvatarIds,
+        friendIdsVersion = friendIdsVersion.get(),
     )
 }
 
@@ -938,6 +940,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     waterHeight = reflWaterHeight,
                     localProbeLocalId = localProbeVol?.probeLocalId,
                     planarMirrorLocalId = mirrorLocalId,
+                    friendIdsVersion = friendIdsVersion.get(),
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -967,6 +970,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             planarMirrorCuller = mirrorCuller,
             scratch = sceneCullerScratch,
             occlusionConfig = buildOcclusionConfig(filter),
+            friendAvatarIds = friendAvatarIds,
         )
     cubemapCapture.markSceneSynced(activeFrameCubemapToken)
     val candidates = culling.candidates

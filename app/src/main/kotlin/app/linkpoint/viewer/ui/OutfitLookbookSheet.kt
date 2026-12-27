@@ -1134,6 +1134,7 @@ fun OutfitLookbookSheet(
         host = host,
         candidateThumbnail = candidateThumbnail,
         scope = scope,
+        confirmEnabled = isConnected && !isOutfitMutationBusy,
         onDismiss = {
             showSaveOutfit = false
             candidateThumbnail = null

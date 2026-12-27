@@ -53,6 +53,7 @@ internal fun BuildStudioCreateTab(
     onUpdateGridSettings: (((BuildGridSettings) -> BuildGridSettings) -> Unit)? = null,
     defaultCreationPermissions: DefaultCreationPermissions? = null,
     onUpdateDefaultCreationPermissions: (((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit)? = null,
+    foliageSelection: FoliageRezzerSelectionState = remember { FoliageRezzerSelectionState() },
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -132,6 +133,13 @@ internal fun BuildStudioCreateTab(
             )
         }
     }
+    ThemedHorizontalDivider()
+    BuildStudioFoliageSection(
+        backend = backend,
+        canRez = canRez,
+        selection = foliageSelection,
+        onStatus = onStatus,
+    )
     ThemedHorizontalDivider()
     ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
     FlowRow(

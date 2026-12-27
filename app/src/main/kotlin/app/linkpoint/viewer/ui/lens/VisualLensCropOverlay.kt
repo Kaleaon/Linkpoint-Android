@@ -43,7 +43,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -65,8 +64,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
 import app.linkpoint.viewer.ui.viewportOverlayTopSafeAreaPadding
@@ -184,6 +185,7 @@ fun VisualLensCropOverlay(
             modifier = Modifier.fillMaxSize(),
         )
 
+        val performUiAudio = rememberUiAudioPerformer()
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -302,35 +304,35 @@ fun VisualLensCropOverlay(
                     contentDescription = cropSurfaceDesc
                     stateDescription = cropStateDesc
                     customActions = listOf(
-                        CustomAccessibilityAction(moveLeftLabel) {
+                        audioCustomAccessibilityAction(moveLeftLabel, performUiAudio) {
                             updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f))
                             true
                         },
-                        CustomAccessibilityAction(moveRightLabel) {
+                        audioCustomAccessibilityAction(moveRightLabel, performUiAudio) {
                             updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f))
                             true
                         },
-                        CustomAccessibilityAction(moveUpLabel) {
+                        audioCustomAccessibilityAction(moveUpLabel, performUiAudio) {
                             updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP))
                             true
                         },
-                        CustomAccessibilityAction(moveDownLabel) {
+                        audioCustomAccessibilityAction(moveDownLabel, performUiAudio) {
                             updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP))
                             true
                         },
-                        CustomAccessibilityAction(expandLabel) {
+                        audioCustomAccessibilityAction(expandLabel, performUiAudio) {
                             updateCrop(expandCropRect(latestCrop))
                             true
                         },
-                        CustomAccessibilityAction(shrinkLabel) {
+                        audioCustomAccessibilityAction(shrinkLabel, performUiAudio) {
                             updateCrop(shrinkCropRect(latestCrop))
                             true
                         },
-                        CustomAccessibilityAction(resetLabel) {
+                        audioCustomAccessibilityAction(resetLabel, performUiAudio) {
                             updateCrop(NormalizedCropRect.DEFAULT)
                             true
                         },
-                        CustomAccessibilityAction(scanLabel) {
+                        audioCustomAccessibilityAction(scanLabel, performUiAudio) {
                             onConfirmScan()
                             true
                         },

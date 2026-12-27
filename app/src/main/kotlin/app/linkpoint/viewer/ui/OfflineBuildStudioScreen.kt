@@ -1374,7 +1374,7 @@ internal fun OfflineBuildStudioScreen(
             } else {
                 Modifier
                     .fillMaxWidth()
-                    .height(188.dp)
+                    .heightIn(min = 188.dp, max = 220.dp)
             }
             Box(modifier = viewportModifier) {
                 OfflineBuildStudioViewport(
@@ -2247,6 +2247,7 @@ internal fun OfflineBuildStudioScreen(
 
             ThemedHorizontalDivider()
 
+            val foliageSelection = remember { FoliageRezzerSelectionState() }
             when (activeTab) {
                 BuildStudioTab.CREATE -> BuildStudioCreateTab(
                     backend = backend,
@@ -2295,6 +2296,7 @@ internal fun OfflineBuildStudioScreen(
                     },
                     onOpenRezStudioPlan = openQueueOutboxDialog,
                     canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
+                    foliageSelection = foliageSelection,
                     onStatus = setStatus,
                 )
 
@@ -2533,7 +2535,10 @@ internal fun OfflineBuildStudioScreen(
         inSplitCockpitPane = LocalInSplitCockpitPane.current,
     )
     val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
-        (structuralHeightDp < 440f || app.linkpoint.viewer.theme.currentEffectiveFontScale() >= 1.5f)
+        shouldUseOfflineBuildStudioCompactScroll(
+            structuralHeightDp = structuralHeightDp,
+            fontScale = app.linkpoint.viewer.theme.currentEffectiveFontScale(),
+        )
     val fillViewportHeight = splitMode != SplitCockpitMode.NONE
     val focusCoordinator = remember { BuildStudioFocusCoordinator() }
     val layoutTransitionKey = splitMode to useUnifiedCompactScroll

@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +100,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
@@ -1134,7 +1134,7 @@ private fun HudOverlayLayoutPreview(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(104.dp)
+                .defaultMinSize(minHeight = 104.dp)
                 .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
         ) {
             val frameCornerPx = previewStyle.frameCornerDp.toPx()
@@ -2381,6 +2381,29 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                 )
             }
 
+            val handleCustomActions = listOf(
+                audioCustomAccessibilityAction(nudgeLeftLabel) {
+                    performDirectionalNudge(dxCells = -1, dyCells = 0)
+                    true
+                },
+                audioCustomAccessibilityAction(nudgeRightLabel) {
+                    performDirectionalNudge(dxCells = 1, dyCells = 0)
+                    true
+                },
+                audioCustomAccessibilityAction(nudgeUpLabel) {
+                    performDirectionalNudge(dxCells = 0, dyCells = -1)
+                    true
+                },
+                audioCustomAccessibilityAction(nudgeDownLabel) {
+                    performDirectionalNudge(dxCells = 0, dyCells = 1)
+                    true
+                },
+                audioCustomAccessibilityAction(resetClusterLabel) {
+                    onResetClusterPosition(clusterId)
+                    true
+                },
+            )
+
             Box(
                 modifier = Modifier.matchParentSize(),
                 contentAlignment = handleAlignment,
@@ -2393,28 +2416,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .semantics(mergeDescendants = true) {
                             contentDescription = handleCd
-                            customActions = listOf(
-                                CustomAccessibilityAction(nudgeLeftLabel) {
-                                    performDirectionalNudge(dxCells = -1, dyCells = 0)
-                                    true
-                                },
-                                CustomAccessibilityAction(nudgeRightLabel) {
-                                    performDirectionalNudge(dxCells = 1, dyCells = 0)
-                                    true
-                                },
-                                CustomAccessibilityAction(nudgeUpLabel) {
-                                    performDirectionalNudge(dxCells = 0, dyCells = -1)
-                                    true
-                                },
-                                CustomAccessibilityAction(nudgeDownLabel) {
-                                    performDirectionalNudge(dxCells = 0, dyCells = 1)
-                                    true
-                                },
-                                CustomAccessibilityAction(resetClusterLabel) {
-                                    onResetClusterPosition(clusterId)
-                                    true
-                                },
-                            )
+                            customActions = handleCustomActions
                         }
                         .linkpointDpadCapture(
                             onCapturedKeyEvent = { event ->

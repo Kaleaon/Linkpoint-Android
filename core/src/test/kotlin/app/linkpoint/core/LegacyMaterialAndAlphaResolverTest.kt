@@ -226,34 +226,39 @@ class LegacyMaterialAndAlphaResolverTest {
             HttpResponse(200, buildZippedRenderMaterialsXml(respEntries))
         }
 
-        val fetcher = LegacyMaterialFetcher(
-            http = http,
-            scope = CoroutineScope(Dispatchers.Default),
-            capability = { "https://sim.example/cap/render_materials" },
-            maxEntries = 2,
-            batchDelayMs = 15L,
-        )
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/render_materials" },
+                maxEntries = 2,
+                batchDelayMs = 15L,
+            )
 
-        // Request id1 twice and id2 once within the same batch window -> single deduplicated POST.
-        fetcher.request(id1)
-        fetcher.request(id1)
-        fetcher.request(id2)
+            // Request id1 twice and id2 once within the same batch window -> single deduplicated POST.
+            fetcher.request(id1)
+            fetcher.request(id1)
+            fetcher.request(id2)
 
-        val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "first batch cached") {
-            fetcher.peek(id1) != null && fetcher.peek(id2) != null
+            val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "first batch cached") {
+                fetcher.peek(id1) != null && fetcher.peek(id2) != null
+            }
+            assertEquals(1, postCalls.get())
+            assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 64), fetcher.peek(id1))
+            assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 64), fetcher.peek(id2))
+            assertEquals(2, fetcher.cachedCount)
+
+            // Requesting a 3rd entry evicts the least-recently-used entry to honor maxEntries = 2.
+            fetcher.request(id3)
+            val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "third entry cached") {
+                fetcher.peek(id3) != null
+            }
+            assertNotNull(fetcher.peek(id3))
+            assertEquals(2, fetcher.cachedCount)
+        } finally {
+            scope.cancel()
         }
-        assertEquals(1, postCalls.get())
-        assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 64), fetcher.peek(id1))
-        assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 64), fetcher.peek(id2))
-        assertEquals(2, fetcher.cachedCount)
-
-        // Requesting a 3rd entry evicts the least-recently-used entry to honor maxEntries = 2.
-        fetcher.request(id3)
-        val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "third entry cached") {
-            fetcher.peek(id3) != null
-        }
-        assertNotNull(fetcher.peek(id3))
-        assertEquals(2, fetcher.cachedCount)
     }
 
     @Test

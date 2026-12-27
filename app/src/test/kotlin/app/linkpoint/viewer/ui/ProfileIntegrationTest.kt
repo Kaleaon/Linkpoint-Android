@@ -141,8 +141,8 @@ class ProfileIntegrationTest {
         val rootShellsSrc = listOf("PolishedGlassShell", "LcarsSplitFrameShell", "OrbitalHudShell")
             .joinToString("\n") { KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", it) }
         assertEquals(
-            "All Root Layout Pack shell branches (12 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 3, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
-            12,
+            "All Root Layout Pack shell branches (13 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 4, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
+            13,
             shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
         val designShellsSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "PipBoyConsoleShell")

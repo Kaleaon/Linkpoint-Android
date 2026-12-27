@@ -79,6 +79,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -1491,10 +1492,10 @@ internal fun OfflineGridPfsProjectPanel(
                 Text(stringResource(R.string.offline_grid_pfs_recover_btn))
             }
         }
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
+            horizontalSpacing = density.listSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 enabled = !pfsWorking,
                 onClick = {
@@ -1502,8 +1503,7 @@ internal fun OfflineGridPfsProjectPanel(
                         pfsNotice = ctx.getString(R.string.picker_file_unavailable)
                     }
                 },
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_pfs_open_button"),
             ) {
@@ -1518,8 +1518,7 @@ internal fun OfflineGridPfsProjectPanel(
                         pfsNotice = ctx.getString(R.string.picker_file_unavailable)
                     }
                 },
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_pfs_save_button"),
                 variant = ThemedButtonVariant.OUTLINED,
@@ -1576,15 +1575,14 @@ internal fun OfflineGridOarPanel(
                 modifier = Modifier.fillMaxWidth().testTag("offline_grid_oar_loading"),
             )
         }
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
+            horizontalSpacing = density.listSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 enabled = !oarWorking,
                 onClick = onImportOarClick,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_oar_import_button"),
             ) {
@@ -1595,8 +1593,7 @@ internal fun OfflineGridOarPanel(
             ThemedButton(
                 enabled = !oarWorking,
                 onClick = onExportOarClick,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_oar_export_button"),
                 variant = ThemedButtonVariant.OUTLINED,

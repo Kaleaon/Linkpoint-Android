@@ -251,7 +251,7 @@ class StudioProjectStoreTest {
 
         val writerThread = Thread {
             try {
-                startLatch.await()
+                assertTrue("Timed out waiting for startLatch", startLatch.await(10, java.util.concurrent.TimeUnit.SECONDS))
                 for (i in 1..25) {
                     val _ = writerStore.saveAtomic(sampleProject("Version $i", x = i.toFloat()))
                 }
@@ -263,7 +263,7 @@ class StudioProjectStoreTest {
         }
         val reclaimerThread = Thread {
             try {
-                startLatch.await()
+                assertTrue("Timed out waiting for startLatch", startLatch.await(10, java.util.concurrent.TimeUnit.SECONDS))
                 for (i in 1..25) {
                     val _ = reclaimerStore.reclaimBytes(Long.MAX_VALUE)
                 }

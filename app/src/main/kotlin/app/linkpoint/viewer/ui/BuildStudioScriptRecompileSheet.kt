@@ -386,7 +386,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
 }
 
 @Composable
-private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
+internal fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val targetLabel = when (row.target) {
@@ -410,6 +410,9 @@ private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
 
             BulkScriptRecompileSkipReason.LANGUAGE_MISMATCH ->
                 stringResource(R.string.world_build_studio_scripts_recompile_status_skipped_language)
+
+            BulkScriptRecompileSkipReason.EXPERIENCE_UNAUTHORIZED ->
+                stringResource(R.string.world_build_studio_scripts_recompile_status_skipped_experience_unauthorized)
 
             BulkScriptRecompileSkipReason.NO_MODIFY_PERMISSION,
             null,

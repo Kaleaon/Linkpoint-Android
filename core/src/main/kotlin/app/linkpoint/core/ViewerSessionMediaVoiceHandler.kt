@@ -878,7 +878,7 @@ internal fun ViewerSession.resetSessionState() {
         folderChildrenIndex.clear()
         folderParentIndex.clear()
         folderAccessOrder.clear()
-        activeInventoryPath.clear()
+        clearAllActiveInventoryPathsLocked()
         activeSubtreePrefetchPinCounts.clear()
         lastOpenedFolderId = null
         folderIndexDirty = true

@@ -16,8 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -99,9 +97,13 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     val performHaptic = rememberHapticPerformer()
     val scope = rememberCoroutineScope()
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
-    val density = LocalDensity.current
-    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val bannerStartPadding = if (currentEffectiveFontScale() >= 1.5f || containerWidthDp < 340.dp) {
+    val windowClass = currentLinkpointWindowClass()
+    val bannerStartPadding = if (
+        shouldUseCompactTopBannerStartPadding(
+            windowClass = windowClass,
+            effectiveFontScale = currentEffectiveFontScale(),
+        )
+    ) {
         64.dp
     } else {
         12.dp
@@ -281,6 +283,12 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                                     val _ = host.restoreCrowdDietOutfit()
                                 }
                             },
+                        )
+                    }
+
+                    TopCenterBannerKind.FRIENDS_ONLY -> {
+                        ShowFriendsOnlyHudBanner(
+                            onShowAll = { host.setRenderFriendsOnly(false) },
                         )
                     }
 

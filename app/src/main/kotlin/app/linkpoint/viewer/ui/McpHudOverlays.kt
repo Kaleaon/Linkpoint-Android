@@ -47,6 +47,7 @@ import app.linkpoint.viewer.McpUiAutomation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -467,18 +468,17 @@ fun McpApprovalOverlayCard(
                 )
             }
 
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         if (!McpUiAutomation.isSyntheticInputActive) {
                             onDecision(pending.id, McpApprovalChoice.APPROVE_ONCE)
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mcp_approve_once_button"),
                 ) {
@@ -488,8 +488,7 @@ fun McpApprovalOverlayCard(
                 }
                 ThemedButton(
                     onClick = { onDecision(pending.id, McpApprovalChoice.DENY) },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mcp_deny_button"),
                     variant = ThemedButtonVariant.OUTLINED,

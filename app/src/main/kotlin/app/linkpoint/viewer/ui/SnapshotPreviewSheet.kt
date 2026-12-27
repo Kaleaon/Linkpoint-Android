@@ -121,6 +121,7 @@ internal const val PHOTO_ALBUM_TYPE_DEFAULT = 15
 enum class SnapshotDestination {
     PROFILE_FEED,
     POSTCARD,
+    FLICKR,
     INVENTORY,
     DEVICE,
 }
@@ -409,6 +410,7 @@ fun SnapshotPreviewSheet(
     var sharingSnapshot by remember { mutableStateOf(false) }
     var postingToProfile by remember { mutableStateOf(false) }
     var sendingPostcard by remember { mutableStateOf(false) }
+    var postingToFlickr by remember { mutableStateOf(false) }
     var inlineStatus by remember { mutableStateOf<String?>(null) }
     var inlineStatusIsError by remember { mutableStateOf(false) }
     var activeUploadJob by remember { mutableStateOf<Job?>(null) }
@@ -570,7 +572,7 @@ fun SnapshotPreviewSheet(
     val hasValidBitmap = rawBitmap != null && !rawBitmap.isRecycled
     val isUploadingOrQuoting = uploadState is SnapshotUploadState.EncodingAndQuoting ||
         uploadState is SnapshotUploadState.Uploading
-    val isSubmittingSocial = postingToProfile || sendingPostcard
+    val isSubmittingSocial = postingToProfile || sendingPostcard || postingToFlickr
     val isBusySubmitting = isUploadingOrQuoting || isSubmittingSocial
     val canDismiss = uploadState !is SnapshotUploadState.Uploading && !isSubmittingSocial
     LaunchedEffect(canDismiss) {
@@ -837,6 +839,23 @@ fun SnapshotPreviewSheet(
                         },
                     )
                 }
+
+                SnapshotDestination.FLICKR -> SnapshotPreviewFlickrSection(
+                    host = host, rawBitmap = rawBitmap, effectiveResolution = effectiveResolution,
+                    effectiveCustomSize = effectiveCustomSize, framingMode = framingMode,
+                    showPostcardBadge = showPostcardBadge, is360Panorama = is360Panorama,
+                    deviceTier = deviceTier, snapshotMetadata = snapshotMetadata,
+                    includeLocation = includeLocationMetadata, onIncludeLocationChange = { includeLocationMetadata = it },
+                    posting = postingToFlickr, onPostingChange = { postingToFlickr = it },
+                    onActiveJobChange = { activeUploadJob = it },
+                    enabled = hasValidBitmap && !retaking && !isBusySubmitting && !savingToDevice && !sharingSnapshot,
+                    inlineStatus = inlineStatus, inlineStatusIsError = inlineStatusIsError,
+                    onInlineStatus = { msg, isErr ->
+                        inlineStatus = msg
+                        inlineStatusIsError = isErr
+                    },
+                    onStatusMessage = onStatusMessage,
+                )
 
                 SnapshotDestination.DEVICE, SnapshotDestination.INVENTORY -> {
                     // Resolution Preset, Custom Dimensions & Local Format Chips
@@ -1348,6 +1367,7 @@ private fun SnapshotPreviewDestinationRow(
             val labelRes = when (dest) {
                 SnapshotDestination.PROFILE_FEED -> R.string.snapshot_preview_dest_profile_feed
                 SnapshotDestination.POSTCARD -> R.string.snapshot_preview_dest_postcard
+                SnapshotDestination.FLICKR -> R.string.snapshot_preview_dest_flickr
                 SnapshotDestination.INVENTORY -> R.string.snapshot_preview_dest_inventory
                 SnapshotDestination.DEVICE -> R.string.snapshot_preview_dest_device
             }
@@ -1718,35 +1738,6 @@ private fun SnapshotPreviewPostcardSection(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-@Composable
-private fun SnapshotPreviewStatusBanner(
-    inlineStatus: String?,
-    isError: Boolean,
-) {
-    if (inlineStatus.isNullOrBlank()) return
-    val cs = MaterialTheme.colorScheme
-    val bannerColors = cs.opaqueContainerColors(
-        if (isError) ContainerTone.ERROR else ContainerTone.PRIMARY,
-    )
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        modifier = Modifier
-            .fillMaxWidth()
-            .linkpointPoliteStatus()
-            .testTag("snapshot_preview_status"),
-        containerColor = bannerColors.container,
-        contentColor = bannerColors.content,
-        useDefaultBorder = false,
-    ) {
-        Text(
-            text = inlineStatus,
-            style = MaterialTheme.typography.bodySmall,
-            color = bannerColors.content,
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-        )
     }
 }
 

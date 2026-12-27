@@ -814,7 +814,11 @@ fun PlanetScreen(
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val effectiveScale = currentEffectiveFontScale()
-                    val useTwoRowUpperDock = maxWidth < 400.dp && (fly || effectiveScale > 1.3f)
+                    val useTwoRowUpperDock = shouldUseTwoRowPlanetUpperDock(
+                        containerWidth = maxWidth,
+                        effectiveFontScale = effectiveScale,
+                        fly = fly,
+                    )
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),

@@ -210,14 +210,24 @@ object PhysicsOverlayCollector {
         maxRangeMeters: Float,
         maxObjects: Int = DEFAULT_MAX_OBJECTS,
     ): PhysicsOverlayFramePlan {
-        if (maxRangeMeters <= 0f || maxObjects <= 0) {
+        if (!maxRangeMeters.isFinite() || maxRangeMeters <= 0f || maxObjects <= 0) {
             return PhysicsOverlayFramePlan(emptyList(), emptyList())
         }
         val maxRangeSq = maxRangeMeters * maxRangeMeters
         val candidates = ArrayList<PhysicsOverlayTarget>()
         val missingByLocalId = HashMap<Long, UUID>()
+        val nearbyObjects = ArrayList<SimObject>()
+        scene.queryVisibleWorldObjects(
+            camX = cameraPos.x,
+            camY = cameraPos.y,
+            camZ = cameraPos.z,
+            maxDistanceMeters = maxRangeMeters,
+            culler = null,
+            outObjects = nearbyObjects,
+        )
 
-        for (obj in scene.snapshot()) {
+        for (i in 0 until nearbyObjects.size) {
+            val obj = nearbyObjects[i]
             if (obj.pcode == PCode.AVATAR) continue
             if (obj.attachmentPoint != 0) continue
             val meshId = PhysicsShapeOverlayPalette.meshAssetIdOf(obj)

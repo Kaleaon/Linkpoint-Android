@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
@@ -1154,7 +1155,10 @@ class AdaptiveOptimizationPipelineTest {
             val writer =
                 Thread {
                     try {
-                        startLatch.await()
+                        assertTrue(
+                            "Timed out waiting for startLatch",
+                            startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         repeat(50) { round ->
                             for (id in ids) {
                                 val add = (round % 2 == 0)
@@ -1170,7 +1174,10 @@ class AdaptiveOptimizationPipelineTest {
                 (0 until 4).map {
                     Thread {
                         try {
-                            startLatch.await()
+                            assertTrue(
+                                "Timed out waiting for startLatch",
+                                startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                            )
                             repeat(50) {
                                 for (id in ids) {
                                     glesCache.isResidentFull(id)

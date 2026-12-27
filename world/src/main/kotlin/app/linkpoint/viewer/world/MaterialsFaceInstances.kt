@@ -1398,7 +1398,7 @@ internal fun Materials.faceMirrorImpl(
             if (aerialFogStateCache.ready && mat.hasParameter("uAerialFogParams")) {
                 applyAerialFogParams(created)
             }
-            if (underwaterCausticsStateCache.strength > 0f && mat.hasParameter("uUnderwaterCausticsStrength")) {
+            if (underwaterCausticsStateCache.strength > 0f && hasUnderwaterCausticsParam(mat)) {
                 applyUnderwaterCausticsParams(created)
             }
 
