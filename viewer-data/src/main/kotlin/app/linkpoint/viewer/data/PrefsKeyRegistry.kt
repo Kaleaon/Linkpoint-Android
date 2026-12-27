@@ -165,6 +165,7 @@ object PrefsKeyRegistry {
         "bug_last_exit_ts",
         "update_last_check_ms",
         "update_skipped_tag",
+        "update_deferred_install",
         "notification_permission_requested",
         "microphone_permission_requested",
         "camera_permission_requested",
