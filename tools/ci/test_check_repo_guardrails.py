@@ -7408,6 +7408,82 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
+    def test_no_configuration_cache_requires_isolated_projects_false_override(self) -> None:
+        negative_cases = (
+            (
+                "refresh-verification-metadata.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "every --write-verification-metadata command must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+            ),
+            (
+                "pss-soak-baseline-refresh.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "Gradle Managed Device invocation must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+            ),
+            (
+                "physical-device-lab.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "physical-device-lab.yml (job build-instrumentation-apks): build job must invoke Gradle with -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+            ),
+            (
+                "spotless-apply.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "passes --no-configuration-cache without -Dorg.gradle.unsafe.isolated-projects=false while gradle.properties enables org.gradle.unsafe.isolated-projects=true",
+            ),
+            (
+                "reusable-verify.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "passes --no-configuration-cache without -Dorg.gradle.unsafe.isolated-projects=false while gradle.properties enables org.gradle.unsafe.isolated-projects=true",
+            ),
+            (
+                "dependency-submission.yml",
+                "-Dorg.gradle.unsafe.isolated-projects=false ",
+                "Gradle action gradle/actions/dependency-submission",
+            ),
+        )
+        for wf_name, needle, expected_err in negative_cases:
+            with self.subTest(case="missing-override", workflow=wf_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows" / wf_name
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(needle, content)
+                wf_path.write_text(content.replace(needle, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_err, result.stderr)
+
+        with self.subTest(case="isolated-projects-disabled-in-gradle-properties"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            props_path = fixture / "gradle.properties"
+            props_content = props_path.read_text(encoding="utf-8")
+            self.assertIn("org.gradle.unsafe.isolated-projects=true", props_content)
+            props_path.write_text(
+                props_content.replace(
+                    "org.gradle.unsafe.isolated-projects=true",
+                    "org.gradle.unsafe.isolated-projects=false",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            wf_path = fixture / ".github/workflows/spotless-apply.yml"
+            wf_content = wf_path.read_text(encoding="utf-8")
+            wf_path.write_text(
+                wf_content.replace(
+                    "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                    "",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected guardrails to pass when isolated-projects=false.\nstderr:\n{result.stderr}",
+            )
+
 
 def load_tests(
     loader: unittest.TestLoader,
