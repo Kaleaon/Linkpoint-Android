@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import org.junit.Assert.assertEquals
@@ -175,7 +176,7 @@ class ReflowAndOverflowUiTest {
             teleportSrc.contains("10.sp"),
         )
 
-        val mapSrc = uiFile("MapScreen.kt")
+        val mapSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MapDestinationBar")
         assertTrue(mapSrc.contains("ThemedFlowActionRow("))
     }
 

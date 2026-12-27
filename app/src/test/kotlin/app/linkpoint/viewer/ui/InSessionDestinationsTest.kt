@@ -12,7 +12,7 @@ import java.io.File
 
 class InSessionDestinationsTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     private fun resolveResDir(): File {
         val candidates = listOf(
@@ -137,12 +137,11 @@ class InSessionDestinationsTest {
 
     @Test
     fun slurlWebViewSecurityAndInSessionWiringGuardrailsHold() {
-        val splashSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
-        val placesSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui") +
-            "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val splashSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "SlurlWebView")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer", symbolName = "ViewerHost")
+        val placesSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "PlacesDrawer")
+        val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "MoreScreen")
+        val dialogSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "ExternalTeleportConfirmDialog")
 
         assertTrue(splashSrc.contains("internal fun SlurlWebView("))
         assertTrue(splashSrc.contains("WebSettings.MIXED_CONTENT_NEVER_ALLOW"))
@@ -174,8 +173,7 @@ class InSessionDestinationsTest {
         assertTrue(moreSrc.contains("host.openPlacesDrawer(PlacesTab.DESTINATIONS)"))
         assertFalse(moreSrc.contains("DestinationsGuideScreen"))
 
-        val dialogFn = rootSrc.substringAfter("internal fun ExternalTeleportConfirmDialog(")
-            .substringBefore("internal fun rememberImeVisible(")
+        val dialogFn = dialogSrc.substringAfter("internal fun ExternalTeleportConfirmDialog(")
         assertTrue(dialogFn.contains("external_teleport_open_map"))
         assertTrue(dialogFn.contains("external_teleport_save_recent"))
         assertTrue(dialogFn.contains("external_teleport_blocked_reason"))

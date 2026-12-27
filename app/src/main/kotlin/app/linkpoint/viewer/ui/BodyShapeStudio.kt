@@ -60,11 +60,14 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -586,11 +589,27 @@ internal fun BodyShapeStudioContent(
 
             if (grouped.isEmpty()) {
                 item(key = "shape_no_matches") {
-                    Text(
-                        text = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        surface = StateBlockSurface.CARD,
+                        icon = LinkpointIcons.Status.NoResults,
+                        title = stringResource(R.string.settings_outfits_appearance_shape_search_empty_title),
+                        message = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
+                        actionLabel = if (searchQuery.isNotEmpty()) {
+                            stringResource(R.string.world_places_clear_search)
+                        } else {
+                            null
+                        },
+                        onAction = if (searchQuery.isNotEmpty()) {
+                            { searchQuery = "" }
+                        } else {
+                            null
+                        },
+                        scrollable = false,
+                        primaryActionTestTag = "shape_search_clear_cta",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shape_no_matches_empty"),
                     )
                 }
             } else {

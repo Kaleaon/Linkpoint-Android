@@ -46,7 +46,10 @@ import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -878,10 +881,16 @@ private fun ReadyKitFriendsPickerDialog(
             verticalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
             if (friends.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.event_ready_kit_friends_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                LinkpointStateBlock(
+                    kind = StateBlockKind.EMPTY,
+                    surface = StateBlockSurface.INLINE,
+                    icon = LinkpointIcons.Nav.FriendsGroups,
+                    title = stringResource(R.string.event_ready_kit_friends_empty_title),
+                    message = stringResource(R.string.event_ready_kit_friends_empty),
+                    scrollable = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("event_ready_kit_friends_empty"),
                 )
             } else {
                 for (friend in friends) {
