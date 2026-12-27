@@ -197,8 +197,18 @@
     <string name="debug_settings_error_invalid_translation_lang">Введите поддерживаемый код языка перевода или оставьте поле пустым.</string>
     <string name="debug_settings_error_non_finite_float">Значения NaN и Infinity не допускаются.</string>
     <string name="debug_settings_error_type_mismatch">Значение не соответствует типу этой настройки.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d ключей</string>
-    <string name="debug_settings_key_count">%1$d ключей</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="one">%1$d / %2$d ключ</item>
+        <item quantity="few">%1$d / %2$d ключа</item>
+        <item quantity="many">%1$d / %2$d ключей</item>
+        <item quantity="other">%1$d / %2$d ключа</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="one">%1$d ключ</item>
+        <item quantity="few">%1$d ключа</item>
+        <item quantity="many">%1$d ключей</item>
+        <item quantity="other">%1$d ключа</item>
+    </plurals>
     <string name="debug_settings_modified_badge">Изменено</string>
     <string name="debug_settings_open_btn">Настройки отладки</string>
     <string name="debug_settings_open_cd">Открыть инспектор настроек отладки с поиском</string>
@@ -2226,7 +2236,12 @@
     <string name="settings_nav_layout_hide_cd">Скрыть %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Переместить %1$s вниз</string>
     <string name="settings_nav_layout_move_up_cd">Переместить %1$s вверх</string>
-    <string name="settings_nav_layout_panel_subtitle">Видимо %1$d из %2$d · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="one">Виден %1$d из %2$d · %3$s</item>
+        <item quantity="few">Видимо %1$d из %2$d · %3$s</item>
+        <item quantity="many">Видимо %1$d из %2$d · %3$s</item>
+        <item quantity="other">Видимо %1$d из %2$d · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">Макет навигации</string>
     <string name="settings_nav_layout_preset_builder">Строитель</string>
     <string name="settings_nav_layout_preset_custom">Пользовательский</string>
