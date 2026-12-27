@@ -1135,6 +1135,9 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             d.occludedFramesRetained = 0
         }
         if (d.hiddenByOcclusion != hideByOcclusion) {
+            if (!hideByOcclusion && d.baseFlexMesh != null) {
+                d.needsFlexiResync = true
+            }
             d.hiddenByOcclusion = hideByOcclusion
             drawSetMutated = true
         }
