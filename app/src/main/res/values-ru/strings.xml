@@ -7177,6 +7177,12 @@
     <string name="settings_chat_bar_command_line_summary_off">Требовать косую черту для команд чата; обычные слова отправляются в локальный чат</string>
     <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) без косой черты в начале</string>
     <string name="settings_chat_bar_command_line_title">Командная строка панели чата</string>
+    <string name="settings_chat_behavior_panel_title">Поведение и ввод чата</string>
+    <string name="settings_chat_behavior_subtitle_auto_replace">Автозамена</string>
+    <string name="settings_chat_behavior_subtitle_bubbles">Облака чата</string>
+    <string name="settings_chat_behavior_subtitle_default">Набор и облака отключены</string>
+    <string name="settings_chat_behavior_subtitle_dictation">Автоотправка диктовки</string>
+    <string name="settings_chat_behavior_subtitle_typing">Индикаторы набора</string>
     <string name="settings_chat_play_typing_animation_summary_off">Выкл. — аватар сохраняет текущую позу при наборе в локальном чате</string>
     <string name="settings_chat_play_typing_animation_summary_on">Вкл. — воспроизводить анимацию набора текста аватара в локальном чате</string>
     <string name="settings_chat_play_typing_animation_title">Анимация набора текста</string>
@@ -7433,6 +7439,8 @@
         <item quantity="many">%1$d отчётов записано · автозахват вкл.</item>
         <item quantity="other">%1$d отчёта записано · автозахват вкл.</item>
     </plurals>
+    <string name="settings_display_accessibility_panel_title">Экран и спецвозможности</string>
+    <string name="settings_display_accessibility_subtitle_default">Обычная плотность · Обычный шрифт</string>
     <string name="settings_enable_rlva_title">Включить RLVa (API RestrainedLove)</string>
     <string name="settings_estate_admin_add_btn">+ Добавить</string>
     <string name="settings_estate_admin_confirm_ban_action">Заблокировать в имении</string>
@@ -8905,10 +8913,12 @@
     <string name="settings_search_keywords_backup_restore_reset">резервная копия восстановить сбросить экспорт импорт по умолчанию хранилище</string>
     <string name="settings_search_keywords_brand_header">обзор версия канал палитра макет приложение информация</string>
     <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
+    <string name="settings_search_keywords_chat_behavior">чат поведение ввод диктовка набор печать анимация индикатор облака пузыри над головой автозамена команда поза ooc</string>
     <string name="settings_search_keywords_chat_translation">чат перевод перевести офлайн языковой пакет</string>
     <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть</string>
-    <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация уменьшение движения крупный шрифт диктовка набор печать анимация индикатор</string>
+    <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация</string>
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
+    <string name="settings_search_keywords_display_accessibility">экран доступность спецвозможности плотность компактный крупный шрифт плавающие окна рабочий стол уменьшение движения размер текста</string>
     <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
     <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore аккаунт почта вход</string>
     <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание</string>
@@ -10128,6 +10138,11 @@
     <string name="shell_pipboy_telemetry_unavailable">Недоступно</string>
     <string name="shell_rail_scroll_down">Прокрутить панель навигации вниз</string>
     <string name="shell_rail_scroll_up">Прокрутить панель навигации вверх</string>
+    <string name="shell_reader_typography_large">Aa КРУПНЫЙ</string>
+    <string name="shell_reader_typography_normal">Aa ОБЫЧНЫЙ</string>
+    <string name="shell_reader_typography_state_large">Крупный текст</string>
+    <string name="shell_reader_typography_state_normal">Обычный текст</string>
+    <string name="shell_reader_typography_toggle_cd">Размер текста в окне чтения</string>
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
     <string name="shell_redo_action">Повторить</string>
@@ -15921,6 +15936,7 @@
     <string name="world_map_canvas_cd">Карта мира</string>
     <string name="world_map_canvas_state">%1$s · масштаб %2$d%%</string>
     <string name="world_map_center_badge_you">ВЫ</string>
+    <string name="world_map_clear_search_cd">Очистить поиск</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>

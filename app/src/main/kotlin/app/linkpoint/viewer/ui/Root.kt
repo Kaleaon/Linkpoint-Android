@@ -1742,10 +1742,9 @@ internal fun Main(
                         onFloaterPillClick = clickDesktopFloaterPill,
                         onMenuAction = dispatchDesktopMenuAction,
                         onSendNearbyChat = { message ->
-                            dispatchChatOrSlashCommand(
+                            dispatchDesktopNearbyChat(
                                 host = host,
                                 raw = message,
-                                range = LocalChatRange.SAY,
                                 scope = desktopChatScope,
                                 context = rootContext,
                             )
@@ -1805,6 +1804,14 @@ internal fun Main(
                             onLogout = host::logout,
                             selectedDestination = destination,
                             onSelectDestination = handleSelectDestination,
+                            onOpenSettings = {
+                                if (destination == NavDestination.WORLD) {
+                                    openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
+                                } else {
+                                    host.openSettingsRequested.value = true
+                                    destination = NavDestination.MORE
+                                }
+                            },
                             dockedDestination = if (isSplitCockpitOpen) splitPaneTab.toDockedNavDestination() else null,
                             navLayout = navLayout,
                             layout = LocalLinkpointLayout.current,
@@ -1961,53 +1968,6 @@ private fun RootPendingNavigationEffects(
     LaunchedEffect(pendingOpenLinkManager) {
         if (pendingOpenLinkManager != null) {
             onNavigate(NavDestination.INVENTORY)
-        }
-    }
-}
-
-internal fun handleDesktopFloatersDestinationSelection(
-    tapped: NavDestination,
-    currentDestination: NavDestination,
-    isMoreModalOpen: Boolean,
-    performUiAudio: (UiInteractionSound) -> Unit,
-    performHaptic: (HapticEffect) -> Unit,
-    onPinWorldDestination: () -> Unit,
-    onOpenFloater: (String) -> Unit,
-    onOpenMoreHubModal: () -> Unit,
-    onDismissMoreModal: () -> Unit,
-) {
-    onPinWorldDestination()
-    val floaterPanelId = tapped.toDesktopFloaterPanelId()
-    when {
-        tapped == NavDestination.MORE -> {
-            if (isMoreModalOpen) {
-                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                performHaptic(HapticEffect.SELECTION_TICK)
-                onDismissMoreModal()
-            } else {
-                performHaptic(HapticEffect.SELECTION_TICK)
-                onOpenMoreHubModal()
-            }
-        }
-
-        floaterPanelId != null -> {
-            performUiAudio(UiInteractionSound.TAB_SWITCH)
-            performHaptic(HapticEffect.SELECTION_TICK)
-            if (isMoreModalOpen) {
-                onDismissMoreModal()
-            }
-            onOpenFloater(floaterPanelId)
-        }
-
-        else -> {
-            if (isMoreModalOpen) {
-                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                performHaptic(HapticEffect.SELECTION_TICK)
-                onDismissMoreModal()
-            } else if (currentDestination != NavDestination.WORLD) {
-                performUiAudio(UiInteractionSound.TAB_SWITCH)
-                performHaptic(HapticEffect.SELECTION_TICK)
-            }
         }
     }
 }
@@ -2492,6 +2452,7 @@ internal fun RootDestinationBody(
     onExpandSplitCockpit: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
+    visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -2661,6 +2622,8 @@ internal fun RootDestinationBody(
                     host = host,
                     returnDestination = returnDestination,
                     onReturnToDestination = onReturnToDestination,
+                    visibleNavDestinations = visibleNavDestinations,
+                    onSelectNavDestination = onSelectDestination,
                 )
             }
         }
@@ -2920,6 +2883,7 @@ internal fun HeaderActionIcons(
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     host: ViewerHost? = null,
     snack: SnackbarHostState? = null,
     isUltraCompactWidth: Boolean = false,
@@ -2992,6 +2956,7 @@ internal fun HeaderActionIcons(
             false
         }
     val rootContext = LocalContext.current
+    val effectiveOnOpenSettings = onOpenSettings ?: host?.let { activeHost -> { activeHost.openSettingsRequested.value = true } }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
         // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
@@ -3320,6 +3285,9 @@ internal fun HeaderActionIcons(
                                 playInteractionSound = false,
                             ),
                         )
+                    }
+                    if (effectiveOnOpenSettings != null) {
+                        add(buildHeaderOverflowSettingsAction(effectiveOnOpenSettings))
                     }
                     add(
                         OverflowMenuAction(
@@ -3697,6 +3665,15 @@ internal fun HeaderActionIcons(
                     }
                 }
 
+                if (effectiveOnOpenSettings != null) {
+                    AccountHubSettingsRecoveryCard(
+                        onClick = {
+                            showAccountHub = false
+                            effectiveOnOpenSettings()
+                        },
+                    )
+                }
+
                 ThemedHorizontalDivider()
 
                 // Separated safe Log Out footer (never accidentally tapped next to Theme)
@@ -3896,6 +3873,7 @@ internal fun HeaderActionIcons(
         onOpenMyProfile = state.onOpenMyProfile,
         onOpenAppearance = state.onOpenAppearance,
         onLogout = state.onLogout,
+        onOpenSettings = state.onOpenSettings,
         host = state.host,
         snack = state.snack,
         isUltraCompactWidth = state.isUltraCompactWidth,
@@ -4995,6 +4973,21 @@ internal fun shouldUseCompactSingleRowLcarsRailItem(
     return itemHeight < minTwoRowHeight
 }
 
+internal fun lcarsCodeFor(destination: NavDestination): String = when (destination) {
+    NavDestination.CHAT -> "01-CHT"
+    NavDestination.FRIENDS -> "02-FRN"
+    NavDestination.RADAR -> "03-RDR"
+    NavDestination.MAP -> "04-MAP"
+    NavDestination.WORLD -> "05-WRL"
+    NavDestination.INVENTORY -> "06-INV"
+    NavDestination.OUTFITS -> "07-OTF"
+    NavDestination.OBJECTS -> "08-OBJ"
+    NavDestination.PARCEL -> "09-PRC"
+    NavDestination.TRANSACTIONS -> "10-L$"
+    NavDestination.MUTE_LIST -> "11-MUT"
+    NavDestination.MORE -> "12-SYS"
+}
+
 /**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
  * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
@@ -5034,22 +5027,6 @@ private fun LcarsSplitFrameShell(
         val spacingUnit = layout.spacingUnit
         val listSpacing = look.listSpacing
         val lcarsColors = remember(cs) { resolveLcarsChromeColors(cs) }
-        val lcarsCodes =
-            listOf(
-                "01-CHT",
-                "02-FRN",
-                "03-RDR",
-                "04-MAP",
-                "05-WRL",
-                "06-INV",
-                "07-OTF",
-                "08-OBJ",
-                "09-PRC",
-                "10-L$",
-                "11-MUT",
-                "12-SYS",
-            )
-
         val compactPolicy = rememberShellCompactHeightPolicy(state)
         val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
@@ -5533,7 +5510,7 @@ private fun LcarsSplitFrameShell(
                                     val bg = blockColors.background
                                     val fg = blockColors.foreground
                                     val codeColor = blockColors.codeColor
-                                    val code = lcarsCodes.getOrElse(idx) { "${(idx + 1).toString().padStart(2, '0')}-LP" }
+                                    val code = lcarsCodeFor(dest)
                                     val resolvedPrimaryHeight = maxOf(itemHeight, SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
                                     val isCompactSingleRow = shouldUseCompactSingleRowLcarsRailItem(
                                         itemHeight = resolvedPrimaryHeight,
@@ -5612,7 +5589,10 @@ private fun LcarsSplitFrameShell(
                                                     maxLines = 1,
                                                     softWrap = false,
                                                     overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false),
+                                                    modifier = Modifier
+                                                        .weight(1f, fill = false)
+                                                        .testTag("lcars_rail_code_${dest.testTagKey}")
+                                                        .clearAndSetSemantics {},
                                                 )
                                                 Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
                                             }
@@ -6150,10 +6130,11 @@ private fun MetroPivotShell(
                             viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                         )
                         // Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
+                        val pivotItems = state.navLayout.pivotItems
                         val pivotStrip: @Composable () -> Unit = {
                             AdaptiveCompactNavBar(
-                                items = state.navLayout.pivotItems,
-                                selectedItem = state.selectedDestination.takeIf { it in state.navLayout.pivotItems },
+                                items = pivotItems,
+                                selectedItem = state.selectedDestination.takeIf { it in pivotItems },
                                 modifier = if (bookLeadingPaneWidthDp != null) {
                                     Modifier.widthIn(max = bookLeadingPaneWidthDp)
                                 } else {
@@ -6265,10 +6246,17 @@ private fun MetroPivotShell(
                     val balanceFoldedIntoHeaderOverflow =
                         state.isUltraCompactWidth ||
                             shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
+                    val pivotItems = state.navLayout.pivotItems
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
                         includeHeaderActions = compactWorldMode,
+                        pivotItems = pivotItems,
                     )
+                    val overflowStateDescription = if (state.selectedDestination !in pivotItems) {
+                        localizedTabLabel(state.selectedDestination)
+                    } else {
+                        null
+                    }
                     ShellBottomBarContainer(
                         minHeight = compactAppBarMinHeight,
                         color = cs.surfaceContainerLow,
@@ -6287,6 +6275,7 @@ private fun MetroPivotShell(
                                 balanceFoldedIntoHeaderOverflow = balanceFoldedIntoHeaderOverflow,
                             ),
                             actions = overflowActions,
+                            overflowStateDescription = overflowStateDescription,
                         )
                     }
                 }
@@ -7667,7 +7656,13 @@ private fun OrbitalHudShell(
                                 .onSizeChanged { mergedBannerHeightPx = it.height }
                                 .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End),
                         ) {
-                            ErrorRecoveryBanner(state.host)
+                            // Banner stays owned by ShellTopBarFrame even when the
+                            // header merges into the rail and no canopy renders;
+                            // empty content keeps this banner-only.
+                            ShellTopBarFrame(
+                                host = state.host,
+                                applyStatusBarsPadding = false,
+                            ) {}
                         }
                     }
                 } else {

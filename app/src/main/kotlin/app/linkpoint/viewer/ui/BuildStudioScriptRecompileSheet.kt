@@ -13,8 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -447,14 +445,14 @@ private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
         ) {
             when (row.state) {
                 BulkScriptRecompileItemState.COMPILED -> Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = LinkpointIcons.Status.CheckCircle,
                     contentDescription = null,
                     tint = cs.secondary,
                     modifier = Modifier.size(20.dp),
                 )
 
                 BulkScriptRecompileItemState.FAILED -> Icon(
-                    imageVector = Icons.Filled.ErrorOutline,
+                    imageVector = LinkpointIcons.Status.ErrorOutline,
                     contentDescription = null,
                     tint = cs.error,
                     modifier = Modifier.size(20.dp),

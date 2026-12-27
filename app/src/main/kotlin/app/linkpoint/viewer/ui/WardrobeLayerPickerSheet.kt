@@ -48,7 +48,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -294,7 +294,7 @@ fun WardrobeLayerPickerSheet(
                 if (unloadedFolders.isNotEmpty()) {
                     ThemedSurface(
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                        containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
                         border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     ) {
                         Row(
@@ -437,7 +437,7 @@ private fun WardrobeCandidateRow(
     val canStack = candidate.wearableType?.allowsMultipleLayers == true
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        containerColor = if (candidate.isAlreadyWorn) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        containerColor = if (candidate.isAlreadyWorn) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary else cs.outlineVariant),
     ) {
         Column(

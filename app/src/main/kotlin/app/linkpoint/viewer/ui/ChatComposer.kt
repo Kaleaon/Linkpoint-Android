@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -330,7 +328,7 @@ internal fun Composer(
                         add(
                             AdaptiveActionItem(
                                 label = dictateActionLabel,
-                                icon = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
+                                icon = if (isListening) LinkpointIcons.Media.Stop else LinkpointIcons.Media.VoiceMic,
                                 iconTint = if (isListening) cs.error else cs.onSurfaceVariant,
                                 stateDescription = dictateStateLabel,
                                 playInteractionSound = false,

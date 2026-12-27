@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -859,7 +858,7 @@ fun SoundScreen(host: ViewerHost) {
                                     ).testTag("sound_media_toggle_play"),
                             ) {
                                 Icon(
-                                    if (isMediaPlaying) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                                    if (isMediaPlaying) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                                     contentDescription = null,
                                 )
                                 Spacer(Modifier.width(4.dp))
@@ -2232,7 +2231,7 @@ internal fun SoundExplorerSection(
                     .testTag("sound_explorer_stop_all"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Stop,
+                    imageVector = LinkpointIcons.Media.Stop,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -2416,7 +2415,7 @@ internal fun SoundExplorerSection(
                                 playInteractionSound = false,
                             ) {
                                 Icon(
-                                    imageVector = if (isPreviewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                                    imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                                     contentDescription = stringResource(
                                         if (isPreviewing) {
                                             R.string.world_sound_explorer_stop_locally
@@ -2467,7 +2466,7 @@ internal fun SoundExplorerSection(
                                     playInteractionSound = false,
                                 ) {
                                     Icon(
-                                        imageVector = if (isPreviewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                                        imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2508,7 +2507,7 @@ internal fun SoundExplorerSection(
                                         .testTag("sound_explorer_stop_${entry.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Stop,
+                                        imageVector = LinkpointIcons.Media.Stop,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )

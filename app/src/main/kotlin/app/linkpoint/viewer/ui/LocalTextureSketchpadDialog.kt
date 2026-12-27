@@ -23,8 +23,6 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -510,7 +508,7 @@ internal fun LocalTextureSketchpadDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("sketchpad_promote_btn"),
             ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.sketchpad_promote_action))
             }
@@ -594,7 +592,7 @@ internal fun LocalTextureSketchpadDialog(
                 ) {
                     val stateTokens = rememberThemedControlStateTokens()
                     Icon(
-                        Icons.Filled.DeleteSweep,
+                        LinkpointIcons.Action.ClearList,
                         contentDescription = stringResource(R.string.sketchpad_clear_cd),
                         tint = if (canClear) cs.error else stateTokens.destructiveDisabledContentColor,
                     )

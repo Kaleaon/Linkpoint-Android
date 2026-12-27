@@ -24,10 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.EventSeat
@@ -136,10 +134,10 @@ enum class TouchCockpitTab(
     val icon: ImageVector,
 ) {
     TRACKPAD(R.string.world_touch_cockpit_tab_trackpad, Icons.Filled.TouchApp),
-    CHAT(R.string.world_touch_cockpit_tab_chat, Icons.AutoMirrored.Filled.Chat),
+    CHAT(R.string.world_touch_cockpit_tab_chat, LinkpointIcons.Comms.ChatThread),
     RADAR(R.string.world_touch_cockpit_tab_radar, LinkpointIcons.Nav.Radar),
     INVENTORY(R.string.world_touch_cockpit_tab_inventory, LinkpointIcons.Inventory.Object),
-    PHOTOTOOLS(R.string.world_touch_cockpit_tab_phototools, Icons.Filled.CameraAlt),
+    PHOTOTOOLS(R.string.world_touch_cockpit_tab_phototools, LinkpointIcons.Media.CameraSnapshot),
 }
 
 /** Avatar locomotion, posture, and permission state rendered inside [WorldTouchCockpit]. */

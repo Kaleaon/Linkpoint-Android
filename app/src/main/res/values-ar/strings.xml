@@ -7591,6 +7591,12 @@
     <string name="settings_chat_bar_command_line_summary_off">طلب شرطة مائلة في البداية لأوامر الدردشة؛ تُرسل الكلمات العادية إلى الدردشة المحلية</string>
     <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و dd و cao و calc) بدون شرطة مائلة</string>
     <string name="settings_chat_bar_command_line_title">سطر أوامر شريط الدردشة</string>
+    <string name="settings_chat_behavior_panel_title">سلوك الدردشة والإدخال</string>
+    <string name="settings_chat_behavior_subtitle_auto_replace">الاستبدال التلقائي</string>
+    <string name="settings_chat_behavior_subtitle_bubbles">فقاعات الدردشة العلوية</string>
+    <string name="settings_chat_behavior_subtitle_default">الكتابة والفقاعات متوقفة</string>
+    <string name="settings_chat_behavior_subtitle_dictation">إرسال الإملاء تلقائياً</string>
+    <string name="settings_chat_behavior_subtitle_typing">مؤشرات الكتابة</string>
     <string name="settings_chat_play_typing_animation_summary_off">متوقف — يحتفظ الأفاتار بوضعيته الحالية أثناء الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_play_typing_animation_summary_on">مفعّل — تشغيل حركة الكتابة للأفاتار أثناء الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_play_typing_animation_title">تشغيل حركة الكتابة</string>
@@ -7853,6 +7859,8 @@
         <item quantity="many">%1$d تقريرًا مسجلًا · الالتقاط التلقائي مفعّل</item>
         <item quantity="other">%1$d تقرير مسجل · الالتقاط التلقائي مفعّل</item>
     </plurals>
+    <string name="settings_display_accessibility_panel_title">العرض وإمكانية الوصول</string>
+    <string name="settings_display_accessibility_subtitle_default">كثافة قياسية · نص افتراضي</string>
     <string name="settings_enable_rlva_title">تفعيل RLVa (واجهة RestrainedLove)</string>
     <string name="settings_estate_admin_add_btn">+ إضافة</string>
     <string name="settings_estate_admin_confirm_ban_action">حظر من العقار</string>
@@ -9397,10 +9405,12 @@
     <string name="settings_search_keywords_backup_restore_reset">نسخ احتياطي استعادة إعادة تعيين تصدير استيراد الافتراضي التخزين</string>
     <string name="settings_search_keywords_brand_header">نظرة عامة إصدار قناة لوحة ألوان تخطيط معلومات التطبيق</string>
     <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>
+    <string name="settings_search_keywords_chat_behavior">دردشة سلوك الإدخال الإملاء كتابة حركة مؤشر فقاعات علوية الاستبدال التلقائي أمر</string>
     <string name="settings_search_keywords_chat_translation">الدردشة الترجمة ترجمة دون اتصال حزمة اللغة</string>
     <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة</string>
-    <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز تقليل الحركة خط كبير الإملاء كتابة حركة مؤشر</string>
+    <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز</string>
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
+    <string name="settings_search_keywords_display_accessibility">العرض إمكانية الوصول الكثافة مضغوط خط كبير نوافذ عائمة سطح المكتب تقليل الحركة حجم الخط</string>
     <string name="settings_search_keywords_display_name">اسم العرض اسم المستخدم القديم الصورة الرمزية التنسيق</string>
     <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore حساب بريد تسجيل</string>
     <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة</string>
@@ -10686,6 +10696,11 @@
     <string name="shell_pipboy_telemetry_unavailable">غير متاح</string>
     <string name="shell_rail_scroll_down">تمرير شريط التنقل لأسفل</string>
     <string name="shell_rail_scroll_up">تمرير شريط التنقل لأعلى</string>
+    <string name="shell_reader_typography_large">Aa كبير</string>
+    <string name="shell_reader_typography_normal">Aa عادي</string>
+    <string name="shell_reader_typography_state_large">نص كبير</string>
+    <string name="shell_reader_typography_state_normal">نص عادي</string>
+    <string name="shell_reader_typography_toggle_cd">حجم نص القارئ</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
@@ -16895,6 +16910,7 @@
     <string name="world_map_canvas_cd">الخريطة العالمية</string>
     <string name="world_map_canvas_state">%1$s · تكبير %2$d%%</string>
     <string name="world_map_center_badge_you">أنت</string>
+    <string name="world_map_clear_search_cd">مسح البحث</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>

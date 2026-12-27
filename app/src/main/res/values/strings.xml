@@ -1095,13 +1095,20 @@
     <string name="commerce_grid_search_activated_tag">Activated tag for %1$s</string>
     <string name="commerce_grid_search_apply_filters">Apply Filters</string>
     <string name="commerce_grid_search_badge_auction">Auction</string>
+    <string name="commerce_grid_search_badge_auto_renew">Auto-renew</string>
     <string name="commerce_grid_search_badge_for_sale">For Sale</string>
+    <string name="commerce_grid_search_badge_live_now">Live now</string>
     <string name="commerce_grid_search_badge_member">Member</string>
     <string name="commerce_grid_search_badge_offered">Offered</string>
+    <string name="commerce_grid_search_badge_starting_soon">Starting soon</string>
+    <string name="commerce_grid_search_badge_today">Today</string>
+    <string name="commerce_grid_search_badge_tomorrow">Tomorrow</string>
     <string name="commerce_grid_search_cancel">Cancel</string>
     <string name="commerce_grid_search_category_any">Any</string>
     <string name="commerce_grid_search_category_chip">Category: %1$s</string>
+    <string name="commerce_grid_search_classified_created">Created %1$s</string>
     <string name="commerce_grid_search_classified_details_unavailable">Classified details unavailable</string>
+    <string name="commerce_grid_search_classified_expires">Expires %1$s</string>
     <string name="commerce_grid_search_clear">Clear search</string>
     <string name="commerce_grid_search_clear_action">Clear</string>
     <string name="commerce_grid_search_confirm_join_l">Confirm Join (L$%1$s)</string>
@@ -6788,6 +6795,12 @@
     <string name="settings_chat_bar_command_line_summary_off">Require a leading slash for chat bar commands; bare words send to local chat</string>
     <string name="settings_chat_bar_command_line_summary_on">Run Firestorm commands (gth, gtp, flr, tp2cam, dd, cao, calc) without a leading slash</string>
     <string name="settings_chat_bar_command_line_title">Chat bar command line</string>
+    <string name="settings_chat_behavior_panel_title">Chat Behavior &amp; Input</string>
+    <string name="settings_chat_behavior_subtitle_auto_replace">Auto-replace</string>
+    <string name="settings_chat_behavior_subtitle_bubbles">Overhead bubbles</string>
+    <string name="settings_chat_behavior_subtitle_default">Typing &amp; bubbles off</string>
+    <string name="settings_chat_behavior_subtitle_dictation">Auto-send dictation</string>
+    <string name="settings_chat_behavior_subtitle_typing">Typing indicators</string>
     <string name="settings_chat_play_typing_animation_summary_off">Off — avatar keeps its current pose while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_summary_on">Enabled — play avatar typing animation while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_title">Play typing animation</string>
@@ -7038,6 +7051,8 @@
         <item quantity="one">%1$d report recorded · auto-capture on</item>
         <item quantity="other">%1$d reports recorded · auto-capture on</item>
     </plurals>
+    <string name="settings_display_accessibility_panel_title">Display &amp; Accessibility</string>
+    <string name="settings_display_accessibility_subtitle_default">Standard density · Default text</string>
     <string name="settings_enable_rlva_title">Enable RLVa (RestrainedLove API)</string>
     <string name="settings_estate_admin_add_btn">+ Add</string>
     <string name="settings_estate_admin_confirm_ban_action">Estate Ban</string>
@@ -8472,10 +8487,12 @@
     <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults storage</string>
     <string name="settings_search_keywords_brand_header">linkpoint overview version channel palette layout app info</string>
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
+    <string name="settings_search_keywords_chat_behavior">chat behavior input dictation typing animation indicator bubbles overhead auto-replace command pose ooc</string>
     <string name="settings_search_keywords_chat_translation">chat translation translate ml offline language pack</string>
     <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity</string>
-    <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration reduce motion large type dictation typing animation indicator</string>
+    <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration rumble</string>
     <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
+    <string name="settings_search_keywords_display_accessibility">display accessibility density compact large type floaters desktop reduce motion font size</string>
     <string name="settings_search_keywords_display_name">display name username legacy avatar format identity</string>
     <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore</string>
     <string name="settings_search_keywords_graphics">graphics quality fps draw distance shadows lod filament battery saver vram arc xr anti-aliasing</string>
@@ -9633,6 +9650,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Unavailable</string>
     <string name="shell_rail_scroll_down">Scroll navigation rail down</string>
     <string name="shell_rail_scroll_up">Scroll navigation rail up</string>
+    <string name="shell_reader_typography_large">Aa LARGE</string>
+    <string name="shell_reader_typography_normal">Aa NORMAL</string>
+    <string name="shell_reader_typography_state_large">Large text</string>
+    <string name="shell_reader_typography_state_normal">Normal text</string>
+    <string name="shell_reader_typography_toggle_cd">Reader text size</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
@@ -13354,6 +13376,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_custom_uuid">Custom UUID</string>
     <string name="world_build_studio_delink">Delink</string>
     <string name="world_build_studio_description">Description</string>
+    <string name="world_build_studio_discard_body">You have unsaved object changes. Discard them and close the studio?</string>
     <string name="world_build_studio_edit">Edit</string>
     <string name="world_build_studio_edit_linked">Edit linked</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
@@ -14178,6 +14201,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_eep_editor_confirm_region_body">Overwrite the EEP environment for region \"%1$s\"? All residents in this region will immediately see this change.</string>
     <string name="world_eep_editor_confirm_region_title">Apply to Region?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint Environment</string>
+    <string name="world_eep_editor_discard_body">You have unsaved environment changes. Discard them and close the studio?</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Environment Studio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Water</string>
     <string name="world_eep_editor_load_from_inventory">Load from Inventory</string>
@@ -15044,6 +15068,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_canvas_cd">World map</string>
     <string name="world_map_canvas_state">%1$s · %2$d%% zoom</string>
     <string name="world_map_center_badge_you">YOU</string>
+    <string name="world_map_clear_search_cd">Clear search</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -16392,6 +16417,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_stats_simple_fps_summary">%1$s (%2$d fps)%3$s</string>
     <string name="world_stats_simple_loading">Loading scene details…</string>
     <string name="world_stats_simple_shadows_suffix">" · Shadows on"</string>
+    <string name="world_studio_discard_edits_title">Discard unsaved edits?</string>
+    <string name="world_studio_unsaved_edits">Unsaved edits</string>
     <string name="world_target_picker_close_cd">Close target picker</string>
     <string name="world_target_picker_empty_all">No nearby avatars or objects within %1$s.</string>
     <string name="world_target_picker_empty_avatars">No nearby avatars within %1$s.</string>
