@@ -480,4 +480,110 @@ class HingeSafeOverlayPaneTest {
         assertEquals(300, flatPlacement.bottomPaddingPx)
         assertEquals(0, flatPlacement.consumedBottomInsetPx)
     }
+
+    @Test
+    fun tabletopBottomOverlayRelocatesAboveHingeWhenImeStarvesLowerPaneAndConsumesLowerInset() {
+        val horizontalHinge = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410)
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = horizontalHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+
+        // Small IME (100px) leaves 290px >= 200px threshold -> stays in lower pane, consumes 0 bottom inset.
+        val smallImePane = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 600f,
+            containerHeightPx = 800f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            density = 1f,
+            minPaneSizePx = 120f,
+            imeBottomPx = 100f,
+            minUsableImePaneHeightPx = 200f,
+        )
+        assertTrue(smallImePane.isConstrained)
+        assertEquals(DevicePostureKind.TABLETOP, smallImePane.postureKind)
+        assertFalse(smallImePane.isRelocatedAboveHinge)
+        assertEquals(410f, smallImePane.topPx, 0.01f)
+        assertEquals(390f, smallImePane.heightPx, 0.01f)
+        assertEquals(
+            0,
+            resolveHingeSafeOverlayConsumedBottomInsetPx(
+                safePanePx = smallImePane,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                containerHeightPx = 800f,
+                containerOriginY = 0f,
+                windowHeightPx = 800f,
+            ),
+        )
+
+        // Large IME (280px) leaves 110px < 200px threshold -> relocates above hinge and consumes covered lower pane + hinge gap (410px).
+        val relocatedPane = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 600f,
+            containerHeightPx = 800f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            density = 1f,
+            minPaneSizePx = 120f,
+            imeBottomPx = 280f,
+            minUsableImePaneHeightPx = 200f,
+        )
+        assertTrue(relocatedPane.isConstrained)
+        assertEquals(DevicePostureKind.TABLETOP, relocatedPane.postureKind)
+        assertTrue(relocatedPane.isRelocatedAboveHinge)
+        assertEquals(0f, relocatedPane.topPx, 0.01f)
+        assertEquals(390f, relocatedPane.heightPx, 0.01f)
+        assertTrue("Relocated overlay must stay above hinge", relocatedPane.bottomPx <= horizontalHinge.top)
+        assertEquals(
+            410,
+            resolveHingeSafeOverlayConsumedBottomInsetPx(
+                safePanePx = relocatedPane,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                containerHeightPx = 800f,
+                containerOriginY = 0f,
+                windowHeightPx = 800f,
+            ),
+        )
+
+        // Closing keyboard (imeBottomPx = 0f) returns overlay below hinge and clears consumed inset.
+        val restoredPane = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 600f,
+            containerHeightPx = 800f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            density = 1f,
+            minPaneSizePx = 120f,
+            imeBottomPx = 0f,
+            minUsableImePaneHeightPx = 200f,
+        )
+        assertFalse(restoredPane.isRelocatedAboveHinge)
+        assertEquals(410f, restoredPane.topPx, 0.01f)
+        assertEquals(390f, restoredPane.heightPx, 0.01f)
+        assertEquals(
+            0,
+            resolveHingeSafeOverlayConsumedBottomInsetPx(
+                safePanePx = restoredPane,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                containerHeightPx = 800f,
+                containerOriginY = 0f,
+                windowHeightPx = 800f,
+            ),
+        )
+
+        // TOP anchor never sets isRelocatedAboveHinge even with large IME.
+        val topWithIme = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 600f,
+            containerHeightPx = 800f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            density = 1f,
+            minPaneSizePx = 120f,
+            imeBottomPx = 320f,
+            minUsableImePaneHeightPx = 200f,
+        )
+        assertFalse(topWithIme.isRelocatedAboveHinge)
+        assertEquals(0f, topWithIme.topPx, 0.01f)
+        assertEquals(390f, topWithIme.heightPx, 0.01f)
+    }
 }

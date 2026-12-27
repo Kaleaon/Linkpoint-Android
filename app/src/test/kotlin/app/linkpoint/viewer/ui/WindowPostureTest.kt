@@ -2122,4 +2122,89 @@ class WindowPostureTest {
         assertTrue(shouldUseCompactHeaderLayout(containerWidth = 840.dp, effectiveFontScale = 1.5f))
         assertTrue(shouldUseCompactHeaderLayout(containerWidth = 1024.dp, effectiveFontScale = 2.0f))
     }
+
+    @Test
+    fun resolveTabletopSplitLayout_relocatesFocusedPaneAboveHingeWhenImeStarvesLowerPane() {
+        val centeredHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        // Pre-IME (full 800dp): lower pane has 390dp >= 200dp -> no relocation.
+        val preIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 800f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertFalse(preIme.relocateFocusedPaneAboveHinge)
+        assertNull(preIme.relocatedUpperPaneHeightPx)
+        assertTrue(preIme.showTrailingTabletopBar)
+
+        // Small IME (800 -> 610): lower pane has 200dp == DEFAULT_MIN_TABLETOP_IME_PANE_HEIGHT_DP -> stays split.
+        val atThresholdIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 610f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertFalse(atThresholdIme.relocateFocusedPaneAboveHinge)
+        assertNull(atThresholdIme.relocatedUpperPaneHeightPx)
+        assertTrue(atThresholdIme.showTrailingTabletopBar)
+
+        // Starved IME (800 -> 460): lower pane drops to 50dp < 200dp -> enters upper-pane relocation.
+        val starvedIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 460f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertTrue(starvedIme.relocateFocusedPaneAboveHinge)
+        assertEquals(390f, requireNotNull(starvedIme.relocatedUpperPaneHeightPx), 0.01f)
+        assertFalse(starvedIme.showTrailingTabletopBar)
+
+        // Extreme IME (800 -> 300): clamps relocated upper pane to liveContainerHeightPx (300dp <= 390dp).
+        val extremeIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 300f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertTrue(extremeIme.relocateFocusedPaneAboveHinge)
+        assertEquals(300f, requireNotNull(extremeIme.relocatedUpperPaneHeightPx), 0.01f)
+        assertFalse(extremeIme.showTrailingTabletopBar)
+
+        // Closing keyboard (460 -> 800): restores full hinge geometry and disables relocation.
+        val restored = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 800f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertFalse(restored.relocateFocusedPaneAboveHinge)
+        assertNull(restored.relocatedUpperPaneHeightPx)
+        assertEquals(preIme.structuralGeometry, restored.structuralGeometry)
+        assertTrue(restored.showTrailingTabletopBar)
+    }
 }
