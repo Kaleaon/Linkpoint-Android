@@ -831,7 +831,11 @@ fun MoreScreen(
                                         useDefaultBorder = false,
                                         tonalElevation = sectionElevation,
                                         shadowElevation = sectionElevation,
-                                        applySurfaceTreatment = !isFrosted && navChrome != NavChrome.SKEUOMORPH,
+                                        applySurfaceTreatment = resolveMoreSectionAppliesSurfaceTreatment(
+                                            isFrosted = isFrosted,
+                                            navChrome = navChrome,
+                                            hubChrome = hubChrome,
+                                        ),
                                         contentPadding = densityTokens.cardContentPadding,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1103,8 +1107,8 @@ private fun MoreHubTile(
         modifier =
         modifier
             .defaultMinSize(minHeight = 64.dp)
-            .then(tileDecor)
             .clip(tileShape)
+            .then(tileDecor)
             .audioClickable(role = Role.Button, onClick = tile.onClick)
             .testTag(tile.testTag),
     ) {
@@ -1813,8 +1817,8 @@ internal fun MoreProfileCard(
         modifier =
         Modifier
             .fillMaxWidth()
-            .then(profileDecor)
             .clip(profileShape)
+            .then(profileDecor)
             .audioClickable(role = Role.Button, onClick = onClick)
             .testTag("more_item_my_profile"),
     ) {
