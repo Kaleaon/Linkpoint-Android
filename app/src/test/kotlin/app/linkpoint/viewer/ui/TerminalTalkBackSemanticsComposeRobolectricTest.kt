@@ -6,7 +6,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -19,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -256,9 +256,9 @@ class TerminalTalkBackSemanticsComposeRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),

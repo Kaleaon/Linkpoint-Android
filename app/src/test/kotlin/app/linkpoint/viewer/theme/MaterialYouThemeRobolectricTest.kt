@@ -8,7 +8,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,6 +26,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.BubbleChatActivity
 import app.linkpoint.viewer.MainActivity
@@ -184,8 +184,8 @@ class MaterialYouThemeRobolectricTest {
         assertNotNull(app.host.customTheme.value)
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.M3_EXPRESSIVE,
@@ -350,8 +350,8 @@ class MaterialYouThemeRobolectricTest {
         var observedExtra: LinkpointColors? = null
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             CompositionLocalProvider(
                 LocalContext provides wrappedContext,
                 LocalConfiguration provides configState,

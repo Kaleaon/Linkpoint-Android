@@ -953,7 +953,9 @@ print(json.dumps(payloads[branch]))
             "ci.yml",
             "reusable-verify.yml",
             "sensitive-path-gate.yml",
+            "reusable-sensitive-path-gate.yml",
             "opensim-live.yml",
+            "reusable-opensim-live.yml",
             "ruleset-drift-check.yml",
             "ruleset-sync.yml",
         ):

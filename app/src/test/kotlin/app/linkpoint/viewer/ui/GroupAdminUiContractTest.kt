@@ -43,7 +43,7 @@ class GroupAdminUiContractTest {
         assertTrue(Regex("^(?=[\\s\\S]*ThemedButton\\()(?=[\\s\\S]*ThemedSwitchRow\\()").containsMatchIn(adminSource))
         assertTrue(adminSource.contains("ThemedTextField("))
         assertTrue(adminSource.contains("ThemedToolPanel("))
-        assertTrue(adminSource.contains("ThemedHudChip("))
+        assertTrue(adminSource.contains("ThemedChip("))
         assertTrue(adminSource.contains("DeleteRoleConfirmDialog"))
         assertTrue(adminSource.contains("BanConfirmDialog"))
         assertTrue(adminSource.contains("group_create_confirm_button"))

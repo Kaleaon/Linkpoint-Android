@@ -48,6 +48,8 @@ sealed interface OfflineOutboxPayload {
         val uploadBundledAssets: Boolean = true,
         val approvedUploadFeeLinden: Int? = null,
         val conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        val manifestProvenanceToken: String? = null,
+        val allowInPlaceUpdates: Boolean = false,
     ) : OfflineOutboxPayload
 }
 
@@ -125,6 +127,8 @@ internal data class OutboxItemDto(
     val approvedUploadFeeLinden: Int? = null,
     val lastQuotedUploadFeeLinden: Int? = null,
     val conflictResolution: String? = null,
+    val manifestProvenanceToken: String? = null,
+    val allowInPlaceUpdates: Boolean? = null,
 )
 
 @Serializable
