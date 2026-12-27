@@ -257,6 +257,7 @@ class LiquidGlassDrawCache {
     private var hasCachedBorderContrast: Boolean = false
     private var cachedOutlineVariant: Color = Color.Unspecified
     private var cachedSurfaceContainerHigh: Color = Color.Unspecified
+    private var cachedBorderMinChromeContrast: Double = Double.NaN
     private var cachedContrastBorderColor: Color = Color.Unspecified
 
     private var hasCachedGlassTint: Boolean = false
@@ -269,6 +270,7 @@ class LiquidGlassDrawCache {
     private var cachedTintHighlight: Color = Color.Unspecified
     private var cachedTintIsLight: Boolean = false
     private var cachedTintRefractionStrength: Float = Float.NaN
+    private var cachedTintMinTextContrast: Double = Double.NaN
     private var cachedResolvedGlassTint: Color = Color.Unspecified
 
     private var hasCachedGlassBorderContrast: Boolean = false
@@ -278,6 +280,7 @@ class LiquidGlassDrawCache {
     private var cachedGlassHighlight: Color = Color.Unspecified
     private var cachedGlassIsLight: Boolean = false
     private var cachedGlassRefractionStrength: Float = Float.NaN
+    private var cachedGlassMinChromeContrast: Double = Double.NaN
     private var cachedGlassBorderColor: Color = Color.Unspecified
 
     private var cachedFallbackFillBrush: Brush? = null
@@ -323,18 +326,20 @@ class LiquidGlassDrawCache {
         explicitBorderColor: Color?,
         outlineVariant: Color,
         surfaceContainerHigh: Color,
+        minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
         computeContrast: (Color, Color) -> Color = { fg, bg ->
             ColorContrast.ensureMinContrast(
                 fg = fg,
                 bg = bg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = minChromeContrast,
             )
         },
     ): Color {
         if (explicitBorderColor != null) return explicitBorderColor
         if (!hasCachedBorderContrast ||
             cachedOutlineVariant != outlineVariant ||
-            cachedSurfaceContainerHigh != surfaceContainerHigh
+            cachedSurfaceContainerHigh != surfaceContainerHigh ||
+            cachedBorderMinChromeContrast != minChromeContrast
         ) {
             cachedContrastBorderColor = computeContrast(
                 outlineVariant,
@@ -342,6 +347,7 @@ class LiquidGlassDrawCache {
             )
             cachedOutlineVariant = outlineVariant
             cachedSurfaceContainerHigh = surfaceContainerHigh
+            cachedBorderMinChromeContrast = minChromeContrast
             hasCachedBorderContrast = true
         }
         return cachedContrastBorderColor
@@ -357,6 +363,7 @@ class LiquidGlassDrawCache {
         highlight: Color,
         isLight: Boolean,
         refractionStrength: Float,
+        minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
         computeTint: () -> Color = {
             val rawBaseTint = if (paletteOverlayEnabled) {
                 applyLiquidGlassOverlayTint(
@@ -374,6 +381,7 @@ class LiquidGlassDrawCache {
                 highlight = highlight,
                 isLight = isLight,
                 refractionStrength = refractionStrength,
+                minTextContrast = minTextContrast,
             )
         },
     ): Color {
@@ -386,7 +394,8 @@ class LiquidGlassDrawCache {
             cachedTintAlpha != alpha ||
             cachedTintHighlight != highlight ||
             cachedTintIsLight != isLight ||
-            cachedTintRefractionStrength != refractionStrength
+            cachedTintRefractionStrength != refractionStrength ||
+            cachedTintMinTextContrast != minTextContrast
         ) {
             cachedResolvedGlassTint = computeTint()
             cachedTintBaseTint = baseTint
@@ -398,6 +407,7 @@ class LiquidGlassDrawCache {
             cachedTintHighlight = highlight
             cachedTintIsLight = isLight
             cachedTintRefractionStrength = refractionStrength
+            cachedTintMinTextContrast = minTextContrast
             hasCachedGlassTint = true
         }
         return cachedResolvedGlassTint
@@ -411,6 +421,7 @@ class LiquidGlassDrawCache {
         highlight: Color,
         isLight: Boolean,
         refractionStrength: Float,
+        minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
         computeContrast: (() -> Color)? = null,
     ): Color {
         val targetBorderColor = explicitBorderColor ?: outlineVariant
@@ -420,7 +431,8 @@ class LiquidGlassDrawCache {
             cachedGlassTint != tint ||
             cachedGlassHighlight != highlight ||
             cachedGlassIsLight != isLight ||
-            cachedGlassRefractionStrength != refractionStrength
+            cachedGlassRefractionStrength != refractionStrength ||
+            cachedGlassMinChromeContrast != minChromeContrast
         ) {
             cachedGlassBorderColor = computeContrast?.invoke() ?: ColorContrast.ensureMinContrastAgainstAll(
                 fg = targetBorderColor,
@@ -431,7 +443,7 @@ class LiquidGlassDrawCache {
                         isLight = isLight,
                         refractionStrength = refractionStrength,
                     ),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = minChromeContrast,
             )
             cachedGlassOutlineVariant = targetBorderColor
             cachedGlassOpaqueSurface = opaqueSurfaceColor
@@ -439,6 +451,7 @@ class LiquidGlassDrawCache {
             cachedGlassHighlight = highlight
             cachedGlassIsLight = isLight
             cachedGlassRefractionStrength = refractionStrength
+            cachedGlassMinChromeContrast = minChromeContrast
             hasCachedGlassBorderContrast = true
         }
         return cachedGlassBorderColor
@@ -1294,12 +1307,12 @@ fun resolveLiquidGlassCanvasTokens(
     val highlight = extraColors?.specularHighlight
         ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
 
-    if (!glassEnabled) {
+    if (!glassEnabled || look.highContrast) {
         val opaqueEnvelope = listOf(opaqueBase)
         val rimBorder = ColorContrast.ensureMinContrastAgainstAll(
             fg = rimBorderBaseColor,
             backgrounds = opaqueEnvelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
         return LiquidGlassCanvasTokens(
             fillTint = opaqueBase,
@@ -1327,6 +1340,7 @@ fun resolveLiquidGlassCanvasTokens(
         highlight = highlight,
         isLight = isLight,
         refractionStrength = refractionStrength,
+        minTextContrast = look.textFloor,
     )
     val compositeEnvelope = listOf(opaqueBase) + ColorContrast.liquidGlassCompositeEnvelope(
         tint = calibratedTint,
@@ -1337,7 +1351,7 @@ fun resolveLiquidGlassCanvasTokens(
     val rimBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = rimBorderBaseColor,
         backgrounds = compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return LiquidGlassCanvasTokens(
         fillTint = calibratedTint,

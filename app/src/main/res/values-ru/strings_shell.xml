@@ -1853,6 +1853,7 @@
     <string name="shell_login_password_not_saved_disclosure">Пароли отправляются только в службу входа грида и не сохраняются на этом устройстве.</string>
     <string name="shell_login_password_optional">Пароль (необязательно)</string>
     <string name="shell_login_password_saved_disclosure">Сохранённые пароли и хэши MFA шифруются в Android Keystore и отправляются только на выбранный грид.</string>
+    <string name="shell_login_proxy">Прокси</string>
     <string name="shell_login_qr_destination_set">Место назначения задано: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Войдите, чтобы открыть отсканированное приглашение в группу.</string>
     <string name="shell_login_qr_mcp_hint">QR-коды MCP сканируются вашим внешним ИИ-клиентом.</string>
@@ -2240,6 +2241,7 @@
     <string name="shell_undo_action">Отменить</string>
     <string name="shell_update_available_body">У вас установлена v%1$s. Новая сборка загружается из релизов проекта на GitHub и устанавливается поверх текущей — все настройки сохранятся.</string>
     <string name="shell_update_available_title">Доступно обновление</string>
+    <string name="shell_update_cancel_download">Отменить загрузку</string>
     <string name="shell_update_check_for_updates">Проверить обновления</string>
     <string name="shell_update_checking">Проверка обновлений…</string>
     <string name="shell_update_dismiss">Закрыть</string>
@@ -2284,7 +2286,6 @@
     <string name="shell_update_open_settings">Открыть настройки</string>
     <string name="shell_update_permission_body">Обновление загружено, но Android требует вашего разрешения на установку. Откройте Настройки, включите «Разрешить установку из этого источника» для Linkpoint, затем вернитесь и нажмите «Установить».</string>
     <string name="shell_update_permission_title">Разрешите Linkpoint устанавливать обновления</string>
-    <string name="shell_update_please_wait">Пожалуйста, подождите</string>
     <string name="shell_update_ready_body">Обновление загружено и прошло проверку. Нажмите «Установить», чтобы открыть установщик Android.</string>
     <string name="shell_update_ready_title">Обновление готово</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s готов к установке.</string>
@@ -2340,7 +2341,12 @@
     <string name="split_detail_object_sat_notice">Посадка на «%1$s»</string>
     <string name="split_detail_object_sit_failed">Не удалось сесть на «%1$s»</string>
     <string name="split_detail_object_take_failed">Не удалось забрать «%1$s»</string>
+    <string name="split_detail_object_take_requested_notice">Отправлен запрос на перенос «%1$s» в инвентарь</string>
     <string name="split_detail_object_taken_notice">«%1$s» взято в инвентарь</string>
+    <string name="split_detail_object_task_inventory_empty">В этом объекте нет содержимого.</string>
+    <string name="split_detail_object_task_inventory_loading">Загрузка содержимого объекта…</string>
+    <string name="split_detail_object_task_inventory_refresh">Обновить</string>
+    <string name="split_detail_object_task_inventory_title">Инвентарь объекта</string>
     <string name="split_detail_object_touch_failed">Не удалось коснуться «%1$s»</string>
     <string name="split_detail_object_touched_notice">Касание «%1$s»</string>
     <string name="split_detail_object_unmute_failed">Не удалось снять заглушение с «%1$s»</string>
@@ -2363,6 +2369,7 @@
     <string name="tab_chat">Чат</string>
     <string name="tab_chat_compact">Чат</string>
     <string name="tab_friends">Друзья</string>
+    <string name="tab_groups">Группы</string>
     <string name="tab_inventory">Инвентарь</string>
     <string name="tab_inventory_rail">Инв.</string>
     <string name="tab_map">Карта</string>

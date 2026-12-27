@@ -57,7 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -326,9 +326,9 @@ internal fun LindenPaymentEntryStep(state: LindenPaymentModalState) {
             ) {
                 for (amt in presets) {
                     val isSelected = selectedPreset == amt && customInput.isEmpty()
-                    ThemedHudChip(
+                    ThemedChip(
                         label = LocaleFormatters.formatLinden(amt),
-                        icon = LinkpointIcons.World.Currency,
+                        icon = LinkpointIcons.World.PayLinden,
                         selected = isSelected,
                         role = Role.RadioButton,
                         onClick = {

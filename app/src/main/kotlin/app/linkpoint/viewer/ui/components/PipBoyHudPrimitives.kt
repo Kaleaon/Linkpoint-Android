@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -102,16 +103,18 @@ internal fun DrawScope.drawPipBoyMapScopeOverlay(
 }
 
 /**
- * Resolves a WCAG 2.1 AA (`>= 3.0:1` non-text contrast) phosphor accent color for Pip-Boy
- * tactical panel brackets, dividers, and header telemetry rules over [surfaceBackground].
+ * Resolves a WCAG 2.1 contrast-verified (`>= 3.0:1` standard, `>= 4.5:1` High Contrast) phosphor
+ * accent color for Pip-Boy tactical panel brackets, dividers, and header telemetry rules over
+ * [surfaceBackground].
  */
 internal fun resolvePipBoyTacticalAccentColor(
     accentColor: Color,
     surfaceBackground: Color,
+    highContrast: Boolean,
 ): Color = ColorContrast.ensureMinContrast(
     fg = accentColor,
     bg = surfaceBackground.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = ColorContrast.chromeFloor(highContrast),
 )
 
 /**
@@ -148,17 +151,21 @@ internal fun PipBoyHeaderTelemetryRule(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+    val highContrast = LocalHighContrastEnabled.current
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val opaqueSurface = surfaceBackground.copy(alpha = 1f)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val resolvedAccent = resolvePipBoyTacticalAccentColor(
         accentColor = accentColor,
         surfaceBackground = opaqueSurface,
+        highContrast = highContrast,
     )
     val dimAccent = ColorContrast.ensureMinContrast(
         fg = if (accentColor == cs.primary) {
@@ -171,7 +178,7 @@ internal fun PipBoyHeaderTelemetryRule(
             )
         },
         bg = opaqueSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     Canvas(modifier = modifier) {
         if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
@@ -483,7 +490,7 @@ internal fun PipBoyBracketedLabel(
  */
 @Composable
 internal fun PipBoyTerminalLogRow(
-    formattedTime: String,
+    formattedTime: String?,
     highlightedSender: AnnotatedString,
     senderColor: Color,
     isOutgoing: Boolean,
@@ -601,20 +608,23 @@ internal fun PipBoyTerminalLogRow(
                         )
                         .testTag(actionsRowTestTag),
                 ) {
-                    Text(
-                        text = "[$formattedTime]",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = look.monoFontFamily,
-                        ),
-                        color = if (isHistorical) {
-                            contrastTokens.timestampHistoricalColor
-                        } else {
-                            contrastTokens.timestampLiveColor
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        softWrap = false,
-                    )
+                    if (!formattedTime.isNullOrEmpty()) {
+                        PipBoyBracketedLabel(
+                            label = formattedTime,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = look.monoFontFamily,
+                            ),
+                            fontWeight = null,
+                            color = if (isHistorical) {
+                                contrastTokens.timestampHistoricalColor
+                            } else {
+                                contrastTokens.timestampLiveColor
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            softWrap = false,
+                        )
+                    }
                     Text(
                         text = highlightedSender,
                         style = MaterialTheme.typography.titleSmall.copy(

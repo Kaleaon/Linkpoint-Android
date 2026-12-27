@@ -1,0 +1,1266 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.EstateAccessDeltaFlags
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.scene.AreaSearchEngine
+import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AreaSearchQuery
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.hypot
+
+internal class RadarElevationTagCache<T>(
+    private val maxEntries: Int = MAX_ELEVATION_TAG_CACHE_ENTRIES,
+) {
+    private val entries = LinkedHashMap<Int, T>()
+
+    val size: Int
+        get() = entries.size
+
+    fun getOrPut(zDelta: Int, compute: () -> T): T {
+        entries[zDelta]?.let { return it }
+        if (entries.size >= maxEntries) {
+            entries.clear()
+        }
+        val computed = compute()
+        entries[zDelta] = computed
+        return computed
+    }
+
+    companion object {
+        const val MAX_ELEVATION_TAG_CACHE_ENTRIES = 256
+    }
+}
+
+@Composable
+internal fun rememberRadarObjectSceneTick(
+    isObjectMode: Boolean,
+    scene: SceneStore,
+): Int {
+    var observedSceneVersion by remember(scene) { mutableLongStateOf(scene.version) }
+    var objectTick by remember(scene) { mutableIntStateOf(0) }
+    LaunchedEffect(isObjectMode, scene) {
+        if (isObjectMode) {
+            observedSceneVersion = scene.version
+            while (true) {
+                delay(1000)
+                val currentVersion = scene.version
+                if (currentVersion != observedSceneVersion) {
+                    observedSceneVersion = currentVersion
+                    objectTick++
+                }
+            }
+        }
+    }
+    return objectTick
+}
+
+@Composable
+fun RadarScreen(
+    host: ViewerHost,
+    showSubViewFilterBar: Boolean = false,
+) {
+    RadarScreenContent(
+        host = host,
+        showSubViewFilterBar = showSubViewFilterBar,
+    )
+}
+
+internal class RadarUiState(
+    private val splitSelection: NonWorldSplitSelectionState? = null,
+) {
+    var selectedObjectLocalId by mutableStateOf<Long?>(null)
+    var moderationAvatarId by mutableStateOf<UUID?>(null)
+    var moderationObjectLocalId by mutableStateOf<Long?>(null)
+    private var localSelectedAvatarId by mutableStateOf<UUID?>(null)
+    var selectedAvatarId: UUID?
+        get() = splitSelection?.selectedRadarAvatarId ?: localSelectedAvatarId
+        set(value) {
+            localSelectedAvatarId = value
+            splitSelection?.selectRadarAvatar(value)
+        }
+    var conferenceSelectMode by mutableStateOf(false)
+    var selectedConferenceIds by mutableStateOf<Set<UUID>>(emptySet())
+    var showAlertsSheet by mutableStateOf(false)
+    var sortMenuExpanded by mutableStateOf(false)
+    var listHasFocus by mutableStateOf(false)
+    var confirmRemoveFriendId by mutableStateOf<Pair<UUID, String>?>(null)
+    var pendingTeleportPrompt by mutableStateOf<PendingTeleportPrompt?>(null)
+    var confirmEstateBanTarget by mutableStateOf<Pair<UUID, String>?>(null)
+    var confirmFreezeTarget by mutableStateOf<Pair<UUID, String>?>(null)
+    var confirmEjectTarget by mutableStateOf<Pair<UUID, String>?>(null)
+    var pendingParcelBanTarget by mutableStateOf<PendingParcelBanTarget?>(null)
+}
+
+internal fun radarBandColor(
+    band: RadarDistanceBand,
+    cs: ColorScheme,
+    lp: LinkpointColors,
+): Color = when (band) {
+    RadarDistanceBand.WHISPER -> cs.primary
+    RadarDistanceBand.CHAT -> lp.ok
+    RadarDistanceBand.SHOUT -> cs.tertiary
+    RadarDistanceBand.OUT_OF_RANGE -> cs.onSurfaceVariant
+}
+
+@Composable
+internal fun RadarScreenContent(
+    host: ViewerHost,
+    onRadarPlotRecompose: (() -> Unit)? = null,
+    showSubViewFilterBar: Boolean = false,
+) {
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val uiState = remember(splitSelection) { RadarUiState(splitSelection) }
+    with(uiState) {
+        val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+        val friends by host.session.friends.collectAsStateWithLifecycle()
+        val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+        val avatarMarkColors by host.avatarMarkColors.collectAsStateWithLifecycle()
+        val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+        val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+        val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "avatar"
+        val isObjectMode = activeRadarSubView == "object"
+        val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
+        val objectTick = rememberRadarObjectSceneTick(
+            isObjectMode = isObjectMode,
+            scene = host.session.scene,
+        )
+        val refPos by rememberQuantizedAgentPosition(host.session.agentPosition)
+        val nearbyObjects by produceState<List<AreaSearchItem>>(
+            initialValue = emptyList(),
+            keys = arrayOf(isObjectMode, objectTick, knownNames, refPos),
+        ) {
+            value = if (!isObjectMode) {
+                emptyList()
+            } else {
+                withContext(Dispatchers.Default) {
+                    AreaSearchEngine.search(
+                        scene = host.session.scene,
+                        referencePos = refPos,
+                        query = AreaSearchQuery(
+                            includeObjects = true,
+                            includeAvatars = false,
+                        ),
+                        nameLookup = { host.session.knownName(it) },
+                    )
+                }
+            }
+        }
+        val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+        val sessionState by host.session.state.collectAsStateWithLifecycle()
+        val isConnected = sessionState == ConnectionState.CONNECTED
+        val autoPilot by host.session.autoPilot.collectAsStateWithLifecycle()
+        val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
+        val parcel by host.session.parcel.collectAsStateWithLifecycle()
+        val region by host.session.region.collectAsStateWithLifecycle()
+        val groups by host.session.groups.collectAsStateWithLifecycle()
+        val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
+        val parcelBannedList by host.session.parcelBannedList.collectAsStateWithLifecycle()
+        val canModerateLand = remember(parcel, groups, estateCovenant) {
+            host.session.canManageParcel(parcel)
+        }
+        val canModerateParcelAvatars = remember(parcel, region, groups, estateCovenant) {
+            host.session.canModerateParcelAvatars(parcel, region)
+        }
+        val canManageEstate = remember(region, host.session.selfId) {
+            host.session.canManageEstate(region)
+        }
+        val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+        val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+        val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !host.session.rlva.canShowNames()
+        }
+        val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !host.session.rlva.canShowLocation()
+        }
+        val cs = MaterialTheme.colorScheme
+        val lp = LocalLinkpoint.current
+        val layout = LocalLinkpointLayout.current
+        val navChrome = layout.navChrome
+        val crtEnabled = LocalCrtEffectsEnabled.current
+        val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
+        val primary = cs.primary
+        val secondary = cs.secondary
+        val tertiary = cs.tertiary
+        val primaryContainer = cs.primaryContainer
+        val outline = cs.outlineVariant
+        val reticleStroke = lp.trackOutline
+        val okColor = lp.ok
+        val specularHighlight = lp.specularHighlight
+        val selfFill = cs.primary
+        val selfHalo = cs.background
+
+        var searchQuery by rememberSaveable { mutableStateOf("") }
+        var avatarFilter by rememberSaveable { mutableStateOf(RadarAvatarFilter.ALL) }
+        var avatarSort by rememberSaveable { mutableStateOf(RadarAvatarSort.DISTANCE) }
+        var objectFilter by rememberSaveable { mutableStateOf(RadarObjectFilter.ALL) }
+        var objectSort by rememberSaveable { mutableStateOf(RadarObjectSort.DISTANCE) }
+        var lastObjectMode by rememberSaveable { mutableStateOf(isObjectMode) }
+        val radarAlertChatRange by host.radarAlertChatRange.collectAsStateWithLifecycle()
+        val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsStateWithLifecycle()
+        val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
+        val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
+        val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
+        val radarAlertSound by host.radarAlertSound.collectAsStateWithLifecycle()
+        val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
+        val nearbyComplexity by host.nearbyAvatarComplexity.collectAsStateWithLifecycle()
+        val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
+        val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+        val radarAlertsActive = (radarAlertChatRange || radarAlertDrawDistance || radarAlertRegion) &&
+            (radarAlertLocalChat || radarAlertToast || radarAlertSound || notifyRadarAlerts)
+        LaunchedEffect(isObjectMode) {
+            if (lastObjectMode != isObjectMode) {
+                lastObjectMode = isObjectMode
+                searchQuery = ""
+                avatarFilter = RadarAvatarFilter.ALL
+                avatarSort = RadarAvatarSort.DISTANCE
+                objectFilter = RadarObjectFilter.ALL
+                objectSort = RadarObjectSort.DISTANCE
+                sortMenuExpanded = false
+                if (isObjectMode) {
+                    conferenceSelectMode = false
+                    selectedConferenceIds = emptySet()
+                    moderationAvatarId = null
+                } else {
+                    moderationObjectLocalId = null
+                }
+            }
+        }
+        LaunchedEffect(hideNames, isObjectMode) {
+            if (hideNames && !isObjectMode && searchQuery.isNotEmpty()) {
+                searchQuery = ""
+            }
+        }
+        var tapToTeleportMode by rememberSaveable { mutableStateOf(true) }
+        var freezeOrder by rememberSaveable { mutableStateOf(false) }
+        val listState = rememberLazyListState()
+        val objectListState = rememberLazyListState()
+        val uiScope = rememberCoroutineScope()
+
+        pendingParcelBanTarget?.let { target ->
+            ParcelBanDurationDialog(
+                residentName = target.displayName,
+                onDismiss = { pendingParcelBanTarget = null },
+                onConfirm = { expiryEpochSeconds ->
+                    pendingParcelBanTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val updated = upsertParcelBanEntry(
+                            existing = parcelBannedList,
+                            agentId = target.agentId,
+                            expiryEpochSeconds = expiryEpochSeconds,
+                            name = target.entryName,
+                        )
+                        val _ = host.session.updateParcelAccessList(
+                            isBanList = true,
+                            entries = updated,
+                        )
+                    }
+                },
+            )
+        }
+        confirmEstateBanTarget?.let { (targetId, targetName) ->
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.radar_estate_ban_confirm_title),
+                message = stringResource(R.string.radar_estate_ban_confirm_message, LocaleFormatters.isolateBidi(targetName)),
+                confirmLabel = stringResource(R.string.radar_action_estate_ban),
+                confirmTestTag = "radar_estate_ban_confirm_btn",
+                dismissTestTag = "radar_estate_ban_dismiss_btn",
+                onDismiss = { confirmEstateBanTarget = null },
+                onConfirm = {
+                    confirmEstateBanTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        host.session.updateEstateAccess(
+                            flags = EstateAccessDeltaFlags.BANNED_AGENT_ADD,
+                            targetId = targetId,
+                        )
+                    }
+                },
+            )
+        }
+        confirmFreezeTarget?.let { (targetId, targetName) ->
+            ParcelFreezeConfirmDialog(
+                residentName = targetName,
+                isConnected = isConnected,
+                testTagPrefix = "radar_freeze",
+                onFreeze = {
+                    confirmFreezeTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.freezeParcelUser(targetId, unfreeze = false)
+                    }
+                },
+                onUnfreeze = {
+                    confirmFreezeTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.freezeParcelUser(targetId, unfreeze = true)
+                    }
+                },
+                onDismiss = { confirmFreezeTarget = null },
+            )
+        }
+        confirmEjectTarget?.let { (targetId, targetName) ->
+            ParcelEjectConfirmDialog(
+                residentName = targetName,
+                isConnected = isConnected,
+                testTagPrefix = "radar_eject",
+                onEjectAndBan = {
+                    confirmEjectTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.ejectParcelUser(targetId, banFromParcel = true)
+                    }
+                },
+                onEjectOnly = {
+                    confirmEjectTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.ejectParcelUser(targetId, banFromParcel = false)
+                    }
+                },
+                onDismiss = { confirmEjectTarget = null },
+            )
+        }
+        confirmRemoveFriendId?.let { (fid, fname) ->
+            ThemedDialog(
+                title = stringResource(R.string.social_people_remove_friend),
+                onDismissRequest = { confirmRemoveFriendId = null },
+                confirmButton = {
+                    ThemedButton(
+                        enabled = isConnected,
+                        onClick = {
+                            if (runConnectedSessionAction(host.session) {
+                                    host.session.removeFriend(fid)
+                                }
+                            ) {
+                                confirmRemoveFriendId = null
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = cs.error),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) { Text(stringResource(R.string.social_people_remove)) }
+                },
+                dismissButton = {
+                    ThemedButton(
+                        onClick = { confirmRemoveFriendId = null },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) { Text(stringResource(R.string.social_info_cancel)) }
+                },
+            ) {
+                Text(stringResource(R.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
+            }
+        }
+        HostTeleportPromptDispatcher(host, pendingTeleportPrompt) { pendingTeleportPrompt = null }
+
+        val friendIdSet = remember(friends) { friends.mapTo(HashSet()) { it.id } }
+
+        val effectiveAvatarQuery = RadarFilterSortLogic.effectiveAvatarSearchQuery(searchQuery, hideNames)
+        val effectiveAvatarFilter = RadarFilterSortLogic.effectiveAvatarFilter(avatarFilter, hideLocation)
+        val effectiveAvatarSort = RadarFilterSortLogic.effectiveAvatarSort(avatarSort, hideNames, hideLocation)
+        val effectiveObjectSort = RadarFilterSortLogic.effectiveObjectSort(objectSort, hideLocation)
+        val hasActiveAvatarFilter = effectiveAvatarQuery.isNotEmpty() || effectiveAvatarFilter != RadarAvatarFilter.ALL
+        val hasActiveObjectFilter = searchQuery.isNotBlank() || objectFilter != RadarObjectFilter.ALL
+
+        val objectQuery = remember(searchQuery, objectFilter, effectiveObjectSort, hideLocation) {
+            RadarFilterSortLogic.buildObjectAreaSearchQuery(
+                query = searchQuery,
+                filter = objectFilter,
+                sort = effectiveObjectSort,
+                hideLocation = hideLocation,
+            )
+        }
+        val displayedObjects by produceState<List<AreaSearchItem>>(
+            initialValue = emptyList(),
+            keys = arrayOf(
+                isObjectMode,
+                objectTick,
+                knownNames,
+                refPos,
+                objectQuery,
+                effectiveObjectSort,
+                hideLocation,
+                nearbyObjects,
+                hasActiveObjectFilter,
+                LocalConfiguration.current.locales.toLanguageTags(),
+                Locale.getDefault(),
+            ),
+        ) {
+            val defaultLocale = Locale.getDefault()
+            value = if (!isObjectMode) {
+                emptyList()
+            } else if (!hasActiveObjectFilter && effectiveObjectSort == RadarObjectSort.DISTANCE) {
+                RadarFilterSortLogic.sortObjectsForRadar(
+                    items = nearbyObjects,
+                    sort = effectiveObjectSort,
+                    selfZ = refPos.z,
+                    hideLocation = hideLocation,
+                    locale = defaultLocale,
+                )
+            } else {
+                withContext(Dispatchers.Default) {
+                    val queried = AreaSearchEngine.search(
+                        scene = host.session.scene,
+                        referencePos = refPos,
+                        query = objectQuery,
+                        nameLookup = { host.session.knownName(it) },
+                    )
+                    RadarFilterSortLogic.sortObjectsForRadar(
+                        items = queried,
+                        sort = effectiveObjectSort,
+                        selfZ = refPos.z,
+                        hideLocation = hideLocation,
+                        locale = defaultLocale,
+                    )
+                }
+            }
+        }
+
+        val radarLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        val radarDefaultLocale = Locale.getDefault()
+        val filteredSortedNearby = remember(
+            nearby,
+            searchQuery,
+            avatarFilter,
+            avatarSort,
+            friendIdSet,
+            refPos,
+            hideNames,
+            hideLocation,
+            radarLocaleTags,
+            radarDefaultLocale,
+            nearbyComplexity,
+            maxAvatarComplexity,
+        ) {
+            RadarFilterSortLogic.filterAndSortAvatars(
+                avatars = nearby,
+                query = searchQuery,
+                filter = avatarFilter,
+                sort = avatarSort,
+                friendIds = friendIdSet,
+                selfX = refPos.x,
+                selfY = refPos.y,
+                selfZ = refPos.z,
+                hideNames = hideNames,
+                hideLocation = hideLocation,
+                locale = radarDefaultLocale,
+                complexityReports = nearbyComplexity,
+                maxAvatarComplexity = maxAvatarComplexity,
+            )
+        }
+
+        val isOrderFrozen = freezeOrder || listHasFocus || listState.isScrollInProgress
+        val displayedNearby = rememberFrozenOrderList(
+            items = filteredSortedNearby,
+            frozen = isOrderFrozen,
+            keySelector = { it.id },
+            resetKey = effectiveAvatarSort,
+        )
+        LaunchedEffect(effectiveAvatarQuery, effectiveAvatarFilter, effectiveAvatarSort) {
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                listState.scrollToItem(0)
+            }
+        }
+        LaunchedEffect(searchQuery, objectFilter, effectiveObjectSort) {
+            if (objectListState.firstVisibleItemIndex > 0 || objectListState.firstVisibleItemScrollOffset > 0) {
+                objectListState.scrollToItem(0)
+            }
+        }
+
+        val selectedAvatar = remember(displayedNearby, selectedAvatarId) {
+            selectedAvatarId?.let { id -> displayedNearby.firstOrNull { it.id == id } }
+        }
+
+        val radarPlot: @Composable (Modifier, Boolean, Dp, Boolean, (@Composable () -> Unit)?) -> Unit =
+            { mod, portraitLayout, portraitScopeSize, chipBelowScope, collapseToggle ->
+                RadarPlotPanel(
+                    host = host,
+                    uiState = uiState,
+                    modifier = mod,
+                    portraitLayout = portraitLayout,
+                    portraitScopeSize = portraitScopeSize,
+                    chipBelowScope = chipBelowScope,
+                    collapseToggle = collapseToggle,
+                    onRadarPlotRecompose = onRadarPlotRecompose,
+                    nearby = nearby,
+                    contactSetState = contactSetState,
+                    avatarMarkColors = avatarMarkColors,
+                    isObjectMode = isObjectMode,
+                    refPos = refPos,
+                    nearbyObjects = nearbyObjects,
+                    mutedIds = mutedIds,
+                    hideNames = hideNames,
+                    hideLocation = hideLocation,
+                    decorativeMotionAllowed = decorativeMotionAllowed,
+                    tapToTeleportMode = tapToTeleportMode,
+                    onTapToTeleportModeChange = { tapToTeleportMode = it },
+                    listState = listState,
+                    objectListState = objectListState,
+                    uiScope = uiScope,
+                    friendIdSet = friendIdSet,
+                    displayedNearby = displayedNearby,
+                    selectedAvatar = selectedAvatar,
+                )
+            }
+
+        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit =
+            { mod, isPortrait, showFilterChips, scrollableHeader ->
+                val filterHeader: @Composable () -> Unit = {
+                    RadarNearbyFilterHeader(
+                        host = host,
+                        uiState = uiState,
+                        isPortrait = isPortrait,
+                        showFilterChips = showFilterChips,
+                        nearby = nearby,
+                        isObjectMode = isObjectMode,
+                        refPos = refPos,
+                        nearbyObjects = nearbyObjects,
+                        isConnected = isConnected,
+                        autoPilot = autoPilot,
+                        hideNames = hideNames,
+                        hideLocation = hideLocation,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        avatarFilter = avatarFilter,
+                        onAvatarFilterChange = { avatarFilter = it },
+                        avatarSort = avatarSort,
+                        onAvatarSortChange = { avatarSort = it },
+                        objectFilter = objectFilter,
+                        onObjectFilterChange = { objectFilter = it },
+                        objectSort = objectSort,
+                        onObjectSortChange = { objectSort = it },
+                        radarAlertsActive = radarAlertsActive,
+                        freezeOrder = freezeOrder,
+                        onFreezeOrderChange = { freezeOrder = it },
+                        effectiveAvatarFilter = effectiveAvatarFilter,
+                        effectiveAvatarSort = effectiveAvatarSort,
+                        effectiveObjectSort = effectiveObjectSort,
+                        hasActiveAvatarFilter = hasActiveAvatarFilter,
+                        hasActiveObjectFilter = hasActiveObjectFilter,
+                        displayedNearby = displayedNearby,
+                        displayedObjects = displayedObjects,
+                        horizontalPadding = if (scrollableHeader) 4.dp else 16.dp,
+                    )
+                }
+                Column(mod) {
+                    if (!scrollableHeader) {
+                        filterHeader()
+                    }
+                    if (isObjectMode) {
+                        RadarObjectListSection(
+                            host = host,
+                            uiState = uiState,
+                            refPos = refPos,
+                            isConnected = isConnected,
+                            activeBeacon = activeBeacon,
+                            canModerateLand = canModerateLand,
+                            hideLocation = hideLocation,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            objectFilter = objectFilter,
+                            onObjectFilterChange = { objectFilter = it },
+                            objectListState = objectListState,
+                            hasActiveObjectFilter = hasActiveObjectFilter,
+                            displayedObjects = displayedObjects,
+                            headerContent = if (scrollableHeader) filterHeader else null,
+                        )
+                    } else {
+                        RadarAvatarListSection(
+                            host = host,
+                            uiState = uiState,
+                            friends = friends,
+                            contactSetState = contactSetState,
+                            avatarMarkColors = avatarMarkColors,
+                            refPos = refPos,
+                            mutedIds = mutedIds,
+                            isConnected = isConnected,
+                            autoPilot = autoPilot,
+                            activeBeacon = activeBeacon,
+                            canModerateLand = canModerateLand,
+                            canModerateParcelAvatars = canModerateParcelAvatars,
+                            canManageEstate = canManageEstate,
+                            hideNames = hideNames,
+                            hideLocation = hideLocation,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            avatarFilter = avatarFilter,
+                            onAvatarFilterChange = { avatarFilter = it },
+                            listState = listState,
+                            friendIdSet = friendIdSet,
+                            hasActiveAvatarFilter = hasActiveAvatarFilter,
+                            displayedNearby = displayedNearby,
+                            selectedAvatar = selectedAvatar,
+                            nearbyComplexity = nearbyComplexity,
+                            avatarOverrides = avatarOverrides,
+                            maxAvatarComplexity = maxAvatarComplexity,
+                            headerContent = if (scrollableHeader) filterHeader else null,
+                        )
+                    }
+                    if (!isObjectMode && conferenceSelectMode) {
+                        ConferenceSelectionActionBar(
+                            selectedCount = selectedConferenceIds.size,
+                            onStart = {
+                                val sid = runCatching {
+                                    host.session.startConferenceSession(selectedConferenceIds)
+                                }.getOrNull()
+                                if (sid != null) {
+                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                    conferenceSelectMode = false
+                                    selectedConferenceIds = emptySet()
+                                    host.conferenceTarget.value = sid to title
+                                }
+                            },
+                            onCancel = {
+                                conferenceSelectMode = false
+                                selectedConferenceIds = emptySet()
+                            },
+                            barTestTag = "radar_conference_action_bar",
+                            buttonTestTag = "radar_conference_start_btn",
+                        )
+                    }
+                }
+            }
+
+        val windowLayoutClass = LocalWindowLayoutClass.current
+        val splitSelection = LocalNonWorldSplitSelection.current
+        Column(Modifier.fillMaxSize()) {
+            if (showSubViewFilterBar) {
+                PeopleSubScreenFilterStrip(
+                    host = host,
+                    screenKey = ScreenSubViewRegistry.SCREEN_RADAR,
+                )
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val availW = maxWidth
+                val availH = maxHeight
+                val useTwoPaneRadar = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)
+                val isCompactHeight = availH < 460.dp || (currentEffectiveFontScale() >= 1.5f && availH < 680.dp)
+                var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
+                val radarTitle = stringResource(R.string.tab_radar)
+                val toggleStateDesc = stringResource(
+                    if (portraitPlotExpanded) R.string.settings_panel_state_expanded else R.string.settings_panel_state_collapsed,
+                )
+                val scopeSize = minOf(availW * 0.32f, availH * 0.22f, 112.dp).coerceAtLeast(72.dp)
+                val chipBelowScope = availW < 280.dp
+                MovableTwoPaneLayout(
+                    primaryContent = { paneMod ->
+                        if (useTwoPaneRadar) {
+                            radarPlot(paneMod, false, 120.dp, false, null)
+                        } else {
+                            radarPlot(paneMod, true, scopeSize, chipBelowScope) {
+                                ThemedIconButton(
+                                    onClick = { portraitPlotExpanded = false },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { stateDescription = toggleStateDesc }
+                                        .testTag("radar_portrait_plot_toggle"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.ExpandLess,
+                                        contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    secondaryContent = { paneMod ->
+                        if (useTwoPaneRadar) {
+                            nearbyList(paneMod, false, true, availH < 460.dp)
+                        } else {
+                            nearbyList(paneMod, true, availH >= 240.dp, isCompactHeight)
+                        }
+                    },
+                ) { movableRadarPlot, movableNearbyList ->
+                    if (useTwoPaneRadar) {
+                        Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
+                            val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
+                            movableRadarPlot(Modifier.width(plotPaneWidth).fillMaxHeight())
+                            ThemedVerticalDivider()
+                            movableNearbyList(Modifier.weight(1f).fillMaxHeight())
+                        }
+                    } else {
+                        val showPortraitPlot = portraitPlotExpanded
+                        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (showPortraitPlot) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("radar_portrait_plot_container"),
+                                    contentAlignment = Alignment.TopCenter,
+                                ) {
+                                    movableRadarPlot(Modifier.fillMaxWidth())
+                                }
+                            } else if (availH >= 260.dp) {
+                                val collapsedSelfPos = remember(refPos) { floatArrayOf(refPos.x, refPos.y, refPos.z) }
+                                val collapsedNearestAvatar = remember(nearby, collapsedSelfPos) {
+                                    RadarAccessibility.findNearestAvatar(nearby, collapsedSelfPos)
+                                }
+                                val collapsedNearestObject = remember(nearbyObjects) {
+                                    RadarAccessibility.findNearestObject(nearbyObjects)
+                                }
+                                val collapsedNearestDistMeters: Float? = if (isObjectMode) {
+                                    collapsedNearestObject?.distanceMeters
+                                } else {
+                                    collapsedNearestAvatar?.let { av ->
+                                        av.distance?.takeIf { it.isFinite() && it >= 0.0 }?.toFloat()
+                                            ?: hypot((av.x - refPos.x).toDouble(), (av.y - refPos.y).toDouble()).toFloat()
+                                    }
+                                }
+                                val collapsedNearestBandLabel = collapsedNearestDistMeters?.let { dist ->
+                                    when (RadarAccessibility.classifyDistanceBand(dist)) {
+                                        RadarDistanceBand.WHISPER -> stringResource(R.string.radar_band_whisper)
+                                        RadarDistanceBand.CHAT -> stringResource(R.string.radar_band_chat)
+                                        RadarDistanceBand.SHOUT -> stringResource(R.string.radar_band_shout)
+                                        RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
+                                    }
+                                }
+                                val collapsedNearestMeters = collapsedNearestDistMeters?.let {
+                                    RadarAccessibility.saturatingRoundedMeters(it)
+                                }
+                                val collapsedNearestReadoutText = if (collapsedNearestMeters != null && collapsedNearestBandLabel != null) {
+                                    stringResource(
+                                        R.string.radar_nearest_readout,
+                                        collapsedNearestMeters,
+                                        collapsedNearestBandLabel,
+                                    )
+                                } else {
+                                    stringResource(R.string.radar_nearest_none)
+                                }
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.TILE,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp)
+                                        .testTag("radar_portrait_collapsed_bar"),
+                                    shape = MaterialTheme.shapes.small,
+                                    containerColor = cs.surfaceContainer,
+                                    borderColor = cs.outlineVariant,
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = "$radarTitle · $collapsedNearestReadoutText",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("radar_nearest_readout"),
+                                        )
+                                        ThemedIconButton(
+                                            onClick = { portraitPlotExpanded = true },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .semantics { stateDescription = toggleStateDesc }
+                                                .testTag("radar_portrait_plot_toggle"),
+                                        ) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Nav.ExpandMore,
+                                                contentDescription = stringResource(R.string.settings_panel_expand_cd, radarTitle),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            movableNearbyList(Modifier.weight(1f).fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showAlertsSheet) {
+            RadarPresenceAlertsBottomSheet(
+                chatRangeEnabled = radarAlertChatRange,
+                onChatRangeChange = host::setRadarAlertChatRange,
+                drawDistanceEnabled = radarAlertDrawDistance,
+                onDrawDistanceChange = host::setRadarAlertDrawDistance,
+                regionEnabled = radarAlertRegion,
+                onRegionChange = host::setRadarAlertRegion,
+                localChatEnabled = radarAlertLocalChat,
+                onLocalChatChange = host::setRadarAlertLocalChat,
+                toastEnabled = radarAlertToast,
+                onToastChange = host::setRadarAlertToast,
+                soundEnabled = radarAlertSound,
+                onSoundChange = host::setRadarAlertSound,
+                backgroundEnabled = notifyRadarAlerts,
+                onBackgroundChange = host::setNotifyRadarAlerts,
+                onDismiss = { showAlertsSheet = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RadarNearbyFilterHeader(
+    host: ViewerHost,
+    uiState: RadarUiState,
+    isPortrait: Boolean,
+    showFilterChips: Boolean = true,
+    nearby: List<NearbyAvatar>,
+    isObjectMode: Boolean,
+    refPos: Vec3,
+    nearbyObjects: List<AreaSearchItem>,
+    isConnected: Boolean,
+    autoPilot: AutoPilotState,
+    hideNames: Boolean,
+    hideLocation: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    avatarFilter: RadarAvatarFilter,
+    onAvatarFilterChange: (RadarAvatarFilter) -> Unit,
+    avatarSort: RadarAvatarSort,
+    onAvatarSortChange: (RadarAvatarSort) -> Unit,
+    objectFilter: RadarObjectFilter,
+    onObjectFilterChange: (RadarObjectFilter) -> Unit,
+    objectSort: RadarObjectSort,
+    onObjectSortChange: (RadarObjectSort) -> Unit,
+    radarAlertsActive: Boolean,
+    freezeOrder: Boolean,
+    onFreezeOrderChange: (Boolean) -> Unit,
+    effectiveAvatarFilter: RadarAvatarFilter,
+    effectiveAvatarSort: RadarAvatarSort,
+    effectiveObjectSort: RadarObjectSort,
+    hasActiveAvatarFilter: Boolean,
+    hasActiveObjectFilter: Boolean,
+    displayedNearby: List<NearbyAvatar>,
+    displayedObjects: List<AreaSearchItem>,
+    horizontalPadding: Dp = 16.dp,
+) {
+    with(uiState) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(
+                modifier = Modifier.padding(
+                    horizontal = (horizontalPadding - LocalLinkpointDensity.current.microSpacing).coerceAtLeast(0.dp),
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                ),
+                testTag = "people_radar_reconnecting_banner",
+            )
+        }
+        val autoPilotStoppedMessage =
+            stringResource(R.string.world_chat_status_autopilot_stopped)
+        AutoPilotStatusBanner(
+            autoPilot = autoPilot,
+            onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
+        )
+
+        val inChatCount = if (isObjectMode) {
+            displayedObjects.count { RadarAccessibility.isInChatRange(it.distanceMeters) }
+        } else {
+            displayedNearby.count {
+                RadarAccessibility.isInChatRange(
+                    RadarFilterSortLogic.avatarDistanceMeters(it, refPos.x, refPos.y),
+                )
+            }
+        }
+        val totalObjectCount = maxOf(nearbyObjects.size, displayedObjects.size)
+        val censusText = if (isObjectMode) {
+            if (hasActiveObjectFilter) {
+                pluralStringResource(
+                    R.plurals.radar_object_census_filtered,
+                    totalObjectCount,
+                    displayedObjects.size,
+                    totalObjectCount,
+                    inChatCount,
+                )
+            } else {
+                pluralStringResource(R.plurals.radar_object_census, displayedObjects.size, displayedObjects.size, inChatCount)
+            }
+        } else {
+            if (hasActiveAvatarFilter) {
+                pluralStringResource(
+                    R.plurals.radar_avatar_census_filtered,
+                    nearby.size,
+                    displayedNearby.size,
+                    nearby.size,
+                    inChatCount,
+                )
+            } else {
+                pluralStringResource(R.plurals.radar_avatar_census, displayedNearby.size, displayedNearby.size, inChatCount)
+            }
+        }
+        val headerDensity = LocalLinkpointLook.current.densityTokens
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding, vertical = if (isPortrait) 2.dp else LocalLinkpointDensity.current.microSpacing),
+            verticalArrangement = Arrangement.spacedBy(
+                if (isPortrait) headerDensity.microSpacing else headerDensity.listSpacing,
+            ),
+        ) {
+            Text(
+                text = censusText,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.testTag("radar_census_header"),
+            )
+            val searchEnabled = isObjectMode || !hideNames
+            val searchPlaceholder = when {
+                isObjectMode -> stringResource(R.string.radar_search_objects_placeholder)
+                hideNames -> stringResource(R.string.radar_search_avatars_hidden_placeholder)
+                else -> stringResource(R.string.radar_search_avatars_placeholder)
+            }
+            ThemedTextField(
+                value = if (searchEnabled) searchQuery else "",
+                onValueChange = { if (searchEnabled) onSearchQueryChange(it) },
+                enabled = searchEnabled,
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        text = searchPlaceholder,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Search,
+                        contentDescription = null,
+                    )
+                },
+                trailingIcon = {
+                    if (searchEnabled && searchQuery.isNotEmpty()) {
+                        ThemedIconButton(
+                            onClick = { onSearchQueryChange("") },
+                            modifier = Modifier.testTag("radar_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.ClearInput,
+                                contentDescription = stringResource(R.string.radar_search_clear_cd),
+                            )
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("radar_search_input"),
+            )
+            val chipItems: List<@Composable () -> Unit> = if (isObjectMode) {
+                val activeObjectSortLabel = when (effectiveObjectSort) {
+                    RadarObjectSort.DISTANCE -> stringResource(R.string.radar_sort_distance)
+                    RadarObjectSort.NAME -> stringResource(R.string.radar_sort_name)
+                    RadarObjectSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
+                }
+                listOf(
+                    {
+                        ThemedChip(
+                            selected = objectFilter == RadarObjectFilter.ALL,
+                            onClick = { onObjectFilterChange(RadarObjectFilter.ALL) },
+                            label = { Text(stringResource(R.string.radar_filter_all)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_object_filter_all"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            selected = objectFilter == RadarObjectFilter.CHAT_RANGE,
+                            onClick = { onObjectFilterChange(RadarObjectFilter.CHAT_RANGE) },
+                            label = { Text(stringResource(R.string.radar_filter_chat_range)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_object_filter_chat"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            selected = objectFilter == RadarObjectFilter.SCRIPTED,
+                            onClick = { onObjectFilterChange(RadarObjectFilter.SCRIPTED) },
+                            label = { Text(stringResource(R.string.radar_filter_scripted)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_object_filter_scripted"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            selected = objectFilter == RadarObjectFilter.LIGHTS,
+                            onClick = { onObjectFilterChange(RadarObjectFilter.LIGHTS) },
+                            label = { Text(stringResource(R.string.radar_filter_lights)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_object_filter_lights"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            selected = objectFilter == RadarObjectFilter.ATTACHMENTS,
+                            onClick = { onObjectFilterChange(RadarObjectFilter.ATTACHMENTS) },
+                            label = { Text(stringResource(R.string.radar_filter_attachments)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_object_filter_attachments"),
+                        )
+                    },
+                    {
+                        Box {
+                            ThemedChip(
+                                onClick = { sortMenuExpanded = true },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                                        contentDescription = null,
+                                    )
+                                },
+                                label = {
+                                    Text(stringResource(R.string.radar_sort_chip_label, activeObjectSortLabel))
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_sort_chip"),
+                            )
+                            ThemedDropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false },
+                            ) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_distance)) },
+                                    selected = effectiveObjectSort == RadarObjectSort.DISTANCE,
+                                    trailingIcon = if (effectiveObjectSort == RadarObjectSort.DISTANCE) {
+                                        { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        onObjectSortChange(RadarObjectSort.DISTANCE)
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_distance"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_name)) },
+                                    selected = effectiveObjectSort == RadarObjectSort.NAME,
+                                    trailingIcon = if (effectiveObjectSort == RadarObjectSort.NAME) {
+                                        { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        onObjectSortChange(RadarObjectSort.NAME)
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_name"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_altitude)) },
+                                    selected = effectiveObjectSort == RadarObjectSort.ALTITUDE,
+                                    enabled = !hideLocation,
+                                    trailingIcon = if (effectiveObjectSort == RadarObjectSort.ALTITUDE) {
+                                        { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        onObjectSortChange(RadarObjectSort.ALTITUDE)
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_altitude"),
+                                )
+                            }
+                        }
+                    },
+                )
+            } else {
+                val activeAvatarSortLabel = when (effectiveAvatarSort) {
+                    RadarAvatarSort.DISTANCE -> stringResource(R.string.radar_sort_distance)
+                    RadarAvatarSort.NAME -> stringResource(R.string.radar_sort_name)
+                    RadarAvatarSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
+                    RadarAvatarSort.FRIENDS_FIRST -> stringResource(R.string.radar_sort_friends_first)
+                    RadarAvatarSort.COMPLEXITY -> stringResource(R.string.radar_sort_complexity)
+                }
+                listOf(
+                    {
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.ALL,
+                            onClick = { onAvatarFilterChange(RadarAvatarFilter.ALL) },
+                            label = { Text(stringResource(R.string.radar_filter_all)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_all"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.CHAT_RANGE,
+                            onClick = { onAvatarFilterChange(RadarAvatarFilter.CHAT_RANGE) },
+                            label = { Text(stringResource(R.string.radar_filter_chat_range)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_chat"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.FRIENDS,
+                            onClick = { onAvatarFilterChange(RadarAvatarFilter.FRIENDS) },
+                            label = { Text(stringResource(R.string.radar_filter_friends)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_friends"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.SAME_ALTITUDE,
+                            enabled = !hideLocation,
+                            onClick = { onAvatarFilterChange(RadarAvatarFilter.SAME_ALTITUDE) },
+                            label = { Text(stringResource(R.string.radar_filter_same_altitude)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_same_altitude"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.HEAVY,
+                            onClick = { onAvatarFilterChange(RadarAvatarFilter.HEAVY) },
+                            label = { Text(stringResource(R.string.radar_filter_heavy)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_heavy"),
+                        )
+                    },
+                    {
+                        RadarAvatarSortDropdown(
+                            effectiveAvatarSort = effectiveAvatarSort,
+                            activeAvatarSortLabel = activeAvatarSortLabel,
+                            sortMenuExpanded = sortMenuExpanded,
+                            hideNames = hideNames,
+                            hideLocation = hideLocation,
+                            onSortMenuExpandedChange = { sortMenuExpanded = it },
+                            onAvatarSortChange = onAvatarSortChange,
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            label = stringResource(R.string.radar_alerts_chip_label),
+                            icon = LinkpointIcons.Comms.Notifications,
+                            checked = radarAlertsActive,
+                            onClick = { showAlertsSheet = true },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_alerts_chip"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            label = stringResource(
+                                if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
+                            ),
+                            icon = LinkpointIcons.Avatar.NearbyGroup,
+                            checked = conferenceSelectMode,
+                            onClick = {
+                                conferenceSelectMode = !conferenceSelectMode
+                                selectedConferenceIds = emptySet()
+                                if (conferenceSelectMode) {
+                                    selectedAvatarId = null
+                                    moderationAvatarId = null
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_conference_select_toggle"),
+                        )
+                    },
+                    {
+                        ThemedChip(
+                            selected = freezeOrder,
+                            onClick = { onFreezeOrderChange(!freezeOrder) },
+                            label = { Text(stringResource(R.string.social_radar_freeze_order)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_toggle_freeze_order"),
+                        )
+                    },
+                )
+            }
+            if (showFilterChips) {
+                if (isPortrait) {
+                    LazyRow(
+                        state = remember { LazyListState() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radar_filter_chip_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(chipItems.size) { index ->
+                            chipItems[index]()
+                        }
+                    }
+                } else {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 4.dp,
+                    ) {
+                        chipItems.forEach { it() }
+                    }
+                }
+            }
+        }
+    }
+}

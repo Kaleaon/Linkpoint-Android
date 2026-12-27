@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 
 sealed class SlashCommandDispatchResult {
     abstract val clearInput: Boolean
@@ -23,5 +21,3 @@ sealed class SlashCommandDispatchResult {
         override val clearInput: Boolean = false,
     ) : SlashCommandDispatchResult()
 }
-
-val COMPACT_CHAT_BAR_MIN_INPUT_WIDTH: Dp = 160.dp

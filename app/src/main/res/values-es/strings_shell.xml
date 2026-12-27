@@ -1792,6 +1792,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_not_saved_disclosure">Las contraseñas solo se envían al servicio de inicio de sesión de la red y no se guardan en este dispositivo.</string>
     <string name="shell_login_password_optional">Contraseña (opcional)</string>
     <string name="shell_login_password_saved_disclosure">Las contraseñas guardadas y los hashes MFA se cifran en reposo en Android Keystore y solo se envían a la red seleccionada.</string>
+    <string name="shell_login_proxy">Proxy</string>
     <string name="shell_login_qr_destination_set">Destino establecido: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Inicia sesión para abrir la invitación de grupo escaneada.</string>
     <string name="shell_login_qr_mcp_hint">Los códigos QR de MCP los escanea tu cliente de IA externo.</string>
@@ -2168,6 +2169,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Deshacer</string>
     <string name="shell_update_available_body">Usted está en v%1$s. Las nuevas descargas de construcción de las versiones de GitHub del proyecto e instala sobre éste: sus ajustes se mantienen.</string>
     <string name="shell_update_available_title">Actualización disponible</string>
+    <string name="shell_update_cancel_download">Cancelar descarga</string>
     <string name="shell_update_check_for_updates">Comprobación de actualizaciones</string>
     <string name="shell_update_checking">Comprobando actualizaciones…</string>
     <string name="shell_update_dismiss">Sueldo</string>
@@ -2209,7 +2211,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Configuración abierta</string>
     <string name="shell_update_permission_body">La actualización se descarga, pero Android necesita su OK antes de que Linkpoint pueda instalarlo. Abra Ajustes, encienda \"Permitir de esta fuente\" para Linkpoint, luego vuelva aquí y toque Install.</string>
     <string name="shell_update_permission_title">Permitir Linkpoint para instalar actualizaciones</string>
-    <string name="shell_update_please_wait">Por favor, espere.</string>
     <string name="shell_update_ready_body">La actualización terminó de descargarse y pasó la verificación. Toca Instalar para abrir el instalador de Android.</string>
     <string name="shell_update_ready_title">Actualización lista</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s está listo para instalar.</string>
@@ -2265,7 +2266,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sentándose en «%1$s»</string>
     <string name="split_detail_object_sit_failed">No se pudo sentar en «%1$s»</string>
     <string name="split_detail_object_take_failed">No se pudo tomar «%1$s»</string>
+    <string name="split_detail_object_take_requested_notice">Se solicitó tomar \"%1$s\" al inventario</string>
     <string name="split_detail_object_taken_notice">Tomado «%1$s» al inventario</string>
+    <string name="split_detail_object_task_inventory_empty">No hay contenido en este objeto.</string>
+    <string name="split_detail_object_task_inventory_loading">Cargando contenido del objeto…</string>
+    <string name="split_detail_object_task_inventory_refresh">Actualizar</string>
+    <string name="split_detail_object_task_inventory_title">Inventario del objeto</string>
     <string name="split_detail_object_touch_failed">No se pudo tocar «%1$s»</string>
     <string name="split_detail_object_touched_notice">Tocado «%1$s»</string>
     <string name="split_detail_object_unmute_failed">No se pudo dejar de silenciar «%1$s»</string>
@@ -2288,6 +2294,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amigos</string>
+    <string name="tab_groups">Grupos</string>
     <string name="tab_inventory">Inventario</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Mapa</string>

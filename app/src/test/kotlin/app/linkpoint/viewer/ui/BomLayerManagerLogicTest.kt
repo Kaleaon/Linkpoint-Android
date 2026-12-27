@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -478,18 +479,17 @@ class BomLayerManagerLogicTest {
             assertNull("Found raw Material control '${match?.value}' in $relPath", match)
         }
 
-        val tabSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt").readText()
+        val tabSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(tabSrc.contains("bom_open_wardrobe_button"))
         assertTrue(tabSrc.contains("bom_rebake_button"))
         assertTrue(tabSrc.contains("bom_channel_"))
 
-        val cardSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BomLayerCards.kt").readText()
+        val cardSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(cardSrc.contains("bom_layer_up_"))
         assertTrue(cardSrc.contains("bom_layer_down_"))
         assertTrue(cardSrc.contains("bom_layer_remove_"))
 
-        val outfitsSrc = listOf("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt", "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-            .joinToString("\n") { resolveAppFile(it).readText() }
+        val outfitsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(outfitsSrc.contains("outfits_tab_layers"))
         assertTrue(outfitsSrc.contains("BomLayerManagerTab"))
     }

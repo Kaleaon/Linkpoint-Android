@@ -16,17 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,14 +61,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
-import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -82,7 +77,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
@@ -310,6 +304,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
             inSplitCockpitPane = inSplitCockpitPane,
         )
         val cs = MaterialTheme.colorScheme
+        val recentListState = rememberLazyListState()
 
         val listContent: @Composable (Modifier) -> Unit = { listMod ->
             Column(listMod) {
@@ -361,6 +356,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                     }
                 } else {
                     LazyColumn(
+                        state = recentListState,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -402,77 +398,55 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
             }
         }
 
-        if (isExpanded) {
-            val activePerson = selectedPerson
-            if (activePerson != null) {
-                Row(Modifier.fillMaxSize()) {
-                    listContent(Modifier.weight(1f).fillMaxHeight())
-                    Box(
-                        modifier = Modifier
-                            .weight(0.95f)
-                            .fillMaxHeight()
-                            .padding(LocalLinkpointDensity.current.listSpacing),
-                    ) {
-                        RecentPersonDetailPanel(
-                            host = host,
-                            person = activePerson,
-                            rawName = RecentPeopleFilterSortLogic.resolveRawName(activePerson, knownNames),
-                            contactSetState = contactSetState,
-                            isFriend = activePerson.id in friendIds,
-                            isNearby = activePerson.id in nearbyIds,
-                            isBlocked = activePerson.id in mutedIds,
-                            isSavedContact = activePerson.id.toString() in savedContactIds,
-                            isConnected = isConnected,
-                            nowMs = nowMs,
-                            onClose = { selectedPersonId = null },
-                            onOpenProfile = { id, name -> host.openProfile(id, name) },
-                        )
-                    }
-                }
-            } else {
-                ResponsiveScreenContainer(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: listContent applies densityTokens screen padding
-                ) {
-                    listContent(Modifier.fillMaxSize())
-                }
-            }
-        } else {
-            listContent(Modifier.fillMaxSize())
-            selectedPerson?.let { activePerson ->
-                val rawName = RecentPeopleFilterSortLogic.resolveRawName(activePerson, knownNames)
-                val paneTitle = ContactSets.resolve(
-                    state = contactSetState,
-                    residentId = activePerson.id,
-                    isBlocked = activePerson.id in mutedIds,
-                ).displayName(rawName)
-                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                ThemedBottomSheet(
-                    onDismissRequest = { selectedPersonId = null },
-                    paneTitleText = paneTitle,
-                    sheetState = sheetState,
-                    delegateHeaderFocus = true,
-                    compactHeightScrollAdaptive = false,
-                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                ) {
+        val activePerson = selectedPerson
+        val detailSheetTitle = activePerson?.let { person ->
+            val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
+            ContactSets.resolve(
+                state = contactSetState,
+                residentId = person.id,
+                isBlocked = person.id in mutedIds,
+            ).displayName(rawName)
+        }.orEmpty()
+        val density = LocalLinkpointDensity.current
+        MovableListDetailContainer(
+            useTwoPane = isExpanded,
+            showDetail = activePerson != null,
+            onDismissDetail = { selectedPersonId = null },
+            detailSheetTitle = detailSheetTitle,
+            primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight() },
+            detailTwoPaneModifier = {
+                Modifier
+                    .weight(0.95f)
+                    .fillMaxHeight()
+                    .padding(density.listSpacing)
+            },
+            detailSheetContentModifier = Modifier.padding(
+                horizontal = density.screenPadding,
+                vertical = density.menuItemVerticalPadding,
+            ),
+            showVerticalDivider = false,
+            wrapExpandedEmptyListInResponsiveContainer = true,
+            primaryContent = listContent,
+            detailContent = { detailMod ->
+                selectedPerson?.let { person ->
                     RecentPersonDetailPanel(
                         host = host,
-                        person = activePerson,
-                        rawName = rawName,
+                        person = person,
+                        rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames),
                         contactSetState = contactSetState,
-                        isFriend = activePerson.id in friendIds,
-                        isNearby = activePerson.id in nearbyIds,
-                        isBlocked = activePerson.id in mutedIds,
-                        isSavedContact = activePerson.id.toString() in savedContactIds,
+                        isFriend = person.id in friendIds,
+                        isNearby = person.id in nearbyIds,
+                        isBlocked = person.id in mutedIds,
+                        isSavedContact = person.id.toString() in savedContactIds,
                         isConnected = isConnected,
                         nowMs = nowMs,
                         onClose = { selectedPersonId = null },
                         onOpenProfile = { id, name -> host.openProfile(id, name) },
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        modifier = detailMod,
                     )
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -558,7 +532,7 @@ private fun RecentPeopleControlsHeader(
                         ) {
                             Text(stringResource(R.string.social_recent_sort_label, activeSortName))
                             Icon(
-                                imageVector = Icons.Filled.ArrowDropDown,
+                                imageVector = LinkpointIcons.Nav.ArrowDropDown,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -861,7 +835,7 @@ private fun RecentPersonDetailPanel(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val messageLabel = stringResource(R.string.social_people_message)
-                ThemedHudChip(
+                ThemedChip(
                     label = messageLabel,
                     icon = LinkpointIcons.Comms.ChatThread,
                     active = true,
@@ -878,7 +852,7 @@ private fun RecentPersonDetailPanel(
                     modifier = Modifier.testTagForPersonId("recent_detail_im", person.id),
                 )
                 val profileLabel = stringResource(R.string.social_people_profile)
-                ThemedHudChip(
+                ThemedChip(
                     label = profileLabel,
                     icon = LinkpointIcons.Avatar.Profile,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -891,7 +865,7 @@ private fun RecentPersonDetailPanel(
                 )
                 if (!isFriend && person.id != host.session.selfId) {
                     val addFriendLabel = stringResource(R.string.social_profile_extras_add_friend)
-                    ThemedHudChip(
+                    ThemedChip(
                         label = addFriendLabel,
                         icon = LinkpointIcons.Avatar.AddFriend,
                         enabled = isConnected,
@@ -909,7 +883,7 @@ private fun RecentPersonDetailPanel(
                     )
                 }
                 val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
-                ThemedHudChip(
+                ThemedChip(
                     label = offerTpLabel,
                     icon = LinkpointIcons.World.LocationPlace,
                     enabled = isConnected && person.id != host.session.selfId,
@@ -931,9 +905,9 @@ private fun RecentPersonDetailPanel(
                 val saveContactLabel = stringResource(
                     if (isSavedContact) R.string.social_people_saved_contact else R.string.social_people_save_contact,
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = saveContactLabel,
-                    icon = Icons.Filled.BookmarkAdd,
+                    icon = LinkpointIcons.World.BookmarkAdd,
                     enabled = !isSavedContact && !rawName.isNullOrBlank(),
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         saveContactLabel,
@@ -941,7 +915,7 @@ private fun RecentPersonDetailPanel(
                         "resident",
                     ),
                     onClick = {
-                        val name = rawName ?: return@ThemedHudChip
+                        val name = rawName ?: return@ThemedChip
                         val now = System.currentTimeMillis()
                         host.saveContact(Contact(person.id.toString(), name, savedAt = now, updatedAt = now))
                     },
@@ -950,7 +924,7 @@ private fun RecentPersonDetailPanel(
                 val blockLabel = stringResource(
                     if (isBlocked) R.string.chat_action_unblock else R.string.chat_action_block,
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = blockLabel,
                     icon = LinkpointIcons.Action.BlockBan,
                     accent = if (isBlocked) cs.primary else cs.error,
@@ -974,7 +948,7 @@ private fun RecentPersonDetailPanel(
                     modifier = Modifier.testTagForPersonId("recent_detail_block", person.id),
                 )
                 val reportLabel = stringResource(R.string.report_abuse_title)
-                ThemedHudChip(
+                ThemedChip(
                     label = reportLabel,
                     icon = LinkpointIcons.Status.ReportAbuse,
                     accent = cs.error,

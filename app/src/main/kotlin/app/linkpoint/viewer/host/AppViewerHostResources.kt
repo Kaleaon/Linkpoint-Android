@@ -1194,6 +1194,22 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.WORLD_INSPECTOR_STATUS_DERENDERED -> R.string.world_inspector_status_derendered
         ViewerHostStringKey.WORLD_INSPECTOR_STATUS_NO_SCRIPTS -> R.string.world_inspector_status_no_scripts
         ViewerHostStringKey.WORLD_SHARED_MEDIA_ERROR_TOUCH_RLVA_UNKNOWN_DISTANCE -> R.string.world_shared_media_error_touch_rlva_unknown_distance
+        ViewerHostStringKey.MORE_PROFILE_LABEL -> R.string.more_profile_label
+        ViewerHostStringKey.NOTIFICATION_EXTERNAL_WEB_LINK -> R.string.notification_external_web_link
+        ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE -> R.string.social_teleport_default_offer_message
+        ViewerHostStringKey.WORLD_SOUND_RADAR_UNKNOWN_SPEAKER -> R.string.world_sound_radar_unknown_speaker
+        ViewerHostStringKey.CORE_NOTICE_RLVA_TOUCH_RESTRICTED -> R.string.core_notice_rlva_touch_restricted
+        ViewerHostStringKey.TAB_GROUPS -> R.string.tab_groups
+        ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_MOVED -> R.string.hud_layout_edit_2d_nudge_moved
+        ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_LEFT -> R.string.hud_layout_edit_2d_nudge_blocked_left
+        ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_RIGHT -> R.string.hud_layout_edit_2d_nudge_blocked_right
+        ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_UP -> R.string.hud_layout_edit_2d_nudge_blocked_up
+        ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_DOWN -> R.string.hud_layout_edit_2d_nudge_blocked_down
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE -> R.string.world_build_studio_status_object_uuid_unavailable
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL -> R.string.world_build_studio_swatch_object_face_label
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL -> R.string.world_build_studio_swatch_default_face_label
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS -> R.string.world_build_studio_swatch_sampled_status
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED -> R.string.world_build_studio_swatch_tray_full_pinned
     }
 
     @PluralsRes

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureData
@@ -53,7 +54,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -67,61 +67,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class FilamentSharedCoreTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../app", relPath), File("world", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldModeBanners.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            "Materials.kt" -> listOf(
-                file,
-                File(file.parentFile, "MaterialBindingLogic.kt"),
-                File(file.parentFile, "MaterialLightingAndFog.kt"),
-                File(file.parentFile, "MaterialLifecycleLogic.kt"),
-                File(file.parentFile, "MaterialsFaceInstances.kt"),
-                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun nativeBufferPoolBucketsAndReusesPowerOfTwoSlabs() {
@@ -838,10 +784,10 @@ class FilamentSharedCoreTest {
 
     @Test
     fun avatarRendererAndGlesSharePoseCoordinatorPoserWiringAndJellyDollGuard() {
-        val sharedCoordinator = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedAvatarPoseCoordinator.kt")
-        val avatarRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/AvatarRenderer.kt")
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val sharedCoordinator = loadPackage("world", "app.linkpoint.viewer.world.shared")
+        val avatarRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         assertFalse("SharedAvatarPoseCoordinator must stay free of Filament imports", sharedCoordinator.contains("com.google.android.filament"))
         assertFalse("SharedAvatarPoseCoordinator must stay free of OpenGL ES imports", sharedCoordinator.contains("android.opengl"))
@@ -872,12 +818,12 @@ class FilamentSharedCoreTest {
 
     @Test
     fun filamentAndGlesEnginesShareUnifiedCoreWarmupAndFallbackUi() {
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val geometry = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Geometry.kt")
-        val materials = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val geometry = loadPackage("world", "app.linkpoint.viewer.world")
+        val materials = loadPackage("world", "app.linkpoint.viewer.world")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("WorldRenderer must use SharedSceneCuller", worldRenderer.contains("SharedSceneCuller.collectCandidates("))
         assertTrue("WorldRenderer must use LocalLightBudgeter", worldRenderer.contains("LocalLightBudgeter.selectTopLightsInto("))
@@ -1104,7 +1050,7 @@ class FilamentSharedCoreTest {
 
     @Test
     fun glesWorldRendererInvalidatesRetainedDrawCacheOnBomHiddenSlotChanges() {
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(
             "GlesWorldRenderer must invalidate retainedDrawCache when refreshHiddenClassicSlots reports changes",
             glesRenderer.contains("avatarTracker.refreshHiddenClassicSlots(") &&
@@ -1230,7 +1176,7 @@ class FilamentSharedCoreTest {
 
     @Test
     fun worldRendererTracksMaterialCompletionsAndFlexiOwnerAvatarIds() {
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer must track lastMaterialCompletionVersion in doFrame and reset it in destroy",
             worldRenderer.contains("internal var lastMaterialCompletionVersion = -1L") &&
@@ -1819,8 +1765,8 @@ class FilamentSharedCoreTest {
 
     @Test
     fun hudMaterialsAreIsolatedFromWorldLightingAndWaterFog() {
-        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
 
         // Materials.face accepts hud flag, forces fullbright, initializes neutral lighting, and disables blend water fog.
         val faceBody = materialsSrc.substringAfter("fun Materials.faceImpl(").substringBefore("internal fun Materials.faceLitBlendImpl(")
@@ -1840,7 +1786,33 @@ class FilamentSharedCoreTest {
         assertTrue("Materials.relight must skip key.hud entries", relightBody.contains("if (!key.hud) applyLight(mi, l)"))
 
         val refogBody = materialsSrc.substringAfter("fun Materials.refogImpl(l: Lighting)").substringBefore("internal fun Materials.reaerialFogImpl(")
-        assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (!key.hud) applyFogParams(mi, l)"))
+        for (snippet in listOf(
+            "UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(",
+            "isHud = { it.hud }",
+            "applyWaterFog = { applyFogParams(it, l) }",
+        )) {
+            assertTrue("Materials.refog must delegate HUD water-fog filtering ($snippet)", refogBody.contains(snippet))
+        }
+        val waterFogTargets = mutableListOf<String>()
+        val activeUnlit = linkedMapOf(
+            true to "hud-face",
+            false to "world-face",
+        )
+        UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
+            activeUnlitEntries = activeUnlit.entries,
+            isHud = { it },
+            retiredUnlitInstances = emptyList(),
+            staticBatchUnlitInstances = emptyList(),
+            unlitTerrainInstance = null,
+            particleInstances = emptyList(),
+            isAlive = { true },
+            applyWaterFog = { waterFogTargets.add(it) },
+        )
+        assertEquals(
+            "broadcastWaterFogToUnlitAndParticles must skip HUD entries and fog non-HUD entries",
+            listOf("world-face"),
+            waterFogTargets,
+        )
 
         // Materials.retireFromCache must still add HUD instances to retiredInstances for reclamation,
         // while excluding them from retiredUnlitInstances and retiredUnlitBlendInstances.

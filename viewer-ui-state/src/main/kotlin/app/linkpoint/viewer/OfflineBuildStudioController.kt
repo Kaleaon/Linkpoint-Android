@@ -87,6 +87,7 @@ class OfflineBuildStudioController(
     val retainedAssetsVersion: StateFlow<Int> = _retainedAssetsVersion.asStateFlow()
 
     private val ioMutex = Mutex()
+    private val sessionId: String = UUID.randomUUID().toString()
     private val dirty = AtomicBoolean(false)
     private val userEditedBeforeInit = AtomicBoolean(false)
     private val initialized = AtomicBoolean(false)
@@ -118,9 +119,8 @@ class OfflineBuildStudioController(
     init {
         state.setOnSceneMutatedListener {
             userEditedBeforeInit.set(true)
-            dirty.set(true)
+            setDirtyAndPublish(true)
             enqueueEditJournalDeltas()
-            _persistenceState.update { it.copy(hasUnsavedChanges = true) }
             scheduleDebouncedAutosave()
         }
     }
@@ -144,6 +144,7 @@ class OfflineBuildStudioController(
                 var recoveredFromBackup = false
                 var discardedTempFile = false
                 var loadError: String? = null
+                var replayedDirty = false
 
                 if (statusBefore.hasProjectFile || statusBefore.hasBackupFile || statusBefore.hasRecoveryData) {
                     val limits = tierDefaultsProvider().pfsReadLimits
@@ -170,7 +171,8 @@ class OfflineBuildStudioController(
                             retainProjectMetadata(project)
                             val applied = restoreProjectIntoState(project, guardUserEdits = true)
                             if (applied && replayed.appliedEntries.isNotEmpty()) {
-                                dirty.set(true)
+                                setDirtyAndPublish(true)
+                                replayedDirty = true
                             }
                         }
                     }
@@ -183,7 +185,7 @@ class OfflineBuildStudioController(
                     discardedTempFile
 
                 initialized.set(true)
-                _persistenceState.update { current ->
+                publishPersistenceState { current ->
                     current.copy(
                         isInitialized = true,
                         recoveryStatus = statusAfter,
@@ -192,6 +194,9 @@ class OfflineBuildStudioController(
                         discardedTempFile = discardedTempFile,
                         lastErrorMessage = loadError,
                     )
+                }
+                if (replayedDirty) {
+                    scheduleDebouncedAutosave()
                 }
             }
         }
@@ -246,23 +251,20 @@ class OfflineBuildStudioController(
                     drainPendingJournalEntriesLocked(store)
                     val status = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
-                    _persistenceState.update { current ->
+                    publishPersistenceState { current ->
                         current.copy(
                             recoveryStatus = status,
                             lastAutosaveTimestampMs = clockMs(),
                             lastErrorMessage = null,
-                            hasUnsavedChanges = dirty.get(),
                         )
                     }
                     exported
                 } catch (e: CancellationException) {
-                    dirty.set(true)
-                    _persistenceState.update { it.copy(hasUnsavedChanges = true) }
+                    setDirtyAndPublish(true)
                     throw e
                 } catch (e: Exception) {
-                    dirty.set(true)
-                    _persistenceState.update {
-                        it.copy(lastErrorMessage = e.message, hasUnsavedChanges = true)
+                    setDirtyAndPublish(true) {
+                        it.copy(lastErrorMessage = e.message)
                     }
                     throw e
                 }
@@ -274,43 +276,77 @@ class OfflineBuildStudioController(
      * Explicitly runs [StudioProjectStore.openWithRecovery] using the active device tier's
      * [app.linkpoint.core.sim.PfsReadLimits] and restores both scene prims and bundled local
      * textures into [state] and [studioLocalAssetStore].
+     *
+     * When [discardSessionEdits] is `false` (default), recovery fails closed if active-session
+     * edits exist. When `true` (after explicit user confirmation), current-session edits and
+     * journal entries are discarded while preserving and replaying intact pre-session entries.
      */
-    suspend fun recoverFromStore(): StudioProjectRecoveryResult {
+    suspend fun recoverFromStore(discardSessionEdits: Boolean = false): StudioProjectRecoveryResult {
         cancelPendingDebounce()
         return ioMutex.withLock {
             _persistenceState.update { it.copy(isWorking = true, lastErrorMessage = null) }
             try {
                 withContext(ioDispatcher) {
-                    // Sequence numbers are not session identities: edits made before initialization
-                    // can start at 1 even when the existing journal contains higher sequences.
-                    // Never rewrite or clear the journal as part of recovery.
-                    check(!hasActiveSessionJournalEdits()) {
-                        RECOVERY_UNSAVED_EDITS_MESSAGE
+                    if (discardSessionEdits) {
+                        cancelPendingDebounce()
+                        synchronized(journalStateLock) {
+                            pendingJournalEntries.clear()
+                        }
+                    } else {
+                        // Sequence numbers are not session identities: edits made before initialization
+                        // can start at 1 even when the existing journal contains higher sequences.
+                        // Never rewrite or clear the journal as part of unconfirmed recovery.
+                        check(!hasActiveSessionJournalEdits()) {
+                            RECOVERY_UNSAVED_EDITS_MESSAGE
+                        }
                     }
                     val store = projectStore()
                     val rawResult = store.openWithRecovery(limits = tierDefaultsProvider().pfsReadLimits)
+                    val entriesToReplay = if (discardSessionEdits) {
+                        rawResult.replayedJournalEntries.filterNot { it.sessionId == sessionId }
+                    } else {
+                        rawResult.replayedJournalEntries
+                    }
                     val replayed = StudioProjectStore.replayJournalEntries(
                         project = rawResult.project,
-                        entries = rawResult.replayedJournalEntries,
+                        entries = entriesToReplay,
                         defaultProjectName = DEFAULT_PROJECT_NAME,
                     )
                     val result = rawResult.copy(
                         project = replayed.project,
                         replayedJournalEntries = replayed.appliedEntries,
                     )
-                    val maxSeq = rawResult.replayedJournalEntries.maxOfOrNull { it.sequence } ?: 0L
+                    val maxSeq = entriesToReplay.maxOfOrNull { it.sequence } ?: 0L
                     val _ = journalSequence.updateAndGet { current -> maxOf(current, maxSeq) }
                     val project = result.project
+                    var replayedDirty = false
                     if (project != null) {
-                        check(restoreProjectIntoState(project, guardUserEdits = false, guardSessionEdits = true)) {
+                        check(
+                            restoreProjectIntoState(
+                                project = project,
+                                guardUserEdits = false,
+                                guardSessionEdits = !discardSessionEdits,
+                                resetSessionEditTracking = discardSessionEdits,
+                            ),
+                        ) {
                             RECOVERY_UNSAVED_EDITS_MESSAGE
                         }
                         retainProjectMetadata(project)
-                        dirty.set(replayed.appliedEntries.isNotEmpty())
+                        replayedDirty = replayed.appliedEntries.isNotEmpty()
+                        setDirtyAndPublish(replayedDirty)
+                    } else if (discardSessionEdits) {
+                        synchronized(journalStateLock) {
+                            firstSessionJournalSequence.set(Long.MAX_VALUE)
+                            pendingJournalEntries.clear()
+                        }
+                        userEditedBeforeInit.set(false)
+                    }
+                    if (discardSessionEdits) {
+                        val _ = store.pruneJournalEntriesForSession(sessionId)
                     }
                     val statusAfter = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
-                    _persistenceState.update { current ->
+                    publishPersistenceState { current ->
                         current.copy(
                             isInitialized = true,
                             isWorking = false,
@@ -319,17 +355,19 @@ class OfflineBuildStudioController(
                             recoveredFromBackup = result.recoveredFromBackup,
                             discardedTempFile = result.discardedTempFile,
                             lastErrorMessage = null,
-                            hasUnsavedChanges = if (project != null) false else dirty.get(),
                         )
+                    }
+                    if (replayedDirty) {
+                        scheduleDebouncedAutosave()
                     }
                     result
                 }
             } catch (e: CancellationException) {
-                _persistenceState.update { it.copy(isWorking = false, hasUnsavedChanges = dirty.get()) }
+                publishPersistenceState { it.copy(isWorking = false) }
                 throw e
             } catch (e: Exception) {
-                _persistenceState.update {
-                    it.copy(isWorking = false, lastErrorMessage = e.message, hasUnsavedChanges = dirty.get())
+                publishPersistenceState {
+                    it.copy(isWorking = false, lastErrorMessage = e.message)
                 }
                 throw e
             }
@@ -403,7 +441,7 @@ class OfflineBuildStudioController(
                     }
                     val statusAfter = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
-                    _persistenceState.update { current ->
+                    publishPersistenceState { current ->
                         current.copy(
                             isInitialized = true,
                             isWorking = false,
@@ -413,17 +451,16 @@ class OfflineBuildStudioController(
                             discardedTempFile = false,
                             lastAutosaveTimestampMs = savedTimestampMs,
                             lastErrorMessage = saveError,
-                            hasUnsavedChanges = dirty.get(),
                         )
                     }
                     imported
                 }
             } catch (e: CancellationException) {
-                _persistenceState.update { it.copy(isWorking = false, hasUnsavedChanges = dirty.get()) }
+                publishPersistenceState { it.copy(isWorking = false) }
                 throw e
             } catch (e: Exception) {
-                _persistenceState.update {
-                    it.copy(isWorking = false, lastErrorMessage = e.message, hasUnsavedChanges = dirty.get())
+                publishPersistenceState {
+                    it.copy(isWorking = false, lastErrorMessage = e.message)
                 }
                 throw e
             }
@@ -432,6 +469,22 @@ class OfflineBuildStudioController(
 
     fun dismissRecoveryBanner() {
         _persistenceState.update { it.copy(showRecoveryBanner = false) }
+    }
+
+    private fun setDirtyAndPublish(
+        isDirty: Boolean,
+        transform: (OfflineBuildStudioPersistenceState) -> OfflineBuildStudioPersistenceState = { it },
+    ) {
+        dirty.set(isDirty)
+        publishPersistenceState(transform)
+    }
+
+    private fun publishPersistenceState(
+        transform: (OfflineBuildStudioPersistenceState) -> OfflineBuildStudioPersistenceState,
+    ) {
+        _persistenceState.update { current ->
+            transform(current).copy(hasUnsavedChanges = dirty.get())
+        }
     }
 
     private fun syncJournalBaseline(prims: List<LocalScenePrim>) {
@@ -456,6 +509,7 @@ class OfflineBuildStudioController(
                             editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
                             beforeJson = "",
                             afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
+                            sessionId = sessionId,
                         ),
                     )
                 } else if (beforePrim != afterPrim) {
@@ -466,6 +520,7 @@ class OfflineBuildStudioController(
                             editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
                             beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
                             afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
+                            sessionId = sessionId,
                         ),
                     )
                 }
@@ -479,6 +534,7 @@ class OfflineBuildStudioController(
                             editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
                             beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
                             afterJson = "",
+                            sessionId = sessionId,
                         ),
                     )
                 }
@@ -544,6 +600,7 @@ class OfflineBuildStudioController(
         project: PrimforgeProject,
         guardUserEdits: Boolean,
         guardSessionEdits: Boolean = false,
+        resetSessionEditTracking: Boolean = false,
     ): Boolean {
         val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
             project = project,
@@ -564,6 +621,12 @@ class OfflineBuildStudioController(
                     faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
                 )
                 syncJournalBaseline(project.prims)
+                if (resetSessionEditTracking) {
+                    synchronized(journalStateLock) {
+                        firstSessionJournalSequence.set(Long.MAX_VALUE)
+                    }
+                    userEditedBeforeInit.set(false)
+                }
                 true
             } else {
                 false

@@ -12,7 +12,6 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_A11Y_SCENE_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_VIRTUAL_SCENE_NODES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
-import app.linkpoint.viewer.world.WorldRenderer.Drawn
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -311,6 +310,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
                     gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
                     animeshCullRadiusLookup = refreshAnimeshCullRadii(),
+                    deviceTier = deviceTier,
                 )
             }
             ownerTransformCache.beginFrame()
@@ -566,10 +566,16 @@ internal class WorldRendererAvatarEffectsDelegate(
             val isAnimesh = animeshRoot != null
             val isBodyAttachment = ownerAvatar != null
             val assetId = o.sculpt!!.assetId
-            val prioritize = auroraSettings.progressiveAvatarStreaming &&
-                (ownerAvatar?.localId == selfLocalId || dist < AVATAR_SKIN_DISTANCE)
-            meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
-            val decoded = meshes.peekNonBlocking(assetId, lod, highPriority = prioritize)
+            val priority = WorldMeshRequestTracker.priorityForAvatarOrAnimesh(
+                isSelfAvatar = ownerAvatar?.localId == selfLocalId,
+                isAvatarAttachment = isBodyAttachment,
+                progressiveAvatarStreaming = auroraSettings.progressiveAvatarStreaming,
+                distanceMeters = dist,
+                meshRadiusMeters = meshRadius(o),
+            )
+            sceneSyncDelegate.meshRequestTracker.recordRequested(o.localId, assetId, lod, meshes)
+            val _ = meshes.request(assetId, preferredLod = lod, priority = priority, ownerId = o.localId)
+            val decoded = meshes.peekNonBlocking(assetId, lod, priority = priority, ownerId = o.localId)
             if (decoded == null) {
                 if (ownerAvatar != null && !isAnimesh && meshes.failure(assetId) == null) {
                     pendingRiggedAttachmentOwners += ownerAvatar.localId
@@ -618,7 +624,14 @@ internal class WorldRendererAvatarEffectsDelegate(
                         activeJointIndices = compacted?.activeJointIndices
                         val remappedBounds = if (compacted != null) decoded.jointBounds?.let { MeshSkinner.remapJointBounds(it, compacted.activeJointIndices) } else decoded.jointBounds
                         jointBounds = remappedBounds
-                        avatarRenderer.buildGpuSkinnedFaces(compacted?.faces ?: decoded.faces, effectiveBoneCount, assetId, lod, meshLevelCompacted = isCompacted)?.also { uploaded ->
+                        avatarRenderer.buildGpuSkinnedFaces(
+                            compacted?.faces ?: decoded.faces,
+                            effectiveBoneCount,
+                            assetId,
+                            lod,
+                            meshLevelCompacted = isCompacted,
+                            retainWireframeIndices = renderDebugFilter.showWireframe,
+                        )?.also { uploaded ->
                             if (uploaded.isNotEmpty()) {
                                 riggedMeshCache[cacheKey] = uploaded
                                 if (compacted != null) {
@@ -631,7 +644,13 @@ internal class WorldRendererAvatarEffectsDelegate(
                 } else {
                     activeJointIndices = null
                     jointBounds = decoded.jointBounds
-                    avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
+                    avatarRenderer.buildRiggedFaces(
+                        poseOwnerId,
+                        isAnimesh,
+                        decoded,
+                        fallbackScaleZ,
+                        retainWireframeIndices = renderDebugFilter.showWireframe,
+                    )
                 } ?: return null
                 val boneCount = if (useGpu) effectiveBoneCount else 0
                 val hasInitialBounds = useGpu &&
@@ -967,6 +986,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 face.destroy(engine)
             }
             parcelOverlayFaces.clear()
+            parcelOverlayGeometryBytes = 0L
         }
     }
 
@@ -1075,6 +1095,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 scene.addEntity(ent)
                 parcelOverlayEntities.add(ent)
                 parcelOverlayFaces.add(gpuFace)
+                parcelOverlayGeometryBytes += gpuFace.estimatedGpuBytes()
             }
         }
     }

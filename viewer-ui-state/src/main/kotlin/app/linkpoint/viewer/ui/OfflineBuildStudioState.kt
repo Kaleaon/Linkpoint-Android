@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,6 +17,7 @@ import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.LocalScenePrimMapper
@@ -676,6 +678,7 @@ class OfflineBuildStudioState(
             objects = objects,
             scriptCountsByLocalId = scriptCountsByLocalId,
             hasPbrOverride = { prim -> !scene.overridesFor(prim.localId).isNullOrEmpty() },
+            hasLegacyMaterialOverride = { prim -> !scene.localLegacyMaterialsFor(prim.localId).isNullOrEmpty() },
         )
     }
 
@@ -760,6 +763,13 @@ class OfflineBuildStudioState(
         if (scene.get(localId) == null) return
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
+    }
+
+    fun selectFace(faceIndex: Int) {
+        val normalized = if (faceIndex < 0) ALL_FACES_INDEX else faceIndex
+        if (selectedFaceIndex != normalized) {
+            selectedFaceIndex = normalized
+        }
     }
 
     fun toggleSelectPrim(localId: Long) {
@@ -1442,6 +1452,50 @@ class OfflineBuildStudioState(
             repeatU = 1f,
             repeatV = 1f,
             glow = 0f,
+        )
+    }
+}
+
+fun sampleOfflineBuildStudioFaceSwatch(
+    ctx: Context,
+    state: OfflineBuildStudioState,
+    swatchSession: BuildStudioMaterialSwatchSession,
+    hitObj: SimObject,
+    hitFaceIndex: Int,
+    baseMaterialLookup: (UUID) -> GltfMaterial?,
+): BuildStudioStatus {
+    val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hitObj)
+        ?: return BuildStudioStatus(
+            message = ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)),
+            isError = true,
+        )
+    val sampleFaceIdx = hitFaceIndex.coerceAtLeast(0)
+    val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
+    val label = if (objName != null) {
+        ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL), objName, sampleFaceIdx)
+    } else {
+        ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
+    }
+    val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
+        obj = liveObj,
+        faceIndex = sampleFaceIdx,
+        scene = state.scene,
+        label = label,
+        sourceObjectName = objName,
+        baseMaterialLookup = baseMaterialLookup,
+    )
+    return when (val addResult = swatchSession.add(sampled)) {
+        is SwatchAddResult.Added -> BuildStudioStatus(
+            message = ctx.getString(
+                ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS),
+                addResult.added.label,
+            ),
+            isError = false,
+        )
+
+        is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
+            message = ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
+            isError = true,
         )
     }
 }

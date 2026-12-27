@@ -556,6 +556,7 @@ fun ThemedDockedSheetSurface(
         pack = pack,
         hasContainerColorOverride = false,
         glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
     ) == ChromeSurfaceDecorationKind.FROSTED
 
     Surface(

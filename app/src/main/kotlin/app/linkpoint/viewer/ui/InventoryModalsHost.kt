@@ -781,10 +781,7 @@ private fun InventoryOrganizeDialogsHost(
                                 }
                                 host.inventoryClipboard.value = when (target) {
                                     is InventoryTarget.Item ->
-                                        InventoryClipboardPolicy.pruneOnItemsDeleted(
-                                            host.inventoryClipboard.value,
-                                            listOf(target.item.id),
-                                        )
+                                        InventoryClipboardPolicy.pruneOnItemsDeleted(host.inventoryClipboard.value, listOf(target.item.id), preDeleteState)
 
                                     is InventoryTarget.Folder ->
                                         InventoryClipboardPolicy.pruneOnFolderDeleted(

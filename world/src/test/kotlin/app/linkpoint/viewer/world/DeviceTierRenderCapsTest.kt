@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineWorkload
@@ -23,53 +24,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class DeviceTierRenderCapsTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            "Materials.kt" -> listOf(
-                file,
-                File(file.parentFile, "MaterialBindingLogic.kt"),
-                File(file.parentFile, "MaterialLightingAndFog.kt"),
-                File(file.parentFile, "MaterialLifecycleLogic.kt"),
-                File(file.parentFile, "MaterialsFaceInstances.kt"),
-                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `AdaptiveFrameGovernor initializes and resets to BALANCED on CONSTRAINED and never promotes to FULL`() {
@@ -1079,16 +1036,16 @@ class DeviceTierRenderCapsTest {
 
     @Test
     fun `RenderBackendProbe, WorldRenderer, GlesWorldRenderer, and Materials wire deviceTier consistently`() {
-        val probeSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
+        val probeSrc = loadPackage("world", "app.linkpoint.viewer.world")
         val glesCtorMatches = Regex("GlesWorldRenderer\\([\\s\\S]*?deviceTier = deviceTier").findAll(probeSrc).count()
         assertEquals("Both GlesWorldRenderer fallback paths must forward deviceTier", 2, glesCtorMatches)
 
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(worldSrc.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
         assertTrue(worldSrc.contains("WorldRenderOptimization.resolveViewDithering("))
         assertTrue(worldSrc.contains("WorldRenderOptimization.resolveMainViewPostProcessingEnabled("))
 
-        val glesSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSrc.contains("deviceTier: DeviceTier = DeviceTier.STANDARD"))
         assertTrue(glesSrc.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
         assertTrue(glesSrc.contains("thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure"))
@@ -1096,7 +1053,7 @@ class DeviceTierRenderCapsTest {
         assertTrue(glesSrc.contains("holder.setFixedSize(targetW, targetH)"))
         assertTrue(glesSrc.contains("allowOptionalPostFx = currentBudget.allowOptionalPostFx"))
 
-        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(materialsSrc.contains("deviceTier: DeviceTier = DeviceTier.STANDARD"))
         assertTrue(materialsSrc.contains("cacheCapsFor(activeDeviceTier)"))
     }

@@ -2079,6 +2079,147 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertNotIn("if: ${{ success() }}", wf_text)
         self.assertNotIn("if-no-files-found: error", wf_text)
 
+    def test_aggregate_junit_class_timings_merges_nested_classes_and_prunes_stale(self):
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "test-results")
+            os.makedirs(results_dir, exist_ok=True)
+            with open(os.path.join(results_dir, "TEST-a.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.viewer.ui.AlphaTest" tests="3" time="2.5">\n'
+                    '  <testcase classname="app.linkpoint.viewer.ui.AlphaTest" name="t1" time="1.250"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.ui.AlphaTest$Nested" name="t2" time="0.750"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.ui.StaleTest" name="t3" time="0.500"/>\n'
+                    '</testsuite>\n'
+                )
+            with open(os.path.join(results_dir, "TEST-b.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.viewer.BetaTest" tests="1" time="0.420">\n'
+                    '  <testcase classname="app.linkpoint.viewer.BetaTest" name="noTimeAttr"/>\n'
+                    '</testsuite>\n'
+                )
+
+            timings = report_junit.aggregate_junit_class_timings([results_dir])
+            self.assertEqual(
+                timings,
+                {
+                    "app/linkpoint/viewer/BetaTest": 0.42,
+                    "app/linkpoint/viewer/ui/AlphaTest": 2.0,
+                    "app/linkpoint/viewer/ui/StaleTest": 0.5,
+                },
+            )
+
+            test_src = os.path.join(tmp, "src-test")
+            os.makedirs(os.path.join(test_src, "app", "linkpoint", "viewer", "ui"), exist_ok=True)
+            with open(os.path.join(test_src, "app", "linkpoint", "viewer", "ui", "AlphaTest.kt"), "w", encoding="utf-8") as fh:
+                fh.write("class AlphaTest\n")
+            with open(os.path.join(test_src, "app", "linkpoint", "viewer", "BetaTest.kt"), "w", encoding="utf-8") as fh:
+                fh.write("class BetaTest\n")
+
+            out_path = os.path.join(tmp, "app_test_shard_timings.json")
+            stdout_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf):
+                rc = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--write-shard-timings", out_path,
+                    "--test-src-dir", test_src,
+                ])
+            self.assertEqual(rc, 0)
+            with open(out_path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            self.assertEqual(manifest["schemaVersion"], 1)
+            self.assertEqual(manifest["classCount"], 2)
+            self.assertAlmostEqual(manifest["totalSeconds"], 2.42, places=3)
+            self.assertEqual(
+                manifest["classTimingsSeconds"],
+                {
+                    "app/linkpoint/viewer/BetaTest": 0.42,
+                    "app/linkpoint/viewer/ui/AlphaTest": 2.0,
+                },
+            )
+
+    def test_validate_latency_baseline_rejects_hardcoded_2500ms_login_placeholder_clusters_under_provenance(self):
+        base_doc = {
+            "schemaVersion": 1,
+            "commit": {
+                "sha": "c" * 40,
+                "branch": "main",
+                "workflow": "OpenSim Live Latency Baseline Refresh",
+                "runId": "51908173722",
+            },
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+            },
+        }
+        placeholder_cluster_doc = {
+            **base_doc,
+            "metrics": {
+                "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login": {"elapsedMs": 2500.0},
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin": {"elapsedMs": 2500.0},
+                "OpenSimLiveSocialTest.instantMessagesTravelBothWays::social_pair_login": {"elapsedMs": 2500.0},
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {"elapsedMs": 12.0},
+            },
+        }
+
+        # Without strict provenance, legacy committed placeholders remain permitted.
+        report_junit.validate_latency_baseline_document(
+            placeholder_cluster_doc,
+            require_run_provenance=False,
+        )
+
+        # With strict provenance, repeated hardcoded 2500.0 ms login placeholders fail closed.
+        with self.assertRaisesRegex(ValueError, "2500\\.0 ms placeholder cluster"):
+            report_junit.validate_latency_baseline_document(
+                placeholder_cluster_doc,
+                require_run_provenance=True,
+            )
+
+        # A single 2500.0 ms login metric, non-login 2500.0 ms metrics, or distinct measured login
+        # timings remain allowed under strict provenance.
+        allowed_cases = (
+            (
+                "single_login_2500",
+                {
+                    "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login": {"elapsedMs": 2500.0},
+                    "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin": {"elapsedMs": 92.5},
+                    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::social_pair_login": {"elapsedMs": 118.4},
+                },
+            ),
+            (
+                "non_login_2500_cluster",
+                {
+                    "OpenSimLiveSessionTest.teleportHome::inter_region_teleport": {"elapsedMs": 2500.0},
+                    "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_out": {
+                        "elapsedMs": 2500.0
+                    },
+                    "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_back": {
+                        "elapsedMs": 2500.0
+                    },
+                    "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login": {"elapsedMs": 81.2},
+                },
+            ),
+            (
+                "distinct_measured_logins",
+                {
+                    "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login": {"elapsedMs": 78.4},
+                    "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin": {"elapsedMs": 84.1},
+                    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::social_pair_login": {"elapsedMs": 126.7},
+                },
+            ),
+        )
+        for label, metrics in allowed_cases:
+            with self.subTest(case=label):
+                report_junit.validate_latency_baseline_document(
+                    {**base_doc, "metrics": metrics},
+                    require_run_provenance=True,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

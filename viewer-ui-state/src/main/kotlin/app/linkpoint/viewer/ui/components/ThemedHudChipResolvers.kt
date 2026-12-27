@@ -361,8 +361,9 @@ fun resolveHudChipBorderPolicy(
     effectiveBorder: BorderStroke?,
     glassEnabled: Boolean = true,
     inFrostedBackdropHost: Boolean = false,
+    highContrast: Boolean = false,
 ): HudChipBorderPolicy {
-    val usesFrostedChipRim = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+    val usesFrostedChipRim = LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.FROSTED &&
         !isActive &&
         glassEnabled &&
         !inFrostedBackdropHost
@@ -394,13 +395,14 @@ fun hudChipUsesShaderBackdrop(
     isActive: Boolean,
     glassEnabled: Boolean = true,
     inFrostedBackdropHost: Boolean = false,
+    highContrast: Boolean = false,
 ): Boolean = when {
-    LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+    LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.FROSTED &&
         !isActive &&
         glassEnabled &&
         !inFrostedBackdropHost -> true
 
-    pack.navChrome == NavChrome.FRUTIGER_AERO -> true
+    LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.GLOSS -> true
 
     pack.navChrome == NavChrome.MAC_AQUA && isActive -> true
 
@@ -487,6 +489,7 @@ fun hudChipBackgroundColor(
             isActive = isActive,
             glassEnabled = glassEnabled,
             inFrostedBackdropHost = inFrostedBackdropHost,
+            highContrast = highContrast,
         )
     ) {
         return Color.Transparent

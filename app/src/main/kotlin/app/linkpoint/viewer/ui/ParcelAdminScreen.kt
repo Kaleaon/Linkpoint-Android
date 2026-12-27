@@ -88,6 +88,7 @@ import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
@@ -754,6 +755,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         east = bounds.east,
                                         north = bounds.north,
                                         snapSelection = false,
+                                        intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
                                     )
                                     if (!sent) {
                                         retryAction = null
@@ -1659,6 +1661,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
                         east = bounds.east,
                         north = bounds.north,
                         snapSelection = false,
+                        intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
                     )
                 }
             }
@@ -2895,6 +2898,7 @@ internal fun ParcelBoundsSelectorSection(
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
     val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
+    val inspectedParcel by host.session.inspectedParcel.collectAsStateWithLifecycle()
     val terrainTileBitmap by host.terrainTileBitmap.collectAsStateWithLifecycle()
     val terrainTile = remember(terrainTileBitmap) { terrainTileBitmap?.asImageBitmap() }
     val canDivideOrJoin = remember(parcel, groups, estateCovenant, host.session.selfId) {
@@ -2923,6 +2927,7 @@ internal fun ParcelBoundsSelectorSection(
         bounds: ParcelSelectionBounds,
     ) {
         val revBefore = host.session.parcelPropertiesRevision.value
+        val inspectedRevBefore = host.session.inspectedParcelPropertiesRevision.value
         val result = when (action) {
             ParcelBoundaryAction.SUBDIVIDE ->
                 host.session.divideParcel(bounds.west, bounds.south, bounds.east, bounds.north)
@@ -2963,6 +2968,10 @@ internal fun ParcelBoundsSelectorSection(
                                 val _ = host.session.parcelPropertiesRevision.first { it > revBefore }
                                 null as String?
                             }
+                            val inspectedRevDeferred = async {
+                                val _ = host.session.inspectedParcelPropertiesRevision.first { it > inspectedRevBefore }
+                                null as String?
+                            }
                             val alertDeferred = async {
                                 host.session.liveNotifications
                                     .first { it.kind == NotificationKind.SIMULATOR_ALERT && it.body.isNotBlank() }
@@ -2971,10 +2980,12 @@ internal fun ParcelBoundsSelectorSection(
                             try {
                                 select<Pair<Boolean, String?>> {
                                     revDeferred.onAwait { true to null }
+                                    inspectedRevDeferred.onAwait { true to null }
                                     alertDeferred.onAwait { alertBody -> false to alertBody }
                                 }
                             } finally {
                                 revDeferred.cancel()
+                                inspectedRevDeferred.cancel()
                                 alertDeferred.cancel()
                             }
                         }
@@ -3222,6 +3233,7 @@ internal fun ParcelBoundsSelectorSection(
                     east = targetBounds.east,
                     north = targetBounds.north,
                     snapSelection = false,
+                    intent = ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY,
                 )
             }
         }
@@ -3373,6 +3385,7 @@ internal fun ParcelBoundsSelectorSection(
                                             east = finalBounds.east,
                                             north = finalBounds.north,
                                             snapSelection = false,
+                                            intent = ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY,
                                         )
                                     }
                                 },
@@ -3552,52 +3565,10 @@ internal fun ParcelBoundsSelectorSection(
         }
 
         // Selected bounds and area readout
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            shape = MaterialTheme.shapes.small,
-            containerColor = cs.surfaceContainerLow,
-            borderColor = cs.outlineVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("parcel_selection_summary"),
-        ) {
-            Column(
-                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                val sel = selectedBounds
-                Text(
-                    text = if (sel != null) {
-                        stringResource(
-                            R.string.settings_parcel_bounds_coords,
-                            sel.west.toInt(),
-                            sel.south.toInt(),
-                            sel.east.toInt(),
-                            sel.north.toInt(),
-                        )
-                    } else {
-                        stringResource(R.string.settings_parcel_bounds_no_selection)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.testTag("parcel_selection_bounds_text"),
-                )
-                Text(
-                    text = if (sel != null) {
-                        stringResource(
-                            R.string.settings_parcel_bounds_area,
-                            BuyLandModalDefaults.formatWholeNumber(sel.areaSqm),
-                        )
-                    } else {
-                        stringResource(R.string.settings_parcel_bounds_area_none)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.testTag("parcel_selection_area_text"),
-                )
-            }
-        }
+        ParcelBoundsSelectionSummaryCard(
+            selectedBounds = selectedBounds,
+            inspectedParcel = inspectedParcel,
+        )
 
         // Subdivide & Join action buttons (all >= 48dp)
         val actionsEnabled = isConnected && canDivideOrJoin && selectedBounds != null && !opInFlight

@@ -6,12 +6,13 @@ import androidx.compose.ui.unit.dp
 
 private val STARGATE_RAIL_HEADER_LABEL_HEIGHT = 20.dp
 private val STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT = 44.dp
+val STARGATE_RAIL_CHEVRON_STRIP_HEIGHT = 10.dp
 
 /**
  * Fixed vertical chrome budget passed from [StargateCommandShell] to [ScrollableShellRail] so
  * [computeFitRailMetrics] accounts for the `SGC` label, horizontal divider(s), uncounted `Column`
  * gaps, and, when compact landscape mode merges the top bar into the rail, the 48dp
- * [ShellCompactRailHeaderSection].
+ * [ShellCompactRailHeaderSection] and compact [StargateChevronStrip].
  */
 @Immutable
 data class StargateRailChromeBudget(
@@ -28,11 +29,14 @@ fun resolveStargateRailChromeBudget(
     val safeGap = baseGap.coerceAtLeast(0.dp)
     val safeDivider = dividerThickness.coerceAtLeast(0.dp)
     return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + STARGATE_RAIL_HEADER_LABEL_HEIGHT
+        val mergedHeaderHeight =
+            SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT +
+                STARGATE_RAIL_HEADER_LABEL_HEIGHT +
+                STARGATE_RAIL_CHEVRON_STRIP_HEIGHT
         StargateRailChromeBudget(
             baseHeaderHeight = mergedHeaderHeight,
             minHeaderHeight = mergedHeaderHeight,
-            extraFixedHeight = safeDivider * 2 + safeGap * 3,
+            extraFixedHeight = safeDivider * 2 + safeGap * 4,
         )
     } else {
         StargateRailChromeBudget(

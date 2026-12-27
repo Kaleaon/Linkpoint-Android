@@ -154,12 +154,12 @@ object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.Logout,
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_ROOT_LOG_OUT),
+            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_LOGOUT),
             chord = KeyChord(KeyEvent.KEYCODE_Q, ctrl = true),
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.Undo,
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UNDO_ACTION),
+            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_UNDO),
             chord = KeyChord(KeyEvent.KEYCODE_Z, ctrl = true),
         ),
         DesktopShortcutEntry(
@@ -169,7 +169,7 @@ object DesktopShortcutCatalog {
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenGestures,
-            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.MORE_GESTURES_LABEL),
+            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_GESTURES),
             chord = KeyChord(KeyEvent.KEYCODE_G, ctrl = true),
         ),
         DesktopShortcutEntry(

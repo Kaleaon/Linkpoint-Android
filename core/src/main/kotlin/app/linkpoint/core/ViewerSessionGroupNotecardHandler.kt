@@ -643,6 +643,7 @@ internal class ViewerSessionGroupNotecardHandler(
         item: InventoryItem,
         attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
+        sourceItemId: UUID = item.id,
     ): OutfitActionResult {
         with(session) {
             if (!isConnectedForOutfitAction()) {
@@ -688,6 +689,7 @@ internal class ViewerSessionGroupNotecardHandler(
                                             item,
                                             attachmentPt = attachmentPt,
                                             add = add,
+                                            sourceItemId = sourceItemId,
                                         )
                                     }
 
@@ -722,7 +724,7 @@ internal class ViewerSessionGroupNotecardHandler(
             }
             val effType = inv.effectiveAssetTypeForResolved(resolved)
             if (effType == 5 || effType == 13) {
-                return wearItemResultInternal(resolved, replace = !add)
+                return wearItemResultInternal(item, replace = !add)
             }
             if (effType != 6 && effType != 49) {
                 return OutfitActionResult.UnsupportedItem(
@@ -734,7 +736,7 @@ internal class ViewerSessionGroupNotecardHandler(
             // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
             // additive form; it masks the point itself.
             val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
-                itemId = item.id,
+                itemId = sourceItemId,
                 targetId = targetId,
                 attachmentPt = attachmentPt,
                 add = add,
@@ -757,13 +759,13 @@ internal class ViewerSessionGroupNotecardHandler(
                 if (basePt > 0) {
                     basePt
                 } else {
-                    attachmentStateReconciler.resolveKnownPointId(setOf(targetId, item.id), scene, selfId) ?: 0
+                    attachmentStateReconciler.resolveKnownPointId(setOf(targetId, item.id, sourceItemId), scene, selfId) ?: 0
                 }
             } else {
                 0
             }
             val replacedIds = if (!add && effectiveReplacePt > 0) {
-                findDisplacedAttachmentItemIds(effectiveReplacePt, excludeIds = setOf(targetId, item.id))
+                findDisplacedAttachmentItemIds(effectiveReplacePt, excludeIds = setOf(targetId, item.id, sourceItemId))
             } else {
                 emptySet()
             }
@@ -775,7 +777,7 @@ internal class ViewerSessionGroupNotecardHandler(
                 ),
             )
             attachmentStateReconciler.recordAttach(
-                itemIds = setOf(targetId, item.id),
+                itemIds = setOf(targetId, item.id, sourceItemId),
                 attachmentPt = if (basePt > 0) basePt else effectiveReplacePt,
                 replacedIds = replacedIds,
                 optimisticCofAddItemId = targetId,
@@ -2324,7 +2326,6 @@ internal class ViewerSessionGroupNotecardHandler(
                     unsyncedWearablesSkipped = true
                     continue
                 }
-                val layerName = slot.rlvaName
                 val existingList = updatedWearables[slot].orEmpty()
                 val resolvedAssetId = item.assetId?.takeUnless { it == Messages.NULL_UUID }
                 val matchingExisting = existingList.firstOrNull { it.itemId == item.id }
@@ -2342,7 +2343,7 @@ internal class ViewerSessionGroupNotecardHandler(
                 )
                 if (!slot.allowsMultipleLayers) {
                     val replacedInSlot = existingList.map { it.itemId }.filter { it != item.id }
-                    if (!rlva.canAddOutfit(layerName) || (replacedInSlot.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+                    if (!attachmentRlvaGate.canWearWearable(slot, listOf(rawItem.id, item.id), replacedInSlot).isAllowed) {
                         rlvaBlocked = true
                         continue
                     }
@@ -2367,7 +2368,7 @@ internal class ViewerSessionGroupNotecardHandler(
                     appliedWearableEntries += slot to rawItem
                     appliedWearables += item
                 } else {
-                    if (!rlva.canAddOutfit(layerName)) {
+                    if (!attachmentRlvaGate.canWearWearable(slot, listOf(rawItem.id, item.id)).isAllowed) {
                         rlvaBlocked = true
                         continue
                     }

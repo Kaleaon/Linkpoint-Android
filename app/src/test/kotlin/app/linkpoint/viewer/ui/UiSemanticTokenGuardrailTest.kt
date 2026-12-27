@@ -169,10 +169,14 @@ class UiSemanticTokenGuardrailTest {
         return out
     }
 
-    private val sharedManifest: SharedUiTokenExemptionManifest by lazy {
-        val manifestFile = File(resolveRepoRoot(), "tools/ci/ui_token_exemption_manifest.json")
+    private fun readManifestJsonObject(relPath: String): Map<String, Any> {
+        val manifestFile = File(resolveRepoRoot(), relPath)
         val rawText = manifestFile.inputStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val root = SimpleJsonParser(rawText).parseObject()
+        return SimpleJsonParser(rawText).parseObject()
+    }
+
+    private val sharedManifest: SharedUiTokenExemptionManifest by lazy {
+        val root = readManifestJsonObject("tools/ci/ui_token_exemption_manifest.json")
         val version = root["schema_version"] as? Int
             ?: error("Manifest missing integer 'schema_version'")
         SharedUiTokenExemptionManifest(
@@ -183,6 +187,35 @@ class UiSemanticTokenGuardrailTest {
             selfTintedSemanticFillHelperExemptFiles = root.requireStringSet("self_tinted_semantic_fill_helper_exempt_files"),
             rawDisabledModifierAlphaExemptFiles = root.requireStringSet("raw_disabled_modifier_alpha_exempt_files"),
             trackedLiveRegressionBudgets = root.requireIntMap("tracked_live_regression_budgets"),
+        )
+    }
+
+    private data class SharedUiRatchetedTokenAllowlists(
+        val schemaVersion: Int,
+        val legacyLiteralPaddingAllowlist: Map<String, Int>,
+        val legacyLiteralContentPaddingAllowlist: Map<String, Int>,
+        val legacyLiteralSpacerAllowlist: Map<String, Int>,
+        val drawRoundRectNonChamferAllowlist: Map<String, Int>,
+        val legacyAdHocMaxWidthBreakpointAllowlist: Map<String, Int>,
+        val legacyFixedHeightContainerAllowlist: Map<String, Int>,
+        val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>,
+        val inlineSpacingOverrideAllowlist: Map<String, Int>,
+    )
+
+    private val sharedRatchetedAllowlists: SharedUiRatchetedTokenAllowlists by lazy {
+        val root = readManifestJsonObject("tools/ci/ui_ratcheted_token_allowlists.json")
+        val version = root["schema_version"] as? Int
+            ?: error("Ratcheted allowlists manifest missing integer 'schema_version'")
+        SharedUiRatchetedTokenAllowlists(
+            schemaVersion = version,
+            legacyLiteralPaddingAllowlist = root.requireIntMap("legacy_literal_padding_allowlist"),
+            legacyLiteralContentPaddingAllowlist = root.requireIntMap("legacy_literal_content_padding_allowlist"),
+            legacyLiteralSpacerAllowlist = root.requireIntMap("legacy_literal_spacer_allowlist"),
+            drawRoundRectNonChamferAllowlist = root.requireIntMap("draw_round_rect_non_chamfer_allowlist"),
+            legacyAdHocMaxWidthBreakpointAllowlist = root.requireIntMap("legacy_ad_hoc_max_width_breakpoint_allowlist"),
+            legacyFixedHeightContainerAllowlist = root.requireIntMap("legacy_fixed_height_container_allowlist"),
+            legacyUngatedMultiButtonRowAllowlist = root.requireIntMap("legacy_ungated_multi_button_row_allowlist"),
+            inlineSpacingOverrideAllowlist = root.requireIntMap("inline_spacing_override_allowlist"),
         )
     }
 
@@ -584,373 +617,14 @@ class UiSemanticTokenGuardrailTest {
      * `security` category in `.github/sensitive-paths.json` and are deferred to a dedicated
      * maintainer-reviewed PR.
      */
-    private val legacyLiteralPaddingAllowlist = mapOf(
-        "ActiveOutfitHeroCard.kt" to 1,
-        "AdaptiveNonWorldSplitHost.kt" to 2,
-        "AdaptiveSplitCockpit.kt" to 2,
-        "AnimationExplorerPanel.kt" to 1,
-        "AppearancePicker.kt" to 6,
-        "ArSpatialInspectorSheet.kt" to 5,
-        "AreaSearchPanel.kt" to 2,
-        "AssetUploadPreviewCards.kt" to 1,
-        "AvatarHealthSheet.kt" to 4,
-        "AvatarRenderSettingsScreen.kt" to 2,
-        "BlockedListScreen.kt" to 1,
-        "BodyShapeStudio.kt" to 1,
-        "BomLayerCards.kt" to 5,
-        "BugReportUi.kt" to 2,
-        "BuildStudioContentsTab.kt" to 6,
-        "BuildStudioControlRows.kt" to 1,
-        "BuildStudioGridControls.kt" to 1,
-        "BuildStudioPbrSection.kt" to 1,
-        "BuildStudioTargetAndPermissions.kt" to 2,
-        "BuildStudioTextureTab.kt" to 4,
-        "BuyLandModal.kt" to 2,
-        "CalendarScreen.kt" to 1,
-        "ChatAutoReplaceUi.kt" to 1,
-        "ChatComposer.kt" to 2,
-        "ChatComposerAssistUi.kt" to 3,
-        "ChatIntelligenceUi.kt" to 4,
-        "ChatMenusAndVoiceCall.kt" to 1,
-        "ChatRichContent.kt" to 7,
-        "ChatScreen.kt" to 9,
-        "ChatTranscriptList.kt" to 1,
-        "ChatTranslationComponents.kt" to 1,
-        "ChatTranslationSettingsSection.kt" to 1,
-        "CommandPaletteSheet.kt" to 6,
-        "CompanionAltMonitorBadge.kt" to 1,
-        "ConferenceConversation.kt" to 1,
-        "ContactSetsUi.kt" to 5,
-        "ControllerMappingDiagram.kt" to 4,
-        "ControlsSettingsScreen.kt" to 1,
-        "DesktopCameraHud.kt" to 2,
-        "DestinationScreens.kt" to 2,
-        "EepEditorDialog.kt" to 5,
-        "EstateAdminTabs.kt" to 1,
-        "EstateTelehubDialog.kt" to 1,
-        "GestureEditorDialog.kt" to 2,
-        "GesturesScreen.kt" to 1,
-        "GraphicsSettingsSection.kt" to 5,
-        "GridSearchScreen.kt" to 1,
-        "GridSplashPanel.kt" to 2,
-        "GriefGuardOverlays.kt" to 3,
-        "GroupActiveRoleCard.kt" to 1,
-        "GroupAdminPanels.kt" to 2,
-        "GroupChatPanels.kt" to 2,
-        "GroupDetailView.kt" to 1,
-        "GroupLandAndMoneyTab.kt" to 1,
-        "GroupsChat.kt" to 2,
-        "GroupsNoticesDigestSubView.kt" to 2,
-        "GroupsRolesSubView.kt" to 1,
-        "GroupsScreen.kt" to 1,
-        "HopItineraryHudPill.kt" to 2,
-        "HudMacroStripOverlay.kt" to 1,
-        "HudOverlayLayoutControls.kt" to 2,
-        "HudPrecisionLoupeOverlay.kt" to 3,
-        "InspectAvatarAttachmentsSheet.kt" to 1,
-        "InventoryActionBottomSheet.kt" to 2,
-        "InventoryActionSheetRows.kt" to 2,
-        "InventoryBulkPermissionsSheet.kt" to 2,
-        "InventoryCreateMenuSheet.kt" to 1,
-        "InventoryDialogs.kt" to 3,
-        "InventoryGridAndRecents.kt" to 5,
-        "InventoryHeaderAndBreadcrumbs.kt" to 9,
-        "InventoryLinkManagerSheet.kt" to 5,
-        "InventoryMediaPreviewSheet.kt" to 2,
-        "InventoryScreen.kt" to 3,
-        "InventorySearchAndStatusSection.kt" to 7,
-        "InventorySharePickerSheet.kt" to 3,
-        "InventoryShoppingToolsUi.kt" to 3,
-        "LandWatchdogPanel.kt" to 1,
-        "LanguagePicker.kt" to 1,
-        "LindenSpendGuardrailUi.kt" to 2,
-        "LocalTexturePickerSheet.kt" to 1,
-        "LocalTextureSketchpadDialog.kt" to 1,
-        "LoginStartupOverlay.kt" to 1,
-        "LookCompareOverlay.kt" to 3,
-        "LslPreprocessorEditorUi.kt" to 3,
-        "LslScriptEditorDialog.kt" to 12,
-        "MarketplaceListingsView.kt" to 3,
-        "McpControlCenterScreen.kt" to 8,
-        "McpHudOverlays.kt" to 2,
-        "MediaFilterDialogs.kt" to 4,
-        "MoreScreens.kt" to 2,
-        "MyEnvironmentsPickerSheet.kt" to 1,
-        "MyLandScreen.kt" to 1,
-        "NotificationsAndConnectionSettingsSection.kt" to 5,
-        "ObjectBackupExportDialog.kt" to 1,
-        "ObjectBuySheet.kt" to 3,
-        "OfflineCompanionHubScreen.kt" to 2,
-        "OfflineTravelJournalTab.kt" to 2,
-        "OutfitTagsUi.kt" to 2,
-        "OutfitsStartersSubView.kt" to 1,
-        "OxpImportWizardDialog.kt" to 1,
-        "ParcelAdminScreen.kt" to 3,
-        "PhototoolsDrawer.kt" to 2,
-        "PipBoyInventoryTerminal.kt" to 14,
-        "PlacesHomeActionsBar.kt" to 1,
-        "PlanetScreen.kt" to 1,
-        "PocketModeCommuterDeck.kt" to 2,
-        "PostUnpackTriageSheet.kt" to 1,
-        "PreTeleportReadinessSheet.kt" to 2,
-        "PresenceAndLogsUi.kt" to 1,
-        "PrivacyShieldBanner.kt" to 2,
-        "ProfileScreen.kt" to 1,
-        "RadarPresenceComponents.kt" to 2,
-        "RecentPeopleScreen.kt" to 1,
-        "RegionRestartEvacuationUi.kt" to 1,
-        "ResourceInfoComponents.kt" to 1,
-        "RoleplayStudioUi.kt" to 4,
-        "SavedOutfitContentsList.kt" to 4,
-        "SavedOutfitLookbookCard.kt" to 2,
-        "ScriptDebugConsoleSheet.kt" to 10,
-        "ScriptEditorAssistantUi.kt" to 4,
-        "SettingsThemeStyle.kt" to 2,
-        "ShapeXmlImportPreviewSheet.kt" to 1,
-        "SharedMediaSheet.kt" to 2,
-        "SnapshotPreviewSheet.kt" to 1,
-        "SocialAndRlvaUi.kt" to 1,
-        "SoftKeyHost.kt" to 1,
-        "SoundScreen.kt" to 1,
-        "StylusHoverReticleOverlay.kt" to 1,
-        "SystemDialogSheetHost.kt" to 3,
-        "TeleportRecoverySheet.kt" to 1,
-        "TeleportScreen.kt" to 3,
-        "TryOnSandboxUi.kt" to 4,
-        "ViewportGizmoOverlay.kt" to 1,
-        "VoiceActionCoordinator.kt" to 1,
-        "VoiceUi.kt" to 3,
-        "WardrobeLayerPickerSheet.kt" to 1,
-        "WorldActionSheet.kt" to 3,
-        "WorldAoDanceDeckPane.kt" to 2,
-        "WorldAoDrawer.kt" to 3,
-        "WorldChatBar.kt" to 10,
-        "WorldDockedOverlayBand.kt" to 1,
-        "WorldInlineSubViewOverlay.kt" to 2,
-        "WorldMapLandmarksPanel.kt" to 1,
-        "WorldMapPhotoMemorySheet.kt" to 3,
-        "WorldMapSimInfoCard.kt" to 2,
-        "WorldMinimapOverlay.kt" to 3,
-        "WorldModeBanners.kt" to 4,
-        "WorldOverlaySheetHost.kt" to 3,
-        "WorldRadialPieMenu.kt" to 1,
-        "WorldStatusBanners.kt" to 3,
-        "WorldTouchCockpit.kt" to 5,
-        "WorldViewportFocus.kt" to 2,
-        "WorldViewportSurface.kt" to 1,
-        "WorldWornHudSheets.kt" to 1,
-        "WornAttachmentRowCard.kt" to 1,
-        "components/BlockKeypad.kt" to 1,
-        "components/KeywordAlertBadge.kt" to 1,
-        "components/LcarsPrimitives.kt" to 1,
-        "components/LinkpointBadge.kt" to 1,
-        "components/LiquidGlassShaders.kt" to 1,
-        "components/ParcelAudioBar.kt" to 1,
-        "components/QuickReplyToastHost.kt" to 1,
-        "components/TranscriptSearch.kt" to 7,
-        "components/UndoSnackbar.kt" to 1,
-        "logo/LinkpointLogo.kt" to 1,
-        "qr/QrPairingSheet.kt" to 2,
-        "qr/ResidentPassSheet.kt" to 1,
-        "widgets/PresenceGlanceWidget.kt" to 1,
-    )
+    private val legacyLiteralPaddingAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyLiteralPaddingAllowlist
 
-    /**
-     * Ratcheted per-file ceiling for unexempted `contentPadding = PaddingValues(...)` calls
-     * containing literal `>= 4.dp` values across `viewer/ui/` and
-     * `widgets/PresenceGlanceWidget.kt`. Use `ResolvedDensityTokens` helpers
-     * (`microContentPadding`, `compactContentPadding`, `screenContentPadding`,
-     * `cardContentPadding`, `rowContentPadding`, `buttonContentPadding`,
-     * `textButtonContentPadding`, `menuItemContentPadding`), or document genuine exceptions with
-     * `// guardrail-allow-literal-content-padding: <reason>` (or `// guardrail-allow-literal-padding: <reason>`).
-     *
-     * Note: `McpControlCenterScreen.kt` is protected under the `security` category in
-     * `.github/sensitive-paths.json` and is deferred to a dedicated maintainer-reviewed PR.
-     */
-    private val legacyLiteralContentPaddingAllowlist = mapOf(
-        "BodyShapeStudio.kt" to 7,
-        "ChatAutoReplaceUi.kt" to 1,
-        "ChatComposer.kt" to 1,
-        "ChatRichContent.kt" to 7,
-        "ChatTranslationComponents.kt" to 2,
-        "CommandPaletteSheet.kt" to 2,
-        "ContactSetsUi.kt" to 2,
-        "ErrorRecoveryComponents.kt" to 1,
-        "FavoritesBar.kt" to 1,
-        "GridSplashPanel.kt" to 1,
-        "GroupAdminPanels.kt" to 1,
-        "InventoryGridAndRecents.kt" to 1,
-        "InventoryHeaderAndBreadcrumbs.kt" to 2,
-        "InventoryMediaPreviewSheet.kt" to 1,
-        "InventoryShoppingToolsUi.kt" to 1,
-        "LanguagePicker.kt" to 1,
-        "LindenSpendGuardrailUi.kt" to 1,
-        "MarketplaceListingsView.kt" to 1,
-        "McpControlCenterScreen.kt" to 1,
-        "NotificationsAndConnectionSettingsSection.kt" to 1,
-        "OfflineCompanionHubScreen.kt" to 2,
-        "OfflineTravelJournalTab.kt" to 4,
-        "PlacesDrawerTileGrid.kt" to 1,
-        "PrivacyShieldBanner.kt" to 1,
-        "ProfileScreen.kt" to 2,
-        "QuickRoutinesSection.kt" to 11,
-        "RoutinesAndRulesScreen.kt" to 12,
-        "ScriptDebugConsoleSheet.kt" to 1,
-        "SystemDialogSheetHost.kt" to 1,
-        "TryOnSandboxUi.kt" to 4,
-        "WorldCameraControlsSheet.kt" to 2,
-        "WorldMapPhotoMemorySheet.kt" to 3,
-        "WorldModeBanners.kt" to 1,
-        "WorldViewportLabelsAndReticle.kt" to 1,
-        "WornHudPanel.kt" to 1,
-        "components/BlockKeypad.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 1,
-    )
+    private val legacyLiteralContentPaddingAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyLiteralContentPaddingAllowlist
 
-    /**
-     * Ratcheted per-file ceiling for unexempted `Spacer(...)` calls containing literal `>= 4.dp`
-     * dimensions across `viewer/ui/` and `widgets/PresenceGlanceWidget.kt`. Use
-     * `ResolvedDensityTokens` (`microSpacing`, `compactSpacing`, `itemSpacing`, `listSpacing`,
-     * `sectionSpacing`, `minTouchTarget`), or document genuine optical offsets / fixed hardware
-     * geometry with `// guardrail-allow-literal-spacer: <reason>` (or
-     * `// guardrail-allow-literal-padding: <reason>`).
-     *
-     * Note: `McpControlCenterScreen.kt` is protected under the `security` category in
-     * `.github/sensitive-paths.json` and is deferred to a dedicated maintainer-reviewed PR.
-     */
-    private val legacyLiteralSpacerAllowlist = mapOf(
-        "AppearanceEditorTab.kt" to 2,
-        "AreaSearchPanel.kt" to 8,
-        "AssetBlacklistScreen.kt" to 1,
-        "AssetUploadBulkQueue.kt" to 4,
-        "AssetUploadPreviewCards.kt" to 5,
-        "AvatarHealthSheet.kt" to 1,
-        "BackupRestoreResetSection.kt" to 6,
-        "BlockedListScreen.kt" to 1,
-        "BodyShapeStudio.kt" to 7,
-        "BomLayerManagerTab.kt" to 4,
-        "BugReportUi.kt" to 10,
-        "BuildStudioFeaturesTab.kt" to 2,
-        "BuyLandModal.kt" to 2,
-        "CacheSettingsSection.kt" to 2,
-        "CalendarScreen.kt" to 3,
-        "ChatRichContent.kt" to 3,
-        "ChatScreen.kt" to 1,
-        "ChatTranscriptList.kt" to 3,
-        "ChatTranslationSettingsSection.kt" to 2,
-        "CommandPaletteSheet.kt" to 3,
-        "ContactSetsUi.kt" to 3,
-        "ContactsScreen.kt" to 1,
-        "ControllerMappingDiagram.kt" to 2,
-        "ControlsSettingsScreen.kt" to 1,
-        "DestinationScreens.kt" to 7,
-        "EepCameraLightingCaptureDialog.kt" to 4,
-        "EepEditorDialog.kt" to 6,
-        "ErrorRecoveryComponents.kt" to 1,
-        "EstateAdminTabs.kt" to 3,
-        "EstateToolsSection.kt" to 7,
-        "EstateTopObjectsSheet.kt" to 1,
-        "ExperiencesScreen.kt" to 1,
-        "GestureEditorDialog.kt" to 9,
-        "GesturesScreen.kt" to 2,
-        "GraphicsSettingsSection.kt" to 1,
-        "GridSearchScreen.kt" to 4,
-        "GridSplashPanel.kt" to 1,
-        "GroupActiveRoleCard.kt" to 2,
-        "GroupAdminPanels.kt" to 3,
-        "GroupDetailView.kt" to 2,
-        "GroupJoinFlow.kt" to 1,
-        "GroupNoticeCard.kt" to 4,
-        "GroupsActiveTitleBanner.kt" to 1,
-        "GroupsRolesSubView.kt" to 1,
-        "GroupsScreen.kt" to 1,
-        "HopItineraryHudPill.kt" to 5,
-        "HopItineraryPanel.kt" to 4,
-        "HudOverlayLayoutControls.kt" to 3,
-        "InspectAvatarAttachmentsSheet.kt" to 1,
-        "InventoryContentListSection.kt" to 13,
-        "InventoryDialogs.kt" to 2,
-        "InventoryGridAndRecents.kt" to 2,
-        "InventoryHeaderAndBreadcrumbs.kt" to 1,
-        "InventoryLinkManagerSheet.kt" to 4,
-        "InventoryMediaPreviewSheet.kt" to 1,
-        "InventorySearchAndStatusSection.kt" to 1,
-        "InventoryShoppingToolsUi.kt" to 6,
-        "LandWatchdogPanel.kt" to 1,
-        "LindenPaymentModal.kt" to 5,
-        "LindenSpendGuardrailUi.kt" to 5,
-        "LocalTexturePickerSheet.kt" to 3,
-        "LocalTextureSketchpadDialog.kt" to 1,
-        "LoginTopBar.kt" to 4,
-        "MapInspectorQuickActionsSection.kt" to 5,
-        "MapInspectorSearchAndSelectionSection.kt" to 1,
-        "MapInspectorTeleportHeader.kt" to 5,
-        "MarketplaceListingsView.kt" to 2,
-        "McpControlCenterScreen.kt" to 13,
-        "McpHudOverlays.kt" to 3,
-        "MediaFilterDialogs.kt" to 1,
-        "MeshAssetIntegrityScannerPanel.kt" to 4,
-        "MicSoundRecorderDialog.kt" to 5,
-        "MyEnvironmentsPickerSheet.kt" to 1,
-        "NotecardReaderSheet.kt" to 3,
-        "NotificationsAndConnectionSettingsSection.kt" to 2,
-        "ObjectBuySheet.kt" to 2,
-        "ObjectInspectorCards.kt" to 9,
-        "OfflineCompanionHubScreen.kt" to 4,
-        "OfflineDressingRoomSheet.kt" to 2,
-        "OfflineGridCards.kt" to 5,
-        "OfflineInventoryTab.kt" to 2,
-        "OfflineOutboxUi.kt" to 5,
-        "OfflineTravelJournalTab.kt" to 4,
-        "OutfitBomDialogs.kt" to 2,
-        "ParcelAdminScreen.kt" to 2,
-        "ParcelBanDurationDialog.kt" to 2,
-        "PbrPackUploadCoordinator.kt" to 2,
-        "PhototoolsDrawer.kt" to 2,
-        "PhototoolsLookTab.kt" to 1,
-        "PlacesDrawerTileGrid.kt" to 1,
-        "PlacesHomeActionsBar.kt" to 2,
-        "PlacesLandmarkCardHeader.kt" to 1,
-        "PoserDrawer.kt" to 9,
-        "PresenceAndLogsUi.kt" to 1,
-        "ProfileExtrasSupport.kt" to 1,
-        "ProfileInventoryTexturePicker.kt" to 1,
-        "ProfileScreen.kt" to 2,
-        "ProfileSocialSheets.kt" to 2,
-        "QuickPrefsDrawer.kt" to 1,
-        "ReportAbuseDialog.kt" to 1,
-        "RoleplayStudioUi.kt" to 1,
-        "RoutinesAndRulesScreen.kt" to 1,
-        "SettingsThemeStyle.kt" to 1,
-        "SharedMultiGridCacheComponents.kt" to 2,
-        "SnapshotPreviewSheet.kt" to 2,
-        "SoundRadarOverlay.kt" to 1,
-        "SoundScreen.kt" to 13,
-        "SystemDialogSheetHost.kt" to 4,
-        "TeleportScreen.kt" to 1,
-        "VoiceUi.kt" to 3,
-        "WardrobeLayerPickerSheet.kt" to 3,
-        "WorldCameraControlsSheet.kt" to 1,
-        "WorldChatBar.kt" to 1,
-        "WorldGesturesSheet.kt" to 1,
-        "WorldMapLandmarksPanel.kt" to 2,
-        "WorldMapLegendSheet.kt" to 1,
-        "WorldMapPhotoMemorySheet.kt" to 3,
-        "WorldMapSimInfoCard.kt" to 3,
-        "WorldOverlaySheetHost.kt" to 1,
-        "WorldTouchCockpit.kt" to 7,
-        "WorldWornHudSheets.kt" to 2,
-        "WornHudPanel.kt" to 12,
-        "components/AdaptiveActionBarPrimitives.kt" to 1,
-        "components/BlockKeypad.kt" to 1,
-        "components/StatePrimitives.kt" to 1,
-        "components/TranscriptAutoScroll.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 7,
-        "logo/LinkpointLogo.kt" to 1,
-        "poser/PoseCaptureDialog.kt" to 4,
-        "qr/QrPairingSheet.kt" to 1,
-        "widgets/PresenceGlanceWidget.kt" to 3,
-    )
+    private val legacyLiteralSpacerAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyLiteralSpacerAllowlist
 
     private val rawSnackbarHostExemptFiles = setOf(
         "components/UndoSnackbar.kt",
@@ -963,6 +637,8 @@ class UiSemanticTokenGuardrailTest {
     private val coreChromeWrapperFiles = setOf(
         "components/ThemedControls.kt",
         "components/ThemedControlStateTokens.kt",
+        "components/ThemedSurfacesAndCards.kt",
+        "components/ThemedTextFields.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
@@ -974,7 +650,7 @@ class UiSemanticTokenGuardrailTest {
      * `VerticalDivider`.
      */
     private val coreDividerWrapperFiles = setOf(
-        "components/ThemedControls.kt",
+        "components/ThemedSelectionControls.kt",
     )
 
     /**
@@ -1025,22 +701,13 @@ class UiSemanticTokenGuardrailTest {
         """\bCornerRadius\s*\([^)]*\b\d+(?:\.\d+)?\.dp\.toPx\s*\(\s*\)""",
     )
 
-    /**
-     * Ratcheted legacy allowlist of UI files that still pass literal `<n>.dp.toPx()` arguments to
-     * Canvas `CornerRadius(...)` instead of reading `LocalLinkpointLayout.current` corner tokens
-     * (which breaks sharp `0.dp` packs such as Metro, Windows 95, Swiss Grid, and Brutalist).
-     */
-    private val legacyLiteralCornerRadiusAllowlist = mapOf(
-        "ControllerMappingDiagram.kt" to 1,
-    )
-
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
         "components/AccessibleModalOverlayHost.kt",
     )
 
     private val rawDropdownMenuExemptFiles = setOf(
-        "components/ThemedControls.kt",
+        "components/ThemedDialogsAndMenus.kt",
     )
 
     /**
@@ -1049,6 +716,9 @@ class UiSemanticTokenGuardrailTest {
      */
     private val rawMaterial3ControlExemptFiles = setOf(
         "components/ThemedControls.kt",
+        "components/ThemedDialogsAndMenus.kt",
+        "components/ThemedSelectionControls.kt",
+        "components/ThemedTextFields.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
@@ -1096,7 +766,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldChatBarSupport.kt",
         "components/LiquidGlassShaders.kt",
         "components/SkinNativeControls.kt",
-        "components/ThemedControls.kt",
+        "components/ThemedSurfacesAndCards.kt",
     )
 
     private val drawRoundRectCallRegex = Regex("""(?<![A-Za-z0-9_])drawRoundRect\s*\(""")
@@ -1105,20 +775,12 @@ class UiSemanticTokenGuardrailTest {
     )
 
     /**
-     * Ratcheted per-file count caps for non-HUD/non-card `drawRoundRect` usages (layout preview
-     * thumbnails, gamepad diagram, circular movement-pad schematic, vector microphone icon glyph,
-     * skin-native shaders/controls, and segmented meter bars) that intentionally do not branch on
+     * Ratcheted per-file count caps for non-HUD/non-card `drawRoundRect` usages (sourced from
+     * `tools/ci/ui_ratcheted_token_allowlists.json`) that intentionally do not branch on
      * `CardStyle.CHAMFER` or `HudOverlayCornerStyle.CHAMFER`.
      */
-    private val drawRoundRectNonChamferAllowlist = mapOf(
-        "AppearancePicker.kt" to 23,
-        "ControllerMappingDiagram.kt" to 1,
-        "HudOverlayLayoutControls.kt" to 1,
-        "components/LiquidGlassShaders.kt" to 9,
-        "components/SegmentedMeter.kt" to 1,
-        "components/SkinNativeControls.kt" to 10,
-        "components/ThemedControls.kt" to 1,
-    )
+    private val drawRoundRectNonChamferAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.drawRoundRectNonChamferAllowlist
 
     private val dockedSheetAndCanonicalShellFiles = listOf(
         "SystemDialogSheetHost.kt",
@@ -2420,12 +2082,12 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = evaluateLiteralCornerRadiusGuardrail(
             files = files,
-            allowlist = legacyLiteralCornerRadiusAllowlist,
+            allowlist = emptyMap(),
         )
 
         assertTrue(
-            "Found new literal CornerRadius(<n>.dp.toPx()) calls outside the ratcheted legacy allowlist " +
-                "(derive Canvas corner radii from LocalLinkpointLayout.current corner tokens instead):\n" +
+            "Found literal CornerRadius(<n>.dp.toPx()) calls (zero-allowlist; " +
+                "derive Canvas corner radii from LocalLinkpointLayout.current corner tokens instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -2523,29 +2185,46 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
-    private fun stripCommentsForLine(line: String, inBlockComment: Boolean): Pair<String, Boolean> {
-        var activeBlock = inBlockComment
-        val out = StringBuilder(line.length)
-        var i = 0
-        while (i < line.length) {
-            if (activeBlock) {
-                if (i + 1 < line.length && line[i] == '*' && line[i + 1] == '/') {
-                    activeBlock = false
-                    i += 2
-                } else {
-                    i++
-                }
-            } else if (i + 1 < line.length && line[i] == '/' && line[i + 1] == '/') {
-                break
-            } else if (i + 1 < line.length && line[i] == '/' && line[i + 1] == '*') {
-                activeBlock = true
-                i += 2
-            } else {
-                out.append(line[i])
-                i++
+    private val inlineSpacingOverrideMarkerRegex = Regex(
+        """//\s*(guardrail-allow-(?:zero-padding|literal-spacing|literal-content-padding|literal-padding|literal-spacer))\b""",
+    )
+
+    @Test
+    fun uiRatchetedTokenAllowlistsManifestIsValidAndInlineSpacingOverridesStayBudgeted() {
+        val ratcheted = sharedRatchetedAllowlists
+        assertEquals(
+            "Expected ui_ratcheted_token_allowlists.json schema_version == 1",
+            1,
+            ratcheted.schemaVersion,
+        )
+        val observed = mutableMapOf<String, Int>()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listDensityGuardedFiles()) {
+            var count = 0
+            for (line in readSourceLines(file)) {
+                count += generateSequence(inlineSpacingOverrideMarkerRegex.find(line)) { it.next() }.count()
+            }
+            if (count == 0) continue
+            observed[relPath] = count
+            val budget = ratcheted.inlineSpacingOverrideAllowlist[relPath]
+            if (budget == null) {
+                violations += "$relPath: $count unbudgeted inline spacing override marker(s)"
+            } else if (count > budget) {
+                violations += "$relPath: inline spacing override count grew from $budget to $count"
             }
         }
-        return out.toString() to activeBlock
+        for ((relPath, budget) in ratcheted.inlineSpacingOverrideAllowlist) {
+            val actual = observed[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale inline_spacing_override_allowlist entry (actual 0, budget $budget)"
+            } else if (actual < budget) {
+                violations += "$relPath: over-sized inline_spacing_override_allowlist entry (actual $actual < budget $budget)"
+            }
+        }
+        assertTrue(
+            "Inline spacing override budget violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
     }
 
     private fun hasDpLiteralAtLeast(text: String, thresholdDp: Double = 4.0): Boolean {
@@ -2565,13 +2244,7 @@ class UiSemanticTokenGuardrailTest {
         exemptionRegex: Regex,
     ): List<String> {
         val violations = mutableListOf<String>()
-        val codeLines = ArrayList<String>(lines.size)
-        var inBlock = false
-        for (line in lines) {
-            val (stripped, nextBlock) = stripCommentsForLine(line, inBlock)
-            codeLines += stripped
-            inBlock = nextBlock
-        }
+        val codeLines = stripCommentsAndStringsPreservingLines(lines.joinToString("\n")).split("\n")
 
         lines.forEachIndexed { idx, rawLine ->
             val codeLine = codeLines[idx]
@@ -2997,315 +2670,6 @@ class UiSemanticTokenGuardrailTest {
             val code = inlineCommentStripRegex.replace(line, "")
             if (nonZeroLiteralElevationRegex.find(code) != null) {
                 violations += "$relPath:${idx + 1}: $trimmed"
-            }
-        }
-        return violations
-    }
-
-    private val canonicalThemeRegistryFiles = setOf(
-        "GeneratedCanonicalLayoutPacks.kt",
-        "GeneratedCanonicalPalettes.kt",
-        "LayoutPacks.kt",
-        "Palettes.kt",
-    )
-
-    private fun listLcarsGuardrailSourceFiles(): List<Pair<String, File>> {
-        val uiDir = resolveUiDir()
-        val themeDir = File(uiDir.parentFile, "theme")
-        val uiFiles = listUiKotlinFiles(uiDir)
-            .filter { (relPath, _) -> relPath != "components/LcarsPrimitives.kt" }
-        val themeFiles = listUiKotlinFiles(themeDir)
-            .filter { (relPath, _) -> relPath !in canonicalThemeRegistryFiles }
-            .map { (relPath, file) -> "theme/$relPath" to file }
-        return uiFiles + themeFiles
-    }
-
-    private val rawColorBlackRegex = Regex("""\bColor\.Black\b""")
-    private val lcarsContextHeaderRegex = Regex(
-        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b""",
-    )
-    private val lcarsShapeContextHeaderRegex = Regex(
-        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b""",
-    )
-    private val lcarsFloaterElbowContextHeaderRegex = Regex("""\bchrome\.(?:elbowBadge|showElbowBar)\b""")
-    private val literalPill999Regex = Regex("""\bRoundedCornerShape\s*\(\s*999(?:\.0)?\.dp\s*\)""")
-    private val inlineLcarsShapeRegex = Regex("""\bRoundedCornerShape\s*\(""")
-    private val inlineLiteralLcarsShapeRegex = Regex(
-        """\bRoundedCornerShape\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
-    )
-    private val inlineLcarsElbowCanvasRegex = Regex("""\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(""")
-    private val hardcodedLcarsGeometryDpRegex = Regex(
-        """\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\b(?:LCARS_ELBOW|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\.border\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\b(?:dialogPad|padding)\b[^)\n]*?[+\-]\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
-    )
-    private val hardcodedLcarsElbowPaddingRegex = Regex(
-        """\bpadding\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
-    )
-    private val hardcodedLcarsLetterSpacingSpRegex = Regex(
-        """\b(?:titleLetterSpacing|letterSpacing|labelLetterSpacing)\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.sp\b""",
-    )
-
-    private fun hasArrowOutsideParens(code: String, initialParenDepth: Int): Boolean {
-        var parenDepth = initialParenDepth
-        var inDoubleQuote = false
-        var inSingleQuote = false
-        var escaped = false
-        var i = 0
-        while (i < code.length) {
-            val ch = code[i]
-            if (escaped) {
-                escaped = false
-                i++
-                continue
-            }
-            if (inDoubleQuote) {
-                if (ch == '\\') {
-                    escaped = true
-                } else if (ch == '"') {
-                    inDoubleQuote = false
-                }
-                i++
-                continue
-            }
-            if (inSingleQuote) {
-                if (ch == '\\') {
-                    escaped = true
-                } else if (ch == '\'') {
-                    inSingleQuote = false
-                }
-                i++
-                continue
-            }
-            when (ch) {
-                '"' -> inDoubleQuote = true
-                '\'' -> inSingleQuote = true
-                '(' -> parenDepth++
-                ')' -> if (parenDepth > 0) parenDepth--
-                '-' -> if (parenDepth <= 0 && i + 1 < code.length && code[i + 1] == '>') return true
-            }
-            i++
-        }
-        return false
-    }
-
-    private fun collectLcarsBranchLines(
-        lines: List<String>,
-        contextHeaderRegex: Regex = lcarsContextHeaderRegex,
-    ): List<Pair<Int, String>> {
-        val collected = mutableListOf<Pair<Int, String>>()
-        var inLcarsBranch = false
-        var branchBraceDepth = 0
-        var branchParenDepth = 0
-        var branchSawBrace = false
-        var nonBracedLinesRemaining = 0
-
-        lines.forEachIndexed { idx, line ->
-            val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
-                return@forEachIndexed
-            }
-            val code = inlineCommentStripRegex.replace(line, "")
-            val isHeaderLine = contextHeaderRegex.find(code) != null
-
-            if (inLcarsBranch && !branchSawBrace && !isHeaderLine && branchParenDepth <= 0) {
-                if (trimmed.isEmpty() || trimmed.startsWith("}") || hasArrowOutsideParens(code, branchParenDepth)) {
-                    inLcarsBranch = false
-                }
-            }
-
-            if (!inLcarsBranch && isHeaderLine) {
-                inLcarsBranch = true
-                branchBraceDepth = 0
-                branchParenDepth = 0
-                branchSawBrace = false
-                nonBracedLinesRemaining = 12
-            }
-
-            if (inLcarsBranch) {
-                collected += (idx + 1) to line
-                var inDoubleQuote = false
-                var inSingleQuote = false
-                var escaped = false
-                for (ch in code) {
-                    if (escaped) {
-                        escaped = false
-                        continue
-                    }
-                    if (inDoubleQuote) {
-                        if (ch == '\\') {
-                            escaped = true
-                        } else if (ch == '"') {
-                            inDoubleQuote = false
-                        }
-                        continue
-                    }
-                    if (inSingleQuote) {
-                        if (ch == '\\') {
-                            escaped = true
-                        } else if (ch == '\'') {
-                            inSingleQuote = false
-                        }
-                        continue
-                    }
-                    when (ch) {
-                        '"' -> inDoubleQuote = true
-
-                        '\'' -> inSingleQuote = true
-
-                        '{' -> {
-                            branchBraceDepth++
-                            branchSawBrace = true
-                        }
-
-                        '}' -> branchBraceDepth--
-
-                        '(' -> branchParenDepth++
-
-                        ')' -> if (branchParenDepth > 0) branchParenDepth--
-                    }
-                }
-                if (branchSawBrace && branchBraceDepth <= 0 && branchParenDepth <= 0) {
-                    inLcarsBranch = false
-                } else if (!branchSawBrace && branchParenDepth <= 0) {
-                    nonBracedLinesRemaining--
-                    if (nonBracedLinesRemaining <= 0) {
-                        inLcarsBranch = false
-                    }
-                }
-            }
-        }
-        return collected
-    }
-
-    private fun findLcarsBranchViolations(
-        relPath: String,
-        lines: List<String>,
-        forbiddenRegex: Regex,
-        contextHeaderRegex: Regex = lcarsContextHeaderRegex,
-    ): List<String> = collectLcarsBranchLines(lines, contextHeaderRegex).mapNotNull { (lineNo, line) ->
-        val code = inlineCommentStripRegex.replace(line, "")
-        if (forbiddenRegex.find(code) != null) {
-            "$relPath:$lineNo: ${line.trim()}"
-        } else {
-            null
-        }
-    }
-
-    private val namedExcessiveFontWeightRegex = Regex("""\bFontWeight\.(?:Black|ExtraBold|W800|W900)\b""")
-    private val numericFontWeightRegex = Regex("""\bFontWeight\s*\(\s*(?:weight\s*=\s*)?(\d+)\s*,?\s*\)""")
-
-    private fun findExcessiveFontWeightViolations(
-        relPath: String,
-        numberedLines: List<Pair<Int, String>>,
-        maxWeight: Int = 700,
-    ): List<String> {
-        if (numberedLines.isEmpty()) return emptyList()
-        val rawLines = numberedLines.map { it.second }
-        val joined = rawLines.joinToString("\n")
-        val code = stripCommentsPreservingOffsets(joined)
-        val lineStartOffsets = IntArray(rawLines.size)
-        var offset = 0
-        for (i in rawLines.indices) {
-            lineStartOffsets[i] = offset
-            offset += rawLines[i].length + 1
-        }
-        val violations = mutableListOf<Pair<Int, String>>()
-        val reportedLines = mutableSetOf<Int>()
-
-        fun recordViolation(matchStart: Int) {
-            val idx = lineIndexForOffset(lineStartOffsets, matchStart)
-            val (lineNo, rawLine) = numberedLines[idx]
-            val trimmed = rawLine.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return
-            if (reportedLines.add(lineNo)) {
-                violations += lineNo to "$relPath:$lineNo: $trimmed"
-            }
-        }
-
-        generateSequence(namedExcessiveFontWeightRegex.find(code)) { it.next() }.forEach { match ->
-            recordViolation(match.range.first)
-        }
-        generateSequence(numericFontWeightRegex.find(code)) { it.next() }.forEach { match ->
-            val numericWeight = match.groupValues[1].toIntOrNull() ?: return@forEach
-            if (numericWeight > maxWeight) {
-                recordViolation(match.range.first)
-            }
-        }
-        return violations.sortedBy { it.first }.map { it.second }
-    }
-
-    private val importStatementRegex = Regex("""^\s*import\s+([A-Za-z0-9_.*]+)""")
-    private val forbiddenLcarsArchitectureImportRegex = Regex(
-        """^(?:app\.linkpoint\.core\.protocol|app\.linkpoint\.viewer\.net|com\.google\.android\.filament|app\.linkpoint\.viewer\.world)(?:\.|$)""",
-    )
-    private val corePackageImportRegex = Regex("""^app\.linkpoint\.core(?:\.|$)""")
-    private val lcarsReferenceWordRegex = Regex("""lcars""", RegexOption.IGNORE_CASE)
-    private val shellChromeAllowedCoreImports = setOf(
-        "app.linkpoint.core.ViewerSession",
-        "app.linkpoint.core.model.ChatUnreadState",
-        "app.linkpoint.core.model.ConnectionState",
-        "app.linkpoint.core.model.SimTelemetry",
-        "app.linkpoint.core.tools.MapTiles",
-        "app.linkpoint.core.tools.RegionRatingKind",
-    )
-    private val motionTokensAllowedWorldImports = setOf(
-        "app.linkpoint.viewer.world.DevicePowerState",
-    )
-
-    private fun findLcarsIsolationImportViolations(
-        relPath: String,
-        lines: List<String>,
-        allowedCoreImports: Set<String> = emptySet(),
-        allowedWorldImports: Set<String> = emptySet(),
-    ): List<String> {
-        val violations = mutableListOf<String>()
-        lines.forEachIndexed { idx, line ->
-            val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
-                return@forEachIndexed
-            }
-            val code = inlineCommentStripRegex.replace(line, "")
-            val match = importStatementRegex.find(code) ?: return@forEachIndexed
-            val importedSymbol = match.groupValues[1]
-            val isForbiddenArchitectureImport =
-                forbiddenLcarsArchitectureImportRegex.find(importedSymbol) != null &&
-                    importedSymbol !in allowedWorldImports
-            val isForbiddenCoreImport =
-                corePackageImportRegex.find(importedSymbol) != null &&
-                    importedSymbol !in allowedCoreImports
-            if (isForbiddenArchitectureImport || isForbiddenCoreImport) {
-                violations += "$relPath:${idx + 1}: $trimmed"
-            }
-        }
-        return violations
-    }
-
-    private fun findModuleLcarsReferenceViolations(
-        relPath: String,
-        lines: List<String>,
-    ): List<String> {
-        if (lines.isEmpty()) return emptyList()
-        val joined = lines.joinToString("\n")
-        val code = stripCommentsPreservingOffsets(joined)
-        val lineStartOffsets = IntArray(lines.size)
-        var offset = 0
-        for (i in lines.indices) {
-            lineStartOffsets[i] = offset
-            offset += lines[i].length + 1
-        }
-        val violations = mutableListOf<String>()
-        val reportedLines = mutableSetOf<Int>()
-        generateSequence(lcarsReferenceWordRegex.find(code)) { it.next() }.forEach { match ->
-            val idx = lineIndexForOffset(lineStartOffsets, match.range.first)
-            val lineNo = idx + 1
-            if (reportedLines.add(lineNo)) {
-                violations += "$relPath:$lineNo: ${lines[idx].trim()}"
             }
         }
         return violations
@@ -4396,54 +3760,17 @@ class UiSemanticTokenGuardrailTest {
 
     /**
      * Ratcheted per-file ceiling allowlist for legacy ad-hoc `maxWidth <op> <N>.dp` breakpoint
-     * checks under `viewer/ui/` (excluding `WindowPosture.kt` and `0.dp` zero-bounds guards).
-     *
-     * Do NOT add new files or increase ceilings here; route new breakpoints through shared
-     * font-scale-aware helpers in `WindowPosture.kt` and remove entries once migrated to 0.
+     * checks under `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
      */
-    private val legacyAdHocMaxWidthBreakpointAllowlist = mapOf(
-        "AssetUploadPreviewCards.kt" to 1,
-        "ChatRichContent.kt" to 2,
-        "ClassicAppShells.kt" to 1,
-        "ControllerMappingDiagram.kt" to 1,
-        "DestinationScreens.kt" to 1,
-        "LoginScreen.kt" to 2,
-        "MapScreen.kt" to 2,
-        "MeshUploadDialog.kt" to 1,
-        "MeshUploadStudioCard.kt" to 3,
-        "PlanetScreen.kt" to 1,
-        "WorldOverlaySheetHost.kt" to 1,
-        "WorldViewportAndOverlayHost.kt" to 1,
-        "components/AdaptiveActionBarPrimitives.kt" to 1,
-    )
-
-    /**
-     * Ratcheted per-file ceiling allowlist for legacy fixed `.width(>= 100.dp)` container
-     * modifiers under `viewer/ui/`. Use `.widthIn(...)` or proportional sizing for new UI
-     * containers and remove entries once migrated to 0.
-     */
-    private val legacyFixedWidthContainerAllowlist = mapOf(
-        "ChangeThumbnailSheet.kt" to 2,
-        "WorldTouchCockpit.kt" to 1,
-    )
+    private val legacyAdHocMaxWidthBreakpointAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyAdHocMaxWidthBreakpointAllowlist
 
     /**
      * Ratcheted per-file ceiling allowlist for legacy fixed `.height(>= 40.dp)` container
-     * modifiers under `viewer/ui/`. Use `.heightIn(min = ...)` or `.defaultMinSize(minHeight = ...)`
-     * so text-bearing containers expand cleanly at 1.5x–2.0x font scale, and remove entries once
-     * migrated to 0.
+     * modifiers under `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
      */
-    private val legacyFixedHeightContainerAllowlist = mapOf(
-        "AdaptiveNonWorldSplitHost.kt" to 1,
-        "AssetUploadPreviewCards.kt" to 1,
-        "BugReportUi.kt" to 2,
-        "DestinationsGuidePane.kt" to 1,
-        "HudOverlayLayoutControls.kt" to 1,
-        "InventoryShoppingToolsUi.kt" to 1,
-        "OfflineBuildStudioScreen.kt" to 1,
-        "components/StatePrimitives.kt" to 1,
-        "poser/PoseCaptureDialog.kt" to 3,
-    )
+    private val legacyFixedHeightContainerAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyFixedHeightContainerAllowlist
 
     private fun computeLineStartOffsets(lines: List<String>): IntArray {
         val offsets = IntArray(lines.size)
@@ -4603,13 +3930,13 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = evaluateRatchetedAllowlist(
             observedHitsByFile = observed,
-            allowlist = legacyFixedWidthContainerAllowlist,
+            allowlist = emptyMap(),
             allowlistName = "legacyFixedWidthContainerAllowlist",
             label = "fixed .width(>=100.dp) container",
         )
         assertTrue(
             "Fixed `.width(>= 100.dp)` container guardrail violations under viewer/ui/ " +
-                "(use `.widthIn(...)` or proportional layout weights so text scales cleanly):\n" +
+                "(zero-allowlist; use `.widthIn(...)` or proportional layout weights so text scales cleanly):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -4715,5 +4042,343 @@ class UiSemanticTokenGuardrailTest {
             label = "fixed width",
         )
         assertEquals(3, ratchetViolations.size)
+    }
+
+    /**
+     * Ratcheted legacy allowlist of remaining unclamped equal-width multi-button `Row` sites under
+     * `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
+     */
+    private val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyUngatedMultiButtonRowAllowlist
+
+    private data class UngatedMultiButtonRowHit(
+        val line: Int,
+        val summary: String,
+        val isClamped: Boolean,
+        val isMixedWeight: Boolean,
+    )
+
+    private val rowCallStartRegex = Regex("""(?<![A-Za-z0-9_.])Row\s*(?:\(|(?=\{))""")
+    private val horizontalScrollRegex = Regex("""\bhorizontalScroll\b""")
+    private val nestedLayoutCallStartRegex = Regex("""(?<![A-Za-z0-9_.])(?:Column|Row|ThemedFlowActionRow)\s*(?:\(|(?=\{))""")
+    private val textCallRegex = Regex("""(?<![A-Za-z0-9_.])Text\s*\(""")
+    private val maxLinesOneRegex = Regex("""\bmaxLines\s*=\s*1\b""")
+    private val multiButtonRowWeightModifierRegex = Regex("""\.weight\s*\(""")
+    private val elseBranchBetweenRegex = Regex("""\}\s*else\b""")
+    private val ifBranchStartRegex = Regex("""\bif\s*\([^)]*\)\s*\{\s*$""")
+    private val compactRowGateRegex = Regex(
+        """\b(?:isCompactActionBarSpace|isCompact|isCompactPhone|compactWidth|fontScale\s*>=|currentEffectiveFontScale|effectiveFontScale)\b""",
+    )
+
+    private fun stripCommentsAndStringsPreservingLines(source: String): String {
+        val out = StringBuilder(source.length)
+        var i = 0
+        val n = source.length
+        while (i < n) {
+            val c = source[i]
+            if (c == '/' && i + 1 < n && source[i + 1] == '/') {
+                while (i < n && source[i] != '\n') {
+                    out.append(' ')
+                    i++
+                }
+            } else if (c == '/' && i + 1 < n && source[i + 1] == '*') {
+                out.append("  ")
+                i += 2
+                while (i < n) {
+                    if (source[i] == '*' && i + 1 < n && source[i + 1] == '/') {
+                        out.append("  ")
+                        i += 2
+                        break
+                    }
+                    out.append(if (source[i] == '\n') '\n' else ' ')
+                    i++
+                }
+            } else if (c == '"' && i + 2 < n && source[i + 1] == '"' && source[i + 2] == '"') {
+                out.append("   ")
+                i += 3
+                while (i < n) {
+                    if (source[i] == '"' && i + 2 < n && source[i + 1] == '"' && source[i + 2] == '"') {
+                        out.append("   ")
+                        i += 3
+                        break
+                    }
+                    out.append(if (source[i] == '\n') '\n' else ' ')
+                    i++
+                }
+            } else if (c == '"') {
+                out.append(' ')
+                i++
+                while (i < n) {
+                    if (source[i] == '\\' && i + 1 < n) {
+                        out.append("  ")
+                        i += 2
+                    } else if (source[i] == '"') {
+                        out.append(' ')
+                        i++
+                        break
+                    } else {
+                        out.append(if (source[i] == '\n') '\n' else ' ')
+                        i++
+                    }
+                }
+            } else {
+                out.append(c)
+                i++
+            }
+        }
+        return out.toString()
+    }
+
+    private fun findMatchingDelimiterIndex(text: String, openIndex: Int, openChar: Char, closeChar: Char): Int {
+        var depth = 0
+        for (idx in openIndex until text.length) {
+            when (text[idx]) {
+                openChar -> depth++
+
+                closeChar -> {
+                    depth--
+                    if (depth == 0) return idx
+                }
+            }
+        }
+        return -1
+    }
+
+    private fun countNewlinesBefore(text: String, endExclusive: Int): Int {
+        var count = 0
+        val limit = endExclusive.coerceAtMost(text.length)
+        for (idx in 0 until limit) {
+            if (text[idx] == '\n') count++
+        }
+        return count
+    }
+
+    private fun findUngatedMultiButtonRows(relPath: String, lines: List<String>): List<UngatedMultiButtonRowHit> {
+        if (relPath == "components/AdaptiveActionBarPrimitives.kt") return emptyList()
+        val raw = lines.joinToString("\n")
+        val clean = stripCommentsAndStringsPreservingLines(raw)
+        val hits = mutableListOf<UngatedMultiButtonRowHit>()
+
+        var rowMatch = rowCallStartRegex.find(clean, 0)
+        while (rowMatch != null) {
+            val pos = rowMatch.range.last
+            var header = ""
+            val braceStart = if (clean[pos] == '(') {
+                val endParen = findMatchingDelimiterIndex(clean, pos, '(', ')')
+                if (endParen == -1) {
+                    rowMatch = rowCallStartRegex.find(clean, rowMatch.range.last + 1)
+                    continue
+                }
+                header = clean.slice(pos..endParen)
+                var k = endParen + 1
+                while (k < clean.length && clean[k].isWhitespace()) k++
+                if (k < clean.length && clean[k] == '{') k else -1
+            } else {
+                pos
+            }
+            if (braceStart != -1 && horizontalScrollRegex.find(header) == null) {
+                val braceEnd = findMatchingDelimiterIndex(clean, braceStart, '{', '}')
+                if (braceEnd != -1) {
+                    val body = clean.slice(braceStart..braceEnd)
+                    val buttons = mutableListOf<Triple<Int, Boolean, Pair<Boolean, Boolean>>>()
+                    var btnMatch = themedButtonCallRegex.find(body, 0)
+                    while (btnMatch != null) {
+                        val bp = btnMatch.range.last
+                        val be = findMatchingDelimiterIndex(body, bp, '(', ')')
+                        if (be != -1) {
+                            val bHeader = body.slice(bp..be)
+                            var bk = be + 1
+                            while (bk < body.length && body[bk].isWhitespace()) bk++
+                            val bBody = if (bk < body.length && body[bk] == '{') {
+                                val bbe = findMatchingDelimiterIndex(body, bk, '{', '}')
+                                if (bbe != -1) body.slice(bk..bbe) else ""
+                            } else {
+                                ""
+                            }
+                            var nestedInLayout = false
+                            if (btnMatch.range.first > 1) {
+                                val prefix = body.slice(1 until btnMatch.range.first)
+                                var layoutMatch = nestedLayoutCallStartRegex.find(prefix, 0)
+                                while (layoutMatch != null) {
+                                    val lp = layoutMatch.range.last + 1
+                                    val lBrace = if (body[lp] == '(') {
+                                        val le = findMatchingDelimiterIndex(body, lp, '(', ')')
+                                        if (le != -1) {
+                                            var lk = le + 1
+                                            while (lk < body.length && body[lk].isWhitespace()) lk++
+                                            if (lk < body.length && body[lk] == '{') lk else -1
+                                        } else {
+                                            -1
+                                        }
+                                    } else {
+                                        lp
+                                    }
+                                    if (lBrace != -1) {
+                                        val lbe = findMatchingDelimiterIndex(body, lBrace, '{', '}')
+                                        if (lbe != -1 && btnMatch.range.first in (lBrace + 1) until lbe) {
+                                            nestedInLayout = true
+                                            break
+                                        }
+                                    }
+                                    layoutMatch = nestedLayoutCallStartRegex.find(prefix, layoutMatch.range.last + 1)
+                                }
+                            }
+                            if (!nestedInLayout) {
+                                val hasText = textCallRegex.find(bBody) != null
+                                val hasClamp = maxLinesOneRegex.find(bBody) != null
+                                val hasWeight = multiButtonRowWeightModifierRegex.find(bHeader) != null
+                                buttons += Triple(btnMatch.range.first, hasText, hasClamp to hasWeight)
+                            }
+                        }
+                        btnMatch = themedButtonCallRegex.find(body, btnMatch.range.last + 1)
+                    }
+
+                    val hasAnyText = buttons.any { it.second }
+                    val isMutuallyExclusiveIfElse = if (buttons.size == 2) {
+                        val between = body.slice(buttons[0].first until buttons[1].first)
+                        val beforeFirst = body.slice(0 until buttons[0].first).trimEnd()
+                        elseBranchBetweenRegex.find(between) != null && ifBranchStartRegex.find(beforeFirst) != null
+                    } else {
+                        false
+                    }
+                    if (buttons.size >= 2 && hasAnyText && !isMutuallyExclusiveIfElse) {
+                        val lineNo = countNewlinesBefore(raw, rowMatch.range.first) + 1
+                        val ctxStart = (lineNo - 35).coerceAtLeast(0)
+                        val ctx = lines.subList(ctxStart, lineNo.coerceAtMost(lines.size)).joinToString("\n")
+                        if (compactRowGateRegex.find(ctx) == null) {
+                            val isClamped = buttons.any { it.third.first }
+                            val anyWeighted = buttons.any { it.third.second }
+                            val allWeighted = buttons.all { it.third.second }
+                            val isMixedWeight = anyWeighted && !allWeighted
+                            val snippet = lines.getOrNull(lineNo - 1)?.trim().orEmpty()
+                            hits += UngatedMultiButtonRowHit(
+                                line = lineNo,
+                                summary = snippet,
+                                isClamped = isClamped,
+                                isMixedWeight = isMixedWeight,
+                            )
+                        }
+                    }
+                }
+            }
+            rowMatch = rowCallStartRegex.find(clean, rowMatch.range.last + 1)
+        }
+        return hits
+    }
+
+    @Test
+    fun multiButtonRowsAvoidClampedOrMixedWeightsAndStayWithinRatchetedLegacyCeilings() {
+        val uiDir = resolveUiDir()
+        val highRiskViolations = mutableListOf<String>()
+        val observedLegacy = mutableMapOf<String, List<Pair<Int, String>>>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val hits = findUngatedMultiButtonRows(relPath, readSourceLines(file))
+            val legacyHits = mutableListOf<Pair<Int, String>>()
+            for (hit in hits) {
+                if (hit.isClamped || hit.isMixedWeight) {
+                    val reasons = buildList {
+                        if (hit.isClamped) add("maxLines=1")
+                        if (hit.isMixedWeight) add("mixed unweighted/weighted buttons")
+                    }.joinToString(" + ")
+                    highRiskViolations += "$relPath:${hit.line} ($reasons): ${hit.summary}"
+                } else {
+                    legacyHits += hit.line to hit.summary
+                }
+            }
+            if (legacyHits.isNotEmpty()) {
+                observedLegacy[relPath] = legacyHits
+            }
+        }
+
+        assertTrue(
+            "Found high-risk un-gated multi-button Row(s) with maxLines=1 or mixed unweighted/weighted " +
+                "buttons under viewer/ui/. Migrate to AdaptiveCardActionBar(..., strategy = " +
+                "AdaptiveCardActionStrategy.STACKED_ROWS), AdaptiveContentActionRow, or ThemedFlowActionRow:\n" +
+                highRiskViolations.joinToString("\n"),
+            highRiskViolations.isEmpty(),
+        )
+
+        val ratchetViolations = evaluateRatchetedAllowlist(
+            observedHitsByFile = observedLegacy,
+            allowlist = legacyUngatedMultiButtonRowAllowlist,
+            allowlistName = "legacyUngatedMultiButtonRowAllowlist",
+            label = "un-gated multi-button Row",
+        )
+        assertTrue(
+            "Un-gated multi-button Row guardrail violations under viewer/ui/ " +
+                "(use AdaptiveCardActionBar(..., strategy = AdaptiveCardActionStrategy.STACKED_ROWS) " +
+                "instead of adding new un-gated multi-button Rows):\n" +
+                ratchetViolations.joinToString("\n"),
+            ratchetViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun multiButtonRowGuardrailClassifiesClampedMixedAndExemptRows() {
+        val clampedSample = listOf(
+            "Row(modifier = Modifier.fillMaxWidth()) {",
+            "    ThemedButton(onClick = {}, modifier = Modifier.weight(1f)) {",
+            "        Text(\"Confirm\", maxLines = 1, overflow = TextOverflow.Ellipsis)",
+            "    }",
+            "    ThemedButton(onClick = {}, modifier = Modifier.weight(1f)) {",
+            "        Text(\"Cancel\")",
+            "    }",
+            "}",
+        )
+        val clampedHits = findUngatedMultiButtonRows("SampleDialog.kt", clampedSample)
+        assertEquals(1, clampedHits.size)
+        assertTrue(clampedHits.first().isClamped)
+        assertEquals(false, clampedHits.first().isMixedWeight)
+
+        val mixedSample = listOf(
+            "Row(modifier = Modifier.fillMaxWidth()) {",
+            "    ThemedButton(onClick = {}, modifier = Modifier.weight(1f)) {",
+            "        Text(\"Retry\")",
+            "    }",
+            "    ThemedButton(onClick = {}) {",
+            "        Text(\"Cancel\")",
+            "    }",
+            "}",
+        )
+        val mixedHits = findUngatedMultiButtonRows("SampleCard.kt", mixedSample)
+        assertEquals(1, mixedHits.size)
+        assertEquals(false, mixedHits.first().isClamped)
+        assertTrue(mixedHits.first().isMixedWeight)
+
+        val scrollingSample = listOf(
+            "Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {",
+            "    ThemedButton(onClick = {}) { Text(\"One\", maxLines = 1) }",
+            "    ThemedButton(onClick = {}) { Text(\"Two\", maxLines = 1) }",
+            "}",
+        )
+        assertEquals(emptyList<UngatedMultiButtonRowHit>(), findUngatedMultiButtonRows("SampleBar.kt", scrollingSample))
+
+        val gatedSample = listOf(
+            "val isCompact = isCompactActionBarSpace(maxWidth, currentEffectiveFontScale())",
+            "if (!isCompact) {",
+            "    Row(modifier = Modifier.fillMaxWidth()) {",
+            "        ThemedButton(onClick = {}, modifier = Modifier.weight(1f)) { Text(\"A\", maxLines = 1) }",
+            "        ThemedButton(onClick = {}) { Text(\"B\") }",
+            "    }",
+            "}",
+        )
+        assertEquals(emptyList<UngatedMultiButtonRowHit>(), findUngatedMultiButtonRows("GatedCard.kt", gatedSample))
+
+        val mutuallyExclusiveSample = listOf(
+            "Row(modifier = Modifier.fillMaxWidth()) {",
+            "    if (canConfirm) {",
+            "        ThemedButton(onClick = {}) { Text(\"Confirm\", maxLines = 1) }",
+            "    } else {",
+            "        ThemedButton(onClick = {}) { Text(\"Retry\", maxLines = 1) }",
+            "    }",
+            "}",
+        )
+        assertEquals(emptyList<UngatedMultiButtonRowHit>(), findUngatedMultiButtonRows("BranchCard.kt", mutuallyExclusiveSample))
+
+        assertEquals(
+            emptyList<UngatedMultiButtonRowHit>(),
+            findUngatedMultiButtonRows("components/AdaptiveActionBarPrimitives.kt", clampedSample),
+        )
     }
 }

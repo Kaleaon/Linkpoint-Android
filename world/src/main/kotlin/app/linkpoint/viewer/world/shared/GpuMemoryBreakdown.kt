@@ -48,6 +48,7 @@ internal class GpuMemoryBreakdown {
             parcelOverlayGeometryBytes: Long,
             hudGeometryBytes: Long,
             postPassGeometryBytes: Long = 0L,
+            morphTargetGeometryBytes: Long = 0L,
             shadowTargetBytes: Long,
             postTargetBytes: Long,
             waterReflectionTargetBytes: Long,
@@ -56,6 +57,7 @@ internal class GpuMemoryBreakdown {
             splitTransmissionThicknessTextureBytes: Long = 0L,
             refractionTargetBytes: Long = 0L,
             sceneDepthTargetBytes: Long = 0L,
+            projectorGoboAtlasTargetBytes: Long = 0L,
         ): GpuMemoryBreakdown = out.update(
             textureBytes =
             cachedTextureBytes.coerceAtLeast(0L) +
@@ -72,7 +74,8 @@ internal class GpuMemoryBreakdown {
                 waterPrimGeometryBytes.coerceAtLeast(0L) +
                 parcelOverlayGeometryBytes.coerceAtLeast(0L) +
                 hudGeometryBytes.coerceAtLeast(0L) +
-                postPassGeometryBytes.coerceAtLeast(0L),
+                postPassGeometryBytes.coerceAtLeast(0L) +
+                morphTargetGeometryBytes.coerceAtLeast(0L),
             passBufferBytes =
             shadowTargetBytes.coerceAtLeast(0L) +
                 postTargetBytes.coerceAtLeast(0L) +
@@ -80,7 +83,8 @@ internal class GpuMemoryBreakdown {
                 localProbeTargetBytes.coerceAtLeast(0L) +
                 planarMirrorTargetBytes.coerceAtLeast(0L) +
                 refractionTargetBytes.coerceAtLeast(0L) +
-                sceneDepthTargetBytes.coerceAtLeast(0L),
+                sceneDepthTargetBytes.coerceAtLeast(0L) +
+                projectorGoboAtlasTargetBytes.coerceAtLeast(0L),
         )
     }
 }

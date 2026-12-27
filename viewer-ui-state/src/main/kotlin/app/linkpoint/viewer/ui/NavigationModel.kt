@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -12,11 +11,12 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.LinkpointIcons
 
 /**
- * Canonical 12-destination navigation model aligned with `NAV_ALL` in linkpoint-design.
+ * Canonical 13-destination navigation model aligned with `NAV_ALL` in linkpoint-design.
  *
- * - Wide navigation rails, LCARS spines, and scrollable top pivots render all 12 [ALL_ITEMS].
- * - Compact phone bottom bars (`< 720.dp`) render the 6-item [COMPACT_ITEMS] projection so
- *   touch targets remain `>= 48.dp` without label truncation.
+ * - Wide navigation rails, LCARS spines, and scrollable top pivots render all 13 [ALL_ITEMS].
+ * - Compact phone bottom bars (`< 720.dp`) render the 6-item [COMPACT_ITEMS] projection by default
+ *   (or an opt-in 6-item swap with [GROUPS] via [resolveCompactItems]) so touch targets remain
+ *   `>= 48.dp` without label truncation.
  */
 enum class NavDestination(
     val label: String,
@@ -52,6 +52,14 @@ enum class NavDestination(
         icon = LinkpointIcons.Nav.Radar,
         isCompactPrimary = false,
         testTagKey = "radar",
+    ),
+    GROUPS(
+        label = "Groups",
+        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_GROUPS),
+        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_GROUPS),
+        icon = LinkpointIcons.Avatar.NearbyGroup,
+        isCompactPrimary = false,
+        testTagKey = "groups",
     ),
     MAP(
         label = "Map",
@@ -90,7 +98,7 @@ enum class NavDestination(
         label = "Objects",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_OBJECTS),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_OBJECTS),
-        icon = Icons.Filled.ViewInAr,
+        icon = LinkpointIcons.World.Object3d,
         isCompactPrimary = false,
         testTagKey = "objects",
     ),
@@ -131,7 +139,7 @@ enum class NavDestination(
     /** Maps this destination to the canonical 5-bucket telemetry tab name for [ViewerHost.activeAppTab]. */
     fun toTelemetryTabName(): String = when (this) {
         CHAT -> "CHAT"
-        FRIENDS, RADAR -> "PEOPLE"
+        FRIENDS, RADAR, GROUPS -> "PEOPLE"
         MAP -> "MAP"
         WORLD -> "WORLD"
         INVENTORY, OUTFITS, OBJECTS, PARCEL, TRANSACTIONS, MUTE_LIST, MORE -> "MORE"
@@ -139,6 +147,7 @@ enum class NavDestination(
 
     /** Maps wide-rail secondary destinations to their `MoreScreen` telemetry identifier. */
     fun toCompatMoreSubscreen(): String? = when (this) {
+        GROUPS -> "GROUPS"
         OUTFITS -> "OUTFITS"
         OBJECTS -> "AREA_SEARCH"
         PARCEL -> "PARCEL"
@@ -169,11 +178,31 @@ enum class NavDestination(
     }
 
     companion object {
-        /** All 12 canonical primary destinations for wide rails, LCARS spines, and pivots. */
+        /** All 13 canonical primary destinations for wide rails, LCARS spines, and pivots. */
         val ALL_ITEMS: List<NavDestination> = entries
 
-        /** 6-item compact projection for phone bottom bars (`< 720.dp`). */
+        /** 6-item default compact projection for phone bottom bars (`< 720.dp`). */
         val COMPACT_ITEMS: List<NavDestination> = entries.filter { it.isCompactPrimary }
+
+        /** Compact bottom-bar slots that [GROUPS] may replace when opted in via Settings. */
+        val COMPACT_SWAPPABLE_SLOTS: List<NavDestination> = listOf(
+            FRIENDS,
+            MAP,
+            INVENTORY,
+            CHAT,
+        )
+
+        /** Default compact slot swapped when a user enables pinning [GROUPS] to the compact bar. */
+        val DEFAULT_GROUPS_SWAP_SLOT: NavDestination = MAP
+
+        /**
+         * Resolves the 6-item compact bottom-bar destination list for an optional [groupsReplacedSlot].
+         * When [groupsReplacedSlot] is null or not in [COMPACT_SWAPPABLE_SLOTS], returns [COMPACT_ITEMS].
+         */
+        fun resolveCompactItems(groupsReplacedSlot: NavDestination?): List<NavDestination> {
+            val target = groupsReplacedSlot?.takeIf { it in COMPACT_SWAPPABLE_SLOTS } ?: return COMPACT_ITEMS
+            return COMPACT_ITEMS.map { if (it == target) GROUPS else it }
+        }
 
         /** 5-item canonical compact pivot projection (`compactPivotSections` in navigation-taxonomy.v1.json). */
         val COMPACT_PIVOT_ITEMS: List<NavDestination> = listOf(
@@ -193,11 +222,12 @@ enum class NavDestination(
             MORE,
         )
 
-        /** Resolves both canonical 12-destination names and legacy telemetry / MCP route names. */
+        /** Resolves both canonical 13-destination names and legacy telemetry / MCP route names. */
         fun fromRouteName(raw: String): NavDestination? {
             val normalized = raw.trim().uppercase()
             return when (normalized) {
                 "PEOPLE", "FRIENDS" -> FRIENDS
+                "GROUPS" -> GROUPS
                 "BLOCKED", "MUTED", "MUTE_LIST" -> MUTE_LIST
                 "AREA_SEARCH", "OBJECTS" -> OBJECTS
                 "L$", "WALLET", "TRANSACTIONS" -> TRANSACTIONS
@@ -208,9 +238,29 @@ enum class NavDestination(
 }
 
 /**
+ * Destination-keyed LCARS spine code labels covering every [NavDestination] entry so LCARS
+ * wide rails never rely on positional indices.
+ */
+val LCARS_DESTINATION_CODES: Map<NavDestination, String> = mapOf(
+    NavDestination.CHAT to "01-CHT",
+    NavDestination.FRIENDS to "02-FRN",
+    NavDestination.RADAR to "03-RDR",
+    NavDestination.GROUPS to "04-GRP",
+    NavDestination.MAP to "05-MAP",
+    NavDestination.WORLD to "06-WRL",
+    NavDestination.INVENTORY to "07-INV",
+    NavDestination.OUTFITS to "08-OTF",
+    NavDestination.OBJECTS to "09-OBJ",
+    NavDestination.PARCEL to "10-PRC",
+    NavDestination.TRANSACTIONS to "11-L$",
+    NavDestination.MUTE_LIST to "12-MUT",
+    NavDestination.MORE to "13-SYS",
+)
+
+/**
  * Normalized user navigation customization configuration.
  *
- * [order] always contains all 12 canonical [NavDestination] entries without duplicates so pinned
+ * [order] always contains all 13 canonical [NavDestination] entries without duplicates so pinned
  * destinations remain reorderable. [hidden] never contains [NavDestination.PINNED_RECOVERY_DESTINATIONS].
  */
 data class NavigationBarConfig(

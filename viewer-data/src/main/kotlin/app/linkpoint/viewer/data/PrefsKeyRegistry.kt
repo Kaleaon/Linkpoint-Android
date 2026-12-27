@@ -124,6 +124,7 @@ object PrefsKeyRegistry {
         "mcp_bearer_token",
         "mcp_relay_token",
         "external_routine_trigger_token",
+        ProxyPrefs.KEY_PROXY_SOCKS5_PASSWORD,
         // Security-critical trust, authentication, remote-control, and diagnostic-upload controls
         "rlva_enabled",
         "rlva_owner_verification_mode",
@@ -164,6 +165,7 @@ object PrefsKeyRegistry {
         "bug_last_exit_ts",
         "update_last_check_ms",
         "update_skipped_tag",
+        "update_deferred_install",
         "notification_permission_requested",
         "microphone_permission_requested",
         "camera_permission_requested",
@@ -176,6 +178,7 @@ object PrefsKeyRegistry {
         Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE,
         Prefs.KEY_DND_OVERRIDE_LOST_CHANNELS,
         Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM,
+        KEY_PENDING_GRID_STORAGE_PURGES,
     )
 
     /** Key prefixes that must NEVER be exported, overwritten, or reset. */
@@ -211,10 +214,15 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_ORDER, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_HIDDEN, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_COMPACT_SLOTS, SettingsCategory.APPEARANCE_UI, PrefValueType.INT))
+        add(ExactPrefKeySpec(KEY_QUICK_PREFS_LAYOUT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("crt_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("glass_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("large_type_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_CHAT_FONT_SIZE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMPS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_COMPACT_DENSITY_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(KEY_COMPACT_GROUPS_SLOT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_DESKTOP_FLOATERS_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_GESTURES_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("reduce_motion_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -305,6 +313,12 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("glow_on", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("show_hover_text", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("show_avatar_nameplates", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.AVATAR_NAMEPLATE_MODE, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.AVATAR_NAMEPLATE_BRIEF_SECONDS, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.AVATAR_GROUP_TITLE_MODE, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.SHOW_OWN_NAMEPLATE, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.HIGHLIGHT_FRIENDS_NAMEPLATES, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(AvatarNameplatePrefKeys.COLORIZE_CONTACT_SET_NAMEPLATES, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SHOW_CHAT_BUBBLES, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_BUBBLE_OPACITY, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_BUBBLE_FADE_SECONDS, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
@@ -452,6 +466,15 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_PRESET, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_BUDGET_MB, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_HOST, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_PORT, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_SOCKS5_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_SOCKS5_HOST, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_SOCKS5_PORT, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_SOCKS5_AUTH_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_SOCKS5_USERNAME, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
+        add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_OTHER_HTTP_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec("local_grid_enabled", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("local_grid_shareable", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_ACCOUNT_MATURITY_RATING, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))

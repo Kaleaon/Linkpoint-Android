@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -203,6 +202,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         category = SettingsPanelCategory.ACCOUNT_SAFETY,
         defaultExpanded = false,
     ),
+    settingsAvatarNameplatesPanelDescriptor(),
     SettingsPanelDescriptor(
         key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY,
         titleRes = R.string.settings_chat_behavior_panel_title,
@@ -442,12 +442,17 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.social_display_name_format_display_only),
             stringResource(R.string.social_display_name_format_legacy_only),
         ).joinToString(" "),
+        SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY to settingsAvatarNameplatesSearchText(),
         SETTINGS_CHAT_BEHAVIOR_PANEL_KEY to listOf(
             stringResource(R.string.settings_chat_behavior_subtitle_default),
             stringResource(R.string.settings_chat_behavior_subtitle_typing),
             stringResource(R.string.settings_chat_behavior_subtitle_bubbles),
             stringResource(R.string.settings_chat_behavior_subtitle_auto_replace),
             stringResource(R.string.settings_chat_behavior_subtitle_dictation),
+            stringResource(R.string.settings_chat_display_section_title),
+            stringResource(R.string.settings_chat_font_size_label),
+            stringResource(R.string.settings_show_chat_timestamps_title),
+            stringResource(R.string.settings_show_chat_timestamp_seconds_title),
         ).joinToString(" "),
         SETTINGS_KEYWORD_ALERTS_PANEL_KEY to
             stringResource(R.string.settings_keyword_alerts_subtitle),
@@ -961,6 +966,7 @@ internal fun SettingsScreen(
                                         onCheckedChange = { enabled -> host.setCompactDensityEnabled(enabled) },
                                         modifier = Modifier.testTag("settings_compact_density_toggle"),
                                     )
+                                    SettingsCompactGroupsPinSection(host = host)
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_large_type_title),
                                         summary =
@@ -1107,6 +1113,17 @@ internal fun SettingsScreen(
                                         )
                                     }
                                 }
+                            }
+
+                            SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY -> item(key = SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY) {
+                                SettingsAvatarNameplatesPanel(
+                                    host = host,
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
                             }
 
                             SETTINGS_CHAT_BEHAVIOR_PANEL_KEY -> item(key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY) {
@@ -1285,7 +1302,7 @@ internal fun SettingsScreen(
                                             .testTag("settings_open_controls"),
                                         variant = ThemedButtonVariant.TONAL,
                                     ) {
-                                        Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(LinkpointIcons.System.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                         Text(stringResource(R.string.shell_more_visual_game_controller_key_mapping))
                                     }

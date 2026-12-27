@@ -39,7 +39,9 @@ import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -84,25 +86,34 @@ internal data class WorldHudBaseMetrics(
     val chatBarVisible: Boolean,
     val hudBottomClearance: Dp,
     val stackedHudBottomClearance: Dp,
+    val voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout,
+    val liveCaptionSupported: Boolean,
+    val showLiveCaptionsOverlay: Boolean,
     val anyBottomSheetExpanded: Boolean,
     val protectedTopEndBounds: HudRect,
     val unconsumedHudImeBottomInsetDp: Dp,
     val showArPassthroughHud: Boolean,
     val hudTapMacros: List<HudTapMacro>,
-    val showMacroStrip: Boolean,
+    val hudMacroStripVisible: Boolean,
+    val active2dOrientation: Hud2dLayoutOrientation,
+    val effectiveCanShowHuds: Boolean,
+    val activeQuotaAlert: LandQuotaAlert?,
+    val activeTopBanner: TopCenterBannerKind?,
+    val activeTopBannerHeightDp: Dp,
 )
 
 internal data class WorldHudMacroAndDesktopState(
     val measuredMacroStripHeightDp: Dp,
+    val effectiveMacroStripHeightDp: Dp,
     val showMovementPadForMode: Boolean,
     val bottomCenterBandBottomPadding: Dp,
+    val macroStripBottomPadding: Dp,
+    val showMacroStrip: Boolean,
     val macroStripObstacleBounds: HudRect?,
-    val effectiveCanShowHuds: Boolean,
-    val activeQuotaAlert: LandQuotaAlert?,
-    val activeTopBanner: TopCenterBannerKind?,
     val minimapFontScale: Float,
     val minimapLargeTypeEnabled: Boolean,
     val minimapDensityTokens: ResolvedDensityTokens,
+    val minimapTopStripHeightDp: Dp,
     val desktopCameraHudPlacement: DesktopCameraHudPlacement?,
     val desktopCameraHudObstacles: List<HudRect>,
 )
@@ -113,8 +124,7 @@ internal data class WorldHudMinimapAndClusterState(
     val minimapClearance: WorldMinimapAndBannerClearance,
     val perfLagTopOffsetDp: Dp,
     val perfLagEndPaddingDp: Dp,
-    val liveCaptionSupported: Boolean,
-    val showLiveCaptionsOverlay: Boolean,
+    val perfLagLayout: PerfLagClusterLayout,
     val showHopItineraryContent: Boolean,
     val mountHopItineraryCluster: Boolean,
     val showDesktopCameraHudContent: Boolean,
@@ -122,7 +132,6 @@ internal data class WorldHudMinimapAndClusterState(
     val showMacroStripContent: Boolean,
     val mountMacroStripCluster: Boolean,
     val desktopTaskbarOnlyObstacles: List<HudRect>,
-    val activeTopBannerHeightDp: Dp,
 )
 
 internal data class WorldHudOverlayResolvedState(
@@ -311,7 +320,9 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         isCommandPromptChrome = chatBarLook.isCommandPromptChrome,
         hasRetroInputWell = chatBarLook.retroControlBevel.enabled,
         fontScale = currentEffectiveFontScale(),
+        layoutDensity = density.density,
     )
+    val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < chatBarCompactThreshold
     val joystickDiameter = computeJoystickDiameter(
         viewportWidthDp = maxWidth,
         viewportHeightDp = maxHeight,
@@ -351,8 +362,31 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         dockedHostLayout.placement == DockedToolHostPlacement.TRAILING_SIDE_DRAWER
     val trailingDrawerClearance = if (dockedTrailingDrawerActive) dockedHostLayout.trailingReservedWidthDp else 0.dp
     val chatBarVisible = !zenMode && pick == null && hudVisibility.showBottomChatBar
+    val showChatBarContent = chatBarVisible &&
+        activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
+        !camControlsExpanded
+    val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
+    val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
+    val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlay(
+        supported = liveCaptionState.supported,
+        enabled = liveCaptionState.enabled,
+        voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
+        hasTranscript = liveCaptionState.hasTranscript,
+        zenMode = zenMode,
+        camControlsExpanded = camControlsExpanded,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        activeToolPresentationMode = activeTool.presentationMode,
+    )
+    val showLiveCaptionsPlaceholder = !showLiveCaptionsOverlay && shouldShowLiveCaptionsPlaceholder(
+        supported = liveCaptionState.supported,
+        zenMode = zenMode,
+        camControlsExpanded = camControlsExpanded,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        activeToolPresentationMode = activeTool.presentationMode,
+        isOneHandedActive = effectiveOneHandedMode.isActive,
+    )
     val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
-    val (hudBottomClearance, stackedHudBottomClearance) = resolveWorldHudBottomClearances(
+    val (hudBottomClearance, stackedHudBottomClearance, voiceCaptionsBottomLayout) = resolveWorldHudBottomClearances(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         isNarrowActionStack = isNarrowActionStack,
@@ -360,11 +394,17 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         joystickDiameter = joystickDiameter,
         bottomSlots = bottomSlots,
         chatBarVisible = chatBarVisible,
+        showChatBarContent = showChatBarContent,
+        voiceCaptionsVisible = showLiveCaptionsOverlay || showLiveCaptionsPlaceholder,
+        isCompactChatBar = isCompactChatBar,
         chatBarMaxWidth = chatBarMaxWidth,
         chatBarMinHeight = chatBarMinHeight,
         extraHudPadH = extraHudPadH,
         extraHudPadBottom = extraHudPadBottom,
         trailingDrawerClearance = trailingDrawerClearance,
+        horizontalEdgePaddingDp = chatBarLook.densityTokens.textButtonHorizontalPadding + extraHudPadH,
+        compactSpacing = chatBarLook.densityTokens.compactSpacing,
+        microSpacing = chatBarLook.densityTokens.microSpacing,
     )
     val anyBottomSheetExpanded = camControlsExpanded ||
         activeTool != ActiveWorldTool.NONE ||
@@ -382,20 +422,29 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         !hudEditLayoutMode
     val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
     val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
-    val showMacroStrip = shouldShowHudMacroStrip(
-        zenMode = zenMode,
-        anyOverlayOpen = anyOverlayOpen,
-        hudLoupeActive = hudLoupeActive,
-        hudMacroStripVisible = hudMacroStripVisible,
-        hasMacros = hudTapMacros.isNotEmpty(),
-        recordModeEnabled = hudMacroRecordModeEnabled,
-        imeVisible = imeVisible,
-        hud2dEditLayoutMode = hud2dEditLayoutMode,
-        effectiveOneHandedMode = effectiveOneHandedMode,
-        showArPassthroughHud = showArPassthroughHud,
-        hasSelectedPick = pick != null,
-        dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive,
+    val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = maxWidth.value,
+        viewportHeightDp = maxHeight.value,
     )
+    val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
+        rlvaCanShowHud = rlvaCanShowHud,
+        cameraMode = camMode,
+        showHudsInMouselook = showHudsInMouselook,
+    )
+    val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+    val activeTopBanner = if (showArPassthroughHud) {
+        null
+    } else {
+        resolveActiveTopBanner(
+            effectiveCanShowHuds = effectiveCanShowHuds,
+            activeQuotaAlert = activeQuotaAlert,
+        )
+    }
+    val activeTopBannerHeightDp = if (activeTopBanner != null && !effectiveOneHandedMode.isActive) {
+        maxOf(with(density) { topBannerHeightPx.toDp() }, HUD_MIN_TOP_BANNER_HEIGHT)
+    } else {
+        0.dp
+    }
     return WorldHudBaseMetrics(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
@@ -410,7 +459,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         extraHudPadTop = extraHudPadTop,
         extraHudPadBottom = extraHudPadBottom,
         chatBarMaxWidth = chatBarMaxWidth,
-        isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < chatBarCompactThreshold,
+        isCompactChatBar = isCompactChatBar,
         joystickDiameter = joystickDiameter,
         dpadButtonSize = dpadButtonSize,
         movementButtonSize = computeScaledTouchTargetDp(scale = hudOverlayLayout.movementPadScale),
@@ -436,6 +485,9 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         chatBarVisible = chatBarVisible,
         hudBottomClearance = hudBottomClearance,
         stackedHudBottomClearance = stackedHudBottomClearance,
+        voiceCaptionsBottomLayout = voiceCaptionsBottomLayout,
+        liveCaptionSupported = liveCaptionState.supported,
+        showLiveCaptionsOverlay = showLiveCaptionsOverlay,
         anyBottomSheetExpanded = anyBottomSheetExpanded,
         protectedTopEndBounds = computeProtectedTopEndBounds(
             viewportWidthDp = maxWidth,
@@ -447,7 +499,12 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         unconsumedHudImeBottomInsetDp = 0.dp,
         showArPassthroughHud = showArPassthroughHud,
         hudTapMacros = hudTapMacros,
-        showMacroStrip = showMacroStrip,
+        hudMacroStripVisible = hudMacroStripVisible,
+        active2dOrientation = active2dOrientation,
+        effectiveCanShowHuds = effectiveCanShowHuds,
+        activeQuotaAlert = activeQuotaAlert,
+        activeTopBanner = activeTopBanner,
+        activeTopBannerHeightDp = activeTopBannerHeightDp,
     )
 }
 
@@ -456,16 +513,39 @@ private fun WorldScreenState.rememberWorldHudMacroAndDesktopState(
     base: WorldHudBaseMetrics,
     keypadActive: Boolean,
 ): WorldHudMacroAndDesktopState {
-    if (!base.showMacroStrip) {
-        LaunchedEffect(base.showMacroStrip) {
-            macroStripWidthPx = 0
-            macroStripHeightPx = 0
-        }
-    }
     val measuredMacroStripWidthDp = if (macroStripWidthPx > 0) with(density) { macroStripWidthPx.toDp() } else Dp.Unspecified
     val measuredMacroStripHeightDp = if (macroStripHeightPx > 0) with(density) { macroStripHeightPx.toDp() } else Dp.Unspecified
-    val bottomCenterBandWidth = if (base.showMacroStrip) {
-        val macroWidth = if (measuredMacroStripWidthDp != Dp.Unspecified) measuredMacroStripWidthDp else HUD_MACRO_STRIP_MAX_WIDTH
+    val macroStripFallbackDimensions = resolveHudMacroStripFallbackDimensions(
+        macroStripScale = hudOverlayLayout.macroStripScale,
+    )
+    val effectiveMacroStripHeightDp = resolveWorldInlineMacroStripHeightDp(
+        measuredMacroStripHeightDp = measuredMacroStripHeightDp,
+        macroStripScale = hudOverlayLayout.macroStripScale,
+    )
+    val dockedBottomSheetActive = base.dockedViewportHostActive && !base.dockedTrailingDrawerActive
+    val buildFaceDropperVisible = buildFaceDropperActive && activeTool == ActiveWorldTool.BUILD_STUDIO
+    val showMacroStripCandidate = shouldShowHudMacroStrip(
+        zenMode = zenMode,
+        anyOverlayOpen = anyOverlayOpen,
+        hudLoupeActive = hudLoupeActive,
+        hudMacroStripVisible = base.hudMacroStripVisible,
+        hasMacros = base.hudTapMacros.isNotEmpty(),
+        recordModeEnabled = hudMacroRecordModeEnabled,
+        imeVisible = imeVisible,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        effectiveOneHandedMode = base.effectiveOneHandedMode,
+        showArPassthroughHud = base.showArPassthroughHud,
+        hasSelectedPick = base.pick != null,
+        dockedBottomSheetActive = dockedBottomSheetActive,
+        hasQuickTouchBanner = base.banner != null,
+        buildFaceDropperActive = buildFaceDropperVisible,
+    )
+    val bottomCenterBandWidth = if (showMacroStripCandidate) {
+        val macroWidth = if (measuredMacroStripWidthDp != Dp.Unspecified) {
+            measuredMacroStripWidthDp
+        } else {
+            macroStripFallbackDimensions.widthDp
+        }
         maxOf(HUD_STAND_BUTTON_WIDTH, macroWidth)
     } else {
         HUD_STAND_BUTTON_WIDTH
@@ -505,32 +585,62 @@ private fun WorldScreenState.rememberWorldHudMacroAndDesktopState(
         isOneHandedActive = base.effectiveOneHandedMode.isActive,
         measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
     )
-    val macroStripObstacleBounds = if (base.showMacroStrip) {
+    val macroStripBottomPadding = resolveHudMacroStripBottomPadding(
+        bottomCenterBandBottomPadding = bottomCenterBandBottomPadding,
+        isSeated = isSeated,
+    )
+    val macroStripTopClearance = if (base.activeTopBannerHeightDp > 0.dp) {
+        hudTopClearance + base.activeTopBannerHeightDp + HUD_SLOT_VERTICAL_GUTTER
+    } else {
+        hudTopClearance
+    }
+    val hasCustomMacroStripPosition = hudOverlayLayout.clusterPositionFor(
+        Hud2dClusterId.MACRO_STRIP,
+        base.active2dOrientation,
+    ) != null
+    val hasMacroStripVerticalClearance = hasCustomMacroStripPosition ||
+        hasHudMacroStripVerticalClearance(
+            viewportHeightDp = base.maxHeight,
+            topClearanceDp = macroStripTopClearance,
+            macroStripBottomPaddingDp = macroStripBottomPadding,
+            macroStripHeightDp = effectiveMacroStripHeightDp,
+        )
+    val showMacroStrip = shouldShowHudMacroStrip(
+        zenMode = zenMode,
+        anyOverlayOpen = anyOverlayOpen,
+        hudLoupeActive = hudLoupeActive,
+        hudMacroStripVisible = base.hudMacroStripVisible,
+        hasMacros = base.hudTapMacros.isNotEmpty(),
+        recordModeEnabled = hudMacroRecordModeEnabled,
+        imeVisible = imeVisible,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        effectiveOneHandedMode = base.effectiveOneHandedMode,
+        showArPassthroughHud = base.showArPassthroughHud,
+        hasSelectedPick = base.pick != null,
+        dockedBottomSheetActive = dockedBottomSheetActive,
+        hasQuickTouchBanner = base.banner != null,
+        buildFaceDropperActive = buildFaceDropperVisible,
+        hasVerticalClearance = hasMacroStripVerticalClearance,
+    )
+    if (!showMacroStrip) {
+        LaunchedEffect(showMacroStrip) {
+            macroStripWidthPx = 0
+            macroStripHeightPx = 0
+        }
+    }
+    val macroStripObstacleBounds = if (showMacroStrip) {
         computeHudMacroStripBounds(
             viewportWidthDp = base.maxWidth,
             viewportHeightDp = base.maxHeight,
-            bottomPaddingDp = bottomCenterBandBottomPadding,
+            bottomPaddingDp = macroStripBottomPadding,
             extraHudPadH = base.extraHudPadH,
             trailingDrawerClearance = base.trailingDrawerClearance,
             measuredWidthDp = measuredMacroStripWidthDp,
             measuredHeightDp = measuredMacroStripHeightDp,
+            macroStripScale = hudOverlayLayout.macroStripScale,
         )
     } else {
         null
-    }
-    val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
-        rlvaCanShowHud = rlvaCanShowHud,
-        cameraMode = camMode,
-        showHudsInMouselook = showHudsInMouselook,
-    )
-    val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
-    val activeTopBanner = if (base.showArPassthroughHud) {
-        null
-    } else {
-        resolveActiveTopBanner(
-            effectiveCanShowHuds = effectiveCanShowHuds,
-            activeQuotaAlert = activeQuotaAlert,
-        )
     }
     LaunchedEffect(desktopCameraHudVisible) {
         if (!desktopCameraHudVisible) {
@@ -544,14 +654,17 @@ private fun WorldScreenState.rememberWorldHudMacroAndDesktopState(
             desktopCameraHudTaskbarHeightPx = 0
         }
     }
-    LaunchedEffect(activeTopBanner) {
-        if (activeTopBanner == null) {
+    LaunchedEffect(base.activeTopBanner) {
+        if (base.activeTopBanner == null) {
             topBannerHeightPx = 0
         }
     }
     val minimapFontScale = currentEffectiveFontScale()
     val minimapLargeTypeEnabled = LocalLargeTypeEnabled.current
     val minimapDensityTokens = LocalLinkpointLook.current.densityTokens
+    val minimapTopStripHeightDp = LookResolver
+        .toolPanelChromeFor(LocalLinkpointLayout.current.navChrome)
+        .topStripHeight
     val (desktopCameraHudPlacement, desktopCameraHudObstacles) = resolveDesktopCameraHudPlacementAndObstacles(
         maxWidth = base.maxWidth,
         maxHeight = base.maxHeight,
@@ -569,23 +682,25 @@ private fun WorldScreenState.rememberWorldHudMacroAndDesktopState(
         hudBottomClearance = base.hudBottomClearance,
         anyBottomSheetExpanded = base.anyBottomSheetExpanded,
         showArPassthroughHud = base.showArPassthroughHud,
-        activeTopBanner = activeTopBanner,
+        activeTopBanner = base.activeTopBanner,
         keypadActive = keypadActive,
         fontScale = minimapFontScale,
         largeTypeEnabled = minimapLargeTypeEnabled,
         densityTokens = minimapDensityTokens,
+        topStripHeightDp = minimapTopStripHeightDp,
     )
     return WorldHudMacroAndDesktopState(
         measuredMacroStripHeightDp = measuredMacroStripHeightDp,
+        effectiveMacroStripHeightDp = effectiveMacroStripHeightDp,
         showMovementPadForMode = showMovementPadForMode,
         bottomCenterBandBottomPadding = bottomCenterBandBottomPadding,
+        macroStripBottomPadding = macroStripBottomPadding,
+        showMacroStrip = showMacroStrip,
         macroStripObstacleBounds = macroStripObstacleBounds,
-        effectiveCanShowHuds = effectiveCanShowHuds,
-        activeQuotaAlert = activeQuotaAlert,
-        activeTopBanner = activeTopBanner,
         minimapFontScale = minimapFontScale,
         minimapLargeTypeEnabled = minimapLargeTypeEnabled,
         minimapDensityTokens = minimapDensityTokens,
+        minimapTopStripHeightDp = minimapTopStripHeightDp,
         desktopCameraHudPlacement = desktopCameraHudPlacement,
         desktopCameraHudObstacles = desktopCameraHudObstacles,
     )
@@ -598,10 +713,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
 ): WorldHudMinimapAndClusterState {
     val camFlyOnTrailingEdge = base.bottomSlots.camFlyHorizontalAlignment == Alignment.End
     val bottomEndClusterId = if (camFlyOnTrailingEdge) Hud2dClusterId.ACTION_CLUSTER else Hud2dClusterId.MOVEMENT_PAD
-    val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
-        viewportWidthDp = base.maxWidth.value,
-        viewportHeightDp = base.maxHeight.value,
-    )
+    val active2dOrientation = base.active2dOrientation
     val bottomEndClusterAtBottomEnd = isBottomClusterInBottomEndCorner(
         customPosition = hudOverlayLayout.clusterPositionFor(bottomEndClusterId, active2dOrientation),
     )
@@ -614,6 +726,43 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
     val hopItineraryInDefaultSlot = showHopItineraryHud &&
         !hud2dEditLayoutMode &&
         hudOverlayLayout.clusterPositionFor(Hud2dClusterId.HOP_ITINERARY, active2dOrientation) == null
+    val measuredHopItineraryHeightDp = (hud2dClusterSizesDp[Hud2dClusterId.HOP_ITINERARY]?.second ?: 0f).dp
+    val perfLagStartPad = 8.dp + base.extraHudPadH
+    val perfLagBelowTopEnd = !base.effectiveOneHandedMode.isActive && shouldOffsetPerfLagBelowTopEnd(
+        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+        viewportWidthDp = base.maxWidth,
+        topStartEndPadding = topStartEndPadding,
+        startPadding = perfLagStartPad,
+    )
+    val perfLagEndPaddingDp = if (perfLagBelowTopEnd || base.effectiveOneHandedMode.isActive) {
+        maxOf(8.dp + base.extraHudPadH, base.trailingDrawerClearance)
+    } else {
+        topStartEndPadding
+    }
+    val perfLagAvailableWidthDp = if (perfLagBelowTopEnd || base.effectiveOneHandedMode.isActive) {
+        computeTopStartAvailableWidth(
+            viewportWidthDp = base.maxWidth,
+            topStartEndPadding = perfLagEndPaddingDp,
+            startPadding = perfLagStartPad,
+            perfOverlayScale = hudOverlayLayout.perfOverlayScale,
+        )
+    } else {
+        base.topStartAvailableWidth
+    }
+    val perfLagCustom = !base.effectiveOneHandedMode.isActive &&
+        hudOverlayLayout.clusterPositionFor(Hud2dClusterId.PERF_LAG, active2dOrientation) != null
+    val perfLagInDefaultSlot = !zenMode &&
+        !base.effectiveOneHandedMode.isActive &&
+        !hud2dEditLayoutMode &&
+        !perfLagCustom &&
+        hudVisibility.showPerformanceOverlays &&
+        (perfMonitorEnabled || showRenderStats || showLagMeter)
+    val perfLagLeadingOcclusionWidthDp = if (perfLagInDefaultSlot) {
+        perfLagStartPad + perfLagAvailableWidthDp + HUD_SLOT_HORIZONTAL_GUTTER
+    } else {
+        0.dp
+    }
+    val topBannerActiveInDefaultSlot = base.activeTopBanner != null && !base.effectiveOneHandedMode.isActive
     val minimapClearance = computeMinimapAndBannerClearance(
         viewportWidthDp = base.maxWidth,
         viewportMaxHeightDp = base.viewportMaxHeight,
@@ -621,7 +770,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         hudBottomClearance = base.hudBottomClearance,
         measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
         isCompactPhone = base.isCompactPhone,
-        bannerActive = macroDesktop.activeTopBanner != null && !base.effectiveOneHandedMode.isActive,
+        bannerActive = topBannerActiveInDefaultSlot,
         camFlyOnTrailingEdge = camFlyOnTrailingEdge,
         measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
         measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
@@ -651,18 +800,13 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         ),
         topSafePaneWidthDp = if (base.foldableSafePanes.isBookConstrained) base.foldableSafePanes.topPaneWidthDp else Dp.Unspecified,
         hopItineraryInDefaultSlot = hopItineraryInDefaultSlot,
-        measuredHopItineraryHeight = (hud2dClusterSizesDp[Hud2dClusterId.HOP_ITINERARY]?.second ?: 0f).dp,
+        measuredHopItineraryHeight = measuredHopItineraryHeightDp,
         desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
         fontScale = macroDesktop.minimapFontScale,
         largeTypeEnabled = macroDesktop.minimapLargeTypeEnabled,
         densityTokens = macroDesktop.minimapDensityTokens,
-    )
-    val perfLagStartPad = 8.dp + base.extraHudPadH
-    val perfLagBelowTopEnd = !base.effectiveOneHandedMode.isActive && shouldOffsetPerfLagBelowTopEnd(
-        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
-        viewportWidthDp = base.maxWidth,
-        topStartEndPadding = topStartEndPadding,
-        startPadding = perfLagStartPad,
+        leadingOcclusionWidthDp = perfLagLeadingOcclusionWidthDp,
+        topStripHeightDp = macroDesktop.minimapTopStripHeightDp,
     )
     val perfLagTopOffsetDp = if (base.effectiveOneHandedMode.isActive) {
         8.dp + base.extraHudPadTop
@@ -675,24 +819,25 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
             topStartEndPadding = topStartEndPadding,
             startPadding = perfLagStartPad,
             extraHudPadTop = base.extraHudPadTop,
+            clearTopCenterStack = perfLagInDefaultSlot && !minimapClearance.topBannerLayout.leadingClearedHorizontally,
+            hudTopClearanceDp = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
+            bannerActive = topBannerActiveInDefaultSlot,
+            measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp() },
+            hopItineraryActive = hopItineraryInDefaultSlot,
+            measuredHopItineraryHeightDp = measuredHopItineraryHeightDp,
         )
     }
-    val perfLagEndPaddingDp = if (perfLagBelowTopEnd || base.effectiveOneHandedMode.isActive) {
-        maxOf(8.dp + base.extraHudPadH, base.trailingDrawerClearance)
-    } else {
-        topStartEndPadding
-    }
-    val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
-    val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
-    val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlay(
-        supported = liveCaptionState.supported,
-        enabled = liveCaptionState.enabled,
-        voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
-        hasTranscript = liveCaptionState.hasTranscript,
-        zenMode = zenMode,
-        camControlsExpanded = camControlsExpanded,
-        hud2dEditLayoutMode = hud2dEditLayoutMode,
-        activeToolPresentationMode = activeTool.presentationMode,
+    val perfLagMaxHeightDp = computePerfOverlayMaxHeightDp(
+        viewportHeightDp = base.maxHeight,
+        topOffsetDp = if (perfLagCustom) 8.dp + base.extraHudPadTop else perfLagTopOffsetDp,
+        bottomClearanceDp = base.hudBottomClearance,
+    )
+    val perfLagLayout = PerfLagClusterLayout(
+        startPaddingDp = perfLagStartPad,
+        topOffsetDp = perfLagTopOffsetDp,
+        endPaddingDp = perfLagEndPaddingDp,
+        availableWidthDp = perfLagAvailableWidthDp,
+        maxHeightDp = perfLagMaxHeightDp,
     )
     val activeHopItinerary = hopItineraryState.activeItinerary
     val showHopItineraryContent = showHopItineraryHud && activeHopItinerary != null
@@ -702,7 +847,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
     val placement = macroDesktop.desktopCameraHudPlacement
     val showDesktopCameraHudContent = placement != null && desktopCameraHudVisible && !base.effectiveOneHandedMode.isActive
-    val showMacroStripContent = base.showMacroStrip && !base.effectiveOneHandedMode.isActive
+    val showMacroStripContent = macroDesktop.showMacroStrip && !base.effectiveOneHandedMode.isActive
     val desktopTaskbarOnlyObstacles = if (placement != null && !hasDesktopTaskbar && !hud2dEditLayoutMode) {
         val fallback = resolveDesktopCameraHudScaledFallbackDimensions(desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale)
         computeDesktopCameraHudObstacleRects(
@@ -719,19 +864,13 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
     } else {
         emptyList()
     }
-    val activeTopBannerHeightDp = if (macroDesktop.activeTopBanner != null && !base.effectiveOneHandedMode.isActive) {
-        maxOf(with(density) { topBannerHeightPx.toDp() }, HUD_MIN_TOP_BANNER_HEIGHT)
-    } else {
-        0.dp
-    }
     return WorldHudMinimapAndClusterState(
         hopItineraryState = hopItineraryState,
         activeHopItinerary = activeHopItinerary,
         minimapClearance = minimapClearance,
         perfLagTopOffsetDp = perfLagTopOffsetDp,
         perfLagEndPaddingDp = perfLagEndPaddingDp,
-        liveCaptionSupported = liveCaptionState.supported,
-        showLiveCaptionsOverlay = showLiveCaptionsOverlay,
+        perfLagLayout = perfLagLayout,
         showHopItineraryContent = showHopItineraryContent,
         mountHopItineraryCluster = showHopItineraryContent || allowSecondaryEditPlaceholders,
         showDesktopCameraHudContent = showDesktopCameraHudContent,
@@ -745,7 +884,6 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
             activeToolPresentationMode = activeTool.presentationMode,
         ),
         desktopTaskbarOnlyObstacles = desktopTaskbarOnlyObstacles,
-        activeTopBannerHeightDp = activeTopBannerHeightDp,
     )
 }
 
@@ -777,7 +915,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         trailingDrawerClearance = base.trailingDrawerClearance,
         effectiveOneHandedMode = base.effectiveOneHandedMode,
         imeBottomInsetDp = base.unconsumedHudImeBottomInsetDp,
-        activeTopBanner = macroDesktop.activeTopBanner,
+        activeTopBanner = base.activeTopBanner,
         topBannerLayout = minimapClusters.minimapClearance.topBannerLayout,
         perfLagTopOffsetDp = minimapClusters.perfLagTopOffsetDp,
         perfLagEndPaddingDp = minimapClusters.perfLagEndPaddingDp,
@@ -791,10 +929,11 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         keypadActive = keypadActive,
         desktopCameraHudActive = minimapClusters.showDesktopCameraHudContent,
         macroStripActive = minimapClusters.showMacroStripContent,
-        voiceCaptionsActive = minimapClusters.showLiveCaptionsOverlay,
+        voiceCaptionsActive = base.showLiveCaptionsOverlay,
         hopItineraryActive = minimapClusters.showHopItineraryContent,
         desktopCameraHudEditEligible = macroDesktop.desktopCameraHudPlacement != null,
-        voiceCaptionsSupported = minimapClusters.liveCaptionSupported,
+        voiceCaptionsSupported = base.liveCaptionSupported,
+        voiceCaptionsBottomLayout = base.voiceCaptionsBottomLayout,
     )
     val oneHandedLayout = if (base.effectiveOneHandedMode.isActive) {
         WorldHudSlotLayout.solveOneHandedSlots(
@@ -810,7 +949,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
             hasWornHud = displayedHud != null && rlvaCanShowHud,
             hudAdjustActive = hudEditLayoutMode,
             chatBarVisible = base.chatBarVisible,
-            bannerActive = macroDesktop.activeTopBanner != null,
+            bannerActive = base.activeTopBanner != null,
             bannerHeightDp = with(density) { topBannerHeightPx.toDp() }.value.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT.value),
             mcpKillSwitchVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
             zenMode = zenMode,
@@ -865,11 +1004,13 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         effectiveOneHandedMode = base.effectiveOneHandedMode,
         oneHandedLayout = oneHandedLayout,
         bottomCenterBandBottomPadding = macroDesktop.bottomCenterBandBottomPadding,
-        showMacroStrip = base.showMacroStrip,
+        showMacroStrip = macroDesktop.showMacroStrip,
         hudTapMacros = base.hudTapMacros,
-        activeTopBannerHeightDp = minimapClusters.activeTopBannerHeightDp,
+        activeTopBannerHeightDp = base.activeTopBannerHeightDp,
         foldableSafePanes = base.foldableSafePanes,
         inlineSubViewLayout = inlineSubViewLayout,
+        voiceCaptionsBottomLayout = base.voiceCaptionsBottomLayout,
+        perfLagLayout = minimapClusters.perfLagLayout,
     )
 }
 
@@ -910,21 +1051,17 @@ private fun WorldScreenState.rememberWorldInlineSubViewLayout(
         measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
     )
     val maxSafeInlineBottomPadding = (base.maxHeight - 120.dp).coerceAtLeast(0.dp)
-    val effectiveMacroStripHeightDp = resolveWorldInlineMacroStripHeightDp(
-        measuredMacroStripHeightDp = macroDesktop.measuredMacroStripHeightDp,
-        macroStripScale = hudOverlayLayout.macroStripScale,
-    )
     val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
         baseBottomCenterPadding = baseInlineBottomPadding,
         isSeated = isSeated,
-        hudMacroStripVisible = base.showMacroStrip,
-        macroStripBottomPadding = macroDesktop.bottomCenterBandBottomPadding,
-        macroStripHeight = effectiveMacroStripHeightDp,
+        hudMacroStripVisible = macroDesktop.showMacroStrip,
+        macroStripBottomPadding = macroDesktop.macroStripBottomPadding,
+        macroStripHeight = macroDesktop.effectiveMacroStripHeightDp,
     ).coerceAtMost(maxSafeInlineBottomPadding)
     val effectiveInlineTopClearance = resolveWorldInlineTopClearance(
         hudTopClearance = hudTopClearance,
         minimapTopClearance = minimapClusters.minimapClearance.minimapTopClearance,
-        activeTopBannerHeightDp = minimapClusters.activeTopBannerHeightDp,
+        activeTopBannerHeightDp = base.activeTopBannerHeightDp,
         minimapVisible = miniMapState.visible,
         minimapHeightDp = minimapClusters.minimapClearance.minimapBudget.totalHeightDp,
     )
@@ -951,7 +1088,7 @@ private fun WorldScreenState.rememberWorldInlineSubViewLayout(
             hasQuickTouchBanner = base.banner != null,
             hud2dEditLayoutMode = hud2dEditLayoutMode,
             isOneHandedActive = base.effectiveOneHandedMode.isActive,
-            hudMacroStripVisible = base.showMacroStrip,
+            hudMacroStripVisible = macroDesktop.showMacroStrip,
             hasMacroStripClearance = hasInlineVerticalClearance,
             hasVerticalClearance = hasInlineVerticalClearance,
         )
@@ -1105,16 +1242,16 @@ private fun WorldScreenState.WorldStandardRadarAndHudSlot(
     WorldHudTopOverlay(
         boxScope = boxScope,
         metrics = state.metrics,
-        effectiveCanShowHuds = state.macroDesktop.effectiveCanShowHuds,
-        activeTopBanner = state.macroDesktop.activeTopBanner,
-        activeQuotaAlert = state.macroDesktop.activeQuotaAlert,
+        effectiveCanShowHuds = state.base.effectiveCanShowHuds,
+        activeTopBanner = state.base.activeTopBanner,
+        activeQuotaAlert = state.base.activeQuotaAlert,
     )
     with(boxScope) {
         WorldViewportFocusModeHintSlot(
             isTouchMode = inputModeManager.inputMode == InputMode.Touch,
             zenMode = zenMode,
             anyOverlayOpen = anyOverlayOpen,
-            activeTopBanner = state.macroDesktop.activeTopBanner,
+            activeTopBanner = state.base.activeTopBanner,
             hudFocused = composeHudFocused,
             hudTopClearance = hudTopClearance,
         )
@@ -1178,7 +1315,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
     ).value
     val effectiveActionW = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp().value } else fallbackActionW
     val effectiveActionH = if (actionClusterHeightPx > 0) with(density) { actionClusterHeightPx.toDp().value } else fallbackActionH
-    val radarTopBannerBounds = if (macroDesktop.activeTopBanner != null && !base.effectiveOneHandedMode.isActive) {
+    val radarTopBannerBounds = if (base.activeTopBanner != null && !base.effectiveOneHandedMode.isActive) {
         computeTopBannerBounds(
             viewportWidthDp = base.maxWidth,
             hudTopClearance = hudTopClearance,
@@ -1217,7 +1354,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
             hasWornHud = hasWornHud,
             hudAdjustActive = hudEditLayoutMode,
             chatBarVisible = base.chatBarVisible,
-            bannerActive = macroDesktop.activeTopBanner != null,
+            bannerActive = base.activeTopBanner != null,
             bannerHeightDp = maxOf(
                 with(density) { topBannerHeightPx.toDp().value },
                 HUD_MIN_TOP_BANNER_HEIGHT.value,
@@ -1271,12 +1408,16 @@ private fun WorldScreenState.WorldHopItineraryClusterSlot(
     val minimapClusters = state.minimapClusters
     val hopItineraryTopPadding = computeHopItineraryTopClearance(
         hudTopClearance = hudTopClearance,
-        bannerActive = state.macroDesktop.activeTopBanner != null,
+        bannerActive = base.activeTopBanner != null,
         measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
     )
-    val hopItineraryStartPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH
+    val hopItineraryBaseStartPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH
+    val hopItineraryStartPadding = maxOf(
+        hopItineraryBaseStartPadding,
+        minimapClusters.minimapClearance.topBannerLayout.startPaddingDp,
+    )
     val hopItineraryEndPadding = maxOf(
-        hopItineraryStartPadding,
+        hopItineraryBaseStartPadding,
         minimapClusters.minimapClearance.topBannerLayout.endPaddingDp,
         base.trailingDrawerClearance,
     )
@@ -1288,23 +1429,33 @@ private fun WorldScreenState.WorldHopItineraryClusterSlot(
         hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
         hingePaneTestTag = "world_hop_itinerary_hinge_pane",
         defaultModeModifierProvider = { overlayMetrics ->
-            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+            val isBookConstrained = overlayMetrics.isConstrained &&
                 overlayMetrics.postureKind == DevicePostureKind.BOOK
+            val startPadding = if (isBookConstrained) {
+                hopItineraryBaseStartPadding
+            } else {
+                hopItineraryStartPadding
+            }
+            val endPadding = if (isBookConstrained) {
+                hopItineraryBaseStartPadding
+            } else {
+                hopItineraryEndPadding
+            }
             Modifier.padding(
                 top = hopItineraryTopPadding,
-                start = hopItineraryStartPadding,
-                end = if (isBookConstrained) hopItineraryStartPadding else hopItineraryEndPadding,
+                start = startPadding,
+                end = endPadding,
             )
         },
     ) { overlayMetrics ->
         val activeHopItinerary = minimapClusters.activeHopItinerary
         if (minimapClusters.showHopItineraryContent && activeHopItinerary != null) {
-            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+            val isBookConstrained = overlayMetrics.isConstrained &&
                 overlayMetrics.postureKind == DevicePostureKind.BOOK
             val effectiveMaxWidth = if (isBookConstrained) {
                 minOf(
                     minimapClusters.minimapClearance.topBannerLayout.maxWidthDp,
-                    (overlayMetrics.paneWidthDp - hopItineraryStartPadding * 2).coerceAtLeast(0.dp),
+                    (overlayMetrics.paneWidthDp - hopItineraryBaseStartPadding * 2).coerceAtLeast(0.dp),
                 )
             } else {
                 minimapClusters.minimapClearance.topBannerLayout.maxWidthDp
@@ -1360,7 +1511,7 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
             hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
             hingePaneTestTag = "world_macro_strip_hinge_pane",
             defaultModeModifierProvider = { overlayMetrics ->
-                val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                val isBookConstrained = overlayMetrics.isConstrained &&
                     overlayMetrics.postureKind == DevicePostureKind.BOOK
                 val endPadding = if (isBookConstrained) {
                     HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH
@@ -1370,7 +1521,7 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
                 Modifier.padding(
                     start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH,
                     end = endPadding,
-                    bottom = macroDesktop.bottomCenterBandBottomPadding,
+                    bottom = macroDesktop.macroStripBottomPadding,
                 )
             },
         ) { _ ->
@@ -1406,12 +1557,56 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
             metrics = state.metrics,
             clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
             defaultAlignment = Alignment.BottomEnd,
-            defaultModeModifier = Modifier.padding(
-                end = placement.panelEndPaddingDp,
-                bottom = placement.panelBottomPaddingDp,
-            ),
-        ) {
+            defaultModeModifierProvider = { overlayMetrics ->
+                val isBookConstrained = overlayMetrics.isConstrained &&
+                    overlayMetrics.postureKind == DevicePostureKind.BOOK
+                val isTabletopConstrained = overlayMetrics.isConstrained &&
+                    overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                val effectiveStartPadding = if (isBookConstrained) {
+                    HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH
+                } else {
+                    0.dp
+                }
+                val effectiveEndPadding = if (isBookConstrained) {
+                    HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH
+                } else {
+                    placement.panelEndPaddingDp
+                }
+                val effectiveBottomPadding = if (isTabletopConstrained) {
+                    placement.panelBottomPaddingDp.coerceAtMost(
+                        (overlayMetrics.paneHeightDp - HUD_MIN_TOUCH_TARGET).coerceAtLeast(0.dp),
+                    )
+                } else {
+                    placement.panelBottomPaddingDp
+                }
+                Modifier.padding(
+                    start = effectiveStartPadding,
+                    end = effectiveEndPadding,
+                    bottom = effectiveBottomPadding,
+                )
+            },
+        ) { overlayMetrics ->
             if (minimapClusters.showDesktopCameraHudContent) {
+                val isBookConstrained = overlayMetrics.isConstrained &&
+                    overlayMetrics.postureKind == DevicePostureKind.BOOK
+                val effectiveStartPadding = if (isBookConstrained) {
+                    HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH
+                } else {
+                    0.dp
+                }
+                val effectiveEndPadding = if (isBookConstrained) {
+                    HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH
+                } else {
+                    placement.panelEndPaddingDp
+                }
+                val effectiveMaxWidthDp = if (overlayMetrics.isConstrained) {
+                    minOf(
+                        placement.maxPanelWidthDp,
+                        (overlayMetrics.paneWidthDp - effectiveStartPadding - effectiveEndPadding).coerceAtLeast(0.dp),
+                    )
+                } else {
+                    placement.maxPanelWidthDp
+                }
                 DesktopCameraHud(
                     camMode = camMode,
                     onAction = { action ->
@@ -1427,7 +1622,7 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
                             requestViewportFocus(clearComposeFocus = true)
                         }
                     },
-                    maxWidthDp = placement.maxPanelWidthDp,
+                    maxWidthDp = effectiveMaxWidthDp,
                     hudScale = hudOverlayLayout.desktopCameraHudScale,
                     onSizeMeasured = { widthPx, heightPx ->
                         desktopCameraHudWidthPx = widthPx

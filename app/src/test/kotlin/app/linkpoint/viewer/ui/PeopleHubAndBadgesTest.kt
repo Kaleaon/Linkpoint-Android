@@ -127,7 +127,12 @@ class PeopleHubAndBadgesTest {
 
     @Test
     fun allShellFilesWireDestinationBadgesAndBadgeComponents() {
-        val rootSrc = File(uiDir(), "ui/Root.kt").readText()
+        val rootSrc = listOf(
+            "ui/Root.kt",
+            "ui/RootNavChromeShells.kt",
+            "ui/RootLcarsShell.kt",
+            "ui/RootOrbitalShell.kt",
+        ).joinToString("\n") { File(uiDir(), it).readText() }
         val designPacksSrc = File(uiDir(), "ui/DesignPackShells.kt").readText()
         val classicSrc = File(uiDir(), "ui/ClassicAppShells.kt").readText()
         val canonicalSrc = File(uiDir(), "ui/CanonicalPackShells.kt").readText()
@@ -180,7 +185,13 @@ class PeopleHubAndBadgesTest {
 
     @Test
     fun compactFriendsRowUsesOverflowSheetAndContactsHasImButton() {
-        val peopleSrc = File(uiDir(), "ui/PeopleScreens.kt").readText()
+        val peopleSrc = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { File(uiDir(), "ui/$it").readText() }
         val moreSrc = File(uiDir(), "ui/ContactsScreen.kt").readText()
         assertTrue("ThemedBottomSheet" in peopleSrc)
         assertTrue("testTagForPersonId(\"friend_more\"" in peopleSrc)

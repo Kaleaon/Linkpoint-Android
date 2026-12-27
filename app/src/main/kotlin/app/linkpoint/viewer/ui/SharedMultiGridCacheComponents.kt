@@ -69,43 +69,38 @@ internal fun SharedCachePurgeActionRow(
         color = if (enabled) cs.error else stateTokens.buttonOutlinedDisabledBorderColor,
         width = look.controlBorderWidth,
     )
-    Row(
+    AdaptiveCompactActionRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
-        ThemedButton(
-            onClick = onClearCurrentGrid,
-            enabled = enabled,
-            colors = destructiveColors,
-            border = destructiveBorder,
-            modifier =
-            Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag(clearCurrentGridTestTag),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
-        }
-        ThemedButton(
-            onClick = onClearAllGrids,
-            enabled = enabled,
-            colors = destructiveColors,
-            border = destructiveBorder,
-            modifier =
-            Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag(clearAllGridsTestTag),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
-        }
-    }
+        spacing = densityTokens.listSpacing,
+        primaryAction = { actionModifier ->
+            ThemedButton(
+                onClick = onClearCurrentGrid,
+                enabled = enabled,
+                colors = destructiveColors,
+                border = destructiveBorder,
+                modifier = actionModifier.testTag(clearCurrentGridTestTag),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
+            }
+        },
+        secondaryAction = { actionModifier ->
+            ThemedButton(
+                onClick = onClearAllGrids,
+                enabled = enabled,
+                colors = destructiveColors,
+                border = destructiveBorder,
+                modifier = actionModifier.testTag(clearAllGridsTestTag),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
+            }
+        },
+    )
 }
 
 /**

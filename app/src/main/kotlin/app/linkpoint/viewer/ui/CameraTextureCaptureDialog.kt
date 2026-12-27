@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,6 +64,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -94,6 +94,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -1121,7 +1122,9 @@ private fun PbrScannerSliderControls(
     enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val readouts = formatPbrSliderReadouts(params)
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val readouts = formatPbrSliderReadouts(params, locale = activeLocale)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -1516,7 +1519,7 @@ internal fun CameraColorEyedropperDialog(
                             .testTag("camera_eyedropper_freeze_btn"),
                     ) {
                         Icon(
-                            imageVector = if (isFrozen) Icons.Filled.LockOpen else LinkpointIcons.System.Locked,
+                            imageVector = if (isFrozen) LinkpointIcons.System.Unlocked else LinkpointIcons.System.Locked,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

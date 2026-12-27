@@ -226,7 +226,9 @@ class LiveRegionsAndPanelFocusTest {
     fun loadingStatesAssertiveAlertsPoliteStatusesAndScriptDialogAreWired() {
         val bugReport = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
         val gridSplash = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
-        val loginScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val loginScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt")
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         val systemDialogHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
@@ -392,7 +394,7 @@ class LiveRegionsAndPanelFocusTest {
                 "appearance_load_error_banner",
                 "Modifier.weight(1f).linkpointAssertiveAlert()",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedTextFields.kt" to listOf(
                 "resolveThemedTextFieldSupportingText(",
                 "linkpointPoliteStatus()",
                 "ThemedInlineStatusText(",

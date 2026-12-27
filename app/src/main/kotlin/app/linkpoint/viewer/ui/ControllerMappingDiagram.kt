@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,6 +70,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -84,7 +83,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -662,7 +660,7 @@ fun VisualGameControllerPanel(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Gamepad, contentDescription = null, tint = statusColors.content, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.System.Gamepad, contentDescription = null, tint = statusColors.content, modifier = Modifier.size(16.dp))
                     Text(
                         text = statusLine,
                         style = MaterialTheme.typography.labelMedium,
@@ -677,6 +675,8 @@ fun VisualGameControllerPanel(
 @Composable
 private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val guideCornerDp = if (layout.collapsesToZeroCornerRadius) 0.dp else layout.cornerSmall.coerceAtMost(1.dp)
     val contour = cs.outlineVariant.copy(alpha = 0.25f)
     val bridge = cs.surfaceContainerHighest.copy(alpha = 0.35f)
     Canvas(modifier = modifier) {
@@ -699,11 +699,12 @@ private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
         drawPath(path = bodyPath, color = contour, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
 
         // Subtle center guide line separating left/right grip zones
+        val guideCornerPx = guideCornerDp.toPx()
         drawRoundRect(
             color = contour,
             topLeft = Offset(w * 0.495f, h * 0.12f),
             size = Size(width = 1.dp.toPx(), height = h * 0.62f),
-            cornerRadius = CornerRadius(1.dp.toPx()),
+            cornerRadius = CornerRadius(guideCornerPx, guideCornerPx),
         )
     }
 }
@@ -1413,7 +1414,7 @@ fun VisualGamepadButtonPickerGrid(
                     }
                     val isCurrent = currentCode == code
                     val isPressed = code in pressedButtons
-                    ThemedHudChip(
+                    ThemedChip(
                         label = spec.shortGlyph,
                         onClick = { onPickButtonCode(code) },
                         selected = isCurrent || isPressed,

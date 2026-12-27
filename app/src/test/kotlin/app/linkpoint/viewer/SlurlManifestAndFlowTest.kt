@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -84,25 +85,25 @@ class SlurlManifestAndFlowTest {
 
     @Test
     fun loginMapAndRootWireSlurlParsingAndConfirmation() {
-        val mapScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt").readText()
+        val mapScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(mapScreen.contains("SlurlParser.parse(destination)"))
         // Coordinates now ride inside the parsed destination handed to the
         // shared teleport handler instead of being unpacked inline.
         assertTrue(mapScreen.contains("handleMapTeleportRequest("))
         assertTrue(mapScreen.contains("dest = dest,"))
 
-        val loginScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText() +
-            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreenLogic.kt").readText()
+        val loginScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
+            "\n" + KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(loginScreen.contains("Custom region or SLurl"))
         assertTrue(loginScreen.contains("login_custom_start_input"))
         assertTrue(loginScreen.contains("pendingLoginDestination"))
 
-        val mainActivity = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
+        val mainActivity = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
         assertTrue(mainActivity.contains("Intent.ACTION_VIEW"))
         assertTrue(mainActivity.contains("handleExternalSlurl"))
 
-        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText() +
-            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt").readText()
+        val root = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
+            "\n" + KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(root.contains("ExternalTeleportConfirmDialog"))
         assertTrue(root.contains("external_teleport_confirm"))
         assertTrue(root.contains("external_teleport_cancel"))

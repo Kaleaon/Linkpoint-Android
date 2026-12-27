@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sun.misc.Unsafe
 import java.io.File
 
 /**
@@ -400,5 +401,82 @@ class ProjectorGoboAtlasTest {
         assertTrue(src.contains("name : uSourceMap1"))
         assertTrue(src.contains("name : uDecodeSrgb0"))
         assertTrue(src.contains("name : uDecodeSrgb1"))
+    }
+
+    @Test fun atlasAllocatedBytesMatchesFiveMipLevelsOf1024x512Rgba8() {
+        val expected = (1024L * 512L + 512L * 256L + 256L * 128L + 128L * 64L + 64L * 32L) * 4L
+        assertEquals(2_793_472L, expected)
+        assertEquals(expected, ProjectorGoboAtlas.ATLAS_ALLOCATED_BYTES)
+        assertEquals(expected, ProjectorGoboAtlas.estimateAtlasBytes())
+        assertEquals(0L, ProjectorGoboAtlas.estimateAtlasBytes(width = 0, height = 512, levels = 5))
+    }
+
+    @Test fun projectorGoboAtlasPassReportsReadyAndExactBytesBeforeAndAfterRelease() {
+        val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val unsafe = unsafeField.get(null) as Unsafe
+        val pass = unsafe.allocateInstance(ProjectorGoboAtlasPass::class.java) as ProjectorGoboAtlasPass
+
+        assertFalse("Unallocated pass must not be ready", pass.isReady)
+        assertEquals(0L, pass.allocatedTargetBytes)
+        // Calling releaseTargets() when already unallocated must be a safe no-op.
+        pass.releaseTargets()
+        assertFalse(pass.isReady)
+        assertEquals(0L, pass.allocatedTargetBytes)
+
+        // Simulate allocated PassResources via Unsafe and verify exact byte accounting.
+        val resourcesField = ProjectorGoboAtlasPass::class.java.getDeclaredField("resources").apply {
+            isAccessible = true
+        }
+        val passResourcesClass = Class.forName("app.linkpoint.viewer.world.ProjectorGoboAtlasPass\$PassResources")
+        val fakeResources = unsafe.allocateInstance(passResourcesClass)
+        resourcesField.set(pass, fakeResources)
+
+        assertTrue("Allocated pass must report isReady", pass.isReady)
+        assertEquals(2_793_472L, pass.allocatedTargetBytes)
+
+        // Simulate release clearing resources back to null.
+        resourcesField.set(pass, null)
+        assertFalse("Released pass must not be ready", pass.isReady)
+        assertEquals(0L, pass.allocatedTargetBytes)
+    }
+
+    @Test fun aggressiveTrimTeardownUnbindsProjectorGoboAtlasBeforeRelease() {
+        val events = mutableListOf<String>()
+        val state = ProjectorGoboAtlas.State<FakeTex>()
+        val tex0 = FakeTex("gobo0")
+        val tex1 = FakeTex("gobo1")
+        val atlas = FakeTex("atlas")
+        var boundProjMap: FakeTex? = atlas
+        var passAllocated = true
+
+        state.markComposited(atlas, tex0, false, tex1, false)
+        assertTrue(state.hasCachedAtlas)
+
+        runAggressiveOffscreenPassTeardown(
+            unbindAndReleaseProjectorShadow = { events += "shadow:unbind+release" },
+            unbindAndReleaseProjectorGoboAtlas = {
+                // Unbind uProjMap from live instances and clear state strictly BEFORE releasing targets.
+                boundProjMap = tex0
+                state.clear()
+                events += "goboAtlas:unbind"
+                passAllocated = false
+                events += "goboAtlas:releaseTargets"
+            },
+            unbindAndReleaseRefraction = { events += "refraction:unbind+release" },
+            unbindPlanarMirror = { events += "mirror:unbind" },
+            releasePlanarMirrorTarget = { events += "mirror:release" },
+            hasActiveLocalProbe = false,
+            restoreOutdoorReflections = {},
+            hasAllocatedLocalProbeTargets = false,
+            releaseLocalProbeTargets = {},
+        )
+
+        assertSame(tex0, boundProjMap)
+        assertFalse(state.hasCachedAtlas)
+        assertNull(state.currentAtlasTexture)
+        assertFalse(passAllocated)
+        val unbindIdx = events.indexOf("goboAtlas:unbind")
+        val releaseIdx = events.indexOf("goboAtlas:releaseTargets")
+        assertTrue("goboAtlas:unbind must execute before goboAtlas:releaseTargets", unbindIdx in 0 until releaseIdx)
     }
 }

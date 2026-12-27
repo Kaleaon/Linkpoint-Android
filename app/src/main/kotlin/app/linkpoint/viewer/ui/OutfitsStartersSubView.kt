@@ -29,13 +29,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -62,7 +64,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -75,13 +77,26 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
 internal const val STARTER_PREFETCH_BATCH_SIZE = 12
 private const val STARTER_GRID_ITEM_KEY_PREFIX = "starter_"
+
+/**
+ * Returns the maximum decoded thumbnail edge length (in pixels) for starter outfit cards
+ * on [deviceTier]. Keeps visible grid memory well below 4 MiB on constrained devices.
+ */
+internal fun starterThumbnailMaxDimensionPx(deviceTier: DeviceTier): Int = when (deviceTier) {
+    DeviceTier.CONSTRAINED -> 128
+    DeviceTier.STANDARD, DeviceTier.HIGH_END -> 256
+}
 
 /**
  * Selects the next batch of unloaded starter avatar folders to prefetch, prioritizing
@@ -235,6 +250,9 @@ internal fun OutfitsStartersSubView(
     onStatus: (OutfitStatusMessage) -> Unit,
     onWearStarter: (InventoryFolder) -> Unit,
     fetchInventoryFolders: suspend (List<UUID>) -> Unit = host.session::fetchInventoryFolders,
+    fetchRemoteTexture: (suspend (UUID, Int) -> TextureData?)? = null,
+    decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onThumbnailBitmapAllocated: ((Bitmap) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -454,7 +472,7 @@ internal fun OutfitsStartersSubView(
                             null -> "all"
                         }
                         val isSelected = effectiveCategory == cat
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(labelRes),
                             active = isSelected,
                             selected = isSelected,
@@ -494,7 +512,7 @@ internal fun OutfitsStartersSubView(
                                 .weight(1f)
                                 .testTag("starters_section_title"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(
                                 if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
                             ),
@@ -590,6 +608,9 @@ internal fun OutfitsStartersSubView(
                         gridMode = true,
                         onWear = { onWearStarter(entry.folder) },
                         modifier = Modifier.fillMaxWidth(),
+                        fetchRemoteTexture = fetchRemoteTexture,
+                        decodeDispatcher = decodeDispatcher,
+                        onThumbnailBitmapAllocated = onThumbnailBitmapAllocated,
                     )
                 }
             } else {
@@ -616,6 +637,9 @@ internal fun OutfitsStartersSubView(
                         gridMode = false,
                         onWear = { onWearStarter(entry.folder) },
                         modifier = Modifier.fillMaxWidth(),
+                        fetchRemoteTexture = fetchRemoteTexture,
+                        decodeDispatcher = decodeDispatcher,
+                        onThumbnailBitmapAllocated = onThumbnailBitmapAllocated,
                     )
                 }
             }
@@ -624,7 +648,7 @@ internal fun OutfitsStartersSubView(
 }
 
 @Composable
-private fun StarterAvatarCard(
+internal fun StarterAvatarCard(
     host: ViewerHost,
     entry: StarterOutfitEntry,
     folderItems: List<InventoryItem>,
@@ -635,11 +659,15 @@ private fun StarterAvatarCard(
     gridMode: Boolean,
     onWear: () -> Unit,
     modifier: Modifier = Modifier,
-    fetchRemoteTexture: suspend (UUID) -> TextureData? = { id -> host.textures.awaitTexture(id) },
+    fetchRemoteTexture: (suspend (UUID, Int) -> TextureData?)? = null,
+    decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onThumbnailBitmapAllocated: ((Bitmap) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val targetMaxDimension = remember(deviceTier) { starterThumbnailMaxDimensionPx(deviceTier) }
     val folder = entry.folder
     val categoryDisplay = starterCategoryDisplayLabel(entry)
     val metadataText = if (itemCount != null) {
@@ -655,36 +683,73 @@ private fun StarterAvatarCard(
     val remoteTextureId = remember(folder.id, folder.thumbnailId, folderItems) {
         resolveStarterRemoteTextureId(folder, folderItems)
     }
-    val thumbnailBitmap by produceState<Bitmap?>(
-        initialValue = null,
-        key1 = folder.id,
-        key2 = remoteTextureId,
-    ) {
-        if (remoteTextureId == null) {
-            value = null
-            return@produceState
+    var thumbnailBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var imageBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+
+    fun clearAndRecycleThumbnail() {
+        val previous = thumbnailBitmap
+        imageBitmap = null
+        thumbnailBitmap = null
+        if (previous != null && !previous.isRecycled) {
+            previous.recycle()
         }
-        value = try {
-            val tex = fetchRemoteTexture(remoteTextureId) ?: return@produceState
-            withContext(Dispatchers.Default) {
-                textureDataToThumbnailBitmap(tex)
+    }
+
+    fun replaceThumbnail(next: Bitmap?) {
+        val previous = thumbnailBitmap
+        imageBitmap = next?.takeIf { !it.isRecycled }?.asImageBitmap()
+        thumbnailBitmap = next
+        if (next != null) {
+            onThumbnailBitmapAllocated?.invoke(next)
+        }
+        if (previous != null && previous !== next && !previous.isRecycled) {
+            previous.recycle()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            clearAndRecycleThumbnail()
+        }
+    }
+
+    LaunchedEffect(host.snapshotPreviewTrimEvent) {
+        host.snapshotPreviewTrimEvent.drop(1).collect {
+            clearAndRecycleThumbnail()
+        }
+    }
+
+    LaunchedEffect(folder.id, remoteTextureId, targetMaxDimension) {
+        clearAndRecycleThumbnail()
+        if (remoteTextureId == null) {
+            return@LaunchedEffect
+        }
+        val decoded = try {
+            val tex = if (fetchRemoteTexture != null) {
+                fetchRemoteTexture(remoteTextureId, targetMaxDimension)
+            } else {
+                host.textures.awaitTexture(remoteTextureId, targetMaxDimension = targetMaxDimension)
+            } ?: return@LaunchedEffect
+            withContext(decodeDispatcher) {
+                val bmp = tex.toBoundedThumbnailBitmap(
+                    maxWidth = targetMaxDimension,
+                    maxHeight = targetMaxDimension,
+                )
+                if (!currentCoroutineContext().isActive) {
+                    if (bmp != null && !bmp.isRecycled) {
+                        bmp.recycle()
+                    }
+                    null
+                } else {
+                    bmp
+                }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
             null
         }
-    }
-    DisposableEffect(thumbnailBitmap) {
-        val current = thumbnailBitmap
-        onDispose {
-            if (current != null && !current.isRecycled) {
-                current.recycle()
-            }
-        }
-    }
-    val imageBitmap = remember(thumbnailBitmap) {
-        thumbnailBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
+        replaceThumbnail(decoded)
     }
 
     ThemedCard(
@@ -910,21 +975,4 @@ private fun resolveStarterRemoteTextureId(
         }
     }
     return null
-}
-
-private fun textureDataToThumbnailBitmap(tex: TextureData): Bitmap? {
-    if (tex.width <= 0 || tex.height <= 0) return null
-    val pixelCount = tex.width * tex.height
-    val rgba = tex.levels.firstOrNull() ?: return null
-    if (rgba.size < pixelCount * 4) return null
-    val argb = IntArray(pixelCount)
-    var src = 0
-    for (i in 0 until pixelCount) {
-        val r = rgba[src++].toInt() and 0xFF
-        val g = rgba[src++].toInt() and 0xFF
-        val b = rgba[src++].toInt() and 0xFF
-        val a = rgba[src++].toInt() and 0xFF
-        argb[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
-    }
-    return Bitmap.createBitmap(argb, tex.width, tex.height, Bitmap.Config.ARGB_8888)
 }

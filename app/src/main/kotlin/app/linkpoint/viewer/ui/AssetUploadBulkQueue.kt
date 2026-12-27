@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,16 +63,19 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -86,7 +86,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -548,237 +547,6 @@ internal fun bulkUploadConcurrencyForTier(tier: DeviceTier): Int = if (tier == D
     BULK_UPLOAD_CONCURRENCY_STANDARD
 }
 
-/**
- * Pure, JVM-testable bulk upload runner supporting sequential (`maxConcurrency = 1`) and
- * bounded parallel execution.
- *
- * Uploads compatible items with up to [maxConcurrency] concurrent workers, acquiring each
- * semaphore permit before [loadPayload] so peak memory stays bounded, automatically re-quoting
- * once when a simulator one-time uploader URL expires
- * ([app.linkpoint.core.model.UploadQuoteExpiredException]), preserving completed items when a
- * sibling item fails so failed items can be retried alone, and ordering [BulkUploadRunResult.succeededItemIds]
- * by input position.
- */
-internal object BulkUploadRunner {
-
-    private fun isAuthorizedBulkRequote(approved: AssetUploadQuote, fresh: AssetUploadQuote): Boolean =
-        fresh.uploadPrice in 0..approved.uploadPrice &&
-            fresh.uploadScopeId == approved.uploadScopeId &&
-            fresh.assetType == approved.assetType &&
-            fresh.inventoryType == approved.inventoryType &&
-            fresh.assetTypeCode == approved.assetTypeCode &&
-            fresh.invTypeCode == approved.invTypeCode &&
-            fresh.folderId == approved.folderId &&
-            fresh.name == approved.name &&
-            fresh.description == approved.description &&
-            fresh.nextOwnerMask == approved.nextOwnerMask
-
-    suspend fun runSequentialBulkUpload(
-        items: List<BulkUploadItem>,
-        initialQuotes: Map<Int, AssetUploadQuote>,
-        requestFreshQuote: suspend (BulkUploadItem) -> AssetUploadQuote,
-        confirmUpload: suspend (AssetUploadQuote, ByteArray) -> AssetUploadResult,
-        loadPayload: suspend (BulkUploadItem) -> ByteArray? = { it.payloadBytes },
-        onItemUpdated: (itemId: Int, status: BulkUploadItemStatus, quote: AssetUploadQuote?, assetId: UUID?, error: String?) -> Unit = { _, _, _, _, _ -> },
-        onProgress: (completed: Int, total: Int, currentName: String?, succeeded: Int, failed: Int) -> Unit = { _, _, _, _, _ -> },
-        onItemUploaded: (BulkUploadItem, AssetUploadResult) -> Unit = { _, _ -> },
-        currentBalanceProvider: (() -> Int?)? = null,
-        defaultFailureMessage: String = "Upload failed.",
-        missingPayloadMessage: String = "Encoded payload is missing or empty.",
-        missingQuoteMessage: String = "Upload quote is missing. Request a quote before uploading.",
-        feeIncreasedMessage: String = "Upload fee changed after the quote expired. Re-quote to confirm the new fee.",
-        insufficientBalanceMessage: String = "Insufficient L\$ balance for the updated upload fee.",
-        maxConcurrency: Int = 1,
-        quoteChangedMessage: String = "Upload quote changed. Request and confirm a new quote.",
-    ): BulkUploadRunResult {
-        val uploadable = items.filter { it.isUploadableNow }
-        val total = uploadable.size
-        val permits = maxConcurrency.coerceAtLeast(1)
-        val semaphore = Semaphore(permits)
-        val mutex = Mutex()
-        val succeededByIndex = arrayOfNulls<Int>(total)
-        val failedByIndex = arrayOfNulls<Pair<Int, String>>(total)
-        val touchedFolders = linkedSetOf<UUID>()
-        var completedCount = 0
-        var succeededCount = 0
-        var failedCount = 0
-        var requotedCount = 0
-
-        coroutineScope {
-            val jobs = uploadable.mapIndexed { index, item ->
-                launch {
-                    semaphore.withPermit {
-                        mutex.withLock {
-                            onItemUpdated(
-                                item.id,
-                                BulkUploadItemStatus.UPLOADING,
-                                initialQuotes[item.id] ?: item.quote,
-                                null,
-                                null,
-                            )
-                            onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                        }
-
-                        try {
-                            val payload = loadPayload(item)
-                            if (payload == null || payload.isEmpty()) {
-                                mutex.withLock {
-                                    failedByIndex[index] = item.id to missingPayloadMessage
-                                    failedCount++
-                                    completedCount++
-                                    onItemUpdated(
-                                        item.id,
-                                        BulkUploadItemStatus.FAILED,
-                                        initialQuotes[item.id] ?: item.quote,
-                                        null,
-                                        missingPayloadMessage,
-                                    )
-                                    onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                                }
-                                return@withPermit
-                            }
-                            // Only a quote in the confirmed batch authorizes sending asset bytes.
-                            val approvedQuote = initialQuotes[item.id]
-                            if (approvedQuote == null) {
-                                mutex.withLock {
-                                    failedByIndex[index] = item.id to quoteChangedMessage
-                                    failedCount++
-                                    completedCount++
-                                    onItemUpdated(
-                                        item.id,
-                                        BulkUploadItemStatus.FAILED,
-                                        null,
-                                        null,
-                                        quoteChangedMessage,
-                                    )
-                                    onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                                }
-                                return@withPermit
-                            }
-                            var activeQuote = approvedQuote
-                            val result = try {
-                                confirmUpload(activeQuote, payload)
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (err: Exception) {
-                                if (AssetUploadLogic.isQuoteExpiredError(err)) {
-                                    mutex.withLock {
-                                        requotedCount++
-                                    }
-                                    val refreshedQuote = requestFreshQuote(item)
-                                    if (!isAuthorizedBulkRequote(approvedQuote, refreshedQuote)) {
-                                        mutex.withLock {
-                                            val reason = if (refreshedQuote.uploadPrice < 0 || refreshedQuote.uploadPrice > approvedQuote.uploadPrice) {
-                                                feeIncreasedMessage
-                                            } else {
-                                                quoteChangedMessage
-                                            }
-                                            failedByIndex[index] = item.id to reason
-                                            failedCount++
-                                            completedCount++
-                                            onItemUpdated(
-                                                item.id,
-                                                BulkUploadItemStatus.FAILED,
-                                                approvedQuote,
-                                                null,
-                                                reason,
-                                            )
-                                            onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                                        }
-                                        return@withPermit
-                                    }
-                                    if (currentBalanceProvider != null) {
-                                        val balanceValidation = AssetUploadLogic.validateUploadFeeBalance(
-                                            quotedFeeLinden = refreshedQuote.uploadPrice,
-                                            currentBalance = currentBalanceProvider(),
-                                        )
-                                        if (balanceValidation !is PaymentValidationResult.Valid) {
-                                            mutex.withLock {
-                                                failedByIndex[index] = item.id to insufficientBalanceMessage
-                                                failedCount++
-                                                completedCount++
-                                                onItemUpdated(
-                                                    item.id,
-                                                    BulkUploadItemStatus.FAILED,
-                                                    approvedQuote,
-                                                    null,
-                                                    insufficientBalanceMessage,
-                                                )
-                                                onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                                            }
-                                            return@withPermit
-                                        }
-                                    }
-                                    activeQuote = refreshedQuote
-                                    mutex.withLock {
-                                        onItemUpdated(item.id, BulkUploadItemStatus.UPLOADING, activeQuote, null, null)
-                                    }
-                                    confirmUpload(activeQuote, payload)
-                                } else {
-                                    throw err
-                                }
-                            }
-                            // Server success is already billable: publish the receipt/status even
-                            // if the parent is cancelled while waiting for the bookkeeping mutex.
-                            withContext(NonCancellable) {
-                                mutex.withLock {
-                                    succeededByIndex[index] = item.id
-                                    succeededCount++
-                                    completedCount++
-                                    val _ = touchedFolders.add(result.folderId)
-                                    onItemUpdated(item.id, BulkUploadItemStatus.UPLOADED, activeQuote, result.assetId, null)
-                                    try {
-                                        onItemUploaded(item, result)
-                                    } catch (_: Exception) {
-                                        // A failed local receipt/cleanup is not a failed upload.
-                                        // Never make a committed, charged item eligible for retry.
-                                    }
-                                    onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                                }
-                            }
-                        } catch (ce: CancellationException) {
-                            throw ce
-                        } catch (err: Exception) {
-                            val message = err.message?.takeIf { it.isNotBlank() } ?: defaultFailureMessage
-                            mutex.withLock {
-                                // A post-commit UI/progress callback may fail after success was
-                                // recorded. Do not overwrite the authoritative result.
-                                if (succeededByIndex[index] != null) return@withLock
-                                failedByIndex[index] = item.id to message
-                                failedCount++
-                                completedCount++
-                                onItemUpdated(
-                                    item.id,
-                                    BulkUploadItemStatus.FAILED,
-                                    initialQuotes[item.id] ?: item.quote,
-                                    null,
-                                    message,
-                                )
-                                onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                            }
-                        }
-                    }
-                }
-            }
-            jobs.joinAll()
-        }
-
-        val orderedSucceededIds = ArrayList<Int>(succeededCount)
-        val orderedFailedErrors = LinkedHashMap<Int, String>(failedCount)
-        for (index in 0 until total) {
-            succeededByIndex[index]?.let { val _ = orderedSucceededIds.add(it) }
-            failedByIndex[index]?.let { (id, err) -> orderedFailedErrors[id] = err }
-        }
-
-        return BulkUploadRunResult(
-            succeededItemIds = orderedSucceededIds,
-            failedItemErrors = orderedFailedErrors,
-            touchedFolderIds = touchedFolders,
-            requotedCount = requotedCount,
-        )
-    }
-}
-
 /** Dual picker action bar matching the Bulk Upload Studio layout. */
 @Composable
 internal fun BulkUploadActionBar(
@@ -788,45 +556,30 @@ internal fun BulkUploadActionBar(
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
-        ThemedButton(
-            onClick = onAddPhotos,
-            enabled = !busy,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("bulk_add_photos_btn"),
-        ) {
-            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.upload_bulk_add_photos),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        ThemedButton(
-            onClick = onAddFiles,
-            enabled = !busy,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("bulk_add_files_btn"),
-        ) {
-            Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.upload_bulk_add_files),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    AdaptiveCardActionBar(
+        actions = listOf(
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.upload_bulk_add_photos),
+                onClick = onAddPhotos,
+                enabled = !busy,
+                variant = ThemedButtonVariant.OUTLINED,
+                icon = LinkpointIcons.Media.PhotoLibrary,
+                testTag = "bulk_add_photos_btn",
+            ),
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.upload_bulk_add_files),
+                onClick = onAddFiles,
+                enabled = !busy,
+                variant = ThemedButtonVariant.OUTLINED,
+                icon = LinkpointIcons.Inventory.FolderOpen,
+                testTag = "bulk_add_files_btn",
+            ),
+        ),
+        modifier = modifier,
+        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+        horizontalSpacing = densityTokens.listSpacing,
+        verticalSpacing = densityTokens.listSpacing,
+    )
 }
 
 /** Compact vertical list of typed bulk upload items with thumbnails, inline rename, skip toggle, and warning rows. */
@@ -1183,7 +936,7 @@ private fun BulkQueueItemThumbnail(
 
 private fun bulkIconForKind(kind: UploadAssetKind?): ImageVector = when (kind) {
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
-    UploadAssetKind.SOUND -> Icons.Filled.GraphicEq
+    UploadAssetKind.SOUND -> LinkpointIcons.Media.AudioEqualizer
     UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Walk
     UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
@@ -1294,7 +1047,7 @@ internal fun BulkUploadSharedSettingsCard(
                     if (initialFolderId != null) {
                         val folderLabel = currentFolderName?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.upload_folder_current)
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.upload_bulk_dest_current, folderLabel),
                             selected = useCurrentFolder,
                             role = Role.RadioButton,
@@ -1302,7 +1055,7 @@ internal fun BulkUploadSharedSettingsCard(
                             modifier = Modifier.testTag("bulk_dest_current"),
                         )
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_bulk_dest_default),
                         selected = !useCurrentFolder || initialFolderId == null,
                         role = Role.RadioButton,
@@ -1321,19 +1074,19 @@ internal fun BulkUploadSharedSettingsCard(
                     color = cs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(horizontalSpacing = 8.dp) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_perm_modify),
                         checked = permModify,
                         onClick = onToggleModify,
                         modifier = Modifier.testTag("bulk_perm_modify"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_perm_copy),
                         checked = permCopy,
                         onClick = onToggleCopy,
                         modifier = Modifier.testTag("bulk_perm_copy"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_perm_transfer),
                         checked = permTransfer,
                         onClick = onToggleTransfer,
@@ -2087,6 +1840,7 @@ internal class BulkUploadController(
                             }
                         },
                         currentBalanceProvider = { host.session.balance.value ?: balanceLinden },
+                        defaultFailureMessage = ctx.getString(R.string.upload_failed_generic),
                         missingPayloadMessage = ctx.getString(R.string.upload_bulk_error_spool_missing),
                         missingQuoteMessage = ctx.getString(R.string.upload_bulk_error_quote_missing),
                         feeIncreasedMessage = ctx.getString(R.string.upload_bulk_error_fee_increased),

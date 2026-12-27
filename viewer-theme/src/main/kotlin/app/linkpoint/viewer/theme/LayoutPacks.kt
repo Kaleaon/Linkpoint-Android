@@ -263,13 +263,6 @@ data class LayoutPack(
         else -> RoundedCornerShape(999.dp)
     }
 
-    /** Floating desktop camera HUD outer panel shape driven by [cameraHud] tokens. */
-    fun cameraHudPanelShape(): CornerBasedShape = when {
-        look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHud.panelRadius.coerceAtLeast(4.dp))
-        cameraHud.panelRadius <= 0.dp -> RoundedCornerShape(0.dp)
-        else -> RoundedCornerShape(cameraHud.panelRadius)
-    }
-
     /** Floating desktop camera HUD control button shape driven by [cameraHud] tokens. */
     fun cameraHudButtonShape(): CornerBasedShape = when {
         look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHud.buttonRadius.coerceAtLeast(2.dp))
@@ -609,7 +602,7 @@ object LayoutPacks {
         windowChrome = DesktopWindowChromeTokens(
             titleBarHeight = 26.dp,
             headerStyle = DesktopHeaderStyle.TERMINAL_BAR,
-            cornerStyle = DesktopCornerStyle.SHARP,
+            cornerStyle = DesktopCornerStyle.ROUNDED,
             panelRadius = 4.dp,
             controlRadius = 4.dp,
             borderWidth = 1.dp,

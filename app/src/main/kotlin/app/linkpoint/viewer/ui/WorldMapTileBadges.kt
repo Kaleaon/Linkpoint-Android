@@ -15,11 +15,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
@@ -30,17 +33,38 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MapCartographicPalette
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedBorder
-import java.util.Locale
 
 internal const val WORLD_MAP_TILE_HEADER_MIN_SIZE_PX = 64f
 internal const val WORLD_MAP_TILE_METADATA_MIN_SIZE_PX = 96f
+
+internal data class WorldMapTileStatusPillBorder(
+    val color: Color,
+    val width: Dp,
+)
+
+internal fun resolveWorldMapTileStatusPillBorder(
+    statusAccent: Color,
+    look: ResolvedLook,
+): WorldMapTileStatusPillBorder {
+    val borderAlpha = if (look.usesWireframeHudChrome || look.highContrast) {
+        look.hudOverlayBorderAlpha
+    } else {
+        0.5f
+    }
+    return WorldMapTileStatusPillBorder(
+        color = statusAccent.copy(alpha = borderAlpha),
+        width = look.controlBorderWidth,
+    )
+}
 
 @Composable
 internal fun WorldMapTileStatusPill(
@@ -140,56 +164,68 @@ internal fun BoxScope.WorldMapTileBadges(
             } else {
                 R.string.world_map_sim_status_offline
             },
-        ).uppercase(Locale.getDefault())
+        ).uppercase(
+            LocalConfiguration.current.locales.get(0)
+                ?: LocaleFormatters.defaultLocale(),
+        )
         val statusAccent = if (isOnline) cs.primary else cs.error
         val statusFill = if (isOnline) {
             cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
         } else {
             cs.subtleContainerTint(ContainerTone.ERROR, alpha = 0.22f)
         }
-        val statusBorder = statusAccent.copy(alpha = 0.5f)
+        val statusPillBorder = resolveWorldMapTileStatusPillBorder(statusAccent = statusAccent, look = look)
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(microSpacing),
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = look.chipShape,
+            containerColor = scrimColor,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(microSpacing)
-                .background(scrimColor, look.chipShape)
-                .padding(horizontal = microSpacing, vertical = 2.dp),
+                .padding(microSpacing),
         ) {
-            Text(
-                text = cleanName,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = mapPalette.overlayInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(microSpacing),
-                modifier = Modifier
-                    .background(statusFill, look.chipShape)
-                    .themedBorder(color = statusBorder, width = 0.75.dp, shape = look.chipShape)
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-                    .testTag("map_tile_status_${gx}_$gy"),
+                modifier = Modifier.padding(horizontal = microSpacing, vertical = 2.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .clip(look.hudStatusIndicatorShape)
-                        .background(statusAccent),
-                )
                 Text(
-                    text = statusLabel,
+                    text = cleanName,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = statusAccent,
+                    color = mapPalette.overlayInk,
                     maxLines = 1,
-                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(microSpacing),
+                    modifier = Modifier
+                        .background(statusFill, look.chipShape)
+                        .themedBorder(
+                            color = statusPillBorder.color,
+                            width = statusPillBorder.width,
+                            shape = look.chipShape,
+                        )
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .testTag("map_tile_status_${gx}_$gy"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(look.hudStatusIndicatorShape)
+                            .background(statusAccent),
+                    )
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusAccent,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }
@@ -206,19 +242,25 @@ internal fun BoxScope.WorldMapTileBadges(
         val residentLabel = block?.let { MapScreenAccessibility.formatResidentCount(it.agents).asString() }
         val metadataText = listOfNotNull(ratingLabel, residentLabel).joinToString(" · ")
         if (metadataText.isNotEmpty()) {
-            Text(
-                text = metadataText,
-                style = MaterialTheme.typography.labelSmall,
-                color = mapPalette.overlayInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = look.chipShape,
+                containerColor = scrimColor,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(microSpacing)
-                    .background(scrimColor, look.chipShape)
-                    .padding(horizontal = microSpacing, vertical = 2.dp)
-                    .testTag("map_tile_metadata_${gx}_$gy"),
-            )
+                    .padding(microSpacing),
+            ) {
+                Text(
+                    text = metadataText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = mapPalette.overlayInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(horizontal = microSpacing, vertical = 2.dp)
+                        .testTag("map_tile_metadata_${gx}_$gy"),
+                )
+            }
         }
     }
 }

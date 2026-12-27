@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -35,14 +39,21 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.compose.ui.zIndex
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.tools.HopItinerary
+import app.linkpoint.core.tools.HopItineraryStop
+import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +64,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
@@ -886,5 +898,622 @@ class WorldLagMeterComposeRobolectricTest {
             "Dropping topStartEndPadding on row two lets overlay exceed narrow 148dp floor (${overlayBounds.width})",
             overlayBounds.width <= rowTwoWidth + 0.5.dp,
         )
+    }
+
+    @Test
+    fun perfOverlayHeaderControlsDoNotIntersectTopBannerOrHopItineraryAndRemainClickable() {
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val viewportWidth = 360.dp
+        val viewportHeight = 800.dp
+        val hudTopClearance = 66.dp
+        val bannerHeight = 56.dp
+        val hopHeight = 88.dp
+        val perfLagStartPad = 8.dp
+        val topStartEndPadding = 64.dp
+        val perfAvailableWidth = computeTopStartAvailableWidth(
+            viewportWidthDp = viewportWidth,
+            topStartEndPadding = topStartEndPadding,
+            startPadding = perfLagStartPad,
+            perfOverlayScale = 1.0f,
+        )
+        val leadingOcclusion = perfLagStartPad + perfAvailableWidth + HUD_SLOT_HORIZONTAL_GUTTER
+        val topBannerLayout = computeTopBannerSlotLayout(
+            viewportWidthDp = viewportWidth,
+            minimapVisible = false,
+            minimapWidthDp = HUD_MINIMAP_COMPACT_WIDTH,
+            leadingOcclusionWidthDp = leadingOcclusion,
+        )
+        assertFalse(
+            "Compact 360dp viewport must fall back vertically rather than clearing PERF_LAG horizontally",
+            topBannerLayout.leadingClearedHorizontally,
+        )
+        val hopTopPadding = computeHopItineraryTopClearance(
+            hudTopClearance = hudTopClearance,
+            bannerActive = true,
+            measuredBannerHeight = bannerHeight,
+        )
+        val perfLagTopOffset = computePerfLagTopOffsetDp(
+            showTopEssentialsBar = true,
+            measuredTopEssentialsHeightDp = 58.dp,
+            measuredTopEndHeightDp = 58.dp,
+            viewportWidthDp = viewportWidth,
+            topStartEndPadding = topStartEndPadding,
+            startPadding = perfLagStartPad,
+            clearTopCenterStack = !topBannerLayout.leadingClearedHorizontally,
+            hudTopClearanceDp = hudTopClearance,
+            bannerActive = true,
+            measuredBannerHeightDp = bannerHeight,
+            hopItineraryActive = true,
+            measuredHopItineraryHeightDp = hopHeight,
+        )
+        val perfLagMaxHeight = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = viewportHeight,
+            topOffsetDp = perfLagTopOffset,
+            bottomClearanceDp = 70.dp,
+        )
+        val itinerary = HopItinerary(
+            id = "tour-collision-check",
+            name = "Telemetry Check",
+            stops = listOf(
+                HopItineraryStop(id = "s1", title = "Stop One", regionName = "Alpha", status = HopStopStatus.PENDING),
+                HopItineraryStop(id = "s2", title = "Stop Two", regionName = "Beta", status = HopStopStatus.PENDING),
+            ),
+        )
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    // PERF_LAG composed before top-center banner and hop itinerary, matching WorldHudTopOverlay Z-order.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = perfLagStartPad, top = perfLagTopOffset, end = topStartEndPadding),
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = true,
+                            showRenderStats = false,
+                            latestWorldStatsFlow = latestWorldStatsFlow,
+                            preloadTelemetryFlow = preloadTelemetryFlow,
+                            vramBudgetMb = 512,
+                            developerMode = true,
+                            onDisablePerfMonitor = { closeClicks++ },
+                            maxOverlayWidth = perfAvailableWidth,
+                            showLagMeter = false,
+                            perfOverlayScale = 1.0f,
+                            maxOverlayHeight = perfLagMaxHeight,
+                        )
+                    }
+                    // Top-Center banner slot drawn above PERF_LAG with zIndex(1f).
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(
+                                top = hudTopClearance,
+                                start = topBannerLayout.startPaddingDp,
+                                end = topBannerLayout.endPaddingDp,
+                            )
+                            .zIndex(1f),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .widthIn(max = topBannerLayout.maxWidthDp)
+                                .defaultMinSize(minHeight = bannerHeight)
+                                .testTag("world_top_center_banner_slot"),
+                        ) {
+                            Text("Autopilot active")
+                        }
+                    }
+                    // Default-slot HopItineraryHudPill composed after top banner.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(
+                                top = hopTopPadding,
+                                start = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING, topBannerLayout.startPaddingDp),
+                                end = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING, topBannerLayout.endPaddingDp),
+                            ),
+                    ) {
+                        HopItineraryHudPill(
+                            itinerary = itinerary,
+                            paused = false,
+                            collapsed = true,
+                            onToggleCollapsed = {},
+                            onNextStop = {},
+                            onSkipStop = {},
+                            onTogglePause = {},
+                            onExit = {},
+                            maxWidth = topBannerLayout.maxWidthDp,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bannerBounds = composeRule.onNodeWithTag("world_top_center_banner_slot")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val hopBounds = composeRule.onNodeWithTag("hop_itinerary_hud_pill")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val headerToggleBounds = composeRule.onNodeWithTag("world_perf_overlay_header_toggle")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val closeButtonBounds = composeRule.onNodeWithTag("world_perf_overlay_close_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        fun overlaps(a: androidx.compose.ui.unit.DpRect, b: androidx.compose.ui.unit.DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+
+        assertFalse(
+            "Header toggle ($headerToggleBounds) must not intersect top banner ($bannerBounds)",
+            overlaps(headerToggleBounds, bannerBounds),
+        )
+        assertFalse(
+            "Header toggle ($headerToggleBounds) must not intersect hop itinerary ($hopBounds)",
+            overlaps(headerToggleBounds, hopBounds),
+        )
+        assertFalse(
+            "Close button ($closeButtonBounds) must not intersect top banner ($bannerBounds)",
+            overlaps(closeButtonBounds, bannerBounds),
+        )
+        assertFalse(
+            "Close button ($closeButtonBounds) must not intersect hop itinerary ($hopBounds)",
+            overlaps(closeButtonBounds, hopBounds),
+        )
+
+        // Verify both header toggle and close button remain interactive and unobstructed.
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_header_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closeClicks)
+    }
+
+    @Test
+    fun allocateStackedTelemetryHeightsAccountsForThemeHeadersAndTopStrips() {
+        assertEquals(
+            55.dp,
+            lagMeterCollapsedHeaderContentHeight(NavChrome.STARGATE_COMMAND, clampedScale = 1.0f, compactBudget = true),
+        )
+        assertEquals(
+            55.dp,
+            lagMeterCollapsedHeaderContentHeight(NavChrome.PIP_BOY, clampedScale = 1.4f, compactBudget = true),
+        )
+        assertEquals(
+            50.dp,
+            lagMeterCollapsedHeaderContentHeight(NavChrome.CYBERPUNK, clampedScale = 1.4f, compactBudget = true),
+        )
+        assertEquals(
+            58.dp,
+            perfMonitorCollapsedHeaderContentHeight(NavChrome.STARGATE_COMMAND, clampedScale = 1.0f, compactBudget = true),
+        )
+        assertEquals(
+            57.dp,
+            perfMonitorCollapsedHeaderContentHeight(NavChrome.PIP_BOY, clampedScale = 0.75f, compactBudget = true),
+        )
+        assertEquals(
+            59.6.dp,
+            perfMonitorCollapsedHeaderContentHeight(NavChrome.PIP_BOY, clampedScale = 1.4f, compactBudget = true),
+        )
+        assertEquals(
+            59.6.dp,
+            perfMonitorCollapsedHeaderContentHeight(NavChrome.CYBERPUNK, clampedScale = 1.4f, compactBudget = true),
+        )
+        assertEquals(
+            52.dp,
+            perfMonitorCollapsedHeaderContentHeight(NavChrome.TOP_PIVOT, clampedScale = 1.4f, compactBudget = true),
+        )
+
+        // Pip-Boy at 1.4x: lag collapsed = 55dp + 2dp strip = 57dp; perf collapsed = 59.6dp + 2dp strip = 61.6dp.
+        val pipBoyLagCollapsed = allocateStackedTelemetryHeights(
+            maxOverlayHeight = 162.dp,
+            showLagMeter = true,
+            perfMonitorEnabled = true,
+            showRenderStats = false,
+            lagMeterExpanded = false,
+            perfMonitorExpanded = true,
+            stackGap = 6.dp,
+            lagMeterCollapsedHeaderHeight = 55.dp,
+            perfMonitorCollapsedHeaderHeight = 59.6.dp,
+            perCardTopStripHeight = 2.dp,
+        )
+        assertFalse(pipBoyLagCollapsed.useCompactScrollHost)
+        assertEquals(57.dp, pipBoyLagCollapsed.lagMeterMaxHeight)
+        assertEquals(99.dp, pipBoyLagCollapsed.perfMonitorMaxHeight)
+
+        val pipBoyPerfCollapsed = allocateStackedTelemetryHeights(
+            maxOverlayHeight = 162.dp,
+            showLagMeter = true,
+            perfMonitorEnabled = true,
+            showRenderStats = false,
+            lagMeterExpanded = true,
+            perfMonitorExpanded = false,
+            stackGap = 6.dp,
+            lagMeterCollapsedHeaderHeight = 55.dp,
+            perfMonitorCollapsedHeaderHeight = 59.6.dp,
+            perCardTopStripHeight = 2.dp,
+        )
+        assertFalse(pipBoyPerfCollapsed.useCompactScrollHost)
+        assertEquals(61.6.dp, pipBoyPerfCollapsed.perfMonitorMaxHeight)
+        assertEquals(94.4.dp, pipBoyPerfCollapsed.lagMeterMaxHeight)
+
+        // Tight 102dp clearance falls back to compact scroll host while keeping collapsed minimums intact.
+        val pipBoyTight = allocateStackedTelemetryHeights(
+            maxOverlayHeight = 102.dp,
+            showLagMeter = true,
+            perfMonitorEnabled = true,
+            showRenderStats = false,
+            lagMeterExpanded = true,
+            perfMonitorExpanded = false,
+            stackGap = 6.dp,
+            lagMeterCollapsedHeaderHeight = 55.dp,
+            perfMonitorCollapsedHeaderHeight = 59.6.dp,
+            perCardTopStripHeight = 2.dp,
+        )
+        assertTrue(pipBoyTight.useCompactScrollHost)
+        assertTrue(pipBoyTight.compactAccordionMode)
+        assertEquals(93.dp, pipBoyTight.lagMeterMaxHeight)
+        assertEquals(61.6.dp, pipBoyTight.perfMonitorMaxHeight)
+
+        // Asymmetric both-collapsed split (Cyberpunk 1.4x: 50dp + 59.6dp = 109.6dp).
+        val bothCollapsedFits = allocateStackedTelemetryHeights(
+            maxOverlayHeight = 118.dp,
+            showLagMeter = true,
+            perfMonitorEnabled = true,
+            showRenderStats = false,
+            lagMeterExpanded = false,
+            perfMonitorExpanded = false,
+            stackGap = 6.dp,
+            lagMeterCollapsedHeaderHeight = 50.dp,
+            perfMonitorCollapsedHeaderHeight = 59.6.dp,
+            perCardTopStripHeight = 0.dp,
+        )
+        assertFalse(bothCollapsedFits.useCompactScrollHost)
+        assertEquals(51.2.dp, bothCollapsedFits.lagMeterMaxHeight)
+        assertEquals(60.8.dp, bothCollapsedFits.perfMonitorMaxHeight)
+
+        val bothCollapsedTight = allocateStackedTelemetryHeights(
+            maxOverlayHeight = 112.dp,
+            showLagMeter = true,
+            perfMonitorEnabled = true,
+            showRenderStats = false,
+            lagMeterExpanded = false,
+            perfMonitorExpanded = false,
+            stackGap = 6.dp,
+            lagMeterCollapsedHeaderHeight = 50.dp,
+            perfMonitorCollapsedHeaderHeight = 59.6.dp,
+            perCardTopStripHeight = 0.dp,
+        )
+        assertTrue(bothCollapsedTight.useCompactScrollHost)
+        assertEquals(50.dp, bothCollapsedTight.lagMeterMaxHeight)
+        assertEquals(59.6.dp, bothCollapsedTight.perfMonitorMaxHeight)
+
+        // Stacked lag + renderStats: Top Pivot adds 4dp top strip to lag meter only (renderStats showTopStrip = false).
+        val topPivotRenderStats = allocateStackedTelemetryHeights(
+            maxOverlayHeight = 162.dp,
+            showLagMeter = true,
+            perfMonitorEnabled = false,
+            showRenderStats = true,
+            lagMeterExpanded = false,
+            perfMonitorExpanded = false,
+            stackGap = 6.dp,
+            lagMeterCollapsedHeaderHeight = 50.dp,
+            perfMonitorCollapsedHeaderHeight = 52.dp,
+            perCardTopStripHeight = 4.dp,
+        )
+        assertFalse(topPivotRenderStats.useCompactScrollHost)
+        assertEquals(54.dp, topPivotRenderStats.lagMeterMaxHeight)
+        assertEquals(102.dp, topPivotRenderStats.renderStatsMaxHeight)
+    }
+
+    @Test
+    fun stackedTelemetryPreservesTouchTargetsAndBoundedHeightAcrossThemesAndScales() {
+        val nowMs = 50_000L
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(sampleServerLagTelemetry(nowMs))
+        val themedPacks = listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.METRO,
+            LayoutPacks.SWISS,
+        )
+        val scales = listOf(0.75f, 1.00f, 1.40f)
+        val combinedMaxHeight = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = 360.dp,
+            topOffsetDp = 64.dp,
+            bottomClearanceDp = 70.dp,
+        )
+        var activePack by mutableStateOf(themedPacks.first())
+        var activeScale by mutableStateOf(scales.first())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                val stackGap = LocalLinkpointLook.current.densityTokens.listSpacing
+                Box(modifier = Modifier.size(width = 360.dp, height = 360.dp)) {
+                    Column(
+                        modifier = Modifier.testTag("themed_telemetry_stack"),
+                        verticalArrangement = Arrangement.spacedBy(stackGap),
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = true,
+                            showRenderStats = false,
+                            latestWorldStatsFlow = latestWorldStatsFlow,
+                            preloadTelemetryFlow = preloadTelemetryFlow,
+                            vramBudgetMb = 512,
+                            developerMode = true,
+                            onDisablePerfMonitor = {},
+                            maxOverlayWidth = 288.dp,
+                            showLagMeter = true,
+                            simTelemetryFlow = simTelemetryFlow,
+                            regionName = "Bay City - Rollers",
+                            onDisableLagMeter = {},
+                            perfOverlayScale = activeScale,
+                            maxOverlayHeight = combinedMaxHeight,
+                            telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (pack in themedPacks) {
+            for (targetScale in scales) {
+                composeRule.runOnUiThread {
+                    activePack = pack
+                    activeScale = targetScale
+                }
+                composeRule.waitForIdle()
+
+                // Verify default state (lag meter collapsed, perf monitor expanded)
+                val defaultStackBounds = composeRule.onNodeWithTag("themed_telemetry_stack")
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Stack height (${defaultStackBounds.height}) must stay <= $combinedMaxHeight for ${pack.key} at ${targetScale}x",
+                    defaultStackBounds.height <= combinedMaxHeight + 2.dp,
+                )
+                val _ = composeRule.onNodeWithTag("world_lag_meter_pill")
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("world_lag_meter_close_button")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+
+                // Toggle lag meter open (lag expanded, perf monitor collapsed)
+                val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button").performClick()
+                composeRule.waitForIdle()
+
+                val expandedStackBounds = composeRule.onNodeWithTag("themed_telemetry_stack")
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Expanded lag stack height (${expandedStackBounds.height}) must stay <= $combinedMaxHeight for ${pack.key} at ${targetScale}x",
+                    expandedStackBounds.height <= combinedMaxHeight + 2.dp,
+                )
+                val lagBodyBounds = composeRule.onNodeWithTag("world_lag_meter_expanded_body")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Expanded lag body height (${lagBodyBounds.height}) must be > 0dp for ${pack.key} at ${targetScale}x",
+                    lagBodyBounds.height > 0.dp,
+                )
+                val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("world_lag_meter_close_button")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("world_perf_overlay_header_toggle")
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+
+                // Collapse lag meter back for next iteration
+                val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button").performClick()
+                composeRule.waitForIdle()
+            }
+        }
+    }
+
+    @Test
+    fun stackedTelemetryWrappedHeadersRemainScrollableAndPreserveTargetsAt150FontScale() {
+        val nowMs = 50_000L
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(sampleServerLagTelemetry(nowMs))
+        val themedPacks = listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.METRO,
+            LayoutPacks.SWISS,
+        )
+        val scales = listOf(1.00f, 1.40f)
+        val combinedMaxHeight = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = 360.dp,
+            topOffsetDp = 64.dp,
+            bottomClearanceDp = 70.dp,
+        )
+        var activePack by mutableStateOf(themedPacks.first())
+        var activeScale by mutableStateOf(scales.first())
+
+        RuntimeEnvironment.setFontScale(1.5f)
+        try {
+            composeRule.setContent {
+                val topStartEndPadding = computeHudTopStartEndPadding(measuredTopEndWidth = 56.dp)
+                val slot1MaxWidth = computeTopStartAvailableWidth(
+                    viewportWidthDp = 360.dp,
+                    topStartEndPadding = topStartEndPadding,
+                    perfOverlayScale = activeScale,
+                )
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    val stackGap = LocalLinkpointLook.current.densityTokens.listSpacing
+                    Box(modifier = Modifier.size(width = 360.dp, height = 360.dp)) {
+                        Column(
+                            modifier = Modifier.testTag("font_scale_telemetry_stack"),
+                            verticalArrangement = Arrangement.spacedBy(stackGap),
+                        ) {
+                            WorldStatsAndPerformanceOverlay(
+                                perfMonitorEnabled = true,
+                                showRenderStats = false,
+                                latestWorldStatsFlow = latestWorldStatsFlow,
+                                preloadTelemetryFlow = preloadTelemetryFlow,
+                                vramBudgetMb = 512,
+                                developerMode = true,
+                                onDisablePerfMonitor = {},
+                                maxOverlayWidth = slot1MaxWidth,
+                                showLagMeter = true,
+                                simTelemetryFlow = simTelemetryFlow,
+                                regionName = "Bay City - Rollers",
+                                onDisableLagMeter = {},
+                                perfOverlayScale = activeScale,
+                                maxOverlayHeight = combinedMaxHeight,
+                                telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            for (pack in themedPacks) {
+                for (targetScale in scales) {
+                    composeRule.runOnUiThread {
+                        activePack = pack
+                        activeScale = targetScale
+                    }
+                    composeRule.waitForIdle()
+
+                    val stackBounds = composeRule.onNodeWithTag("font_scale_telemetry_stack")
+                        .getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "1.5x font scale stack height (${stackBounds.height}) must stay <= $combinedMaxHeight for ${pack.key} at ${targetScale}x",
+                        stackBounds.height <= combinedMaxHeight + 2.dp,
+                    )
+                    val _ = composeRule.onNodeWithTag("world_lag_meter_pill")
+                        .assertHeightIsAtLeast(48.dp)
+                    val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+                        .assertWidthIsAtLeast(48.dp)
+                        .assertHeightIsAtLeast(48.dp)
+                    val _ = composeRule.onNodeWithTag("world_lag_meter_close_button")
+                        .assertWidthIsAtLeast(48.dp)
+                        .assertHeightIsAtLeast(48.dp)
+                    val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button")
+                        .assertWidthIsAtLeast(48.dp)
+                        .assertHeightIsAtLeast(48.dp)
+
+                    // All wrapped FlowRow indicators must be reachable via scrolling without clipping.
+                    val _ = composeRule.onNodeWithTag("world_lag_meter_client_indicator")
+                        .performScrollTo()
+                        .assertIsDisplayed()
+                    val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
+                        .performScrollTo()
+                        .assertIsDisplayed()
+                    val _ = composeRule.onNodeWithTag("world_lag_meter_server_indicator")
+                        .performScrollTo()
+                        .assertIsDisplayed()
+                }
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @Test
+    fun stackedTelemetryTight102dpClearanceActivatesScrollHostAcrossAccentedThemes() {
+        val nowMs = 50_000L
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(sampleServerLagTelemetry(nowMs))
+        val themedPacks = listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.METRO,
+            LayoutPacks.SWISS,
+        )
+        val tightMaxHeight = 102.dp
+        var activePack by mutableStateOf(themedPacks.first())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                val stackGap = LocalLinkpointLook.current.densityTokens.listSpacing
+                Box(modifier = Modifier.size(width = 360.dp, height = 360.dp)) {
+                    Column(
+                        modifier = Modifier.testTag("tight_themed_telemetry_stack"),
+                        verticalArrangement = Arrangement.spacedBy(stackGap),
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = true,
+                            showRenderStats = false,
+                            latestWorldStatsFlow = latestWorldStatsFlow,
+                            preloadTelemetryFlow = preloadTelemetryFlow,
+                            vramBudgetMb = 512,
+                            developerMode = true,
+                            onDisablePerfMonitor = {},
+                            maxOverlayWidth = 288.dp,
+                            showLagMeter = true,
+                            simTelemetryFlow = simTelemetryFlow,
+                            regionName = "Bay City - Rollers",
+                            onDisableLagMeter = {},
+                            perfOverlayScale = 1.40f,
+                            maxOverlayHeight = tightMaxHeight,
+                            telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button").performClick()
+        composeRule.waitForIdle()
+
+        for (pack in themedPacks) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("world_telemetry_compact_scroll_host")
+                .assertIsDisplayed()
+                .assert(hasScrollAction())
+            val stackBounds = composeRule.onNodeWithTag("tight_themed_telemetry_stack")
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tight 102dp stack height (${stackBounds.height}) must stay <= $tightMaxHeight for ${pack.key}",
+                stackBounds.height <= tightMaxHeight + 2.dp,
+            )
+            val bodyBounds = composeRule.onNodeWithTag("world_lag_meter_expanded_body")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expanded lag body height (${bodyBounds.height}) must be > 0dp under 102dp cap for ${pack.key}",
+                bodyBounds.height > 0.dp,
+            )
+            val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("world_lag_meter_close_button")
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("world_perf_overlay_header_toggle")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button")
+                .performScrollTo()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
     }
 }

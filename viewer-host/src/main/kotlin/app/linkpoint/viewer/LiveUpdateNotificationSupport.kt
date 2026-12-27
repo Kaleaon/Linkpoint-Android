@@ -1002,7 +1002,9 @@ class ViewerHostTeleportRallyController(
         val hostRegionName = host.session.region.value?.name?.trim().orEmpty()
         val hostSlurl = currentHostSlurl()
         val cleanMessage = truncateUtf8Bytes(
-            message.trim().ifEmpty { "Join me" },
+            message.trim().ifEmpty {
+                host.localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE))
+            },
             254,
         )
         val nearbyIds = host.session.nearby.value.mapTo(HashSet()) { it.id }
@@ -1059,17 +1061,21 @@ class ViewerHostTeleportRallyController(
                 val slurlImText = "$cleanMessage — $hostSlurl"
                 for (member in offlineToSend) {
                     if (host.session.state.value != ConnectionState.CONNECTED) break
-                    val ok = try {
-                        host.session.sendInstantMessage(
-                            toId = member.agentId,
-                            text = slurlImText,
-                            peerName = member.displayName,
-                        )
-                        true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
+                    val ok = if (!host.canSendImTo(member.agentId, member.displayName)) {
                         false
+                    } else {
+                        try {
+                            host.session.sendInstantMessage(
+                                toId = member.agentId,
+                                text = slurlImText,
+                                peerName = member.displayName,
+                            )
+                            true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            false
+                        }
                     }
                     if (ok) {
                         sent++
@@ -1102,7 +1108,9 @@ class ViewerHostTeleportRallyController(
             return
         }
         val cleanMessage = truncateUtf8Bytes(
-            rally.inviteMessage.trim().ifEmpty { "Join me" },
+            rally.inviteMessage.trim().ifEmpty {
+                host.localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE))
+            },
             254,
         )
         teleportRallyTracker.markRequeued(targetIds)

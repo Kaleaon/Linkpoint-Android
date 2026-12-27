@@ -877,8 +877,8 @@ internal fun NotificationCardLeadingIcon(
         LinkpointIcons.Status.Confirm
     } else {
         when (item.kind) {
-            NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) LinkpointIcons.Status.SecurityAlert else LinkpointIcons.System.PermissionsShield
-            NotificationKind.EXPERIENCE_PERMISSION -> LinkpointIcons.System.PermissionsShield
+            NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) LinkpointIcons.Status.SecurityAlert else LinkpointIcons.System.Security
+            NotificationKind.EXPERIENCE_PERMISSION -> LinkpointIcons.System.Security
             NotificationKind.WEB_LINK -> LinkpointIcons.Action.LinkSlurl
             NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
             NotificationKind.SCRIPT_DIALOG -> LinkpointIcons.Nav.Menu

@@ -27,7 +27,6 @@ import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
-import app.linkpoint.core.scene.PARAMS_SCULPT
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
@@ -306,6 +305,7 @@ internal class ViewerSessionBuildStudioHandler(
         with(session) {
             requireConnected()
             if (localIds.size < 2) return
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localIds)) return
             circuit!!.send(Messages.objectLink(agentId, sessionId, localIds))
             system("Linked ${localIds.size} object(s) (root #${localIds.first()})")
         }
@@ -315,6 +315,7 @@ internal class ViewerSessionBuildStudioHandler(
         with(session) {
             requireConnected()
             if (localIds.isEmpty()) return
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localIds)) return
             circuit!!.send(Messages.objectDelink(agentId, sessionId, localIds))
             system("Delinked ${localIds.size} object(s)")
         }
@@ -331,6 +332,7 @@ internal class ViewerSessionBuildStudioHandler(
         with(session) {
             requireConnected()
             if (mask == 0L) return
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             circuit!!.send(Messages.objectPermissions(agentId, sessionId, listOf(localId), field, set, mask, override))
             scene.get(localId)?.fullId?.let { oid ->
                 val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
@@ -369,6 +371,7 @@ internal class ViewerSessionBuildStudioHandler(
     fun updateObjectClickAction(localId: Long, clickAction: Int) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             val normalized = clickAction and 0xFF
             circuit!!.send(Messages.objectClickAction(agentId, sessionId, listOf(localId), normalized))
             scene.updateObjectLocal(localId) { it.copy(clickAction = normalized) }
@@ -382,6 +385,7 @@ internal class ViewerSessionBuildStudioHandler(
     fun updateObjectMaterial(localId: Long, material: Int) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             val normalized = material and PhysicalMaterial.MASK
             circuit!!.send(Messages.objectMaterial(agentId, sessionId, listOf(localId), normalized))
             scene.updateObjectLocal(localId) { it.copy(physicalMaterial = normalized) }
@@ -395,6 +399,7 @@ internal class ViewerSessionBuildStudioHandler(
     fun setObjectGroup(localId: Long, groupId: UUID) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             circuit!!.send(Messages.objectGroup(agentId, sessionId, groupId, listOf(localId)))
             val fullId = scene.get(localId)?.fullId
             val assignedGroup = groupId.takeIf { it != Messages.NULL_UUID }
@@ -422,6 +427,7 @@ internal class ViewerSessionBuildStudioHandler(
     fun deedObjectToGroup(localId: Long, groupId: UUID) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             require(groupId != Messages.NULL_UUID) { "Cannot deed object to a null group" }
             circuit!!.send(
                 Messages.objectOwner(
@@ -465,6 +471,7 @@ internal class ViewerSessionBuildStudioHandler(
     ) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             val toSet = newMask and previousMask.inv()
             val toClear = previousMask and newMask.inv()
             if (toSet != 0L) {
@@ -489,6 +496,7 @@ internal class ViewerSessionBuildStudioHandler(
     ) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             circuit!!.send(Messages.objectFlagUpdate(agentId, sessionId, localId, usePhysics, isTemporary, isPhantom, castShadows))
             scene.updateObjectLocal(localId) { obj ->
                 var flags = obj.updateFlags
@@ -504,6 +512,7 @@ internal class ViewerSessionBuildStudioHandler(
     fun updateObjectSale(localId: Long, saleType: Int, salePrice: Int) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             circuit!!.send(Messages.objectSaleInfo(agentId, sessionId, localId, saleType, salePrice.coerceAtLeast(0)))
             scene.get(localId)?.fullId?.let { oid ->
                 val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
@@ -522,6 +531,7 @@ internal class ViewerSessionBuildStudioHandler(
         with(session) {
             if (tryLocalPlaceholderObjectEdit(localId) { it.copy(params = params) }) return
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             circuit!!.send(Messages.objectShape(agentId, sessionId, localId, params))
             scene.updateObjectLocal(localId) { it.copy(params = params) }
         }
@@ -531,6 +541,7 @@ internal class ViewerSessionBuildStudioHandler(
         with(session) {
             if (tryLocalPlaceholderObjectEdit(localId) { it.copy(textures = textureEntry) }) return
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             val mediaUrl = scene.get(localId)?.mediaVersion.orEmpty()
             val wireEntry = localTextures.sanitizeForSimulator(localId, textureEntry)
             circuit!!.send(Messages.objectImage(agentId, sessionId, localId, wireEntry.serialize(), mediaUrl))
@@ -856,151 +867,57 @@ internal class ViewerSessionBuildStudioHandler(
         }
     }
 
-    /**
-     * Enable, update, or clear an object's point light (`ObjectExtraParams`, Low 99,
-     * `PARAMS_LIGHT = 0x20`) and optimistically update [SceneStore].
-     */
+    private fun sendObjectExtraParam(localId: Long, paramType: Int, inUse: Boolean, data: ByteArray): Boolean = with(session) {
+        requireConnected()
+        if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return@with false
+        circuit!!.send(Messages.objectExtraParams(agentId, sessionId, localId, paramType, inUse, data))
+        true
+    }
+
+    /** Enable, update, or clear an object's point light (`ObjectExtraParams`, `PARAMS_LIGHT = 0x20`). */
     fun updateObjectLight(localId: Long, params: LightParams?) {
-        with(session) {
-            requireConnected()
-            val payload = params?.encode() ?: ByteArray(0)
-            circuit!!.send(
-                Messages.objectExtraParams(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    localId = localId,
-                    paramType = PARAMS_LIGHT,
-                    paramInUse = params != null,
-                    paramData = payload,
-                ),
-            )
-            scene.updateObjectLocal(localId) { it.copy(light = params) }
-        }
+        if (!sendObjectExtraParam(localId, PARAMS_LIGHT, params != null, params?.encode() ?: ByteArray(0))) return
+        session.scene.updateObjectLocal(localId) { it.copy(light = params) }
     }
 
-    /**
-     * Enable, update, or clear an object's light projector (`ObjectExtraParams`, Low 99,
-     * `PARAMS_LIGHT_IMAGE = 0x40`) and optimistically update [SceneStore].
-     */
+    /** Enable, update, or clear an object's light projector (`ObjectExtraParams`, `PARAMS_LIGHT_IMAGE = 0x40`). */
     fun updateObjectLightImage(localId: Long, params: LightImageParams?) {
-        with(session) {
-            requireConnected()
-            val active = params?.takeIf { it.isSpotlight }
-            val payload = active?.encode() ?: ByteArray(0)
-            circuit!!.send(
-                Messages.objectExtraParams(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    localId = localId,
-                    paramType = PARAMS_LIGHT_IMAGE,
-                    paramInUse = active != null,
-                    paramData = payload,
-                ),
-            )
-            scene.updateObjectLocal(localId) { it.copy(lightImage = active) }
-        }
+        val active = params?.takeIf { it.isSpotlight }
+        if (!sendObjectExtraParam(localId, PARAMS_LIGHT_IMAGE, active != null, active?.encode() ?: ByteArray(0))) return
+        session.scene.updateObjectLocal(localId) { it.copy(lightImage = active) }
     }
 
-    /**
-     * Enable, update, or clear an object's sculpted prim parameters (`ObjectExtraParams`, Low 99,
-     * `PARAMS_SCULPT = 0x30`) and optimistically update [SceneStore].
-     *
-     * Mesh records ([SculptKind.MESH]) are ignored because mesh geometry cannot be applied via
-     * `PARAMS_SCULPT`.
-     */
+    /** Enable, update, or clear an object's sculpted prim parameters (`ObjectExtraParams`, `PARAMS_SCULPT = 0x30`). */
     fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {
         with(session) {
             if (isBlockedLocalMeshSculpt(localId, sculpt)) return
             if (sculpt != null && sculpt.kind == SculptKind.MESH) return
-            requireConnected()
             val active = sculpt?.takeIf {
                 it.kind == SculptKind.SCULPT &&
                     (it.assetId.mostSignificantBits != 0L || it.assetId.leastSignificantBits != 0L)
             }
-            val payload = active?.encode() ?: ByteArray(0)
-            circuit!!.send(
-                Messages.objectExtraParams(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    localId = localId,
-                    paramType = SculptInfo.EXTRA_PARAM_SCULPT,
-                    paramInUse = active != null,
-                    paramData = payload,
-                ),
-            )
+            if (!sendObjectExtraParam(localId, SculptInfo.EXTRA_PARAM_SCULPT, active != null, active?.encode() ?: ByteArray(0))) return
             scene.updateObjectLocal(localId) { it.copy(sculpt = active) }
         }
     }
 
-    /**
-     * Enable, update, or clear an object's flexible path (`ObjectExtraParams`, Low 99,
-     * `PARAMS_FLEXIBLE = 0x10`) and optimistically update [SceneStore].
-     */
+    /** Enable, update, or clear an object's flexible path (`ObjectExtraParams`, `PARAMS_FLEXIBLE = 0x10`). */
     fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {
-        with(session) {
-            requireConnected()
-            val payload = params?.encode() ?: ByteArray(0)
-            circuit!!.send(
-                Messages.objectExtraParams(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    localId = localId,
-                    paramType = FlexibleParams.EXTRA_PARAM_FLEXIBLE,
-                    paramInUse = params != null,
-                    paramData = payload,
-                ),
-            )
-            scene.updateObjectLocal(localId) {
-                it.copy(
-                    hasFlexible = params != null,
-                    flexible = params,
-                )
-            }
-        }
+        if (!sendObjectExtraParam(localId, FlexibleParams.EXTRA_PARAM_FLEXIBLE, params != null, params?.encode() ?: ByteArray(0))) return
+        session.scene.updateObjectLocal(localId) { it.copy(hasFlexible = params != null, flexible = params) }
     }
 
-    /**
-     * Enable, update, or clear an object's PBR reflection probe (`ObjectExtraParams`, Low 99,
-     * `PARAMS_REFLECTION_PROBE = 0x90`) and optimistically update [SceneStore].
-     */
+    /** Enable, update, or clear an object's PBR reflection probe (`ObjectExtraParams`, `PARAMS_REFLECTION_PROBE = 0x90`). */
     fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) {
-        with(session) {
-            requireConnected()
-            val payload = params?.encode() ?: ByteArray(0)
-            circuit!!.send(
-                Messages.objectExtraParams(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    localId = localId,
-                    paramType = PARAMS_REFLECTION_PROBE,
-                    paramInUse = params != null,
-                    paramData = payload,
-                ),
-            )
-            scene.updateObjectLocal(localId) { it.copy(reflectionProbe = params) }
-        }
+        if (!sendObjectExtraParam(localId, PARAMS_REFLECTION_PROBE, params != null, params?.encode() ?: ByteArray(0))) return
+        session.scene.updateObjectLocal(localId) { it.copy(reflectionProbe = params) }
     }
 
-    /**
-     * Enable or disable Animated Mesh on an object (`ObjectExtraParams`, Low 99,
-     * `PARAMS_EXTENDED_MESH = 0x70`) and optimistically update [SceneStore].
-     */
+    /** Enable or disable Animated Mesh on an object (`ObjectExtraParams`, `PARAMS_EXTENDED_MESH = 0x70`). */
     fun updateObjectAnimesh(localId: Long, enabled: Boolean) {
-        with(session) {
-            requireConnected()
-            val payload = if (enabled) ExtendedMeshFlags.encode(true) else ByteArray(0)
-            circuit!!.send(
-                Messages.objectExtraParams(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    localId = localId,
-                    paramType = ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH,
-                    paramInUse = enabled,
-                    paramData = payload,
-                ),
-            )
-            scene.updateObjectLocal(localId) { it.copy(isAnimesh = enabled) }
-        }
+        val payload = if (enabled) ExtendedMeshFlags.encode(true) else ByteArray(0)
+        if (!sendObjectExtraParam(localId, ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH, enabled, payload)) return
+        session.scene.updateObjectLocal(localId) { it.copy(isAnimesh = enabled) }
     }
 
     /**
@@ -1475,6 +1392,7 @@ internal class ViewerSessionBuildStudioHandler(
     fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             val clamped = physics.clamped()
             val flags = scene.get(localId)?.updateFlags ?: 0L
             val usePhysics = (flags and 0x00000001L) != 0L
@@ -1552,6 +1470,7 @@ internal class ViewerSessionBuildStudioHandler(
     ) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             requireCanModifyTaskObject(localId)
             val expectedCircuit = circuit!!
             val reqAgentId = agentId
@@ -1611,6 +1530,7 @@ internal class ViewerSessionBuildStudioHandler(
     fun copyInventoryToTask(localId: Long, item: InventoryItem) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             requireNotLibraryItem(item, "Library items are read-only and cannot be added to objects.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.ADD_TO_OBJECT))
             require(!item.isLink) { "Inventory links cannot be added to objects." }
             val invState = _inventory.value
@@ -1713,6 +1633,7 @@ internal class ViewerSessionBuildStudioHandler(
     ) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = objectId)) return
             requireCanModifyTaskObject(localId, objectId)
             val properties = objectPropertiesBacking[objectId] ?: _objectProperties.value[objectId]
             if (!ObjectPermissionsLogic.canModifyTaskItem(properties, item, selfId, _activeGroupId.value)) {
@@ -1749,6 +1670,7 @@ internal class ViewerSessionBuildStudioHandler(
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = objectId)) return
             requireCanModifyTaskObject(localId, objectId)
             circuit!!.send(Messages.removeTaskInventory(agentId, sessionId, localId, itemId))
             val updatedItems = taskInventoriesBacking.computeIfPresent(objectId) { _, existing ->
@@ -2229,6 +2151,9 @@ internal class ViewerSessionBuildStudioHandler(
     ): ScriptCompileResult {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = taskId)) {
+                return ScriptCompileResult(success = false, compiled = false, running = false, errors = listOf("Editing objects is blocked by RLVa restrictions."))
+            }
             requireCanModifyTaskObject(objectId = taskId)
             val expectedCircuit = circuit
             val reqAgentId = agentId
@@ -2365,6 +2290,9 @@ internal class ViewerSessionBuildStudioHandler(
     ): BulkScriptRecompileProgress {
         with(session) {
             requireConnected()
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = taskId)) {
+                return BulkScriptRecompileProgress(taskId = taskId, target = target, totalCount = scripts.size, completedCount = 0, results = emptyList(), cancelled = true)
+            }
             return BulkScriptRecompiler.recompileTaskScripts(
                 session = this,
                 taskId = taskId,
@@ -2496,17 +2424,7 @@ internal class ViewerSessionBuildStudioHandler(
     }
 
     /** Backward-compatible overload accepting [isMono] for legacy LSL Mono / LSL2 callers. */
-    suspend fun saveAgentScript(
-        itemId: UUID,
-        source: String,
-        isMono: Boolean,
-    ): ScriptCompileResult = with(session) {
-        saveAgentScript(
-            itemId = itemId,
-            source = source,
-            target = ScriptTarget.fromMonoFlag(isMono),
-        )
-    }
+    suspend fun saveAgentScript(itemId: UUID, source: String, isMono: Boolean): ScriptCompileResult = with(session) { saveAgentScript(itemId = itemId, source = source, target = ScriptTarget.fromMonoFlag(isMono)) }
 
     companion object {
         internal const val POST_REZ_PERMISSIONS_TIMEOUT_MS: Long = 10_000L

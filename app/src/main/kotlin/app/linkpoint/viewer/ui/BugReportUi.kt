@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -227,7 +225,7 @@ fun CrashDetectedDialog(
                 .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_github_cd) }
                 .testTag("crash_dialog_send_github"),
         ) {
-            Icon(Icons.Filled.BugReport, contentDescription = null)
+            Icon(LinkpointIcons.System.BugReport, contentDescription = null)
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.shell_bug_report_send_bug_report), fontWeight = FontWeight.SemiBold)
         }
@@ -427,7 +425,7 @@ fun PostCrashLoginBanner(
                     .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_github_cd) }
                     .testTag("login_banner_send_bug_report_button"),
             ) {
-                Icon(Icons.Filled.BugReport, contentDescription = null)
+                Icon(LinkpointIcons.System.BugReport, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.shell_bug_report_send_bug_report))
             }
@@ -1040,7 +1038,7 @@ internal fun BugReportCard(
                 .semantics { contentDescription = sendNamedGitHubCd }
                 .testTag("bug_card_send_github_${report.fingerprint}"),
         ) {
-            Icon(Icons.Filled.BugReport, contentDescription = null)
+            Icon(LinkpointIcons.System.BugReport, contentDescription = null)
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.shell_bug_report_send_bug_report))
         }

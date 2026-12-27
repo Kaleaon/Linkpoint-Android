@@ -31,6 +31,7 @@ class Materials(
     internal val targetApi: MaterialTargetApi = MaterialTargetApi.OPENGL,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     internal val isTexturePendingDestroy: (Texture) -> Boolean = { false },
+    internal val loadProfile: MaterialLoadProfile = MaterialLoadProfile.WORLD,
 ) {
     internal var activeDeviceTier: DeviceTier = deviceTier
     internal var destroyed: Boolean = false
@@ -206,21 +207,21 @@ class Materials(
     /** Whether the deferred blend probe-capable extended PBR material (`prim_lit_ext_probe_blend`) is loaded and ready. */
     val isPrimLitExtProbeBlendReady: Boolean
         get() = !destroyed && primLitExtProbeBlend != null
-    val particle = load("particle")
-    val particleAdd = load("particle_add")
-    val particleMultiply = load("particle_multiply")
-    val particleScreen = load("particle_screen")
+    internal val worldCoreMaterials: WorldCoreMaterials? = if (loadProfile.loadsWorldMaterials) loadWorldCoreMaterials() else null
+    val particle: Material get() = requireWorldCoreMaterials("particle").particle
+    val particleAdd: Material get() = requireWorldCoreMaterials("particle_add").particleAdd
+    val particleMultiply: Material get() = requireWorldCoreMaterials("particle_multiply").particleMultiply
+    val particleScreen: Material get() = requireWorldCoreMaterials("particle_screen").particleScreen
     val flat = load("flat")
 
     /** Compiled from materials/terrain_low.mat on [DeviceTier.CONSTRAINED] and materials/terrain.mat on STANDARD/HIGH_END. */
-    var terrain: Material = load(resolveTerrainMaterialName(activeDeviceTier))
-        internal set
+    val terrain: Material get() = requireWorldCoreMaterials("terrain").terrain
 
     /** Atmospheric sky dome (precompiled from materials/sky.mat with world-domain reversed-Z projection). */
-    val sky = load("sky")
+    val sky: Material get() = requireWorldCoreMaterials("sky").sky
 
     /** Animated water surface (precompiled from materials/water.mat with premultiplied alpha and clamped refraction UVs). */
-    val water = load("water")
+    val water: Material get() = requireWorldCoreMaterials("water").water
 
     /** Directional shadow-receiving lit water surface (precompiled from materials/water_lit.mat, Standard/High tiers only). */
     var waterLit: Material? = if (!shouldLoadWaterLitAtStartup(activeDeviceTier, deferOptionalMaterials)) {
@@ -231,13 +232,13 @@ class Materials(
         internal set
 
     /** Water surface seen from below (precompiled from materials/underwater.mat with premultiplied alpha). */
-    val underwater = load("underwater")
+    val underwater: Material get() = requireWorldCoreMaterials("underwater").underwater
 
     /** Procedural cloud layer on the sky dome (precompiled from materials/clouds.mat with world-domain Z-up projection & premultiplied alpha). */
-    val clouds = load("clouds")
+    val clouds: Material get() = requireWorldCoreMaterials("clouds").clouds
 
     /** Star field on the sky dome (precompiled from materials/stars.mat with world-domain depth culling). */
-    val stars = load("stars")
+    val stars: Material get() = requireWorldCoreMaterials("stars").stars
 
     /** Additive pulsing 3D beacon shader (precompiled .filamat asset, with runtime compiler fallback). */
     var beacon: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled("beacon")) {
@@ -555,6 +556,8 @@ class Materials(
     internal val failedInstancedTintMaterials = HashSet<String>()
     internal val lazyProjectorMaterials = HashMap<String, Material>()
     internal val failedLazyProjectorMaterials = HashSet<String>()
+    internal var depthOnlyMaterial: Material? = null
+    internal var depthOnlyLoadFailed: Boolean = false
 
     /** True when a valid planar mirror reflection texture, matrix, and active mirror ID are currently bound. */
     val hasBoundPlanarMirror: Boolean get() = mirrorBindingState.hasBoundMirror
@@ -1555,9 +1558,13 @@ class Materials(
         pulsePhase: Float,
     ) = updateAvatarSilhouetteInstanceImpl(mi, revealHeight, lightweightMode, normalOffset, pulsePhase)
 
+    /** Lazily load `depth_only` and return its shared [MaterialInstance], or `null` on failure. */
+    fun getOrLoadDepthOnlyInstance(): MaterialInstance? = getOrLoadDepthOnlyInstanceImpl()
+
     fun destroy() = destroyImpl()
 
     companion object {
+        const val MATERIAL_DEPTH_ONLY: String = "depth_only"
         const val MATERIAL_PRIM_LIT: String = "prim_lit"
         const val MATERIAL_PRIM_LIT_LOW: String = "prim_lit_low"
         const val MATERIAL_PRIM_LIT_MASK: String = "prim_lit_mask"
@@ -1574,11 +1581,17 @@ class Materials(
         const val MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED: String = "prim_lit_mask_low_instanced"
         const val MATERIAL_PRIM_LIT_BLEND_INSTANCED: String = "prim_lit_blend_instanced"
         const val MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED: String = "prim_lit_blend_2pass_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_INSTANCED: String = "prim_lit_ext_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED: String = "prim_lit_ext_mask_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED: String = "prim_lit_ext_probe_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED: String = "prim_lit_ext_probe_mask_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED: String = "prim_lit_ext_proj_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED: String = "prim_lit_ext_proj_mask_instanced"
 
         /**
-         * Resolve the dedicated lazy-loaded `*_instanced` asset name for a canonical core prim
-         * material name and [deviceTier], or `null` when [baseName] does not have an instanced-tint
-         * variant (e.g., extended PBR, refractive, mirror, or avatar subsurface shaders).
+         * Resolve the dedicated lazy-loaded `*_instanced` asset name for a canonical core prim or
+         * opaque/masked extended PBR material name and [deviceTier], or `null` when [baseName] has
+         * no instanced-tint variant (e.g., blended extended PBR, refractive, mirror, or avatar SSS).
          */
         fun resolveInstancedTintMaterialName(baseName: String, deviceTier: DeviceTier): String? = resolveInstancedTintMaterialNameImpl(baseName, deviceTier)
 
@@ -1701,12 +1714,10 @@ class Materials(
          * omitting disabled blend materials and mapping lit/terrain bundles to their `*_low` variants
          * on constrained devices.
          */
-        fun selectCoreStartupMaterialNames(deviceTier: DeviceTier): List<String> {
-            val policy = RenderTierPolicy.forTier(deviceTier)
-            return CORE_MATERIAL_NAMES
-                .filter(policy::isMaterialEnabled)
-                .map { resolveCoreMaterialAssetName(it, deviceTier) }
-        }
+        fun selectCoreStartupMaterialNames(
+            deviceTier: DeviceTier,
+            loadProfile: MaterialLoadProfile = MaterialLoadProfile.WORLD,
+        ): List<String> = selectCoreStartupMaterialNamesForProfile(deviceTier, loadProfile)
 
         /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
         fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors

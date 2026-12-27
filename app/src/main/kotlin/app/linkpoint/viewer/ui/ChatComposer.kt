@@ -26,6 +26,7 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -226,6 +227,7 @@ internal fun Composer(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = LocalHighContrastEnabled.current,
         )
     } else {
         null
@@ -234,8 +236,9 @@ internal fun Composer(
         pack = pack,
         colorScheme = cs,
         containerColor = composerContainerColor,
-        border = if (pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
+        border = if (isPipBoy && pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
         chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
+        highContrast = look.highContrast,
     )
     val composerBarModifier = Modifier
         .fillMaxWidth()
@@ -261,9 +264,12 @@ internal fun Composer(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ThemedHorizontalDivider(
-                color = barChrome.dividerColor ?: Color.Unspecified,
-            )
+            if (barChrome.surfaceBorder == null) {
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("chat_composer_top_divider"),
+                    color = barChrome.dividerColor ?: Color.Unspecified,
+                )
+            }
             Column(
                 modifier = Modifier
                     .widthIn(max = readingMeasure)

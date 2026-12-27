@@ -25,13 +25,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -47,10 +47,10 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -316,11 +316,13 @@ internal fun SelfAvatarComplexityMetricsContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     val hasLimit = maxAvatarComplexity > 0
     val isAboveLimit = hasLimit && report.score > maxAvatarComplexity
-    val formattedScore = formatArcInteger(report.score)
-    val formattedTris = formatArcInteger(report.triangleEstimate)
-    val formattedLimit = if (hasLimit) formatArcInteger(maxAvatarComplexity) else null
+    val formattedScore = formatArcInteger(report.score, locale = activeLocale)
+    val formattedTris = formatArcInteger(report.triangleEstimate, locale = activeLocale)
+    val formattedLimit = if (hasLimit) formatArcInteger(maxAvatarComplexity, locale = activeLocale) else null
 
     val badgeLabel = when {
         !hasLimit -> stringResource(R.string.outfits_arc_unlimited)
@@ -338,7 +340,7 @@ internal fun SelfAvatarComplexityMetricsContent(
 
         isAboveLimit -> stringResource(
             R.string.outfits_arc_over_ceiling_tris,
-            formatArcInteger(report.score - maxAvatarComplexity),
+            formatArcInteger(report.score - maxAvatarComplexity, locale = activeLocale),
             formattedTris,
         )
 
@@ -447,7 +449,9 @@ internal fun RadarAvatarArcBadge(
         severity = severity,
         containerSurface = containerSurface,
     )
-    val compactScore = formatCompactArcScore(report.score)
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val compactScore = formatCompactArcScore(report.score, locale = activeLocale)
     val label = if (report.isJellyDoll) {
         stringResource(R.string.radar_arc_badge_jellydoll_label, compactScore)
     } else {
@@ -581,7 +585,7 @@ internal fun AvatarComplexityTriageSection(
                             .testTag("avatar_override_${ov.name.lowercase()}"),
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.world_action_derender_temp),
                     icon = LinkpointIcons.Action.VisibilityOff,
                     onClick = onTempDerender,
@@ -613,31 +617,6 @@ internal fun resolveXRayAvatarPickHit(
         fullId = avatarObj.fullId ?: label.avatarFullId,
         screenX = label.screenX,
         screenY = label.screenY,
-    )
-}
-
-@Composable
-internal fun WorldComplexityXRayHudChip(
-    checked: Boolean,
-    minHeight: Dp,
-    onToggle: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
-    ThemedHudChip(
-        label = stringResource(R.string.world_hud_complexity_xray_chip),
-        icon = LinkpointIcons.System.PerformanceFps,
-        checked = checked,
-        accent = cs.tertiary,
-        playInteractionSound = false,
-        onClick = onToggle,
-        modifier = Modifier
-            .defaultMinSize(
-                minWidth = HUD_MIN_TOUCH_TARGET,
-                minHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET),
-            )
-            .semantics { contentDescription = xrayCd }
-            .testTag("world_complexity_xray_chip"),
     )
 }
 

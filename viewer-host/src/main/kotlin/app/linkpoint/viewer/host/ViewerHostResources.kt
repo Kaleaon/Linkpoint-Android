@@ -1193,6 +1193,22 @@ enum class ViewerHostStringKey(
     WORLD_INSPECTOR_STATUS_DERENDERED("Derendered %1\$s"),
     WORLD_INSPECTOR_STATUS_NO_SCRIPTS("No scripts found in object"),
     WORLD_SHARED_MEDIA_ERROR_TOUCH_RLVA_UNKNOWN_DISTANCE("Touch is blocked by RLVa at this distance."),
+    MORE_PROFILE_LABEL("My Profile"),
+    NOTIFICATION_EXTERNAL_WEB_LINK("External Web Link"),
+    SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE("Join me"),
+    WORLD_SOUND_RADAR_UNKNOWN_SPEAKER("Avatar %1\$s"),
+    CORE_NOTICE_RLVA_TOUCH_RESTRICTED("Touching this object is blocked by RLVa restrictions."),
+    TAB_GROUPS("Groups"),
+    HUD_LAYOUT_EDIT_2D_NUDGE_MOVED("Moved %1\$s to grid column %2\$d, row %3\$d"),
+    HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_LEFT("Cannot move %1\$s further left"),
+    HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_RIGHT("Cannot move %1\$s further right"),
+    HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_UP("Cannot move %1\$s further up"),
+    HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_DOWN("Cannot move %1\$s further down"),
+    WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE("Object UUID unavailable"),
+    WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL("%1\$s (Face %2\$d)"),
+    WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL("Face %1\$d"),
+    WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS("Sampled %1\$s"),
+    WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED("All 12 swatches are pinned; unpin or delete one to add more"),
 }
 
 enum class ViewerHostPluralKey(

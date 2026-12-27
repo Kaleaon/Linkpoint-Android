@@ -388,9 +388,9 @@ class LiveHarnessTest(unittest.TestCase):
                 )
 
     def test_opensim_live_workflow_preflights_big_oar_before_toolchain_setup(self):
-        wf_path = os.path.join(live.ROOT, ".github", "workflows", "opensim-live.yml")
+        wf_path = os.path.join(live.ROOT, ".github", "workflows", "reusable-opensim-live.yml")
         if not os.path.isfile(wf_path) and os.path.isfile(os.path.join(live.ROOT, "SYNC_MANIFEST.json")):
-            self.skipTest(".github/workflows/opensim-live.yml is omitted from split tests-only exports")
+            self.skipTest(".github/workflows/reusable-opensim-live.yml is omitted from split tests-only exports")
         with open(wf_path, encoding="utf-8") as f:
             wf = f.read()
 
@@ -701,6 +701,9 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             self.assertEqual(len(spec["regions"]), tier["regionCount"])
             self.assertEqual(len(spec["accounts"]), tier["opensimAccountCount"])
             self.assertEqual(spec["tier"], tier)
+            self.assertEqual(tier["textureDimensions"], [256, 512])
+        self.assertEqual(live.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL, "headless-jvm-protocol")
+        self.assertEqual(live.EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING, "android-device-frame-timing")
 
         # Updating manifest counts dynamically updates resolve_profile_spec without hardcoded Python tables.
         mutated = {
@@ -835,6 +838,73 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
                 expected_manifest_sha,
                 expected_fingerprints,
                 source="drifted-pending-target.json",
+            )
+
+    def test_report_benchmarks_write_baseline_emits_valid_workload_contract_without_pending_calibration(self):
+        import contextlib
+
+        ci_dir = os.path.join(live.ROOT, "tools", "ci")
+        if ci_dir not in sys.path:
+            sys.path.insert(0, ci_dir)
+        has_report_benchmarks = os.path.isfile(os.path.join(ci_dir, "report_benchmarks.py"))
+        is_split_export = os.path.isfile(os.path.join(live.ROOT, "SYNC_MANIFEST.json"))
+        if not has_report_benchmarks and is_split_export:
+            self.skipTest("report_benchmarks.py is excluded from split-export branches")
+        import report_benchmarks
+
+        manifest = live.load_canonical_workloads()
+        expected_fingerprints = live.compute_tier_fingerprints(manifest)
+        expected_manifest_sha = live.compute_manifest_sha256(manifest)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            reports_dir = os.path.join(tmp, "reports")
+            os.makedirs(reports_dir)
+            for tier_id in live.CANONICAL_WORKLOAD_PROFILES:
+                with open(os.path.join(reports_dir, f"{tier_id}.json"), "w", encoding="utf-8") as fh:
+                    live.json.dump(
+                        {
+                            "manifestVersion": manifest["schemaVersion"],
+                            "tierId": tier_id,
+                            "executionMode": live.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+                            "profile": tier_id,
+                            "loginDurationMs": 850.0,
+                            "streamSettleDurationMs": 220.0,
+                            "primGeometryBuildMs": 18.5,
+                            "textureDecodeTotalMs": 140.0,
+                            "heapDeltaMb": 14.2,
+                        },
+                        fh,
+                    )
+
+            out_baseline = os.path.join(tmp, "opensim_workload_baseline_candidate.json")
+            existing_baseline = os.path.join(live.ROOT, "tools", "ci", "opensim_workload_baseline.json")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = report_benchmarks.main(
+                    [
+                        "--results-dir",
+                        reports_dir,
+                        "--baseline",
+                        existing_baseline,
+                        "--write-baseline",
+                        out_baseline,
+                        "--provenance-workflow",
+                        "OpenSim Workload Baseline Refresh",
+                        "--provenance-run-id",
+                        "51999999999",
+                    ]
+                )
+            self.assertIn(rc, (0, 1))
+            with open(out_baseline, encoding="utf-8") as fh:
+                generated = live.json.load(fh)
+
+            contract = generated.get("workloadContract")
+            self.assertIsInstance(contract, dict)
+            self.assertNotIn("pendingCalibration", contract)
+            self._assert_valid_workload_contract(
+                contract,
+                expected_manifest_sha,
+                expected_fingerprints,
+                source=out_baseline,
             )
 
     def test_workload_contract_validation_rejects_malformed_hashes_and_missing_reason(self):

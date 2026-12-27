@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,8 +20,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.mediarouter.app.MediaRouteChooserDialog
-import androidx.mediarouter.app.MediaRouteControllerDialog
+import androidx.fragment.app.FragmentActivity
+import androidx.mediarouter.app.MediaRouteChooserDialogFragment
+import androidx.mediarouter.app.MediaRouteControllerDialogFragment
 import androidx.mediarouter.media.MediaRouteSelector
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.media.CastMediaSource
@@ -255,8 +255,9 @@ internal fun showCastRouteDialog(
 ) {
     val activity = context.findHostActivity() ?: return
     val _ = runCatching {
+        val fm = activity.supportFragmentManager
         if (isConnected) {
-            MediaRouteControllerDialog(activity).show()
+            MediaRouteControllerDialogFragment().show(fm, "linkpoint_cast_controller")
         } else {
             val selector = runCatching {
                 CastContext.getSharedInstance()?.mergedSelector
@@ -267,15 +268,15 @@ internal fun showCastRouteDialog(
                     ),
                 )
                 .build()
-            MediaRouteChooserDialog(activity).apply {
+            MediaRouteChooserDialogFragment().apply {
                 routeSelector = selector
-            }.show()
+            }.show(fm, "linkpoint_cast_chooser")
         }
     }
 }
 
-private tailrec fun Context.findHostActivity(): ComponentActivity? = when (this) {
-    is ComponentActivity -> this
+private tailrec fun Context.findHostActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
     is ContextWrapper -> baseContext.findHostActivity()
     else -> null
 }

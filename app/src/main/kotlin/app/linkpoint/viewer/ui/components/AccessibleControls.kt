@@ -46,8 +46,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -84,6 +82,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -96,6 +95,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -2899,7 +2899,7 @@ fun ThemedDropdownSelector(
                     )
                 }
                 Icon(
-                    imageVector = Icons.Filled.ArrowDropDown,
+                    imageVector = LinkpointIcons.Nav.ArrowDropDown,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                 )
@@ -3246,36 +3246,59 @@ fun ThemedLabeledSlider(
     var editing by remember { mutableStateOf(false) }
     var draftText by remember { mutableStateOf("") }
     var hadFocus by remember { mutableStateOf(false) }
+    var explicitDismissPending by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val valueChipFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val inputModeManager = LocalInputModeManager.current
 
     LaunchedEffect(editing) {
         if (editing) {
             focusRequester.requestFocus()
-        } else if (hadFocus) {
+        } else if (explicitDismissPending) {
             // Removing the focused field from composition can transfer focus to
             // another text field (e.g. the studio search field), which would keep
-            // worldInput.textInputFocused stuck true after IME Done; clearFocus
-            // alone did not reliably prevent that transfer. Return focus to the
-            // (non-text) value chip instead, which deterministically blurs any
-            // text field that grabbed focus and releases its focus lease.
+            // worldInput.textInputFocused stuck true after explicit dismissal.
+            // In non-touch keyboard mode return focus to the (non-text) value chip;
+            // in touch mode clear focus directly because the clickable chip Box
+            // rejects touch-mode requestFocus() without throwing.
+            explicitDismissPending = false
             hadFocus = false
-            val chipFocused = runCatching { valueChipFocusRequester.requestFocus() }.isSuccess
-            if (!chipFocused) {
+            if (enabled && inputModeManager.inputMode != InputMode.Touch) {
+                val chipFocused = runCatching { valueChipFocusRequester.requestFocus() }.isSuccess
+                if (!chipFocused) {
+                    focusManager.clearFocus(force = true)
+                }
+            } else {
                 focusManager.clearFocus(force = true)
             }
+        } else {
+            hadFocus = false
         }
     }
 
-    fun commitNumericDraft() {
+    fun dismissEditingExplicitly() {
+        if (!editing) return
+        explicitDismissPending = true
+        editing = false
+        focusManager.clearFocus(force = true)
+    }
+
+    fun commitNumericDraft(explicitDismiss: Boolean) {
         if (!editing) return
         val config = numericInputConfig ?: return
         val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
         // Close the editor before clearing focus so the resulting blur cannot
         // re-enter commitNumericDraft through onFocusChanged.
-        editing = false
-        focusManager.clearFocus(force = true)
+        if (explicitDismiss) {
+            explicitDismissPending = true
+            editing = false
+            focusManager.clearFocus(force = true)
+        } else {
+            explicitDismissPending = false
+            editing = false
+            hadFocus = false
+        }
         if (parsed != null) {
             config.onNumericCommit(parsed)
         }
@@ -3283,7 +3306,9 @@ fun ThemedLabeledSlider(
 
     fun resetToDefault() {
         val target = defaultValue ?: return
-        editing = false
+        if (editing) {
+            dismissEditingExplicitly()
+        }
         val clamped = target.coerceIn(valueRange.start, valueRange.endInclusive)
         val config = numericInputConfig
         if (config != null) {
@@ -3345,7 +3370,7 @@ fun ThemedLabeledSlider(
                 performHaptic = performHaptic,
                 performUiAudio = performUiAudio,
                 onApplyDiscreteValue = ::applyDiscreteValue,
-                onUserAdjustStart = { if (editing) editing = false },
+                onUserAdjustStart = { if (editing) dismissEditingExplicitly() },
             )
         }
 
@@ -3370,15 +3395,17 @@ fun ThemedLabeledSlider(
                         },
                     )
                     .onFocusChanged { focusState ->
-                        if (focusState.isFocused) {
+                        // hasFocus (not isFocused): this modifier sits outside ThemedTextField,
+                        // whose inner BasicTextField descendant holds the actual focus target.
+                        if (focusState.hasFocus) {
                             hadFocus = true
-                        } else if (hadFocus) {
-                            commitNumericDraft()
+                        } else if (hadFocus && editing) {
+                            commitNumericDraft(explicitDismiss = false)
                         }
                     }
                     .onPreviewKeyEvent { keyEvent ->
                         if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
-                            editing = false
+                            dismissEditingExplicitly()
                             true
                         } else {
                             false
@@ -3403,7 +3430,7 @@ fun ThemedLabeledSlider(
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(
-                        onDone = { commitNumericDraft() },
+                        onDone = { commitNumericDraft(explicitDismiss = true) },
                     ),
                     modifier = baseFieldModifier,
                 )
@@ -3417,6 +3444,8 @@ fun ThemedLabeledSlider(
                     valueChipTestTag = valueChipTestTag,
                     onEdit = {
                         draftText = AccessibleControlsDefaults.formatSliderNumericInput(value, numericInputConfig.mode)
+                        hadFocus = false
+                        explicitDismissPending = false
                         editing = true
                     },
                     onResetToDefault = ::resetToDefault,
@@ -3434,11 +3463,13 @@ fun ThemedLabeledSlider(
             )
             val stateTokens = rememberThemedControlStateTokens()
             ThemedEntityIconButton(
-                icon = Icons.Filled.RestartAlt,
+                icon = LinkpointIcons.Action.Restart,
                 actionLabel = stringResource(R.string.settings_outfits_appearance_reset_slider_action),
                 entityName = label,
                 onClick = {
-                    editing = false
+                    if (editing) {
+                        dismissEditingExplicitly()
+                    }
                     onResetToBaseline()
                 },
                 enabled = enabled,

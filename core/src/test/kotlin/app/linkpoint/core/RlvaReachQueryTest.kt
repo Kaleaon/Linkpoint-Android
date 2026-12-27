@@ -223,6 +223,36 @@ class RlvaReachQueryTest {
     }
 
     @Test
+    fun `touch reach query enforces touchworld, touchall, and fails closed on missing positions under fartouch`() {
+        val (session, scope) = newSessionWithSelfAvatar(Vec3(128f, 128f, 25f))
+        try {
+            val controllerId = UUID(0xBBBB_0009L, 1L)
+            val nearObjId = UUID(0xCCCC_0099L, 1L)
+            val nearObj = SimObject(
+                localId = 701L,
+                fullId = nearObjId,
+                position = Vec3(129.0f, 128f, 25f),
+            )
+            session.scene.putForTest(nearObj)
+
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@touchworld=n")
+            val blockedByWorld = session.queryRlvaTouchReach(nearObj.localId, nearObj.position)
+            assertFalse(blockedByWorld.allowed)
+            assertEquals(RlvaTouchBlockReason.TOUCH_RESTRICTED, blockedByWorld.blockReason)
+
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@touchworld:$nearObjId=add")
+            assertTrue(session.queryRlvaTouchReach(nearObj.localId, nearObj.position).allowed)
+
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@touchworld=y,fartouch:0=n")
+            val missingTarget = session.queryRlvaTouchReach(9999L, Vec3.ZERO)
+            assertFalse("Unknown target position under @fartouch must fail closed", missingTarget.allowed)
+            assertEquals(RlvaTouchBlockReason.MISSING_POSITION, missingTarget.blockReason)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `sit reach query blocks seat switching when seated or parented under unsit restriction and preserves precedence`() {
         val (session, scope) = newSessionWithSelfAvatar(Vec3(128f, 128f, 25f))
         try {

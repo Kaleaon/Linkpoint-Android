@@ -78,9 +78,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -119,6 +117,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
@@ -270,7 +269,8 @@ private fun Modifier.consumeDesktopOverlayPointers(): Modifier = pointerInput(Un
  * menu bar and taskbar as floating frosted capsule overlays over full-bleed content while reporting
  * [LocalShellOverlayInsets] and [LocalShellTopOverlayInsetReporter] (mirroring [LiquidGlassShell]).
  * All other packs (including non-capsule frosted packs like `POLISHED` and `PSP_XMB`) retain
- * [ShellScaffoldFrame].
+ * [ShellScaffoldFrame], with `PSP_XMB` layering [XmbSilkWaveBackdrop] behind a transparent
+ * scaffold frame.
  */
 @Composable
 internal fun DesktopWorkspaceShell(
@@ -395,20 +395,42 @@ internal fun DesktopWorkspaceShell(
         return
     }
 
-    ShellScaffoldFrame(
-        state = state,
-        hideBottomBarOnWide = false,
-        hideBottomBarOnIme = false,
-        hideTopBarWhenHeaderMerged = false,
-        consumeStartInsetForRail = false,
-        topBar = {
-            DesktopMenuBar(state = state)
-        },
-        bottomBar = {
-            DesktopTaskbar(state = state)
-        },
-        content = content,
-    )
+    val isPspXmb = state.layout.navChrome == NavChrome.PSP_XMB
+    val scaffold: @Composable () -> Unit = {
+        ShellScaffoldFrame(
+            state = state,
+            containerColor = if (isPspXmb) Color.Transparent else MaterialTheme.colorScheme.background,
+            hideBottomBarOnWide = false,
+            hideBottomBarOnIme = false,
+            hideTopBarWhenHeaderMerged = false,
+            consumeStartInsetForRail = false,
+            topBar = {
+                DesktopMenuBar(state = state)
+            },
+            bottomBar = {
+                DesktopTaskbar(state = state)
+            },
+            content = content,
+        )
+    }
+    if (isPspXmb) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            // Serene PSP XMB undulating silk wave ribbon atmosphere (paused behind the 3D world viewport)
+            XmbSilkWaveBackdrop(
+                animate = shouldAnimateDesktopSilkWaveBackdrop(
+                    glassEffectsEnabled = LocalGlassEffectsEnabled.current,
+                    selectedDestination = state.selectedDestination,
+                ),
+            )
+            scaffold()
+        }
+    } else {
+        scaffold()
+    }
 }
 
 /**
@@ -534,6 +556,7 @@ internal fun DesktopMenuBar(
         paletteOverlayColor = overlayColor,
         paletteOverlayOpacity = overlayOpacity,
         paletteOverlayBlendMode = overlayBlendMode,
+        minTextContrast = state.look.textFloor,
     )
     val barColors = if (aquaMenuColors != null) {
         baseBarColors.copy(
@@ -798,7 +821,7 @@ internal fun DesktopMenuButtonsRow(
                 )
                 val controlShape = menuBarChrome.controlShape
                 val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = menuBarChrome.fontSize,
+                    fontSize = metadataFontSize(menuBarChrome.fontSize),
                     letterSpacing = menuBarChrome.letterSpacingEm.em,
                 )
                 val triggerVerticalPadding = if (triggerMinHeight < 28.dp) 2.dp else 4.dp
@@ -1226,6 +1249,7 @@ internal fun DesktopTaskbar(
         paletteOverlayColor = overlayColor,
         paletteOverlayOpacity = overlayOpacity,
         paletteOverlayBlendMode = overlayBlendMode,
+        minTextContrast = state.look.textFloor,
     )
     val barBorder = if (isGloss || useFrostedGlass) {
         null
@@ -1798,196 +1822,7 @@ internal fun clickDesktopFloaterPillInWorkspace(
     }
 }
 
-internal fun executeDesktopMenuAction(
-    action: DesktopMenuAction,
-    host: ViewerHost,
-    session: ViewerSession,
-    onOpenAppearance: () -> Unit,
-    onSelectDestination: (NavDestination) -> Unit,
-    onToggleFloater: (String) -> Unit,
-    onCycleWindowOrPane: (reverse: Boolean) -> Unit = {},
-    isDesktopFloatersMode: Boolean = false,
-    onOpenFloater: (String) -> Unit = { floaterId ->
-        openDesktopFloaterInWorkspace(
-            floaterId = floaterId,
-            host = host,
-            onPinWorldDestination = {},
-        )
-    },
-    onOpenMoreModal: ((String?) -> Unit)? = null,
-    onFocusMenuBar: () -> Unit = {},
-) {
-    val isConnected = session.state.value == ConnectionState.CONNECTED
-    fun openMoreSubscreen(moreScreen: String) {
-        if (isDesktopFloatersMode && onOpenMoreModal != null) {
-            onOpenMoreModal(moreScreen)
-        } else {
-            val _ = host.requestAppNavigation(
-                tab = "MORE",
-                moreScreen = moreScreen,
-                preserveReturnDestination = true,
-            )
-        }
-    }
-    when (action) {
-        DesktopMenuAction.UploadAsset -> openMoreSubscreen("ASSET_UPLOAD")
-
-        DesktopMenuAction.TakeSnapshot -> {
-            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PHOTOTOOLS")
-        }
-
-        DesktopMenuAction.OpenPreferences -> {
-            if (isDesktopFloatersMode) {
-                onOpenFloater("settings")
-            } else {
-                val _ = host.requestAppNavigation(
-                    tab = "MORE",
-                    moreScreen = "SETTINGS",
-                    preserveReturnDestination = true,
-                )
-            }
-        }
-
-        DesktopMenuAction.OpenCommandPalette -> {
-            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "COMMAND_PALETTE")
-        }
-
-        DesktopMenuAction.OpenAbout -> openMoreSubscreen("HELP_GRID_STATUS")
-
-        DesktopMenuAction.OpenAppearance -> onOpenAppearance()
-
-        DesktopMenuAction.Logout -> host.logout()
-
-        DesktopMenuAction.Undo -> host.requestDesktopBuildCommand(DesktopBuildCommand.UNDO)
-
-        DesktopMenuAction.Redo -> host.requestDesktopBuildCommand(DesktopBuildCommand.REDO)
-
-        DesktopMenuAction.ToggleBuildTools -> host.requestDesktopBuildCommand(DesktopBuildCommand.TOGGLE_BUILD_TOOLS)
-
-        DesktopMenuAction.BuildModeFocus -> host.requestDesktopBuildCommand(DesktopBuildCommand.MODE_FOCUS)
-
-        DesktopMenuAction.BuildModeMove -> host.requestDesktopBuildCommand(DesktopBuildCommand.MODE_MOVE)
-
-        DesktopMenuAction.BuildModeRotate -> host.requestDesktopBuildCommand(DesktopBuildCommand.MODE_ROTATE)
-
-        DesktopMenuAction.BuildModeStretch -> host.requestDesktopBuildCommand(DesktopBuildCommand.MODE_STRETCH)
-
-        DesktopMenuAction.OpenMyProfile -> {
-            if (isDesktopFloatersMode) {
-                onOpenFloater("profile")
-            } else {
-                host.openOwnProfile()
-            }
-        }
-
-        DesktopMenuAction.OpenOutfits -> onSelectDestination(NavDestination.OUTFITS)
-
-        DesktopMenuAction.OpenAo -> {
-            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "AO")
-        }
-
-        DesktopMenuAction.OpenGestures -> openMoreSubscreen("GESTURES")
-
-        is DesktopMenuAction.ToggleFloater -> onToggleFloater(action.floaterId)
-
-        DesktopMenuAction.TeleportHome -> {
-            if (isConnected) {
-                session.teleportHome()
-            }
-        }
-
-        DesktopMenuAction.ToggleWorldMap -> if (isDesktopFloatersMode) onToggleFloater("map") else onSelectDestination(NavDestination.MAP)
-
-        DesktopMenuAction.ToggleMiniMap -> {
-            val nextVisible = !host.miniMapState.value.visible
-            host.setMiniMapVisible(nextVisible)
-            if (nextVisible) {
-                val _ = host.requestAppNavigation(tab = "WORLD")
-            }
-        }
-
-        DesktopMenuAction.OpenPlaces -> {
-            if (isDesktopFloatersMode) {
-                onOpenFloater("teleport")
-            } else {
-                val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PLACES")
-            }
-        }
-
-        DesktopMenuAction.ToggleFly -> {
-            if (isConnected) {
-                session.setFlying(!session.isFlying.value)
-            }
-        }
-
-        DesktopMenuAction.ToggleSit -> {
-            if (isConnected) {
-                if (session.isSeated.value || session.isGroundSitting.value) {
-                    val _ = session.standUp()
-                } else {
-                    val _ = session.sitOnGround()
-                }
-            }
-        }
-
-        DesktopMenuAction.OpenEnvironment -> {
-            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "EEP_EDITOR")
-        }
-
-        DesktopMenuAction.OpenParcel -> onSelectDestination(NavDestination.PARCEL)
-
-        DesktopMenuAction.OpenVoice -> host.openVoiceCallUi()
-
-        DesktopMenuAction.OpenScriptDebug -> {
-            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "SCRIPT_DEBUG")
-        }
-
-        DesktopMenuAction.OpenAreaSearch -> {
-            if (isDesktopFloatersMode) {
-                onOpenFloater("objects")
-            } else {
-                val _ = host.requestAppNavigation(
-                    tab = "MORE",
-                    moreScreen = "AREA_SEARCH",
-                    preserveReturnDestination = true,
-                )
-            }
-        }
-
-        DesktopMenuAction.ShowKeyboardShortcuts -> openMoreSubscreen("CONTROLS")
-
-        DesktopMenuAction.OpenDiagnostics -> {
-            if (isDesktopFloatersMode) {
-                onOpenFloater("diagnostics")
-            } else {
-                val _ = host.requestAppNavigation(
-                    tab = "MORE",
-                    moreScreen = "DIAGNOSTICS",
-                    preserveReturnDestination = true,
-                )
-            }
-        }
-
-        DesktopMenuAction.OpenAvatarHealth -> {
-            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "AVATAR_HEALTH")
-        }
-
-        DesktopMenuAction.OpenCache -> {
-            if (isDesktopFloatersMode) {
-                onOpenFloater("cache")
-            } else {
-                val _ = host.requestAppNavigation(
-                    tab = "MORE",
-                    moreScreen = "CACHE",
-                    preserveReturnDestination = true,
-                )
-            }
-        }
-
-        DesktopMenuAction.CycleWindowOrPaneForward -> onCycleWindowOrPane(false)
-
-        DesktopMenuAction.CycleWindowOrPaneBackward -> onCycleWindowOrPane(true)
-
-        DesktopMenuAction.FocusMenuBar -> onFocusMenuBar()
-    }
-}
+internal fun shouldAnimateDesktopSilkWaveBackdrop(
+    glassEffectsEnabled: Boolean,
+    selectedDestination: NavDestination,
+): Boolean = glassEffectsEnabled && selectedDestination != NavDestination.WORLD

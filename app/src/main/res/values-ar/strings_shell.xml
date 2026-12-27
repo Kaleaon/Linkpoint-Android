@@ -187,7 +187,7 @@
     <string name="dest_offline_grid_pfs_title">مشروع PrimForge (.pfs)</string>
     <string name="dest_teleport_go">انتقال فوري</string>
     <string name="dest_teleport_slurl_label">المنطقة، SLurl، أو المنطقة/x/y/z</string>
-    <string name="dest_transactions_subtitle">الرصيد الحي</string>
+    <string name="dest_transactions_subtitle">الرصيد المباشر وسجل تحويلات الجلسة</string>
     <string name="dest_transactions_title">معاملات &#x2066;L$&#x2069;</string>
     <string name="dev_open_grid_console">فتح وحدة قياس الشبكة</string>
     <string name="dev_open_offline_grid">فتح بيئة الشبكة المحلية دون اتصال</string>
@@ -1975,6 +1975,7 @@
     <string name="shell_login_password_not_saved_disclosure">تُرسل كلمات المرور فقط إلى خدمة تسجيل الدخول الخاصة بالشبكة ولا يتم حفظها على هذا الجهاز.</string>
     <string name="shell_login_password_optional">كلمة السر (اختيارية)</string>
     <string name="shell_login_password_saved_disclosure">يتم تشفير كلمات المرور المحفوظة وتجزئات المصادقة متعددة العوامل في Android Keystore ولا تُرسل إلا إلى الشبكة المحددة.</string>
+    <string name="shell_login_proxy">الوكيل</string>
     <string name="shell_login_qr_destination_set">تم تعيين الوجهة: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">سجّل الدخول لفتح دعوة المجموعة الممسوحة.</string>
     <string name="shell_login_qr_mcp_hint">يتم مسح رموز QR الخاصة بـ MCP بواسطة عميل الذكاء الاصطناعي الخارجي.</string>
@@ -2384,6 +2385,7 @@
     <string name="shell_undo_action">تراجع</string>
     <string name="shell_update_available_body">أنت تستخدم الإصدار v%1$s. يتم تنزيل الإصدار الجديد من إصدارات GitHub للمشروع وتثبيته فوق الحالي مع الحفاظ على إعداداتك.</string>
     <string name="shell_update_available_title">آخر المستجدات</string>
+    <string name="shell_update_cancel_download">إلغاء التنزيل</string>
     <string name="shell_update_check_for_updates">التحقق من المستجدات</string>
     <string name="shell_update_checking">التحقق من المستجدات…</string>
     <string name="shell_update_dismiss">الانصراف</string>
@@ -2434,7 +2436,6 @@
     <string name="shell_update_open_settings">المبادىء المفتوحة</string>
     <string name="shell_update_permission_body">التحديث مُحمّل، لكن (أندرويد) يحتاج موافقتك قبل أن يُمكن لـ(لينك بوينت) تركيبه، فتحات، تشغيل \"الوصول من هذا المصدر\" لـ(لينك بوينت)، ثمّ عُد إلى هُنا ونُقرّر (إنستال).</string>
     <string name="shell_update_permission_title">السماح لـ (Linkpoint) بتركيب تحديثات</string>
-    <string name="shell_update_please_wait">رجاءً إنتظر</string>
     <string name="shell_update_ready_body">اكتمل تنزيل التحديث واجتاز التحقق. انقر على تثبيت لفتح مثبت Android.</string>
     <string name="shell_update_ready_title">التحديث جاهز</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s جاهزة للتركيب.</string>
@@ -2490,7 +2491,12 @@
     <string name="split_detail_object_sat_notice">الجلوس على \"%1$s\"</string>
     <string name="split_detail_object_sit_failed">تعذر الجلوس على \"%1$s\"</string>
     <string name="split_detail_object_take_failed">تعذر أخذ \"%1$s\"</string>
+    <string name="split_detail_object_take_requested_notice">تم طلب أخذ \"%1$s\" إلى المخزون</string>
     <string name="split_detail_object_taken_notice">تم أخذ \"%1$s\" إلى المخزون</string>
+    <string name="split_detail_object_task_inventory_empty">لا توجد محتويات في هذا الكائن.</string>
+    <string name="split_detail_object_task_inventory_loading">جارٍ تحميل محتويات الكائن…</string>
+    <string name="split_detail_object_task_inventory_refresh">تحديث</string>
+    <string name="split_detail_object_task_inventory_title">مخزون الكائن</string>
     <string name="split_detail_object_touch_failed">تعذر لمس \"%1$s\"</string>
     <string name="split_detail_object_touched_notice">تم لمس \"%1$s\"</string>
     <string name="split_detail_object_unmute_failed">تعذر إلغاء كتم \"%1$s\"</string>
@@ -2513,6 +2519,7 @@
     <string name="tab_chat">الدردشة</string>
     <string name="tab_chat_compact">دردشة</string>
     <string name="tab_friends">الأصدقاء</string>
+    <string name="tab_groups">المجموعات</string>
     <string name="tab_inventory">المخزون</string>
     <string name="tab_inventory_rail">المخزون</string>
     <string name="tab_map">الخريطة</string>

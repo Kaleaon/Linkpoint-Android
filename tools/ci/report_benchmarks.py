@@ -26,11 +26,18 @@ from typing import Any
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
-from strict_json import HEX_COMMIT_SHA_RE as _HEX_SHA_RE, is_valid_commit_sha, load_json_strict
+from strict_json import (
+    HEX_COMMIT_SHA_RE as _HEX_SHA_RE,
+    RUN_ID_RE as _RUN_ID_RE,
+    is_valid_commit_sha,
+    is_valid_run_id,
+    load_json_strict,
+    parse_refresh_workflow_defaults,
+    validate_threshold_workflow_alignment,
+)
 
 GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
-_RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
 DEFAULT_HARD_THRESHOLD_PCT = 100.0
@@ -53,6 +60,194 @@ DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "percent": 0.5,
 }
 SCHEMA_VERSION = 1
+EXECUTION_MODE_HEADLESS_JVM_PROTOCOL = "headless-jvm-protocol"
+EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING = "android-device-frame-timing"
+CANONICAL_WORKLOADS_REL_PATH = "tools/ci/canonical_workloads.json"
+CANONICAL_WORKLOADS_SCHEMA_VERSION = 1
+_CANONICAL_WORKLOADS_PATH = os.path.join(_CI_DIR, "canonical_workloads.json")
+_MACROBENCHMARK_TIER_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("sparsebaseline", "sparse-baseline"),
+    ("densepbr", "dense-pbr"),
+    ("crowdedavatars", "crowded-avatars"),
+    ("teleportchurn", "teleport-churn"),
+)
+
+
+def load_canonical_workloads(path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
+    manifest_path = _CANONICAL_WORKLOADS_PATH if path is None else os.fspath(path)
+    data = load_json_strict(manifest_path)
+    if (
+        not isinstance(data, dict)
+        or isinstance(data.get("schemaVersion"), bool)
+        or data.get("schemaVersion") != CANONICAL_WORKLOADS_SCHEMA_VERSION
+    ):
+        raise ValueError(
+            f"Invalid canonical workloads manifest {manifest_path!r}: "
+            f"expected schemaVersion={CANONICAL_WORKLOADS_SCHEMA_VERSION}"
+        )
+    tiers = data.get("tiers")
+    if not isinstance(tiers, list) or not tiers:
+        raise ValueError(
+            f"Canonical workloads manifest {manifest_path!r} must define a non-empty 'tiers' list"
+        )
+    for tier in tiers:
+        if not isinstance(tier, dict) or not isinstance(tier.get("id"), str) or not tier["id"].strip():
+            raise ValueError(
+                f"Canonical workloads manifest {manifest_path!r} contains a tier missing a valid 'id'"
+            )
+    return data
+
+
+def compute_canonical_tier_fingerprints(manifest: dict[str, Any] | None = None) -> dict[str, str]:
+    data = load_canonical_workloads() if manifest is None else manifest
+    fingerprints: dict[str, str] = {}
+    for tier in data["tiers"]:
+        canonical = json.dumps(tier, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        fingerprints[tier["id"]] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return fingerprints
+
+
+def compute_canonical_manifest_sha256(manifest: dict[str, Any] | None = None) -> str:
+    data = load_canonical_workloads() if manifest is None else manifest
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def build_canonical_workload_contract(
+    manifest_path: str | os.PathLike[str] | None = None,
+) -> dict[str, Any]:
+    manifest = load_canonical_workloads(manifest_path)
+    return {
+        "manifest": CANONICAL_WORKLOADS_REL_PATH,
+        "schemaVersion": manifest["schemaVersion"],
+        "manifestSha256": compute_canonical_manifest_sha256(manifest),
+        "tierFingerprints": compute_canonical_tier_fingerprints(manifest),
+    }
+
+
+def validate_workload_contract(
+    contract: Any,
+    *,
+    manifest_path: str | os.PathLike[str] | None = None,
+    allow_pending_calibration: bool = False,
+    source: str = "<baseline>",
+) -> dict[str, Any]:
+    if not isinstance(contract, dict):
+        raise ValueError(f"Baseline file {source!r} is missing a valid 'workloadContract' JSON object")
+    manifest = load_canonical_workloads(manifest_path)
+    expected_manifest_sha = compute_canonical_manifest_sha256(manifest)
+    expected_fingerprints = compute_canonical_tier_fingerprints(manifest)
+
+    if contract.get("manifest") != CANONICAL_WORKLOADS_REL_PATH:
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.manifest must be "
+            f"{CANONICAL_WORKLOADS_REL_PATH!r} (got {contract.get('manifest')!r})"
+        )
+    contract_version = contract.get("schemaVersion")
+    if (
+        isinstance(contract_version, bool)
+        or not isinstance(contract_version, int)
+        or contract_version != manifest["schemaVersion"]
+    ):
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.schemaVersion must be "
+            f"{manifest['schemaVersion']} (got {contract_version!r})"
+        )
+
+    manifest_sha = contract.get("manifestSha256")
+    if not is_valid_sha256_hex(manifest_sha):
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.manifestSha256 must be a 64-character "
+            f"lowercase hexadecimal SHA-256 digest (got {manifest_sha!r})"
+        )
+
+    tier_fingerprints = contract.get("tierFingerprints")
+    if not isinstance(tier_fingerprints, dict):
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.tierFingerprints must be a JSON object"
+        )
+    if set(tier_fingerprints.keys()) != set(expected_fingerprints.keys()):
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.tierFingerprints keys "
+            f"{sorted(tier_fingerprints.keys())} do not match canonical tiers "
+            f"{sorted(expected_fingerprints.keys())}"
+        )
+    for tier_id, digest in tier_fingerprints.items():
+        if not is_valid_sha256_hex(digest):
+            raise ValueError(
+                f"Baseline file {source!r} workloadContract.tierFingerprints[{tier_id!r}] must be a "
+                f"64-character lowercase hexadecimal SHA-256 digest (got {digest!r})"
+            )
+
+    if "pendingCalibration" in contract:
+        if not allow_pending_calibration:
+            raise ValueError(
+                f"Baseline file {source!r} workloadContract must not contain 'pendingCalibration'; "
+                "recalibrate and regenerate the candidate baseline against tools/ci/canonical_workloads.json"
+            )
+        return contract
+
+    if manifest_sha != expected_manifest_sha:
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.manifestSha256 ({manifest_sha}) does not match "
+            f"tools/ci/canonical_workloads.json ({expected_manifest_sha})"
+        )
+    if tier_fingerprints != expected_fingerprints:
+        mismatched = [
+            tier_id
+            for tier_id, expected_digest in expected_fingerprints.items()
+            if tier_fingerprints.get(tier_id) != expected_digest
+        ]
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.tierFingerprints does not match "
+            f"tools/ci/canonical_workloads.json for tier(s): {', '.join(mismatched)}"
+        )
+    return contract
+
+
+def _covers_canonical_workload_tiers(
+    records: dict[str, dict[str, Any]],
+    existing_baseline: dict[str, Any] | None = None,
+    *,
+    manifest_path: str | os.PathLike[str] | None = None,
+) -> bool:
+    manifest = load_canonical_workloads(manifest_path)
+    canonical_tier_ids = {tier["id"] for tier in manifest["tiers"]}
+    for rec in records.values():
+        if not isinstance(rec, dict):
+            continue
+        suite_name = str(rec.get("suite") or "").strip()
+        if suite_name in canonical_tier_ids:
+            return True
+        tier_id = str(rec.get("tierId") or rec.get("workloadTier") or "").strip()
+        if tier_id in canonical_tier_ids:
+            return True
+        inferred = _infer_macrobenchmark_tier_id(str(rec.get("metric") or ""))
+        if inferred in canonical_tier_ids:
+            return True
+    if isinstance(existing_baseline, dict) and isinstance(existing_baseline.get("workloadContract"), dict):
+        return True
+    return False
+
+
+def _load_canonical_manifest_version() -> int:
+    try:
+        with open(_CANONICAL_WORKLOADS_PATH, encoding="utf-8") as fh:
+            data = json.load(fh)
+        version = data.get("schemaVersion")
+        if isinstance(version, int) and not isinstance(version, bool) and version >= 1:
+            return version
+    except (OSError, json.JSONDecodeError, AttributeError):
+        pass
+    return SCHEMA_VERSION
+
+
+def _infer_macrobenchmark_tier_id(test_name: str) -> str | None:
+    lowered = str(test_name or "").lower()
+    for token, tier_id in _MACROBENCHMARK_TIER_PATTERNS:
+        if token in lowered:
+            return tier_id
+    return None
 
 STATUS_OK = "OK"
 STATUS_IMPROVED = "IMPROVED"
@@ -137,10 +332,6 @@ def _is_ci_environment() -> bool:
         os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
         or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
     )
-
-
-def is_valid_run_id(run_id: Any) -> bool:
-    return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
 
 
 def is_valid_sha256_hex(value: Any) -> bool:
@@ -267,20 +458,24 @@ def _aggregate_opensim_workload_samples(
         bucket = grouped[key]
         values: list[float] = bucket["values"]
         commit = bucket["commit"] or _default_env_commit()
+        case_payload: dict[str, Any] = {
+            "suite": bucket["suite"],
+            "metric": bucket["metric"],
+            "unit": bucket["unit"],
+            "direction": bucket["direction"],
+            "sampleCount": len(values),
+            "median": _percentile(values, 50.0),
+            "p05": _percentile(values, 5.0),
+            "p95": _percentile(values, 95.0),
+            "min": min(values),
+            "max": max(values),
+            "manifestVersion": bucket.get("manifestVersion", _load_canonical_manifest_version()),
+            "tierId": bucket.get("tierId") or bucket["suite"],
+            "executionMode": bucket.get("executionMode") or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+        }
         cases.append(
             _normalize_case(
-                {
-                    "suite": bucket["suite"],
-                    "metric": bucket["metric"],
-                    "unit": bucket["unit"],
-                    "direction": bucket["direction"],
-                    "sampleCount": len(values),
-                    "median": _percentile(values, 50.0),
-                    "p05": _percentile(values, 5.0),
-                    "p95": _percentile(values, 95.0),
-                    "min": min(values),
-                    "max": max(values),
-                },
+                case_payload,
                 fallback_suite=bucket["suite"],
                 fallback_commit=commit,
             )
@@ -403,6 +598,12 @@ def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[st
     }
     if p05 is not None:
         normalized["p05"] = p05
+    if isinstance(raw.get("manifestVersion"), int) and not isinstance(raw.get("manifestVersion"), bool):
+        normalized["manifestVersion"] = int(raw["manifestVersion"])
+    if isinstance(raw.get("tierId"), str) and raw["tierId"].strip():
+        normalized["tierId"] = raw["tierId"].strip()
+    if isinstance(raw.get("executionMode"), str) and raw["executionMode"].strip():
+        normalized["executionMode"] = raw["executionMode"].strip()
     return normalized
 
 
@@ -481,6 +682,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
         "ref": os.environ.get("GITHUB_REF_NAME", "unknown") or "unknown",
         "timestampUtc": "",
     }
+    manifest_version = _load_canonical_manifest_version()
     records: list[dict[str, Any]] = []
 
     for idx, entry in enumerate(raw_benchmarks):
@@ -566,7 +768,8 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                 p95_val = _percentile(runs, 95.0) if runs else max_val
                 sample_count = len(runs) if runs else fallback_samples
                 full_metric = f"{test_name}.{metric_name}"
-                records.append({
+                tier_id = _infer_macrobenchmark_tier_id(test_name)
+                timing_record: dict[str, Any] = {
                     "key": f"{suite}::{full_metric}",
                     "suite": suite,
                     "metric": full_metric,
@@ -578,7 +781,12 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                     "min": min_val,
                     "max": max_val,
                     "commit": dict(commit_meta),
-                })
+                    "manifestVersion": manifest_version,
+                    "executionMode": EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
+                }
+                if tier_id is not None:
+                    timing_record["tierId"] = tier_id
+                records.append(timing_record)
 
         sampled_map = entry.get("sampledMetrics")
         if isinstance(sampled_map, dict):
@@ -611,6 +819,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         f"{suite}::{test_name}.{metric_name}.{pct_key}",
                     )
                     full_metric = f"{test_name}.{metric_name}.{pct_key}"
+                    tier_id = _infer_macrobenchmark_tier_id(test_name)
                     record: dict[str, Any] = {
                         "key": f"{suite}::{full_metric}",
                         "suite": suite,
@@ -623,7 +832,11 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         "min": min_val,
                         "max": max_val,
                         "commit": dict(commit_meta),
+                        "manifestVersion": manifest_version,
+                        "executionMode": EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
                     }
+                    if tier_id is not None:
+                        record["tierId"] = tier_id
                     if timing_mode is not None:
                         record["timingMode"] = timing_mode
                     if timing_source is not None:
@@ -670,6 +883,14 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                 extracted.append(_normalize_case(payload))
             elif _is_opensim_workload_report(payload):
                 is_opensim = True
+                raw_manifest_ver = payload.get("manifestVersion")
+                report_manifest_ver = (
+                    int(raw_manifest_ver)
+                    if isinstance(raw_manifest_ver, int) and not isinstance(raw_manifest_ver, bool) and raw_manifest_ver >= 1
+                    else _load_canonical_manifest_version()
+                )
+                report_tier_id = str(payload.get("tierId") or payload.get("profile") or "").strip()
+                report_exec_mode = str(payload.get("executionMode") or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL).strip()
                 for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
                     key = f"{profile}::{metric_name}"
                     bucket = opensim_grouped.get(key)
@@ -681,6 +902,9 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                             "direction": direction,
                             "values": [val],
                             "commit": commit,
+                            "manifestVersion": report_manifest_ver,
+                            "tierId": report_tier_id or profile,
+                            "executionMode": report_exec_mode or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
                         }
                     else:
                         bucket["values"].append(val)
@@ -1917,78 +2141,6 @@ def validate_baseline_document(
     return data
 
 
-_WORKFLOW_INPUT_DEFAULT_RE = re.compile(r"^\s+default:\s*['\"]?([^'\"\s#]+)['\"]?\s*(?:#.*)?$")
-_WORKFLOW_ENV_FALLBACK_RE = re.compile(
-    r"^\s+([A-Z0-9_]+):\s*\$\{\{\s*inputs\.([a-z0-9_]+)\s*\|\|\s*['\"]([^'\"]+)['\"]\s*\}\}\s*(?:#.*)?$"
-)
-
-
-def parse_refresh_workflow_defaults(
-    workflow_path: str,
-    *,
-    job_names: tuple[str, ...] = (
-        "refresh-baseline",
-        "refresh-macrobenchmark-baseline",
-    ),
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Extract workflow_dispatch input defaults and refresh job env fallbacks using stdlib only."""
-    if not os.path.isfile(workflow_path):
-        raise FileNotFoundError(f"Refresh workflow file not found: {workflow_path}")
-    with open(workflow_path, encoding="utf-8") as fh:
-        lines = fh.readlines()
-
-    input_defaults: dict[str, str] = {}
-    env_fallbacks: dict[str, str] = {}
-
-    in_workflow_dispatch = False
-    in_inputs = False
-    current_input: str | None = None
-
-    in_jobs = False
-    in_target_job = False
-
-    for raw_line in lines:
-        line = raw_line.rstrip("\r\n")
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        indent = len(line) - len(line.lstrip(" "))
-
-        if indent == 0:
-            in_workflow_dispatch = False
-            in_inputs = False
-            current_input = None
-            in_jobs = stripped == "jobs:"
-            in_target_job = False
-            continue
-
-        if not in_jobs:
-            if indent == 2:
-                in_workflow_dispatch = stripped == "workflow_dispatch:"
-                in_inputs = False
-                current_input = None
-            elif in_workflow_dispatch and indent == 4:
-                in_inputs = stripped == "inputs:"
-                current_input = None
-            elif in_inputs and indent == 6 and stripped.endswith(":"):
-                current_input = stripped[:-1].strip()
-            elif in_inputs and current_input and indent == 8:
-                match = _WORKFLOW_INPUT_DEFAULT_RE.match(line)
-                if match:
-                    input_defaults[current_input] = match.group(1)
-        else:
-            if indent == 2 and stripped.endswith(":"):
-                job_name = stripped[:-1].strip()
-                in_target_job = job_name in job_names
-            elif in_target_job:
-                match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
-                if match:
-                    env_name, _input_name, fallback_val = match.groups()
-                    env_fallbacks[env_name] = fallback_val
-
-    return input_defaults, env_fallbacks
-
-
 def validate_baseline_workflow_alignment(
     baseline_doc: dict[str, Any],
     workflow_path: str,
@@ -1996,10 +2148,6 @@ def validate_baseline_workflow_alignment(
     baseline_source: str = "<baseline>",
 ) -> None:
     """Verify baseline defaults match a baseline-refresh workflow's input defaults and env fallbacks."""
-    defaults = baseline_doc.get("defaults")
-    if not isinstance(defaults, dict):
-        raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
-
     is_opensim_baseline = "opensim" in os.path.basename(baseline_source).lower()
     if is_opensim_baseline:
         job_names: tuple[str, ...] = ("refresh-opensim-baseline",)
@@ -2029,62 +2177,15 @@ def validate_baseline_workflow_alignment(
             ("minSamples", "min_samples", "MIN_SAMPLES", int),
         )
 
-    input_defaults, env_fallbacks = parse_refresh_workflow_defaults(
+    validate_threshold_workflow_alignment(
+        baseline_doc,
         workflow_path,
-        job_names=job_names,
+        baseline_source=baseline_source,
+        job_id=job_names,
+        expected_mappings=required_mappings,
+        optional_mappings=optional_mappings,
+        job_label=job_label,
     )
-    expected_mappings = list(required_mappings)
-    for mapping in optional_mappings:
-        _, input_key, env_key, _ = mapping
-        if input_key in input_defaults or env_key in env_fallbacks:
-            expected_mappings.append(mapping)
-
-    mismatches: list[str] = []
-    for baseline_key, input_key, env_key, caster in expected_mappings:
-        if baseline_key not in defaults:
-            mismatches.append(f"{baseline_source} defaults.{baseline_key} is missing")
-            continue
-        baseline_val = caster(defaults[baseline_key])
-
-        raw_input_val = input_defaults.get(input_key)
-        if raw_input_val is None:
-            mismatches.append(f"{workflow_path} workflow_dispatch.inputs.{input_key}.default is missing")
-        else:
-            try:
-                parsed_input_val = caster(raw_input_val)
-            except ValueError:
-                mismatches.append(
-                    f"{workflow_path} workflow_dispatch.inputs.{input_key}.default={raw_input_val!r} is not a valid {caster.__name__}"
-                )
-            else:
-                if parsed_input_val != baseline_val:
-                    mismatches.append(
-                        f"defaults.{baseline_key}={baseline_val} != "
-                        f"workflow_dispatch.inputs.{input_key}.default={parsed_input_val}"
-                    )
-
-        raw_env_val = env_fallbacks.get(env_key)
-        if raw_env_val is None:
-            mismatches.append(f"{workflow_path} {job_label} env.{env_key} fallback is missing")
-        else:
-            try:
-                parsed_env_val = caster(raw_env_val)
-            except ValueError:
-                mismatches.append(
-                    f"{workflow_path} {job_label} env.{env_key} fallback={raw_env_val!r} is not a valid {caster.__name__}"
-                )
-            else:
-                if parsed_env_val != baseline_val:
-                    mismatches.append(
-                        f"defaults.{baseline_key}={baseline_val} != "
-                        f"{job_label} env.{env_key} fallback={parsed_env_val}"
-                    )
-
-    if mismatches:
-        raise ValueError(
-            f"Baseline defaults in {baseline_source!r} drifted from {workflow_path!r}: "
-            + "; ".join(mismatches)
-        )
 
 
 def load_baseline(
@@ -2143,6 +2244,7 @@ def compare_against_baseline(
     suites: list[str] | set[str] | None = None,
     require_gpu_backed: bool = False,
     fail_on_new: bool = False,
+    fail_on_new_renderer_traces: bool = False,
 ) -> dict[str, Any]:
     """Compare measured benchmark records against a baseline with two-tier median and p95 thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -2219,6 +2321,7 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
     unbaselined_renderer_trace_keys: list[str] = []
+    flagged_renderer_trace_cases: set[tuple[str, str]] = set()
 
     if isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict) and isinstance(baseline.get("benchmarks"), dict):
         recorded_digest_raw = baseline["commit"].get("benchmarksSha256")
@@ -2310,7 +2413,22 @@ def compare_against_baseline(
         assert rec is not None
         if base is None:
             new_status = STATUS_NEW
-            if fail_on_new:
+            is_renderer_trace = _is_viewport_renderer_trace_metric(rec["metric"])
+            if fail_on_new_renderer_traces and is_renderer_trace:
+                new_status = STATUS_FAIL
+                case_name = str(rec["metric"]).split(".", 1)[0]
+                flagged_renderer_trace_cases.add((str(rec["suite"]), case_name))
+                failures.append({
+                    "key": key,
+                    "kind": "unbaselined_renderer_trace",
+                    "message": (
+                        f"Unbaselined 3D renderer trace metric {key} "
+                        f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                        f"is missing from the baseline file (--fail-on-new-renderer-traces is active); "
+                        f"promote calibrated renderer trace baselines before merging."
+                    ),
+                })
+            elif fail_on_new:
                 new_status = STATUS_FAIL
                 failures.append({
                     "key": key,
@@ -2321,7 +2439,7 @@ def compare_against_baseline(
                         f"is missing from the baseline file; add a calibrated baseline entry before merging."
                     ),
                 })
-            elif baseline is not None and _is_viewport_renderer_trace_metric(rec["metric"]):
+            elif baseline is not None and is_renderer_trace:
                 unbaselined_renderer_trace_keys.append(key)
             if rec["sampleCount"] < default_min_samples:
                 new_status = _merge_status(new_status, STATUS_WARN)
@@ -2654,6 +2772,34 @@ def compare_against_baseline(
                     "message": (
                         f"Viewport benchmark {case_key} ran in cpu_only_fallback mode without "
                         f"required renderer-thread trace metric(s): {', '.join(missing_trace_metrics)}."
+                    ),
+                })
+        if (
+            fail_on_new_renderer_traces
+            and baseline is not None
+            and case_name.startswith("viewport")
+            and (suite, case_name) not in flagged_renderer_trace_cases
+        ):
+            missing_baseline_keys = [
+                f"{suite}::{case_name}.{trace_metric}.{pct}"
+                for trace_metric in ALL_VIEWPORT_RENDERER_TRACE_METRICS
+                for pct in ("P50", "P95", "P99")
+                if f"{suite}::{case_name}.{trace_metric}.{pct}" not in baseline_map
+            ]
+            if missing_baseline_keys:
+                preview = ", ".join(missing_baseline_keys[:6])
+                suffix = (
+                    f" (and {len(missing_baseline_keys) - 6} more)"
+                    if len(missing_baseline_keys) > 6
+                    else ""
+                )
+                failures.append({
+                    "key": case_key,
+                    "kind": "unbaselined_renderer_trace",
+                    "message": (
+                        f"Viewport benchmark {case_key} is missing {len(missing_baseline_keys)} "
+                        f"required 3D renderer trace baseline entry/entries "
+                        f"(--fail-on-new-renderer-traces is active): {preview}{suffix}."
                     ),
                 })
 
@@ -3273,6 +3419,8 @@ def build_baseline_document(
         for meta_key in ("environment", "notes"):
             if isinstance(existing_baseline.get(meta_key), str) and existing_baseline[meta_key].strip():
                 out_doc[meta_key] = existing_baseline[meta_key]
+    if _covers_canonical_workload_tiers(records, existing_baseline=existing_baseline):
+        out_doc["workloadContract"] = build_canonical_workload_contract()
     out_doc["defaults"] = defaults
     out_doc["commit"] = commit_meta
     out_doc["benchmarks"] = benchmarks
@@ -3711,6 +3859,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Treat reported benchmark metrics absent from the baseline file as hard failures instead of non-failing STATUS_NEW.",
     )
     ap.add_argument(
+        "--fail-on-new-renderer-traces",
+        action="store_true",
+        help=(
+            "Treat unbaselined 3D viewport renderer trace metrics (rendererFrameDurationMs, "
+            "rendererRenderDurationMs, rendererGpuSubmitSwapDurationMs) or viewport cases "
+            "omitting renderer trace baselines as hard failures."
+        ),
+    )
+    ap.add_argument(
         "--check-suites-root",
         default="",
         help=(
@@ -3843,6 +4000,7 @@ def main(argv: list[str] | None = None) -> int:
         suites=args.suites,
         require_gpu_backed=args.require_gpu_backed,
         fail_on_new=args.fail_on_new,
+        fail_on_new_renderer_traces=args.fail_on_new_renderer_traces,
     )
 
     if args.check_suites_root and not upstream_failed and not args.suites:

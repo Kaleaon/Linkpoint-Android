@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,6 +19,8 @@ import java.io.File
  *   `imePadding()` + `navigationBarsPadding()` across all tool/media/places/camera/action sheets
  */
 class WorldToolHostSplitTest {
+
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun readAppSource(relativePath: String): String {
         val candidates = listOf(
@@ -188,7 +191,7 @@ class WorldToolHostSplitTest {
 
     @Test
     fun themedToolPanelSupportsEmbeddedInSheetWithoutDuplicatingSurfaceChrome() {
-        val chromeSrc = readAppSource("app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+        val chromeSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val panelBody = chromeSrc
             .substringAfter("fun ThemedToolPanel(")
             .substringBefore("internal fun hudChipColors(")
@@ -209,7 +212,7 @@ class WorldToolHostSplitTest {
 
     @Test
     fun worldScreenSplitsDockedAndModalToolHostsWithInteractiveDragHandleAndImePadding() {
-        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "WorldScreen must mount non-modal docked tool host",
@@ -245,7 +248,7 @@ class WorldToolHostSplitTest {
             assertTrue("Docked host must route ActiveWorldTool.$tool", dockedBlock.contains("ActiveWorldTool.$tool"))
         }
 
-        val modalBlock = readAppSource("app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt")
+        val modalBlock = loadPackage("app", "app.linkpoint.viewer.ui")
             .substringAfter("fun WorldScreenState.WorldModalToolSheetHost(", missingDelimiterValue = "")
             .substringBefore("internal fun shouldShowLiveCaptionsOverlay(", missingDelimiterValue = "")
         assertFalse(
@@ -287,7 +290,7 @@ class WorldToolHostSplitTest {
 
     @Test
     fun bodyShapeSharedMediaPlacesActionSheetEepAndSystemDialogMeetChromeContracts() {
-        val bodyShapeSrc = readAppSource("app/linkpoint/viewer/ui/BodyShapeStudio.kt")
+        val bodyShapeSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val sheetFn = bodyShapeSrc.substringAfter("fun BodyShapeStudioSheet(")
         assertTrue("BodyShapeStudioSheet must accept embeddedInSheet", sheetFn.contains("embeddedInSheet: Boolean = false"))
         assertTrue("BodyShapeStudioSheet must delegate to ThemedToolPanel", sheetFn.contains("ThemedToolPanel("))
@@ -295,7 +298,7 @@ class WorldToolHostSplitTest {
         assertTrue("BodyShapeStudioSheet must preserve shape_sheet_close", sheetFn.contains("closeTestTag = \"shape_sheet_close\""))
         assertFalse("BodyShapeStudioSheet must not duplicate outer Surface", sheetFn.contains("Surface("))
 
-        val sharedMediaSrc = readAppSource("app/linkpoint/viewer/ui/SharedMediaSheet.kt")
+        val sharedMediaSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val mediaModal = sharedMediaSrc.substringAfter("ThemedBottomSheet(").substringBefore("// Multi-face selector")
         assertFalse(
             "SharedMediaSheet must not redundantly re-apply navigationBarsPadding()",
@@ -309,21 +312,21 @@ class WorldToolHostSplitTest {
         assertTrue("SharedMediaSheet must pass scrollableBody = true", mediaModal.contains("scrollableBody = true"))
         assertTrue("SharedMediaSheet must preserve shared_media_close tag", mediaModal.contains("closeTestTag = \"shared_media_close\""))
 
-        val placesSrc = readAppSource("app/linkpoint/viewer/ui/PlacesDrawer.kt")
+        val placesSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val placesSurface = placesSrc.substringAfter("Surface(").substringBefore("testTag(\"places_drawer\")")
         assertTrue("PlacesDrawer Surface must apply imePadding()", placesSurface.contains(".imePadding()"))
         assertTrue("PlacesDrawer must render header through ThemedToolPanel", placesSrc.contains("ThemedToolPanel("))
         assertTrue("PlacesDrawer must preserve places_drawer_close tag", placesSrc.contains("closeTestTag = \"places_drawer_close\""))
 
-        val actionSheetSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val actionSheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("WorldActionSheet must compute viewport-proportional height via LocalWindowInfo", actionSheetSrc.contains("LocalWindowInfo.current"))
         assertTrue("WorldActionSheet must apply heightIn(max = maxSheetHeight)", actionSheetSrc.contains(".heightIn(max = maxSheetHeight)"))
 
-        val eepSrc = readAppSource("app/linkpoint/viewer/ui/EepEditorDialog.kt")
+        val eepSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("EepEditorDialog must delegate collapse chevron to ThemedToolPanelCollapseButton", eepSrc.contains("ThemedToolPanelCollapseButton("))
         assertFalse("EepEditorDialog must not use Visibility or VisibilityOff peek icons", eepSrc.contains("Icons.Filled.Visibility"))
 
-        val systemDialogSrc = readAppSource("app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
+        val systemDialogSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val containerFn = systemDialogSrc
             .substringAfter("private fun SystemDialogSheetContainer(")
             .substringBefore("private fun RegionRestartSheetContent(")
@@ -409,8 +412,8 @@ class WorldToolHostSplitTest {
 
     @Test
     fun sharedMediaSheetComposesOutsideBottomCenterHudGuardAndStaysZenGated() {
-        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
-        val dockedBandSrc = readAppSource("app/linkpoint/viewer/ui/WorldDockedOverlayBand.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val dockedBandSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val bottomCenterGuard =
             "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {"
         val bottomCenterBlock = extractBalancedBraceBlock(dockedBandSrc, bottomCenterGuard)
@@ -441,7 +444,7 @@ class WorldToolHostSplitTest {
 
     @Test
     fun anyOverlayOpenGatesOnlyModalSheetsAndExcludesDockedViewportPanels() {
-        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val anyOverlayBlock = worldSrc
             .substringAfter("val anyOverlayOpen: Boolean get() =")
             .substringBefore("val viewportHoldsFocus")

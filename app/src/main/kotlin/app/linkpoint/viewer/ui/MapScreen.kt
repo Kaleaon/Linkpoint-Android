@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.ClipData
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -16,8 +15,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,7 +44,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -96,6 +92,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -113,6 +110,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -1009,154 +1007,178 @@ internal fun MapScreen(
 
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current
+        val teleportRecoveryScrollState = rememberScrollState()
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
             val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)
-            if (isMiniMap) {
-                Box(Modifier.fillMaxSize()) {
-                    worldMapCanvas(Modifier.fillMaxSize(), !useTwoPaneMap, false, 0f)
-                    MiniMapView(
-                        availW = availW,
-                        region = r,
-                        mapServerUrl = mapServerUrl,
-                        localTerrainTile = localTerrainTile,
-                        mapTileLoader = host.mapTileLoader,
-                        isConnected = isConnected,
-                        agentPositionFlow = host.session.agentPosition,
-                        nearbyFlow = host.session.nearby,
-                        headingDegreesFlow = host.session.headingDegrees,
-                        drawDistanceMetersFlow = host.drawDistanceMeters,
-                        hideLocation = hideLocation,
-                        snack = snack,
-                        onRecenter = {
-                            viewport = WorldMapViewport(
-                                centerGridX = r.gridX + 0.5f,
-                                centerGridY = r.gridY + 0.5f,
-                                tileSizePx = defaultTileSizePx,
-                            )
-                            selectedTarget = null
-                        },
-                        onTeleportHome = {
-                            val _ = runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                            ) {
-                                host.session.teleportHome()
-                            }
-                        },
-                        onBookmark = openBookmarkDialog,
-                        modifier = Modifier
-                            .align(if (useTwoPaneMap) Alignment.TopEnd else Alignment.BottomCenter)
-                            .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
-                            .safeBottomBarPadding(),
-                    )
+            val showPortraitBottomChrome = MapScreenAccessibility.shouldShowPortraitBottomChrome(availH.value)
+            val reservedBottomDp = if (showPortraitBottomChrome) 68f else 0f
+            val expandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(availH.value).dp
+            val currentRecoveryContent = rememberUpdatedState<(@Composable (Modifier) -> Unit)> { recoveryMod ->
+                activeTeleportFailure?.let { failure ->
+                    renderTeleportRecoverySheet(failure, recoveryMod)
                 }
-            } else if (useTwoPaneMap) {
-                Row(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
-                        .testTag("map_world_view"),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                ) {
-                    worldMapCanvas(Modifier.weight(1.15f).fillMaxHeight(), false, false, 0f)
-                    Column(
-                        modifier = Modifier
-                            .weight(0.85f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            }
+            val movableTeleportRecovery = remember {
+                movableContentOf<Modifier> { recoveryMod ->
+                    currentRecoveryContent.value(recoveryMod)
+                }
+            }
+            MovableTwoPaneLayout(
+                primaryContent = { canvasMod ->
+                    when {
+                        isMiniMap -> worldMapCanvas(canvasMod, !useTwoPaneMap, false, 0f)
+                        useTwoPaneMap -> worldMapCanvas(canvasMod, false, false, 0f)
+                        else -> worldMapCanvas(canvasMod, true, true, reservedBottomDp)
+                    }
+                },
+                secondaryContent = { inspectorMod ->
+                    if (useTwoPaneMap) {
+                        activeInspectorSheet(inspectorMod, false, Dp.Unspecified)
+                    } else {
+                        activeInspectorSheet(inspectorMod, true, expandedMaxHeight)
+                    }
+                },
+            ) { movableCanvas, movableInspector ->
+                if (isMiniMap) {
+                    Box(Modifier.fillMaxSize()) {
+                        movableCanvas(Modifier.fillMaxSize())
+                        MiniMapView(
+                            availW = availW,
+                            region = r,
+                            mapServerUrl = mapServerUrl,
+                            localTerrainTile = localTerrainTile,
+                            mapTileLoader = host.mapTileLoader,
+                            isConnected = isConnected,
+                            agentPositionFlow = host.session.agentPosition,
+                            nearbyFlow = host.session.nearby,
+                            headingDegreesFlow = host.session.headingDegrees,
+                            drawDistanceMetersFlow = host.drawDistanceMeters,
+                            hideLocation = hideLocation,
+                            snack = snack,
+                            onRecenter = {
+                                viewport = WorldMapViewport(
+                                    centerGridX = r.gridX + 0.5f,
+                                    centerGridY = r.gridY + 0.5f,
+                                    tileSizePx = defaultTileSizePx,
+                                )
+                                selectedTarget = null
+                            },
+                            onTeleportHome = {
+                                val _ = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                ) {
+                                    host.session.teleportHome()
+                                }
+                            },
+                            onBookmark = openBookmarkDialog,
+                            modifier = Modifier
+                                .align(if (useTwoPaneMap) Alignment.TopEnd else Alignment.BottomCenter)
+                                .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
+                                .safeBottomBarPadding(),
+                        )
+                    }
+                } else if (useTwoPaneMap) {
+                    Row(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
+                            .testTag("map_world_view"),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     ) {
+                        movableCanvas(Modifier.weight(1.15f).fillMaxHeight())
+                        Column(
+                            modifier = Modifier
+                                .weight(0.85f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            if (activeTeleportFailure != null) {
+                                val twoPaneRecoveryMaxHeight = (availH * 0.45f).coerceAtLeast(160.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = twoPaneRecoveryMaxHeight)
+                                        .verticalScroll(teleportRecoveryScrollState),
+                                ) {
+                                    movableTeleportRecovery(Modifier.fillMaxWidth())
+                                }
+                            }
+                            movableInspector(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                            )
+                        }
+                    }
+                } else {
+                    val portraitRecoveryMaxHeight = if (availH < 360.dp) {
+                        (availH - 180.dp).coerceAtLeast(96.dp)
+                    } else {
+                        (availH * 0.42f).coerceIn(140.dp, 320.dp)
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .imePadding()
+                            .testTag("map_world_view"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        ) {
+                            movableCanvas(Modifier.fillMaxSize())
+                            if (showPortraitBottomChrome || isInspectorExpanded) {
+                                movableInspector(
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth(),
+                                )
+                            }
+                            LinkpointSnackbarHost(
+                                hostState = snack,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    // guardrail-allow-literal-padding: portrait bottom chrome snackbar clearance
+                                    .padding(
+                                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                                        vertical = if (showPortraitBottomChrome) {
+                                            72.dp
+                                        } else {
+                                            LocalLinkpointDensity.current.menuItemVerticalPadding
+                                        },
+                                    ),
+                            )
+                        }
                         if (activeTeleportFailure != null) {
-                            val twoPaneRecoveryMaxHeight = (availH * 0.45f).coerceAtLeast(160.dp)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = twoPaneRecoveryMaxHeight)
-                                    .verticalScroll(rememberScrollState()),
+                                    .background(cs.background)
+                                    .padding(
+                                        start = LocalLinkpointDensity.current.screenPadding,
+                                        end = LocalLinkpointDensity.current.screenPadding,
+                                        top = LocalLinkpointDensity.current.listSpacing,
+                                        bottom = LocalLinkpointDensity.current.listSpacing,
+                                    )
+                                    .heightIn(max = portraitRecoveryMaxHeight)
+                                    .verticalScroll(teleportRecoveryScrollState),
                             ) {
-                                renderTeleportRecoverySheet(activeTeleportFailure, Modifier.fillMaxWidth())
+                                movableTeleportRecovery(Modifier.fillMaxWidth())
                             }
                         }
-                        activeInspectorSheet(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            false,
-                            Dp.Unspecified,
-                        )
-                    }
-                }
-            } else {
-                val showPortraitBottomChrome = MapScreenAccessibility.shouldShowPortraitBottomChrome(availH.value)
-                val reservedBottomDp = if (showPortraitBottomChrome) 68f else 0f
-                val expandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(availH.value).dp
-                val portraitRecoveryMaxHeight = if (availH < 360.dp) {
-                    (availH - 180.dp).coerceAtLeast(96.dp)
-                } else {
-                    (availH * 0.42f).coerceIn(140.dp, 320.dp)
-                }
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .imePadding()
-                        .testTag("map_world_view"),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    ) {
-                        worldMapCanvas(Modifier.fillMaxSize(), true, true, reservedBottomDp)
-                        if (showPortraitBottomChrome || isInspectorExpanded) {
-                            activeInspectorSheet(
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth(),
-                                true,
-                                expandedMaxHeight,
+                        if (showPortraitBottomChrome) {
+                            MapPortraitActionFooter(
+                                isConnected = isConnected,
+                                canTeleport = isConnected && destination.isNotBlank(),
+                                onTeleport = triggerTeleport,
+                                onBookmark = openBookmarkDialog,
                             )
                         }
-                        LinkpointSnackbarHost(
-                            hostState = snack,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                // guardrail-allow-literal-padding: portrait bottom chrome snackbar clearance
-                                .padding(
-                                    horizontal = LocalLinkpointDensity.current.screenPadding,
-                                    vertical = if (showPortraitBottomChrome) {
-                                        72.dp
-                                    } else {
-                                        LocalLinkpointDensity.current.menuItemVerticalPadding
-                                    },
-                                ),
-                        )
-                    }
-                    if (activeTeleportFailure != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(cs.background)
-                                .padding(
-                                    start = LocalLinkpointDensity.current.screenPadding,
-                                    end = LocalLinkpointDensity.current.screenPadding,
-                                    top = LocalLinkpointDensity.current.listSpacing,
-                                    bottom = LocalLinkpointDensity.current.listSpacing,
-                                )
-                                .heightIn(max = portraitRecoveryMaxHeight)
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            renderTeleportRecoverySheet(activeTeleportFailure, Modifier.fillMaxWidth())
-                        }
-                    }
-                    if (showPortraitBottomChrome) {
-                        MapPortraitActionFooter(
-                            isConnected = isConnected,
-                            canTeleport = isConnected && destination.isNotBlank(),
-                            onTeleport = triggerTeleport,
-                            onBookmark = openBookmarkDialog,
-                        )
                     }
                 }
             }
@@ -1388,7 +1410,7 @@ internal fun MapPortraitActionFooter(
                 ),
                 AdaptiveCardButtonAction(
                     label = stringResource(R.string.world_map_bookmark),
-                    icon = Icons.Filled.BookmarkAdd,
+                    icon = LinkpointIcons.World.BookmarkAdd,
                     enabled = isConnected,
                     variant = ThemedButtonVariant.TONAL,
                     onClick = onBookmark,
@@ -1864,7 +1886,11 @@ private fun WorldMapCanvasPanel(
         val mapLook = LocalLinkpointLook.current
         val isPipBoyMap = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
         val pipBoyMapAccent = if (isPipBoyMap) {
-            resolvePipBoyTacticalAccentColor(accentColor = cs.primary, surfaceBackground = cs.background)
+            resolvePipBoyTacticalAccentColor(
+                accentColor = cs.primary,
+                surfaceBackground = cs.background,
+                highContrast = mapLook.highContrast,
+            )
         } else {
             cs.primary
         }
@@ -3588,12 +3614,14 @@ private fun WorldMapLiveOverlayContent(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val highContrast = LocalHighContrastEnabled.current
     val mapPalette = remember(lp) { lp.mapCartographicPalette() }
-    val pipBoyTokens = remember(cs, lp) {
+    val pipBoyTokens = remember(cs, lp, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val pinPalette = rememberWorldMapPinPalette()
@@ -3913,7 +3941,11 @@ internal fun MiniMapView(
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(accentColor = cs.primary, surfaceBackground = cs.background)
+        resolvePipBoyTacticalAccentColor(
+            accentColor = cs.primary,
+            surfaceBackground = cs.background,
+            highContrast = look.highContrast,
+        )
     } else {
         cs.primary
     }
@@ -4123,7 +4155,7 @@ internal fun MiniMapView(
                             .testTag("map_mini_bookmark_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.World.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_map_mini_bookmark))
                     }
@@ -4143,11 +4175,13 @@ internal fun MiniMapRadarCanvas(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
-    val pipBoyTokens = remember(cs, lp) {
+    val highContrast = LocalHighContrastEnabled.current
+    val pipBoyTokens = remember(cs, lp, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val okColor = lp.ok
@@ -4377,22 +4411,5 @@ internal fun dispatchPhotoMemoryTeleport(
                 snack.showSnackbar(rejectedMessage)
             }
         }
-    }
-}
-
-internal fun copyPhotoMemorySlurl(
-    slurl: String,
-    clipLabel: String,
-    copiedMessage: String,
-    clipboard: Clipboard,
-    scope: CoroutineScope,
-    snack: SnackbarHostState,
-) {
-    scope.launch {
-        clipboard.setClipEntry(
-            ClipData.newPlainText(clipLabel, slurl).toClipEntry(),
-        )
-        snack.currentSnackbarData?.dismiss()
-        snack.showSnackbar(copiedMessage)
     }
 }

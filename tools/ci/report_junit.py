@@ -194,6 +194,106 @@ def parse_junit_reports(results_paths, slowest_limit=DEFAULT_SLOWEST_LIMIT):
     return totals, failures
 
 
+SHARD_TIMINGS_SCHEMA_VERSION = 1
+
+
+def canonical_test_shard_key(classname):
+    """Normalize a JUnit classname or relative class path into the canonical shard key (`pkg/OuterClass`)."""
+    raw = str(classname or "").strip().replace("\\", "/").lstrip("/")
+    if raw.endswith(".class"):
+        raw = raw[: -len(".class")]
+    elif raw.endswith(".kt"):
+        raw = raw[: -len(".kt")]
+    raw = raw.split("$", 1)[0]
+    if "/" not in raw:
+        raw = raw.replace(".", "/")
+    return raw
+
+
+def discover_kotlin_test_keys(test_src_dir):
+    """Return the set of canonical shard keys for all `.kt` files under `test_src_dir`."""
+    keys = set()
+    if not test_src_dir or not os.path.isdir(test_src_dir):
+        return keys
+    root = os.path.abspath(test_src_dir)
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for filename in filenames:
+            if not filename.endswith(".kt"):
+                continue
+            rel = os.path.relpath(os.path.join(dirpath, filename), root)
+            key = canonical_test_shard_key(rel)
+            if key:
+                keys.add(key)
+    return keys
+
+
+def aggregate_junit_class_timings(results_paths):
+    """Aggregate per-class total JUnit execution durations (in seconds) keyed by canonical shard key."""
+    xml_files = discover_junit_files(results_paths)
+    class_timings = {}
+    for path in xml_files:
+        try:
+            tree = ET.parse(path)
+        except (ET.ParseError, OSError):
+            continue
+        root = tree.getroot()
+        for suite in root.iter("testsuite"):
+            cases = suite.findall("testcase")
+            suite_has_case_times = False
+            for case in cases:
+                classname = case.attrib.get("classname") or suite.attrib.get("name") or ""
+                key = canonical_test_shard_key(classname)
+                if not key:
+                    continue
+                seconds = _parse_testcase_time_seconds(case)
+                if seconds is not None:
+                    suite_has_case_times = True
+                    class_timings[key] = class_timings.get(key, 0.0) + seconds
+            if not suite_has_case_times:
+                suite_key = canonical_test_shard_key(suite.attrib.get("name") or "")
+                suite_seconds = _parse_testcase_time_seconds(suite)
+                if suite_key and suite_seconds is not None:
+                    class_timings[suite_key] = class_timings.get(suite_key, 0.0) + suite_seconds
+    return {k: round(v, 3) for k, v in sorted(class_timings.items())}
+
+
+def build_shard_timings_document(
+    class_timings,
+    *,
+    existing_doc=None,
+    valid_keys=None,
+    source_description="app/build/test-results/testDebugUnitTest",
+):
+    """Build a deterministic schema-v1 test shard timing manifest JSON document."""
+    merged = {}
+    if isinstance(existing_doc, dict) and isinstance(existing_doc.get("classTimingsSeconds"), dict):
+        for raw_key, raw_val in existing_doc["classTimingsSeconds"].items():
+            key = canonical_test_shard_key(raw_key)
+            if not key:
+                continue
+            if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(float(raw_val)) and float(raw_val) >= 0.0:
+                merged[key] = round(float(raw_val), 3)
+
+    for raw_key, raw_val in (class_timings or {}).items():
+        key = canonical_test_shard_key(raw_key)
+        if not key:
+            continue
+        if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(float(raw_val)) and float(raw_val) >= 0.0:
+            merged[key] = round(float(raw_val), 3)
+
+    if valid_keys:
+        merged = {k: v for k, v in merged.items() if k in valid_keys}
+
+    ordered = {k: merged[k] for k in sorted(merged.keys())}
+    return {
+        "schemaVersion": SHARD_TIMINGS_SCHEMA_VERSION,
+        "source": source_description,
+        "classCount": len(ordered),
+        "totalSeconds": round(sum(ordered.values()), 3),
+        "classTimingsSeconds": ordered,
+    }
+
+
 def discover_latency_files(latency_paths):
     if isinstance(latency_paths, (str, os.PathLike)):
         entries = [os.fspath(latency_paths)]
@@ -263,6 +363,8 @@ DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
 MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 10.0
+PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
+PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
 DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
 DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
@@ -527,6 +629,8 @@ def validate_latency_baseline_document(
             f"Latency baseline file {source!r} must contain a non-empty 'metrics' mapping"
         )
 
+    placeholder_login_keys = []
+
     for key, entry in metrics.items():
         if not isinstance(key, str) or not key.strip():
             raise ValueError(
@@ -542,6 +646,14 @@ def validate_latency_baseline_document(
             f"Latency baseline entry {key!r} elapsedMs",
             non_negative=True,
         )
+        operation_name = key.rsplit("::", 1)[-1].strip().lower()
+        if "login" in operation_name and math.isclose(
+            entry_elapsed,
+            PLACEHOLDER_LOGIN_ELAPSED_MS,
+            rel_tol=0.0,
+            abs_tol=1e-9,
+        ):
+            placeholder_login_keys.append(key)
         allow_zero_elapsed = False
         if "allowZeroElapsedMs" in entry:
             raw_allow_zero = entry["allowZeroElapsedMs"]
@@ -679,6 +791,16 @@ def validate_latency_baseline_document(
                     f"Latency baseline entry {key!r} {pct_field}",
                     non_negative=True,
                 )
+
+    if require_run_provenance and len(placeholder_login_keys) >= PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT:
+        sample_keys = ", ".join(repr(k) for k in placeholder_login_keys[:5])
+        suffix = f", ... (+{len(placeholder_login_keys) - 5} more)" if len(placeholder_login_keys) > 5 else ""
+        raise ValueError(
+            f"Latency baseline file {source!r} contains a repeated hardcoded "
+            f"{PLACEHOLDER_LOGIN_ELAPSED_MS:.1f} ms placeholder cluster across "
+            f"{len(placeholder_login_keys)} login metric(s) ({sample_keys}{suffix}); "
+            "refresh the baseline from a live CI run before enabling --require-run-provenance"
+        )
 
     if "telemetry" in data:
         telemetry = data.get("telemetry")
@@ -2134,6 +2256,21 @@ def build_arg_parser():
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
     )
+    ap.add_argument(
+        "--write-shard-timings",
+        default="",
+        help="Aggregate per-class JUnit timings and write a weighted test-shard timing manifest JSON to this path.",
+    )
+    ap.add_argument(
+        "--test-src-dir",
+        default="",
+        help="Optional test source directory (e.g. app/src/test/kotlin) used with --write-shard-timings to prune deleted/migrated classes.",
+    )
+    ap.add_argument(
+        "--merge-existing-shard-timings",
+        action="store_true",
+        help="When used with --write-shard-timings, merge new measurements with any existing manifest at the output path.",
+    )
     return ap
 
 
@@ -2173,6 +2310,36 @@ def main(argv=None):
         return 0
 
     result_inputs = list(args.results) + list(args.paths)
+    if args.write_shard_timings:
+        class_timings = aggregate_junit_class_timings(result_inputs)
+        existing_doc = None
+        if args.merge_existing_shard_timings and os.path.isfile(args.write_shard_timings):
+            try:
+                with open(args.write_shard_timings, encoding="utf-8") as fh:
+                    existing_doc = json.load(fh)
+            except (OSError, ValueError):
+                existing_doc = None
+        valid_keys = discover_kotlin_test_keys(args.test_src_dir) if args.test_src_dir else None
+        source_desc = ", ".join(result_inputs) if result_inputs else "app/build/test-results/testDebugUnitTest"
+        manifest_doc = build_shard_timings_document(
+            class_timings,
+            existing_doc=existing_doc,
+            valid_keys=valid_keys,
+            source_description=source_desc,
+        )
+        out_parent = os.path.dirname(os.path.abspath(args.write_shard_timings))
+        if out_parent:
+            os.makedirs(out_parent, exist_ok=True)
+        with open(args.write_shard_timings, "w", encoding="utf-8") as fh:
+            json.dump(manifest_doc, fh, indent=2, sort_keys=False)
+            fh.write("\n")
+        print(
+            f"[report_junit] Wrote {manifest_doc['classCount']} class timing(s) "
+            f"(total {manifest_doc['totalSeconds']:.3f}s) to {args.write_shard_timings}."
+        )
+        if not args.summary_file:
+            return 0
+
     totals, failures = parse_junit_reports(result_inputs, slowest_limit=args.slowest_tests)
     latency_reports = parse_latency_reports(args.latency_dirs)
     latency_baseline = None

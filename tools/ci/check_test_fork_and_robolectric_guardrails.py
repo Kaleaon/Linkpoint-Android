@@ -28,6 +28,12 @@ import re
 import sys
 from typing import Sequence
 
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_source_roots import discover_unit_test_module_dirs
+
 TEST_CONFIG_HELPERS_REL = (
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt"
 )
@@ -37,23 +43,6 @@ ANDROID_LIBRARY_PLUGIN_REL = (
 ROBOLECTRIC_GUARDRAIL_SELF_REL = (
     "app/src/test/kotlin/app/linkpoint/viewer/RobolectricConfigGuardrailTest.kt"
 )
-
-KNOWN_UNIT_TEST_MODULES = frozenset(
-    {
-        "app",
-        "core",
-        "media-audio",
-        "mockgrid",
-        "viewer-contracts",
-        "viewer-data",
-        "viewer-host",
-        "viewer-theme",
-        "viewer-ui-state",
-        "wear",
-        "world",
-    }
-)
-EXCLUDED_MODULE_DIRS = frozenset({"build-logic", "macrobenchmark"})
 
 DEFAULT_SDK = "35"
 DEFAULT_PHONE_QUALIFIERS = "w411dp-h891dp"
@@ -491,15 +480,10 @@ def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
     errors.extend(check_test_config_helpers(repo_root))
 
     android_library_plugin_checked = False
-    for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
-        module_dir = build_file.parent
+    for module_dir in discover_unit_test_module_dirs(repo_root):
+        build_file = module_dir / "build.gradle.kts"
         module_name = module_dir.name
-        if module_name in EXCLUDED_MODULE_DIRS:
-            continue
-
         has_test_dir = (module_dir / "src/test").is_dir()
-        if not has_test_dir and module_name not in KNOWN_UNIT_TEST_MODULES:
-            continue
 
         rel_build = build_file.relative_to(repo_root).as_posix()
         stripped = strip_kotlin_comments(build_file.read_text(encoding="utf-8"))

@@ -327,7 +327,6 @@ internal class ViewerSessionMediaVoiceHandler(
                     mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
                 }
             }
-
             trimServerDmHistoryToCaps(defaults)
         }
     }
@@ -342,6 +341,7 @@ internal class ViewerSessionMediaVoiceHandler(
                 pingTimeoutMs = pingTimeoutMs,
                 maxMissedPings = maxMissedPings,
                 endpointPolicy = endpointPolicy,
+                socks5ProxyProvider = socks5ProxyProvider,
             )
             ).also { created ->
             activeCircuitPingSilenceMs()?.let(created::setPingSilenceMs)
@@ -406,8 +406,7 @@ internal class ViewerSessionMediaVoiceHandler(
 
     fun clearParcelOverlayState() {
         with(session) {
-            val nextVersion = parcelOverlayState.clear()
-            _parcelOverlayVersion.value = nextVersion
+            _parcelOverlayVersion.value = parcelOverlayState.clear()
             _parcelOverlaySnapshot.value = ParcelOverlaySnapshot.EMPTY
         }
     }
@@ -1597,6 +1596,7 @@ internal class ViewerSessionMediaVoiceHandler(
             _regionRestartState.value = null
             _balance.value = null
             _parcel.value = null
+            parcelPropertiesState.clearOnRegionChangeOrDisconnect()
             _parcelOverlay.value = ParcelOverlayGrid.EMPTY
             _estateCovenant.value = null
             _estateAccess.value = EstateAccessState()

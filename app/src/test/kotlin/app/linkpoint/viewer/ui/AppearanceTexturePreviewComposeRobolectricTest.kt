@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
@@ -27,6 +30,11 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -200,24 +208,133 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
             }
-            assertNotNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+            val initialOverrideId = host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+            assertNotNull(initialOverrideId)
 
-            // Closing/disposing the AppearanceEditorTab clears ephemeral BoM preview overrides.
+            // Closing/disposing the AppearanceEditorTab keeps ephemeral BoM preview overrides bound while SKIN is dirty.
             composeRule.runOnUiThread { showEditor = false }
             composeRule.waitForIdle()
-            assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
-
-            // Re-entering AppearanceEditorTab while the dirty draft survives restores the UPPER_BAKED preview.
             assertTrue(
                 "Expected SKIN to remain dirty across tab disposal, dirtySlots=${host.appearanceDraft.state.value.dirtySlots}",
                 host.appearanceDraft.state.value.dirtySlots.any { it.first == WearableType.SKIN },
             )
+            assertEquals(
+                "UPPER_BAKED preview must remain bound after leaving AppearanceEditorTab",
+                initialOverrideId,
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+            )
+
+            // Re-entering AppearanceEditorTab while the override is still bound keeps the same owned preview ID.
+            composeRule.runOnUiThread { showEditor = true }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Re-entering AppearanceEditorTab should not replace an already-active UPPER_BAKED preview",
+                initialOverrideId,
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+            )
+
+            // If the preview texture is externally evicted while away from the tab, re-entering restores it from the draft.
+            composeRule.runOnUiThread { showEditor = false }
+            composeRule.waitForIdle()
+            host.removeLocalTexture(initialOverrideId!!)
+            assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
             composeRule.runOnUiThread { showEditor = true }
             composeRule.waitForIdle()
             composeRule.waitUntil(timeoutMillis = 10_000L) {
                 host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
             }
             assertNotNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+
+            // Saving the wearable slot clears the UPPER_BAKED preview override.
+            val editedSkin = host.appearanceDraft.state.value.activeWearableFor(WearableType.SKIN, skinItemId)!!
+            recordAppearanceWearableSaved(
+                host = host,
+                selfId = selfId,
+                slot = WearableType.SKIN,
+                savedWearable = editedSkin,
+                itemId = skinItemId,
+            )
+            composeRule.waitForIdle()
+            assertNull(
+                "Saving SKIN must clear UPPER_BAKED BoM preview",
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+            )
+
+            // Re-editing and discarding the wearable slot clears the UPPER_BAKED preview override.
+            val discardScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            try {
+                val reEditedSkin = editedSkin.withTexture(AvatarTextureSlots.UPPER_BODYPAINT, skinTexEntry.id)
+                host.appearanceDraft.onWearableEdited(
+                    WearableType.SKIN,
+                    reEditedSkin,
+                    host.appearanceDraft.state.value.params,
+                    skinItemId,
+                )
+                host.appearanceBomPreview.previewTextureSlotEdit(AvatarTextureSlots.UPPER_BODYPAINT)
+                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                    host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+                }
+                discardAppearanceEditorSlot(
+                    host = host,
+                    context = app,
+                    selfId = selfId,
+                    slot = WearableType.SKIN,
+                    itemId = skinItemId,
+                    scope = discardScope,
+                    snack = SnackbarHostState(),
+                    onStatus = {},
+                    onClearError = {},
+                )
+                composeRule.waitForIdle()
+                assertNull(
+                    "Discarding SKIN must clear UPPER_BAKED BoM preview",
+                    host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+                )
+            } finally {
+                discardScope.cancel()
+            }
+
+            // Re-editing and resetting the draft clears the UPPER_BAKED preview override via the draft lifecycle observer.
+            val resetSkin = editedSkin.withTexture(AvatarTextureSlots.UPPER_BODYPAINT, skinTexEntry.id)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SKIN,
+                resetSkin,
+                host.appearanceDraft.state.value.params,
+                skinItemId,
+            )
+            host.appearanceBomPreview.previewTextureSlotEdit(AvatarTextureSlots.UPPER_BODYPAINT)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+            }
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) == null
+            }
+            assertNull(
+                "Resetting appearanceDraft must clear UPPER_BAKED BoM preview",
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+            )
+
+            // Re-editing and disconnecting clears the UPPER_BAKED preview override.
+            host.appearanceDraft.onWearableLoaded(WearableType.SKIN, editedSkin, skinItemId)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SKIN,
+                resetSkin,
+                host.appearanceDraft.state.value.params,
+                skinItemId,
+            )
+            host.appearanceBomPreview.previewTextureSlotEdit(AvatarTextureSlots.UPPER_BODYPAINT)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+            }
+            setSessionStateFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) == null
+            }
+            assertNull(
+                "Disconnecting must clear UPPER_BAKED BoM preview",
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+            )
         } finally {
             host.appearanceBomPreview.clearAll()
             host.removeLocalTexture(skinTexEntry.id)
@@ -298,11 +415,15 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             composeRule.waitForIdle()
             assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
 
-            // Editing Shirt Tint Green (param 804) to 0.25f triggers live BoM compositing with updated tint.
+            // Editing Shirt tint via the unified Color Tint picker (#FF40FF: G ~ 0.25) triggers live BoM compositing.
             val _ = composeRule.onNodeWithTag("appearance_editor_list")
-                .performScrollToNode(hasTestTag("appearance_slider_804"))
-            val _ = composeRule.onNodeWithTag("appearance_slider_804")
-                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.25f)) }
+                .performScrollToNode(hasTestTag("appearance_tint_pick_button"))
+            val _ = composeRule.onNodeWithTag("appearance_tint_pick_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
+            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("#FF40FF")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_tint_picker_confirm").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
             }

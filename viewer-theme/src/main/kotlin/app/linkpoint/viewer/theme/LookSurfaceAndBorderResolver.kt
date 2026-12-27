@@ -1,0 +1,1096 @@
+package app.linkpoint.viewer.theme
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+data class ResolvedSurfaceAndBorderTokens(
+    val tileShape: Shape,
+    val feedShape: Shape,
+    val segShape: Shape,
+    val cardSurface: Color,
+    val cardContrastSurface: Color,
+    val tileSurface: Color,
+    val sectionSurface: Color,
+    val panelSurface: Color,
+    val surfaceTreatment: SurfaceTreatment,
+    val chromeProfile: ChromeProfile,
+    val isFrosted: Boolean,
+    val isGloss: Boolean,
+    val glossHighlight: Color,
+    val glossCardSurface: Color,
+    val frostedCardEnvelope: List<Color>,
+    val cardContentColor: Color,
+    val rawBorderColor: Color,
+    val cardBorder: BorderStroke?,
+    val panelBorder: BorderStroke?,
+    val viewportOverlaySurface: Color,
+    val viewportOverlayBorder: BorderStroke?,
+    val cardAccentBarWidth: Dp,
+    val cardAccentBarColor: Color,
+    val cardAccentOutlineWidth: Dp,
+    val cardAccentOutlineColor: Color,
+    val cardTopRuleWidth: Dp,
+    val cardBottomRuleWidth: Dp,
+    val shadowPolicy: ShadowPolicy,
+    val elevatedChrome: Boolean,
+    val cardShadowElevation: Dp,
+    val flatOverlayChrome: Boolean,
+    val cardTonalElevation: Dp,
+)
+
+fun applyPaletteOverlayIfEnabled(
+    baseTint: Color,
+    paletteOverlayEnabled: Boolean,
+    paletteOverlayColor: Color,
+    paletteOverlayOpacity: Float,
+    paletteOverlayBlendMode: String?,
+): Color = if (paletteOverlayEnabled) {
+    ColorContrast.applyLiquidGlassOverlayTint(
+        tint = baseTint,
+        overlayColor = paletteOverlayColor,
+        overlayOpacity = paletteOverlayOpacity,
+        overlayBlendMode = paletteOverlayBlendMode,
+    )
+} else {
+    baseTint
+}
+
+fun resolveSurfaceAndBorderTokens(
+    layout: LayoutPack,
+    look: LayoutLook,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+    lcarsTokens: LcarsChromeTokens,
+    buttonShape: Shape,
+    paletteOverlayColor: Color,
+    paletteOverlayOpacity: Float,
+    paletteOverlayBlendMode: String?,
+    highContrast: Boolean,
+    textFloor: Double,
+    chromeFloor: Double,
+): ResolvedSurfaceAndBorderTokens {
+    val tileShape = when (look.card) {
+        CardStyle.FLAT -> RectangleShape
+
+        CardStyle.CHAMFER -> CutCornerShape(5.dp)
+
+        CardStyle.CAP -> RoundedCornerShape(layout.cornerMedium)
+
+        CardStyle.BOX, CardStyle.CRT ->
+            if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
+        CardStyle.RULE, CardStyle.QUIET -> RectangleShape
+
+        CardStyle.BEVEL ->
+            if (LookResolver.isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+
+        CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
+            RoundedCornerShape(layout.cornerMedium)
+    }
+    val feedShape = when (look.card) {
+        CardStyle.FLAT -> RectangleShape
+
+        CardStyle.CHAMFER -> CutCornerShape(6.dp)
+
+        CardStyle.CAP -> lcarsTokens.feedCardShape
+
+        CardStyle.BOX, CardStyle.CRT ->
+            if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
+        CardStyle.RULE, CardStyle.QUIET -> RectangleShape
+
+        CardStyle.BEVEL ->
+            if (LookResolver.isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+
+        CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
+            RoundedCornerShape(layout.cornerMedium)
+    }
+    val segShape = when (look.seg) {
+        SegStyle.FILL -> buttonShape
+        SegStyle.PIVOT, SegStyle.TEXT -> RectangleShape
+    }
+
+    // Surfaces derived from CardStyle (modeled on look.js cardLooks)
+    val rawCardSurface = when (look.card) {
+        CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer else colorScheme.surfaceContainerLow
+        CardStyle.CRT -> colorScheme.surfaceContainerLow
+        CardStyle.FLAT -> colorScheme.surfaceContainerLow
+        CardStyle.SOFT -> colorScheme.surfaceContainerLow
+        CardStyle.BEVEL -> colorScheme.surfaceContainer
+        CardStyle.GLOSS -> colorScheme.surfaceContainerLow
+        CardStyle.FROSTED -> colorScheme.surfaceContainerLow
+        CardStyle.RULE, CardStyle.QUIET -> Color.Transparent
+        CardStyle.CAP -> colorScheme.surfaceContainerLow
+        CardStyle.TONAL -> colorScheme.surfaceContainerHigh
+        CardStyle.CHAMFER -> colorScheme.surfaceContainerLow
+    }
+    val cardSurface = if (highContrast) {
+        if (rawCardSurface == Color.Transparent) {
+            colorScheme.surface.copy(alpha = 1f)
+        } else {
+            rawCardSurface.copy(alpha = 1f)
+        }
+    } else {
+        rawCardSurface
+    }
+    val cardContrastSurface = if (cardSurface == Color.Transparent) colorScheme.surface else cardSurface
+    val tileSurface = when (look.card) {
+        CardStyle.BOX -> if (layout.cornerSmall == 0.dp || !layout.uppercaseHeaders) colorScheme.surfaceContainer else colorScheme.background
+        CardStyle.CRT -> colorScheme.background
+        CardStyle.FLAT -> colorScheme.surfaceContainerLow
+        CardStyle.SOFT -> colorScheme.surfaceContainerLow
+        CardStyle.BEVEL -> colorScheme.surfaceContainer
+        CardStyle.GLOSS -> colorScheme.surfaceContainerLow
+        CardStyle.FROSTED -> colorScheme.surfaceContainerLow
+        CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainerLow
+        CardStyle.CAP -> colorScheme.surfaceContainer
+        CardStyle.TONAL -> colorScheme.surfaceContainer
+        CardStyle.CHAMFER -> colorScheme.surfaceContainerLow
+    }
+    val sectionSurface = when (look.card) {
+        CardStyle.BOX -> when {
+            layout.cornerSmall == 0.dp -> colorScheme.surfaceContainer
+            !layout.uppercaseHeaders -> colorScheme.surfaceContainerLow
+            else -> colorScheme.background
+        }
+
+        CardStyle.CRT -> colorScheme.background
+
+        CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED -> colorScheme.surfaceContainerLow
+
+        else -> colorScheme.surfaceContainerLow
+    }
+    val rawPanelSurface = when (look.card) {
+        CardStyle.CAP -> colorScheme.background.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+
+        CardStyle.BOX -> when {
+            layout.cornerSmall == 0.dp -> colorScheme.surfaceContainer.copy(alpha = 0.97f)
+            !layout.uppercaseHeaders -> colorScheme.surfaceContainer.copy(alpha = 0.95f)
+            else -> colorScheme.background.copy(alpha = 0.95f)
+        }
+
+        CardStyle.CRT -> colorScheme.background.copy(alpha = 0.95f)
+
+        CardStyle.FLAT -> colorScheme.surface.copy(alpha = 0.97f)
+
+        CardStyle.CHAMFER -> colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
+
+        CardStyle.SOFT -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+
+        CardStyle.BEVEL -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
+
+        CardStyle.GLOSS -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+
+        CardStyle.FROSTED -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+
+        CardStyle.TONAL -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+
+        CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
+    }
+    val panelSurface = if (highContrast) rawPanelSurface.copy(alpha = 1f) else rawPanelSurface
+    // The renderer consumes this same treatment token: do not draw gloss or frosted
+    // chrome after calculating contrast against their opaque, unglossed surfaces.
+    val surfaceTreatment = LookResolver.effectiveSurfaceTreatment(layout, highContrast)
+    val chromeProfile = resolveChromeProfile(layout)
+    val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+    val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
+    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    val glossCardSurface = if (isGloss) {
+        ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight)
+    } else {
+        cardContrastSurface
+    }
+    val frostedCardEnvelope = if (isFrosted) {
+        ColorContrast.frostedControlCompositeEnvelope(
+            baseSurface = cardContrastSurface,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            highlight = extra.specularHighlight,
+            isLight = extra.isLight,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            overlayColor = paletteOverlayColor,
+            overlayOpacity = paletteOverlayOpacity,
+            overlayBlendMode = paletteOverlayBlendMode,
+            minTextContrast = textFloor,
+        )
+    } else {
+        emptyList()
+    }
+    val cardContentColor = when {
+        isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.onSurface,
+            frostedCardEnvelope,
+            textFloor,
+        )
+
+        isGloss -> ColorContrast.bestOnGlossedColor(
+            base = cardContrastSurface,
+            highlight = glossHighlight,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onBackground,
+            minRatio = textFloor,
+        )
+
+        else -> ColorContrast.ensureMinContrast(
+            colorScheme.onSurface,
+            cardContrastSurface,
+            textFloor,
+        )
+    }
+
+    val borderWidth = layout.borderWidth.coerceAtLeast(
+        if (look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED)) {
+            1.dp
+        } else {
+            0.dp
+        },
+    )
+    val rawBorderColor = when {
+        look.card == CardStyle.CHAMFER || chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.primary
+        else -> colorScheme.outlineVariant
+    }
+    val safeBorderColor = when {
+        isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+            rawBorderColor,
+            frostedCardEnvelope,
+            chromeFloor,
+        )
+
+        isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
+            rawBorderColor,
+            cardContrastSurface,
+            glossCardSurface,
+            chromeFloor,
+        )
+
+        else -> ColorContrast.ensureMinContrast(
+            rawBorderColor,
+            cardContrastSurface,
+            chromeFloor,
+        )
+    }
+    val cardBorder = when (look.card) {
+        CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL, CardStyle.RULE, CardStyle.QUIET -> null
+
+        CardStyle.BEVEL ->
+            if (!LookResolver.isSharpBevel(layout) && borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
+
+        CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED ->
+            if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
+    }
+    val panelBorder = when (look.card) {
+        CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL -> null
+        CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
+        else -> cardBorder
+    }
+    val rawViewportOverlaySurface = if (look.card == CardStyle.FLAT) {
+        colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+    } else {
+        panelSurface
+    }
+    val viewportOverlaySurface = if (highContrast) rawViewportOverlaySurface.copy(alpha = 1f) else rawViewportOverlaySurface
+    val viewportOverlayBorder = if (look.card == CardStyle.FLAT) {
+        val overlayBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = rawBorderColor,
+            bg1 = colorScheme.scrim,
+            bg2 = viewportOverlaySurface.copy(alpha = 1f),
+            minRatio = chromeFloor,
+        )
+        BorderStroke(if (highContrast) 2.dp else 1.dp, overlayBorderColor)
+    } else {
+        panelBorder
+    }
+
+    val cardAccentBarWidth = when (look.card) {
+        CardStyle.CAP -> lcarsTokens.cardAccentBarWidth
+        CardStyle.FLAT -> 4.dp
+        else -> 0.dp
+    }
+    val cardAccentBarColor = when (look.card) {
+        CardStyle.CAP -> colorScheme.tertiary
+        CardStyle.FLAT -> colorScheme.primary
+        else -> Color.Transparent
+    }
+    val cardAccentOutlineWidth = when (look.card) {
+        CardStyle.TONAL -> 2.dp
+        else -> 0.dp
+    }
+    val cardAccentOutlineColor = when (look.card) {
+        CardStyle.TONAL -> ColorContrast.ensureMinContrast(
+            colorScheme.primary,
+            cardContrastSurface,
+            chromeFloor,
+        )
+
+        else -> Color.Transparent
+    }
+    val cardTopRuleWidth = if (look.card == CardStyle.RULE) 1.dp else 0.dp
+    val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
+    val shadowPolicy = layout.shadowPolicy
+    val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
+    val cardShadowElevation = resolveCardShadowElevation(layout)
+    val flatOverlayChrome = LookResolver.isFlatOverlayChrome(layout)
+    // Tonal containers already encode depth through surfaceContainer roles;
+    // applying tonalElevation on top double-tints surfaceContainerHigh.
+    val cardTonalElevation = if (look.card == CardStyle.TONAL) {
+        0.dp
+    } else {
+        cardShadowElevation
+    }
+    return ResolvedSurfaceAndBorderTokens(
+        tileShape = tileShape,
+        feedShape = feedShape,
+        segShape = segShape,
+        cardSurface = cardSurface,
+        cardContrastSurface = cardContrastSurface,
+        tileSurface = tileSurface,
+        sectionSurface = sectionSurface,
+        panelSurface = panelSurface,
+        surfaceTreatment = surfaceTreatment,
+        chromeProfile = chromeProfile,
+        isFrosted = isFrosted,
+        isGloss = isGloss,
+        glossHighlight = glossHighlight,
+        glossCardSurface = glossCardSurface,
+        frostedCardEnvelope = frostedCardEnvelope,
+        cardContentColor = cardContentColor,
+        rawBorderColor = rawBorderColor,
+        cardBorder = cardBorder,
+        panelBorder = panelBorder,
+        viewportOverlaySurface = viewportOverlaySurface,
+        viewportOverlayBorder = viewportOverlayBorder,
+        cardAccentBarWidth = cardAccentBarWidth,
+        cardAccentBarColor = cardAccentBarColor,
+        cardAccentOutlineWidth = cardAccentOutlineWidth,
+        cardAccentOutlineColor = cardAccentOutlineColor,
+        cardTopRuleWidth = cardTopRuleWidth,
+        cardBottomRuleWidth = cardBottomRuleWidth,
+        shadowPolicy = shadowPolicy,
+        elevatedChrome = elevatedChrome,
+        cardShadowElevation = cardShadowElevation,
+        flatOverlayChrome = flatOverlayChrome,
+        cardTonalElevation = cardTonalElevation,
+    )
+}
+
+/** Resolves semantic surface treatment descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
+fun resolveSurfaceTreatment(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.ORBITAL_HUD,
+    NavChrome.PSP_XMB,
+    -> SurfaceTreatment.FROSTED
+
+    NavChrome.FRUTIGER_AERO,
+    -> SurfaceTreatment.GLOSS
+
+    NavChrome.MAC_AQUA,
+    -> SurfaceTreatment.AQUA_PORCELAIN
+
+    NavChrome.SKEUOMORPH,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    -> SurfaceTreatment.BEVEL
+
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.BRUTALIST,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.CYBERPUNK,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.LEFT_RAIL,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.PIP_BOY,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.SWISS_GRID,
+    NavChrome.TOP_PIVOT,
+    -> SurfaceTreatment.STANDARD
+}
+
+/**
+ * Resolves semantic box/terminal chrome profile from [LayoutPack.navChrome],
+ * separating ornamented Terminal/CRT chrome (`BOTTOM_TERMINAL`, `PIP_BOY`),
+ * raw flat Brutalist chrome (`BRUTALIST`), and standard chrome (`COMPACT_DOCK` and others).
+ */
+fun resolveChromeProfile(layout: LayoutPack): ChromeProfile = when (layout.navChrome) {
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.PIP_BOY,
+    -> ChromeProfile.TERMINAL_CRT
+
+    NavChrome.BRUTALIST,
+    -> ChromeProfile.BRUTALIST
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.CYBERPUNK,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.LEFT_RAIL,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.MAC_AQUA,
+    NavChrome.ORBITAL_HUD,
+    NavChrome.PSP_XMB,
+    NavChrome.SKEUOMORPH,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.SWISS_GRID,
+    NavChrome.TOP_PIVOT,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    -> ChromeProfile.STANDARD
+}
+
+/**
+ * Resolves exhaustive [WorldChatChromeTokens] for all 21 [NavChrome] layout packs so
+ * `WorldChatBar` and nearby chat toasts never fall through to non-exhaustive `else ->` blocks.
+ */
+fun resolveWorldChatChrome(navChrome: NavChrome): WorldChatChromeTokens {
+    val barChromeStyle = when (navChrome) {
+        NavChrome.LIQUID_GLASS,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.BOTTOM_DOCK,
+        -> WorldChatBarChromeStyle.FROSTED_GLASS
+
+        NavChrome.FRUTIGER_AERO -> WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS
+
+        NavChrome.PSP_XMB -> WorldChatBarChromeStyle.PSP_XMB_FROSTED
+
+        NavChrome.TOP_PIVOT -> WorldChatBarChromeStyle.TOP_PIVOT_ACCENT
+
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        -> WorldChatBarChromeStyle.BEVEL_3D
+
+        NavChrome.SKEUOMORPH -> WorldChatBarChromeStyle.SKEUOMORPH_BEVEL
+
+        NavChrome.PIP_BOY -> WorldChatBarChromeStyle.PIP_BOY_BRACKETS
+
+        NavChrome.STARGATE_COMMAND -> WorldChatBarChromeStyle.STARGATE_FRAME
+
+        NavChrome.CYBERPUNK -> WorldChatBarChromeStyle.CYBERPUNK_TICKS
+
+        NavChrome.LEFT_RAIL -> WorldChatBarChromeStyle.ART_DECO_STEPPED
+
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        -> WorldChatBarChromeStyle.STANDARD
+    }
+    val barShadowPolicy = when (navChrome) {
+        NavChrome.SKEUOMORPH -> WorldChatBarShadowPolicy.CARD_ELEVATION
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.CYBERPUNK,
+        -> WorldChatBarShadowPolicy.DEFAULT
+    }
+    val toastChromeStyle = when (navChrome) {
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        -> NearbyChatToastChromeStyle.BEVEL_3D
+
+        NavChrome.SKEUOMORPH -> NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL
+
+        NavChrome.FRUTIGER_AERO -> NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS
+
+        NavChrome.PSP_XMB -> NearbyChatToastChromeStyle.PSP_XMB_FROSTED
+
+        NavChrome.MAC_AQUA -> NearbyChatToastChromeStyle.MAC_AQUA_GEL
+
+        NavChrome.PIP_BOY -> NearbyChatToastChromeStyle.PIP_BOY_BRACKETS
+
+        NavChrome.STARGATE_COMMAND -> NearbyChatToastChromeStyle.STARGATE_FRAME
+
+        NavChrome.CYBERPUNK -> NearbyChatToastChromeStyle.CYBERPUNK_TICKS
+
+        NavChrome.LEFT_RAIL -> NearbyChatToastChromeStyle.ART_DECO_STEPPED
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        -> NearbyChatToastChromeStyle.STANDARD
+    }
+    val toastSurfacePolicy = when (navChrome) {
+        NavChrome.BRUTALIST,
+        NavChrome.BOTTOM_TERMINAL,
+        -> NearbyChatToastSurfacePolicy.HUD_OVERLAY_ALPHA
+
+        NavChrome.CYBERPUNK -> NearbyChatToastSurfacePolicy.CYBERPUNK_HIGH_OPACITY
+
+        NavChrome.SKEUOMORPH -> NearbyChatToastSurfacePolicy.ELEVATED_TACTILE
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        -> NearbyChatToastSurfacePolicy.STANDARD
+    }
+    val toastBorderPolicy = when (navChrome) {
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LEFT_RAIL,
+        NavChrome.M3_EXPRESSIVE,
+        -> NearbyChatToastBorderPolicy.NONE
+
+        NavChrome.BRUTALIST -> NearbyChatToastBorderPolicy.BRUTALIST_HUD
+
+        NavChrome.BOTTOM_TERMINAL -> NearbyChatToastBorderPolicy.WIREFRAME_HUD
+
+        NavChrome.CYBERPUNK -> NearbyChatToastBorderPolicy.CYBERPUNK_CONTRAST_CLAMPED
+
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        -> NearbyChatToastBorderPolicy.BEVEL_TRANSPARENT
+
+        NavChrome.SKEUOMORPH -> NearbyChatToastBorderPolicy.SKEUOMORPH_CONTROL
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        -> NearbyChatToastBorderPolicy.STANDARD_UNFOCUSED
+    }
+    return WorldChatChromeTokens(
+        barChromeStyle = barChromeStyle,
+        barShadowPolicy = barShadowPolicy,
+        toastChromeStyle = toastChromeStyle,
+        toastSurfacePolicy = toastSurfacePolicy,
+        toastBorderPolicy = toastBorderPolicy,
+    )
+}
+
+/**
+ * Resolves an exhaustive [RadarChromeProfile] for all 21 [NavChrome] layout packs, unifying
+ * radar perimeter, sound-radar reticle, crosshair, concentric rings, and heading cone alpha.
+ */
+fun resolveRadarChromeProfile(navChrome: NavChrome): RadarChromeProfile {
+    val perimeterStyle = when (navChrome) {
+        NavChrome.PIP_BOY -> RadarPerimeterStyle.PIP_BOY_SCOPE
+
+        NavChrome.STARGATE_COMMAND -> RadarPerimeterStyle.STARGATE_CHEVRONS
+
+        NavChrome.LIQUID_GLASS -> RadarPerimeterStyle.LIQUID_GLASS_HALO
+
+        NavChrome.ORBITAL_HUD -> RadarPerimeterStyle.ORBITAL_DUAL_RING
+
+        NavChrome.M3_EXPRESSIVE -> RadarPerimeterStyle.M3_SUBTLE_FILL
+
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        -> RadarPerimeterStyle.RETRO_BEVEL_RING
+
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        -> RadarPerimeterStyle.GLOSS_SPECULAR_RING
+
+        NavChrome.PSP_XMB -> RadarPerimeterStyle.XMB_SILK_RING
+
+        NavChrome.CYBERPUNK -> RadarPerimeterStyle.CYBERPUNK_CHAMFER
+
+        NavChrome.TOP_PIVOT -> RadarPerimeterStyle.TOP_PIVOT_TICKS
+
+        NavChrome.LEFT_RAIL -> RadarPerimeterStyle.ART_DECO_PERIMETER
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> RadarPerimeterStyle.STANDARD
+    }
+    val soundRadarReticleStyle = when (navChrome) {
+        NavChrome.STARGATE_COMMAND -> SoundRadarReticleStyle.STARGATE_CHEVRONS
+
+        NavChrome.PIP_BOY -> SoundRadarReticleStyle.PIP_BOY_COMPASS
+
+        NavChrome.CYBERPUNK -> SoundRadarReticleStyle.CYBERPUNK_OCTAGON
+
+        NavChrome.FRUTIGER_AERO -> SoundRadarReticleStyle.FRUTIGER_AERO_ORB
+
+        NavChrome.LEFT_RAIL -> SoundRadarReticleStyle.ART_DECO_PERIMETER
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> SoundRadarReticleStyle.CARDINAL_TICKS
+    }
+    val crosshairStyle = when (navChrome) {
+        NavChrome.STARGATE_COMMAND -> RadarCrosshairStyle.STARGATE_RETICLE
+
+        NavChrome.CYBERPUNK -> RadarCrosshairStyle.CYBERPUNK
+
+        NavChrome.TOP_PIVOT -> RadarCrosshairStyle.TOP_PIVOT_PRIMARY
+
+        NavChrome.LEFT_RAIL -> RadarCrosshairStyle.ART_DECO
+
+        NavChrome.PIP_BOY -> RadarCrosshairStyle.PIP_BOY_DELEGATED
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> RadarCrosshairStyle.STANDARD_OUTLINE
+    }
+    val ringStyle = when (navChrome) {
+        NavChrome.CYBERPUNK -> RadarRingStyle.CYBERPUNK
+
+        NavChrome.LEFT_RAIL -> RadarRingStyle.ART_DECO
+
+        NavChrome.PIP_BOY -> RadarRingStyle.PIP_BOY
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> RadarRingStyle.STANDARD
+    }
+    val headingConeAlpha = when (navChrome) {
+        NavChrome.PIP_BOY -> 0.22f
+
+        NavChrome.STARGATE_COMMAND -> 0.26f
+
+        NavChrome.CYBERPUNK -> 0.28f
+
+        NavChrome.LIQUID_GLASS -> 0.18f
+
+        NavChrome.ORBITAL_HUD -> 0.20f
+
+        NavChrome.M3_EXPRESSIVE -> 0.26f
+
+        NavChrome.TOP_PIVOT -> 0.28f
+
+        NavChrome.LEFT_RAIL -> 0.25f
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> 0.22f
+    }
+    val headingConeCrtAlpha = if (navChrome == NavChrome.PIP_BOY) 0.30f else headingConeAlpha
+    return RadarChromeProfile(
+        perimeterStyle = perimeterStyle,
+        soundRadarReticleStyle = soundRadarReticleStyle,
+        crosshairStyle = crosshairStyle,
+        ringStyle = ringStyle,
+        headingConeAlpha = headingConeAlpha,
+        headingConeCrtAlpha = headingConeCrtAlpha,
+    )
+}
+
+/** Resolves card shape for the given [LayoutPack] and [LayoutLook]. */
+fun resolveCardShape(layout: LayoutPack): Shape = when (layout.look.card) {
+    CardStyle.FLAT -> RectangleShape
+
+    CardStyle.CAP -> RoundedCornerShape(
+        topStart = 0.dp,
+        bottomStart = 0.dp,
+        topEnd = layout.cornerMedium,
+        bottomEnd = layout.cornerMedium,
+    )
+
+    CardStyle.CHAMFER -> CutCornerShape(layout.cornerMedium.coerceAtLeast(6.dp))
+
+    CardStyle.BOX, CardStyle.CRT -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+
+    CardStyle.RULE, CardStyle.QUIET -> RectangleShape
+
+    CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+
+    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED -> RoundedCornerShape(layout.cornerMedium)
+
+    CardStyle.TONAL -> RoundedCornerShape(layout.cornerMedium)
+}
+
+/** Resolves panel shape for floating [ThemedToolPanel] containers. */
+fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.card) {
+    CardStyle.FLAT -> RectangleShape
+
+    CardStyle.CAP -> LcarsChromeTokens.Default.panelShape
+
+    CardStyle.CHAMFER -> CutCornerShape(8.dp)
+
+    CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+
+    CardStyle.RULE, CardStyle.QUIET ->
+        if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+
+    CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerLarge)
+
+    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED -> RoundedCornerShape(layout.cornerLarge)
+
+    CardStyle.TONAL -> RoundedCornerShape(layout.cornerLarge)
+}
+
+/** Resolves pack-matched top sheet corner geometry for bottom sheets across all 21 packs. */
+fun resolveSheetTopShape(layout: LayoutPack): Shape = when (layout.look.card) {
+    CardStyle.FLAT -> RectangleShape
+
+    CardStyle.CAP -> LcarsChromeTokens.Default.sheetTopShape
+
+    CardStyle.CHAMFER -> CutCornerShape(
+        topStart = 8.dp,
+        topEnd = 8.dp,
+        bottomStart = 0.dp,
+        bottomEnd = 0.dp,
+    )
+
+    CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = layout.cornerMedium,
+            topEnd = layout.cornerMedium,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+    }
+
+    CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = layout.cornerMedium,
+            topEnd = layout.cornerMedium,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+    }
+
+    CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout)) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = layout.cornerLarge,
+            topEnd = layout.cornerLarge,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+    }
+
+    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (layout.isSharpCorners) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = layout.cornerLarge,
+            topEnd = layout.cornerLarge,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+    }
+}
+
+/** Resolves leading-edge sheet corner geometry (`topStart`/`bottomStart` shaped, trailing flat) for trailing side sheets. */
+fun resolveSheetLeadingEdgeShape(layout: LayoutPack): Shape = when (layout.look.card) {
+    CardStyle.FLAT -> RectangleShape
+
+    CardStyle.CAP -> LcarsChromeTokens.Default.sheetLeadingEdgeShape
+
+    CardStyle.CHAMFER -> CutCornerShape(
+        topStart = 8.dp,
+        topEnd = 0.dp,
+        bottomEnd = 0.dp,
+        bottomStart = 8.dp,
+    )
+
+    CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = layout.cornerMedium,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = layout.cornerMedium,
+        )
+    }
+
+    CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = layout.cornerMedium,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = layout.cornerMedium,
+        )
+    }
+
+    CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout)) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = layout.cornerLarge,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = layout.cornerLarge,
+        )
+    }
+
+    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (layout.isSharpCorners) {
+        RectangleShape
+    } else {
+        RoundedCornerShape(
+            topStart = layout.cornerLarge,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = layout.cornerLarge,
+        )
+    }
+}
+
+/** Canonical chamfered drag handle shape for `CardStyle.CHAMFER` bottom sheets. */
+val sheetChamferDragHandleShape: Shape = CutCornerShape(2.dp)
+
+/** Resolves input field shape modeled on `look.js` and the Stitch LCARS mockup. */
+fun resolveInputShape(layout: LayoutPack): Shape = when (layout.look.card) {
+    CardStyle.FLAT -> RectangleShape
+
+    CardStyle.CAP -> LcarsChromeTokens.Default.inputShape
+
+    CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+
+    CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
+    CardStyle.RULE, CardStyle.QUIET ->
+        if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
+    CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout)) RectangleShape else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
+
+    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
+        RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
+}
+
+/** Resolves semantic linear/stacked progress track shape purely from a [LayoutPack] and its [LayoutLook]. */
+fun resolveTrackShape(layout: LayoutPack): Shape = when (layout.look.card) {
+    CardStyle.FLAT -> RectangleShape
+
+    CardStyle.CAP, CardStyle.TONAL -> LookResolver.PILL_CORNER_SHAPE
+
+    CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+
+    CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
+    CardStyle.RULE, CardStyle.QUIET ->
+        if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
+    CardStyle.BEVEL -> when {
+        LookResolver.isSharpBevel(layout) -> RectangleShape
+        layout.cornerSmall >= 10.dp -> RoundedCornerShape(999.dp)
+        else -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(6.dp))
+    }
+
+    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED -> if (layout.cornerSmall >= 10.dp) {
+        RoundedCornerShape(999.dp)
+    } else {
+        RoundedCornerShape(layout.cornerSmall.coerceAtLeast(6.dp))
+    }
+}
+
+/**
+ * Resolves header foreground and opaque reference background from [LayoutLook.head] and [LayoutLook.card].
+ */
+fun resolveHeaderColors(
+    layout: LayoutPack,
+    accentColor: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+    highContrast: Boolean = false,
+): Pair<Color, Color> {
+    val look = layout.look
+    val chromeProfile = resolveChromeProfile(layout)
+    val textFloor = ColorContrast.textFloor(highContrast)
+    return when {
+        (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
+            look.head == HeadStyle.TITLEBAR -> {
+            val bg = accentColor.copy(alpha = 1f)
+            val preferred = when {
+                bg == colorScheme.primary -> colorScheme.onPrimary
+                bg == colorScheme.secondary -> colorScheme.onSecondary
+                bg == colorScheme.tertiary -> colorScheme.onTertiary
+                bg == colorScheme.error -> colorScheme.onError
+                extra != null && bg == extra.ok -> extra.onOk
+                extra != null && bg == extra.warn -> extra.onWarn
+                extra != null && bg == extra.info -> extra.onInfo
+                extra != null && bg == extra.badge -> extra.onBadge
+                else -> colorScheme.onPrimary
+            }
+            val fg = ColorContrast.bestOnColor(bg, preferred, colorScheme.onSurface, textFloor)
+            fg to bg
+        }
+
+        look.card == CardStyle.CHAMFER -> {
+            val bg = if (highContrast) {
+                colorScheme.surfaceContainerLow
+            } else {
+                ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
+            }
+            val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
+            fg to bg
+        }
+
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> {
+            val baseBg = if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainerHighest else colorScheme.background
+            val bg = ColorContrast.blend(baseBg, accentColor, 0.14f)
+            val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
+            fg to bg
+        }
+
+        chromeProfile == ChromeProfile.BRUTALIST -> {
+            val bg = colorScheme.surfaceContainer
+            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, textFloor)
+            fg to bg
+        }
+
+        look.head == HeadStyle.PIVOT -> {
+            val bg = if (look.card == CardStyle.FLAT) colorScheme.surface else colorScheme.surfaceContainerLow
+            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, textFloor)
+            fg to bg
+        }
+
+        look.head == HeadStyle.RULE -> {
+            val bg = colorScheme.surfaceContainer
+            val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
+            fg to bg
+        }
+
+        look.card in setOf(
+            CardStyle.SOFT,
+            CardStyle.BEVEL,
+            CardStyle.GLOSS,
+            CardStyle.FROSTED,
+            CardStyle.TONAL,
+        ) -> {
+            val bg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.08f)
+            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, textFloor)
+            fg to bg
+        }
+
+        else -> {
+            val bg = colorScheme.surfaceContainer
+            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, textFloor)
+            fg to bg
+        }
+    }
+}
+
+/** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
+fun resolveCardShadowElevation(layout: LayoutPack): Dp = if (layout.shadowPolicy == ShadowPolicy.NONE) {
+    0.dp
+} else {
+    when (layout.look.card) {
+        CardStyle.FROSTED -> 6.dp
+        CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
+        CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout)) 0.dp else 2.dp
+        CardStyle.CHAMFER -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
+        CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
+        else -> 0.dp
+    }
+}

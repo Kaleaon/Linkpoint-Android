@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.UiInteractionAudioScanner
+import app.linkpoint.viewer.isExplicitSlimExport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Test
+import java.io.File
 
 /**
  * Zero-raw static audit guardrail ensuring every interactive control in
@@ -29,6 +32,10 @@ class UiInteractionAudioAuditTest {
 
     @Test
     fun zeroRawInteractiveControlsInWearUiScreens() {
+        Assume.assumeTrue(
+            "Full repository checkout required for optional :wear UI audio audit",
+            !isExplicitSlimExport(File(".")),
+        )
         val wearUiRoot = UiInteractionAudioScanner.resolveWearUiRoot()
         val violations = UiInteractionAudioScanner.scanWearDirectory(wearUiRoot)
 
@@ -532,6 +539,9 @@ class UiInteractionAudioAuditTest {
                 "components/LinkpointUiAudio.kt",
                 "components/AccessibleControls.kt",
                 "components/ThemedControls.kt",
+                "components/ThemedSelectionControls.kt",
+                "components/ThemedSurfacesAndCards.kt",
+                "components/ThemedDialogsAndMenus.kt",
                 "components/ThemedDialog.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/AccessibleModalOverlayHost.kt",

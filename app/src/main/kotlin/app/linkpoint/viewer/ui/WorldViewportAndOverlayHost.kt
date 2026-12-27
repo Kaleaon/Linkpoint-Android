@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
@@ -280,6 +281,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     fontScale: Float,
     largeTypeEnabled: Boolean,
     densityTokens: ResolvedDensityTokens,
+    topStripHeightDp: Dp = 0.dp,
 ): Pair<DesktopCameraHudPlacement?, List<HudRect>> {
     if (!isDesktopViewport || zenMode || imeVisible) {
         return null to emptyList()
@@ -394,6 +396,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         fontScale = fontScale,
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = densityTokens,
+        topStripHeightDp = topStripHeightDp,
     )
     val minimapBounds = if (
         !showArPassthroughHud &&
@@ -470,4 +473,113 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         hasDesktopTaskbar = hasDesktopTaskbar,
     )
     return placement to obstacles
+}
+
+/**
+ * Resolves `(hudBottomClearance, stackedHudBottomClearance, voiceCaptionsBottomLayout)` for [WorldScreenState].
+ * Side clusters may sit inline with the bottom chat bar on short landscape viewports when
+ * horizontal gutters fit (including the 220dp minimum center lane when voice captions are visible);
+ * centered bottom bands always use `stackedHudBottomClearance`.
+ */
+internal fun WorldScreenState.resolveWorldHudBottomClearances(
+    maxWidth: Dp,
+    maxHeight: Dp,
+    isNarrowActionStack: Boolean,
+    isTabletViewport: Boolean,
+    joystickDiameter: Dp,
+    bottomSlots: WorldHudBottomSlots,
+    chatBarVisible: Boolean,
+    showChatBarContent: Boolean,
+    voiceCaptionsVisible: Boolean,
+    isCompactChatBar: Boolean,
+    chatBarMaxWidth: Dp,
+    chatBarMinHeight: Dp,
+    extraHudPadH: Dp,
+    extraHudPadBottom: Dp,
+    trailingDrawerClearance: Dp,
+    horizontalEdgePaddingDp: Dp = 8.dp + extraHudPadH,
+    compactSpacing: Dp = 4.dp,
+    microSpacing: Dp = 2.dp,
+): Triple<Dp, Dp, VoiceCaptionsBottomLayout> {
+    val effectiveLiveCaptionHeightPx = computeEffectiveLiveCaptionBottomClearancePx(
+        captionHeightPx = liveCaptionHeightPxState.intValue,
+        offsetYPx = liveCaptionOffsetPxState.intValue,
+    )
+    val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
+    val persistentBottomChromeVisible = effectiveLiveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
+    val measuredBottomHudHeight = computeMeasuredBottomHudHeight(
+        liveCaptionHeightDp = with(density) { effectiveLiveCaptionHeightPx.toDp() },
+        chatInputBarHeightDp = with(density) { chatInputBarHeightPx.toDp() },
+        extraBottomPadding = extraHudPadBottom,
+    )
+    val stackedHudBottomClearance = computeHudBottomClearance(
+        measuredBottomHudHeight = measuredBottomHudHeight,
+        bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
+        extraBottomPadding = extraHudPadBottom,
+        minBottomBarHeight = maxOf(HUD_MIN_BOTTOM_BAR_HEIGHT, chatBarMinHeight + 14.dp),
+    )
+    val (fallbackPadWidth, _) = computeMovementPadFallbackSizeDp(
+        isNarrowToolbar = isNarrowActionStack,
+        useDpad = movementControlStyle == MovementControlStyle.DPAD,
+        autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+        movementPadRevealed = movementPadRevealed,
+        joystickDiameterDp = joystickDiameter,
+        isTabletViewport = isTabletViewport,
+        movementPadScale = hudOverlayLayout.movementPadScale,
+    )
+    val fallbackActionWidth = computeActionClusterFallbackWidthDp(
+        compactActionRows = isNarrowActionStack,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = displayedHud != null && rlvaCanShowHud,
+        hudAdjustActive = hudEditLayoutMode,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
+    )
+    val effectivePadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackPadWidth
+    val effectiveActionWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionWidth
+    val leftClusterWidth = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectivePadWidth else effectiveActionWidth
+    val rightClusterWidth = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectiveActionWidth else effectivePadWidth
+    val startEdgePad = 12.dp + extraHudPadH
+    val endEdgePad = maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+    val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(
+        viewportWidthDp = maxWidth,
+        viewportHeightDp = maxHeight,
+        chatBarVisible = chatBarVisible,
+        chatBarWidthDp = chatBarMaxWidth,
+        leftClusterWidthDp = leftClusterWidth,
+        rightClusterWidthDp = rightClusterWidth,
+        startEdgePaddingDp = startEdgePad,
+        endEdgePaddingDp = endEdgePad,
+        minCenterLaneWidthDp = if (voiceCaptionsVisible) VOICE_CAPTIONS_INLINE_MIN_WIDTH else 0.dp,
+    )
+    val voiceCaptionsBottomLayout = computeVoiceCaptionsBottomLayout(
+        viewportWidthDp = maxWidth,
+        showChatBarContent = showChatBarContent,
+        measuredChatChromeHeightDp = with(density) { chatInputBarHeightPx.toDp() },
+        chatBarMinHeight = chatBarMinHeight,
+        voiceCaptionsScale = hudOverlayLayout.voiceCaptionsScale,
+        inlineBottomRow = inlineBottomRow,
+        leftClusterWidthDp = leftClusterWidth,
+        rightClusterWidthDp = rightClusterWidth,
+        startEdgePaddingDp = startEdgePad,
+        endEdgePaddingDp = endEdgePad,
+        horizontalEdgePaddingDp = horizontalEdgePaddingDp,
+        extraHudPadBottom = extraHudPadBottom,
+        estimateTwoRowCompactChatBar = shouldEstimateTwoRowCompactChatBar(
+            viewportWidthDp = maxWidth,
+            chatBarMaxWidth = chatBarMaxWidth,
+            chatBarMinHeight = chatBarMinHeight,
+            isCompactChatBar = isCompactChatBar,
+            horizontalEdgePaddingDp = horizontalEdgePaddingDp,
+            microSpacing = microSpacing,
+        ),
+        compactSpacing = compactSpacing,
+    )
+    val hudBottomClearance = if (inlineBottomRow) {
+        HUD_HIDDEN_BOTTOM_CLEARANCE + extraHudPadBottom
+    } else {
+        stackedHudBottomClearance
+    }
+    return Triple(hudBottomClearance, stackedHudBottomClearance, voiceCaptionsBottomLayout)
 }

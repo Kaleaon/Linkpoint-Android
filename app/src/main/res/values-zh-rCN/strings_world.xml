@@ -477,8 +477,13 @@
     <string name="hud_layout_edit_2d_banner_title">编辑 2D HUD 布局</string>
     <string name="hud_layout_edit_2d_button">编辑 2D HUD 布局</string>
     <string name="hud_layout_edit_2d_handle_cd">%1$s 拖动手柄，位于网格第 %2$d 列、第 %3$d 行</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">无法将 %1$s 再向下移动</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">无法将 %1$s 再向左移动</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">无法将 %1$s 再向右移动</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">无法将 %1$s 再向上移动</string>
     <string name="hud_layout_edit_2d_nudge_down">将 %1$s 向下移动一格网格</string>
     <string name="hud_layout_edit_2d_nudge_left">将 %1$s 向左移动一格网格</string>
+    <string name="hud_layout_edit_2d_nudge_moved">已将 %1$s 移至网格第 %2$d 列、第 %3$d 行</string>
     <string name="hud_layout_edit_2d_nudge_right">将 %1$s 向右移动一格网格</string>
     <string name="hud_layout_edit_2d_nudge_up">将 %1$s 向上移动一格网格</string>
     <string name="hud_layout_edit_2d_reset_button">重置%1$s位置</string>
@@ -486,6 +491,7 @@
     <string name="hud_layout_edit_2d_reset_undo">已将%1$s 2D HUD 位置重置为默认值</string>
     <string name="hud_layout_global_scale_label">全局 HUD 缩放</string>
     <string name="hud_layout_global_scale_summary">应用于所有已穿戴的 HUD 叠加层，并与单个 HUD 的双指缩放叠加生效。</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">单手模式开启时，已保存的竖屏自定义位置将暂时停用，关闭后自动恢复。</string>
     <string name="hud_layout_one_handed_label">单手拇指弧</string>
     <string name="hud_layout_one_handed_left">左手拇指</string>
     <string name="hud_layout_one_handed_off">关闭</string>
@@ -957,6 +963,50 @@
     <string name="teleport_screen_unpin_landmark_cd">从收藏取消固定 %1$s</string>
     <string name="teleport_transfer_failed">无法完成传送</string>
     <string name="teleport_within_region">正在 %1$s 内传送</string>
+    <string name="texture_console_action_copied">已复制</string>
+    <string name="texture_console_action_copy">复制</string>
+    <string name="texture_console_action_copy_cd">复制纹理 UUID %1$s</string>
+    <string name="texture_console_action_evict">驱逐</string>
+    <string name="texture_console_action_evict_cd">驱逐并重新加载纹理 %1$s</string>
+    <string name="texture_console_cache_summary">内存 %1$s · 磁盘 %2$s · 流式：%3$s 排队 · %4$s 活跃</string>
+    <string name="texture_console_clear_search_cd">清除 UUID 搜索</string>
+    <string name="texture_console_clipboard_label">纹理 UUID</string>
+    <string name="texture_console_empty_filtered">没有纹理匹配当前筛选条件或 UUID 前缀。</string>
+    <string name="texture_console_empty_none">尚未捕获到常驻或流式传输中的纹理。</string>
+    <string name="texture_console_filter_all">全部</string>
+    <string name="texture_console_filter_failed">失败</string>
+    <string name="texture_console_filter_full">完整</string>
+    <string name="texture_console_filter_preview">预览</string>
+    <string name="texture_console_filter_streaming">流式加载中</string>
+    <string name="texture_console_freeze">冻结</string>
+    <string name="texture_console_freeze_cd">冻结纹理控制台更新</string>
+    <string name="texture_console_open_btn">打开纹理控制台</string>
+    <string name="texture_console_open_cd">打开实时纹理控制台</string>
+    <string name="texture_console_priority_avatar">化身</string>
+    <string name="texture_console_priority_distant">远景</string>
+    <string name="texture_console_priority_near">近景</string>
+    <string name="texture_console_priority_preview">预览</string>
+    <string name="texture_console_priority_self_avatar">自身化身</string>
+    <string name="texture_console_priority_unknown">常驻</string>
+    <string name="texture_console_resume">继续</string>
+    <string name="texture_console_resume_cd">恢复纹理控制台实时更新</string>
+    <string name="texture_console_search_placeholder">搜索 UUID…</string>
+    <string name="texture_console_sort_dimension">尺寸</string>
+    <string name="texture_console_sort_distance">距离</string>
+    <string name="texture_console_sort_label">排序：%1$s</string>
+    <string name="texture_console_sort_menu_cd">按 %1$s 排序纹理</string>
+    <string name="texture_console_sort_priority">优先级</string>
+    <string name="texture_console_sort_state">状态</string>
+    <string name="texture_console_sort_vram">显存</string>
+    <string name="texture_console_state_failed">失败</string>
+    <string name="texture_console_state_full">完整</string>
+    <string name="texture_console_state_preview">预览</string>
+    <string name="texture_console_state_queued">排队中</string>
+    <string name="texture_console_state_stream">流式</string>
+    <string name="texture_console_subtitle_format">%1$s 项常驻 · %2$s 项排队</string>
+    <string name="texture_console_title">纹理控制台</string>
+    <string name="texture_console_truncated_notice">显示前 %1$d 项纹理（共 %2$d 项）</string>
+    <string name="texture_console_vram_summary">显存 %1$s / %2$s MB (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="other">已接受来自 %1$s 的 %2$d 个项目；送达尚未确认，请检查库存。</item>
     </plurals>
@@ -1583,10 +1633,15 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">估算土地影响（参考）：~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">仅供参考估算；联机后以模拟器 GetObjectCost 为准。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考权重 — 下载：%1$s · 物理：%2$s · 服务器：%3$s</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">与匹配的本地建筑同步</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">将此导入文件绑定到此区域的现有建筑“%1$s”，而不是创建新副本。</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">图元容量不足：方案需要 %1$d 个，地块剩余 %2$d 个。</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">此地块不允许你在此创建对象。</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">生成工作室方案前请先重新连接到区域。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">此工作室方案不包含可生成的图元。</string>
+    <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
+        <item quantity="other">继续前请确认更新世界中的 %1$d 个现有图元。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">链接组跨度（%1$.1f 米）超过允许上限（%2$.0f 米）。</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">链接组图元数量（%1$d）超过允许上限（%2$d）。</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">正在等待你在区域中的位置信息，然后才能生成对象。</string>
@@ -1641,6 +1696,8 @@
     <plurals name="world_build_rez_studio_plan_completed_untracked">
         <item quantity="other">已从同步清单中取消跟踪 %1$d 个已移除的图元。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle">批准原地更新现有对象</string>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">开始前请确认修改此地块上的现有实时图元。</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">覆盖远程更改</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">跳过冲突</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1652,6 +1709,7 @@
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
     <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
+    <string name="world_build_rez_studio_plan_external_import_isolated_notice">导入的 .pfs 文件默认创建新副本，以免覆盖现有的实时建筑。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">查看器会话阻止了生成图元“%1$s”。</string>
     <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
         <item quantity="other">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</item>
@@ -1686,6 +1744,7 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">无效的 .pfs 工作室方案 JSON。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">本地纹理条目缺少有效的 localTextureId UUID。</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">工作室方案包含 %1$d 个图元，超出了允许的最大上限（%2$d 个图元）。</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">根图元索引 %1$d 超出了 %2$d 个图元的范围。</item>
     </plurals>
@@ -1721,12 +1780,17 @@
         <item quantity="other">自上次同步以来，已从此计划中移除 %1$d 个图元。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
+    <string name="world_build_rez_studio_plan_section_external_import">导入的项目标识</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>
     <string name="world_build_rez_studio_plan_section_preflight">地块预检</string>
     <string name="world_build_rez_studio_plan_section_removed_prims">已移除的图元</string>
     <string name="world_build_rez_studio_plan_section_textures">本地纹理</string>
+    <string name="world_build_rez_studio_plan_section_update_in_place">实时对象更新</string>
     <string name="world_build_rez_studio_plan_subtitle">将本地 .pfs 方案直接流式生成到此地块</string>
     <string name="world_build_rez_studio_plan_title">在此生成工作室方案</string>
+    <plurals name="world_build_rez_studio_plan_update_in_place_count">
+        <item quantity="other">世界中的 %1$d 个现有图元将被原地更新。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">上传引用的本地纹理</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">生成前将本地纹理提升为网格资产；否则将剥离合成的本地 UUID。</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
@@ -1841,6 +1905,7 @@
     <string name="world_build_studio_custom_uuid">自定义 UUID</string>
     <string name="world_build_studio_delink">脱钩</string>
     <string name="world_build_studio_description">说明</string>
+    <string name="world_build_studio_discard_body">您有未保存的对象更改。是否放弃更改并关闭工作室？</string>
     <string name="world_build_studio_edit">编辑</string>
     <string name="world_build_studio_edit_linked">编辑链接部件</string>
     <string name="world_build_studio_edit_permissions">编辑权限</string>
@@ -2644,6 +2709,7 @@
     <string name="world_eep_editor_confirm_region_body">覆盖“%1$s”地区的 EEP 环境 ? 这个地区的所有居民都会立即看到这个变化 。</string>
     <string name="world_eep_editor_confirm_region_title">申请到地区?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 环境</string>
+    <string name="world_eep_editor_discard_body">您有未保存的环境更改。是否放弃更改并关闭工作室？</string>
     <string name="world_eep_editor_eep_environment_studio">EEP 环境工作室</string>
     <string name="world_eep_editor_fixed_sky_water">固定天+水</string>
     <string name="world_eep_editor_peek_collapse">折叠 EEP 编辑器以检查 三维场景</string>
@@ -2856,8 +2922,10 @@
     <string name="world_gestures_soundboard_color_primary">主色</string>
     <string name="world_gestures_soundboard_color_secondary">次色</string>
     <string name="world_gestures_soundboard_color_tertiary">强调色</string>
+    <string name="world_gestures_soundboard_customize_tile_cd">自定义 %1$s</string>
     <string name="world_gestures_soundboard_customize_title">自定义磁贴</string>
     <string name="world_gestures_soundboard_empty">此视图中暂无已启用的手势。请在列表模式中启用手势，或长按磁贴收藏。</string>
+    <string name="world_gestures_soundboard_favorite_state">已固定到收藏夹</string>
     <string name="world_gestures_soundboard_favorites">收藏</string>
     <string name="world_gestures_soundboard_icon_bolt">闪电</string>
     <string name="world_gestures_soundboard_icon_chat">聊天</string>
@@ -3940,6 +4008,8 @@
     <string name="world_perf_overlay_network_sim">模拟器: %1$s FPS · TD %2$s · 物理 %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">耗时: 帧 %1$s · 网络 %2$s · 物理 %3$s · 脚本 %4$s · 代理 %5$s · 图像 %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · 丢包 %3$s · R:%4$s L:%5$s</string>
+    <string name="world_perf_overlay_open_texture_console">纹理控制台</string>
+    <string name="world_perf_overlay_open_texture_console_cd">打开实时纹理控制台</string>
     <string name="world_perf_overlay_section_asset_pipeline">资源管线</string>
     <string name="world_perf_overlay_section_collapsed">已折叠</string>
     <string name="world_perf_overlay_section_expanded">已展开</string>
@@ -4202,6 +4272,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">身体</string>
     <string name="world_poser_capture_mode_face">面部</string>
+    <string name="world_poser_capture_model_missing">缺少姿态模型（pose_landmarker.task）。请先在本地下载或配置该模型以启用身体姿态捕捉；手动骨骼摆姿仍可正常使用。</string>
     <string name="world_poser_capture_no_face">未检测到面部表情。请改善光线并正对摄像头。</string>
     <string name="world_poser_capture_no_pose">未检测到清晰的人体姿势。请尝试更好的光线或更完整的拍摄视角。</string>
     <string name="world_poser_capture_paused_low_memory">设备内存不足，已暂停实时相机捕捉。</string>
@@ -4359,6 +4430,10 @@
     <string name="world_quick_prefs_audio_section">音频与提示音</string>
     <string name="world_quick_prefs_audio_ui_chimes">界面提示音</string>
     <string name="world_quick_prefs_audio_world">世界</string>
+    <string name="world_quick_prefs_avatar_group_titles">群组头衔</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">短暂显示</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">关闭</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">开启</string>
     <string name="world_quick_prefs_avatar_nameplates">化身名牌</string>
     <string name="world_quick_prefs_ban_lines_collision">碰撞时</string>
     <string name="world_quick_prefs_ban_lines_hide">隐藏</string>
@@ -4647,6 +4722,7 @@
     <string name="world_sound_radar_open_mixer">打开混音器</string>
     <string name="world_sound_radar_popover_close_cd">关闭快速声音控制</string>
     <string name="world_sound_radar_popover_hint">仅限当前会话音频 · 点按外部关闭</string>
+    <string name="world_sound_radar_unknown_speaker">虚拟化身 %1$s</string>
     <string name="world_sound_recent_tracks_clear">清空历史</string>
     <string name="world_sound_recent_tracks_clear_message">这将清除此设备上保存的所有歌曲历史记录。</string>
     <string name="world_sound_recent_tracks_clear_title">清空最近曲目？</string>
@@ -4712,6 +4788,8 @@
     <string name="world_stats_simple_fps_summary">%1$s（%2$d 帧/秒）%3$s</string>
     <string name="world_stats_simple_loading">正在加载场景详情…</string>
     <string name="world_stats_simple_shadows_suffix">" · 阴影已开"</string>
+    <string name="world_studio_discard_edits_title">放弃未保存的编辑？</string>
+    <string name="world_studio_unsaved_edits">未保存的编辑</string>
     <string name="world_target_picker_close_cd">关闭目标选择器</string>
     <string name="world_target_picker_empty_all">%1$s 内没有附近的化身或物体。</string>
     <string name="world_target_picker_empty_avatars">%1$s 内没有附近的化身。</string>

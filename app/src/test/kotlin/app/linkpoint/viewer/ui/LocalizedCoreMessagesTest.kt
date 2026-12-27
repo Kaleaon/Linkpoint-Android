@@ -217,6 +217,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.NotConnected)
             add(SessionNoticeReason.RlvaEnvironmentRestricted)
             add(SessionNoticeReason.RlvaPublicChatRestricted)
+            add(SessionNoticeReason.RlvaImRestricted)
             add(SessionNoticeReason.RlvaTeleportLocationRestricted)
             add(SessionNoticeReason.RlvaTeleportHomeRestricted)
             add(SessionNoticeReason.RlvaTeleportLandmarkRestricted)
@@ -230,6 +231,8 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RlvaOutfitRestricted)
             add(SessionNoticeReason.RlvaShapeRestricted)
             add(SessionNoticeReason.RlvaTouchDistanceExceeded(1.5f))
+            add(SessionNoticeReason.RlvaTouchRestricted)
+            add(SessionNoticeReason.RlvaEditRestricted)
             add(SessionNoticeReason.RlvaSitDistanceExceeded(2.0f))
             add(SessionNoticeReason.RlvaRemoveWearableRestricted(WearableType.SHIRT))
             add(SessionNoticeReason.RlvaReorderWearableRestricted(WearableType.JACKET))
@@ -803,6 +806,7 @@ class LocalizedCoreMessagesTest {
             StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 4, primCount = 1),
             StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 4, primCount = 3),
             StudioPlanParseFailure.InvalidLocalTextureId,
+            StudioPlanParseFailure.PrimLimitExceeded(primCount = 300, maxPrims = 256),
         )
         for (failure in parseFailures) {
             val en = StudioPlanParseException(failure).formatLocalized(context)

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,9 +51,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -449,7 +448,7 @@ internal fun PhototoolsEepActionsSection(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.phototools_action_my_environments),
             icon = LinkpointIcons.World.EnvironmentSun,
             selected = hasActiveInventoryPreset,
@@ -459,7 +458,7 @@ internal fun PhototoolsEepActionsSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_my_environments"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(
                 if (envLockedByRlva) {
                     R.string.phototools_action_locked_rlva
@@ -474,7 +473,7 @@ internal fun PhototoolsEepActionsSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_open_eep_studio"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(
                 if (matchingLighting) {
                     R.string.world_eep_match_analyzing
@@ -482,10 +481,10 @@ internal fun PhototoolsEepActionsSection(
                     R.string.world_eep_match_from_photo
                 },
             ),
-            icon = Icons.Filled.PhotoLibrary,
+            icon = LinkpointIcons.Media.PhotoLibrary,
             enabled = !envLockedByRlva && !matchingLighting,
             onClick = {
-                if (envLockedByRlva || matchingLighting) return@ThemedHudChip
+                if (envLockedByRlva || matchingLighting) return@ThemedChip
                 matchError = null
                 val _ = photoMatcherLauncher.safeLaunch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -497,12 +496,12 @@ internal fun PhototoolsEepActionsSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_match_photo"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_from_camera),
             icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !envLockedByRlva && !matchingLighting,
             onClick = {
-                if (envLockedByRlva || matchingLighting) return@ThemedHudChip
+                if (envLockedByRlva || matchingLighting) return@ThemedChip
                 matchError = null
                 if (!hasCameraHardware(ctx)) {
                     matchError = ctx.getString(R.string.upload_camera_unavailable)
@@ -544,7 +543,7 @@ internal fun PhototoolsEepActionsSection(
         )
     }
     if (hasMatchedSky && !envLockedByRlva) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_finetune_eep_studio),
             icon = LinkpointIcons.System.Sliders,
             active = true,

@@ -333,6 +333,12 @@ fun resolveNearbyChatToastBorder(
             width = look.controlBorderWidth,
         )
 
+    NearbyChatToastBorderPolicy.WIREFRAME_HUD ->
+        look.borderStroke(
+            color = look.controlBorder.copy(alpha = look.hudOverlayBorderAlpha),
+            width = look.hudOverlayBorderWidth,
+        )
+
     NearbyChatToastBorderPolicy.CYBERPUNK_CONTRAST_CLAMPED -> {
         val backgrounds = if (surfaceBackground.alpha >= 1f) {
             listOf(surfaceBackground.copy(alpha = 1f))

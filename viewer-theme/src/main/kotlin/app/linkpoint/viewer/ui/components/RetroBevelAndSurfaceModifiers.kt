@@ -46,6 +46,7 @@ import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -983,25 +984,29 @@ class ThemedLiquidGlassNode(
             bottomLeftRadiusPx = bottomLeftRadiusPx,
         )
 
-        if (!glassEnabled) {
+        val look = currentValueOf(LocalLinkpointLook)
+        val highContrast = currentValueOf(LocalHighContrastEnabled) || look.highContrast
+        if (!glassEnabled || highContrast) {
+            val fallbackWidth = if (highContrast) rimWidth.coerceAtLeast(look.controlBorderWidth.coerceAtLeast(2.dp)) else rimWidth
+            val fallbackRimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = fallbackWidth.toPx()) else null
             val opaqueBorderColor = drawCache.resolvedBorderColor(
                 explicitBorderColor = borderColor,
                 outlineVariant = cs.outlineVariant,
                 surfaceContainerHigh = opaqueSurfaceColor,
+                minChromeContrast = maxOf(look.chromeFloor, ColorContrast.chromeFloor(highContrast)),
             )
             drawOpaqueGlassFallback(
                 fillColor = opaqueSurfaceColor,
                 topCorner = topCorner,
                 asymmetricPath = asymmetricPath,
                 borderColor = opaqueBorderColor,
-                rimStroke = rimStroke,
+                rimStroke = fallbackRimStroke,
             )
             drawContent()
             return
         }
 
         val lp = currentValueOf(LocalLinkpoint)
-        val look = currentValueOf(LocalLinkpointLook)
         val highlight = lp.specularHighlight
         val isLight = isLightOverride ?: lp.isLight
         val tint = drawCache.resolvedLiquidGlassTint(
@@ -1014,6 +1019,7 @@ class ThemedLiquidGlassNode(
             highlight = highlight,
             isLight = isLight,
             refractionStrength = refractionStrength,
+            minTextContrast = look.textFloor,
         )
         val resolvedBorderColor = drawCache.resolvedLiquidGlassBorderColor(
             explicitBorderColor = borderColor,
@@ -1023,6 +1029,7 @@ class ThemedLiquidGlassNode(
             highlight = highlight,
             isLight = isLight,
             refractionStrength = refractionStrength,
+            minChromeContrast = look.chromeFloor,
         )
 
         val (agslShader, shaderBrush) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1143,6 +1150,8 @@ fun resolveFrostedSurfaceTreatment(
     overlayBlendMode: String? = null,
     alpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
     refractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+    minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
 ): FrostedSurfaceTreatmentSpec {
     val opaqueContainer = resolvedContainer.copy(alpha = 1f)
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent) {
@@ -1163,6 +1172,7 @@ fun resolveFrostedSurfaceTreatment(
         highlight = highlight,
         isLight = isLightBackdrop,
         refractionStrength = refractionStrength,
+        minTextContrast = minTextContrast,
     )
     val envelope = listOf(opaqueContainer) + ColorContrast.liquidGlassCompositeEnvelope(
         tint = calibratedTint,
@@ -1178,42 +1188,42 @@ fun resolveFrostedSurfaceTreatment(
         rimBorderColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = frostedRimBorderColor,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = minChromeContrast,
         ),
         contentColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawContentColor,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = minTextContrast,
         ),
         onSurface = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurface,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = minTextContrast,
         ),
         onSurfaceVariant = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurfaceVariant,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = minTextContrast,
         ),
         primary = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.primary,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = minTextContrast,
         ),
         secondary = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.secondary,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = minTextContrast,
         ),
         tertiary = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.tertiary,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = minTextContrast,
         ),
         error = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.error,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = minTextContrast,
         ),
     )
 }
@@ -1239,6 +1249,8 @@ fun Modifier.themedSurfaceTreatment(
     doubleBevel: Boolean = bevelThickness >= 2.dp,
     bevelRaised: Boolean = true,
     enabled: Boolean = true,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+    minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
 ): Modifier {
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent) {
         isLight
@@ -1324,6 +1336,8 @@ fun Modifier.themedSurfaceTreatment(
                 overlayColor = overlayColor,
                 overlayOpacity = overlayOpacity,
                 overlayBlendMode = overlayBlendMode,
+                minTextContrast = minTextContrast,
+                minChromeContrast = minChromeContrast,
             )
             liquidGlassSurface(
                 tint = frostedSpec.tint,

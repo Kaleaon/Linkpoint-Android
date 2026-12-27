@@ -25,7 +25,10 @@ internal class WorldRendererDiagnosticsDelegate(
             if (destroyed) {
                 return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
             }
-            val gpuMem = computeGpuMemoryBreakdown(app.linkpoint.viewer.world.shared.GpuMemoryBreakdown())
+            val gpuMem = computeGpuMemoryBreakdown(
+                out = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown(),
+                includeShadowAndPassBuffers = false,
+            )
             return app.linkpoint.viewer.RendererMemoryResidency(
                 gpuTextureBytes = gpuMem.textureBytes,
                 gpuGeometryBytes = gpuMem.geometryBytes,
@@ -165,6 +168,7 @@ internal class WorldRendererDiagnosticsDelegate(
                         projectorShadowAvatarMoved = false
                         projectorShadowPass.releaseTargets()
                     },
+                    unbindAndReleaseProjectorGoboAtlas = { unbindAndReleaseProjectorGoboAtlas() },
                     unbindAndReleaseRefraction = ::releaseRefractionTargets,
                     unbindAndReleaseSceneDepth = ::releaseSceneDepthTarget,
                     unbindPlanarMirror = {
@@ -612,7 +616,7 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun collectActiveGpuFaces(): Set<GpuFace> {
+    internal fun collectActiveGpuFaces(): Set<GpuFace> {
         with(host) {
             val active: MutableSet<GpuFace> = Collections.newSetFromMap(IdentityHashMap())
             for (d in drawn.values) {
@@ -628,7 +632,7 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun collectActiveMorphTargetBuffers(): Set<MorphTargetBuffer> {
+    internal fun collectActiveMorphTargetBuffers(): Set<MorphTargetBuffer> {
         with(host) {
             val active: MutableSet<MorphTargetBuffer> = Collections.newSetFromMap(IdentityHashMap())
             for (d in drawn.values) {

@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -67,24 +68,27 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.PanelChromeHeader
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -100,8 +104,11 @@ import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -437,7 +444,8 @@ fun AppearanceBottomSheet(
     }
 
     val subtitlePaletteName = savedCustomTheme?.name ?: activePalette.name
-    val sheetTitle = SettingsThemeStyle.formatTitle(stringResource(R.string.theme_studio_sheet_title), activeLayout)
+    val sheetTitleRaw = stringResource(R.string.theme_studio_sheet_title)
+    val sheetTitle = SettingsThemeStyle.formatTitle(sheetTitleRaw, activeLayout)
     val resolvedErrorMessage = errorMessage ?: validationErrors
         .takeIf { it.isNotEmpty() }
         ?.map { it.formatLocalized() }
@@ -451,10 +459,21 @@ fun AppearanceBottomSheet(
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
+        delegateHeaderFocus = true,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
+        val headerFocusRequester = LocalPanelHeaderFocusRequester.current
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
+        val chromeStyle = panelChromeStyle(
+            pack = activeLayout,
+            accentColor = MaterialTheme.colorScheme.primary,
+            colorScheme = MaterialTheme.colorScheme,
+            typography = MaterialTheme.typography,
+            extra = LocalLinkpoint.current,
+            resolvedLook = LocalLinkpointLook.current,
+            glassEnabled = LocalGlassEffectsEnabled.current,
+        )
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
@@ -465,129 +484,60 @@ fun AppearanceBottomSheet(
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
                 val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.35f))
-                        .padding(horizontal = sheetPad, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LinkpointCrystal(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("appearance_sheet_crystal"),
-                        animated = true,
-                        contentDescription = null,
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = sheetTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = "${activeLayout.name} · $subtitlePaletteName",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = {
-                            if (!latestIsDirty) {
-                                emitModalCloseAudio?.invoke()
-                            }
-                            requestDismiss()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("appearance_sheet_close"),
-                        playInteractionSound = false,
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
-                        )
-                    }
-                }
-                val isCompactStudioViewport = rememberIsCompactViewport()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = sheetPad)
-                        .selectableGroup(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (tab in ThemeStudioTab.entries) {
-                        val selected = activeTab == tab
-                        val tabColor = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                PanelChromeHeader(
+                    title = sheetTitleRaw,
+                    style = chromeStyle,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    titleModifier = if (headerFocusRequester != null) {
+                        Modifier.linkpointFocusableHeader(headerFocusRequester)
+                    } else {
+                        Modifier
+                    },
+                    hasFocusableHeaderPadding = headerFocusRequester != null,
+                    subtitle = "${activeLayout.name} · $subtitlePaletteName",
+                    onClose = {
+                        if (!latestIsDirty) {
+                            emitModalCloseAudio?.invoke()
                         }
-                        val density = LocalDensity.current
-                        val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-                        val compactTabLayout = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 360.dp
-                        Column(
+                        requestDismiss()
+                    },
+                    closeTestTag = "appearance_sheet_close",
+                    closeContentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
+                    playCloseSound = false,
+                    leadingHeaderContent = {
+                        LinkpointCrystal(
                             modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioSelectable(
-                                    selected = selected,
-                                    role = Role.Tab,
-                                    sound = UiInteractionSound.TAB_SWITCH,
-                                    onClick = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        activeTab = tab
-                                    },
-                                )
-                                .testTag(tab.tag),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    vertical = 8.dp,
-                                    horizontal = if (compactTabLayout) 2.dp else 4.dp,
-                                ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(
-                                    if (compactTabLayout) 2.dp else LocalLinkpointLook.current.densityTokens.compactSpacing,
-                                ),
-                            ) {
-                                if (!compactTabLayout && !isCompactStudioViewport) {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = null,
-                                        tint = tabColor,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(tab.labelRes),
-                                    style = if (compactTabLayout) {
-                                        MaterialTheme.typography.labelSmall
-                                    } else {
-                                        MaterialTheme.typography.labelLarge
-                                    },
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = tabColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.dp)
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    ),
-                            )
-                        }
-                    }
-                }
+                                .size(40.dp)
+                                .testTag("appearance_sheet_crystal"),
+                            animated = true,
+                            contentDescription = null,
+                        )
+                    },
+                )
+                val isCompactStudioViewport = rememberIsCompactViewport()
+                val density = LocalDensity.current
+                val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+                val compactTabLayout = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 360.dp
+                ThemedSegmentedSelector(
+                    options = ThemeStudioTab.entries.map { tab ->
+                        ThemedSegmentedOption(
+                            value = tab,
+                            label = stringResource(tab.labelRes),
+                            icon = if (!compactTabLayout && !isCompactStudioViewport) tab.icon else null,
+                            testTag = tab.tag,
+                        )
+                    },
+                    selectedValue = activeTab,
+                    onSelect = { tab ->
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        activeTab = tab
+                    },
+                    modifier = Modifier.padding(horizontal = sheetPad),
+                    role = Role.Tab,
+                    fillMaxWidth = true,
+                    compact = true,
+                    hapticEffect = null,
+                )
                 ThemedHorizontalDivider()
 
                 when (activeTab) {
@@ -992,6 +942,9 @@ internal fun AppearanceStudioLauncherCard(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
+    val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
@@ -1004,7 +957,7 @@ internal fun AppearanceStudioLauncherCard(
         stringResource(
             when {
                 crtPausedByPowerPolicy -> R.string.settings_appearance_badge_crt_paused
-                crtEffectsEnabled -> R.string.settings_appearance_badge_crt_on
+                effectiveCrtEnabled -> R.string.settings_appearance_badge_crt_on
                 else -> R.string.settings_appearance_badge_crt_off
             },
         )
@@ -1060,7 +1013,7 @@ internal fun AppearanceStudioLauncherCard(
                             text = crtLabel,
                             accent = when {
                                 crtPausedByPowerPolicy -> lp.warn
-                                crtEffectsEnabled -> lp.ok
+                                effectiveCrtEnabled -> lp.ok
                                 else -> cs.onSurfaceVariant
                             },
                             modifier = Modifier.testTag("settings_appearance_crt_badge"),
@@ -1088,10 +1041,12 @@ internal fun AppearanceStudioLauncherCard(
 internal fun previewCardUsesShaderBackdrop(
     previewCardChrome: PreviewCardChrome,
     glassEnabled: Boolean = true,
+    highContrast: Boolean = false,
 ): Boolean = when (previewCardChrome) {
-    PreviewCardChrome.LIQUID_GLASS -> glassEnabled
+    PreviewCardChrome.LIQUID_GLASS -> glassEnabled && !highContrast
 
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS -> !highContrast
+
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
     PreviewCardChrome.PSP_XMB_FROSTED,
     -> true
@@ -1114,13 +1069,15 @@ internal fun previewCardContainerColor(
     previewCardChrome: PreviewCardChrome,
     cardSurface: Color,
     glassEnabled: Boolean = true,
-): Color = when {
-    previewCardUsesShaderBackdrop(previewCardChrome, glassEnabled) -> Color.Transparent
-
-    previewCardChrome == PreviewCardChrome.LIQUID_GLASS && !glassEnabled && cardSurface != Color.Transparent ->
-        cardSurface.copy(alpha = 1f)
-
-    else -> cardSurface
+    highContrast: Boolean = false,
+): Color {
+    val promoteOpaque = (previewCardChrome == PreviewCardChrome.LIQUID_GLASS && (!glassEnabled || highContrast)) ||
+        (previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && highContrast)
+    return when {
+        previewCardUsesShaderBackdrop(previewCardChrome, glassEnabled, highContrast) -> Color.Transparent
+        promoteOpaque && cardSurface != Color.Transparent -> cardSurface.copy(alpha = 1f)
+        else -> cardSurface
+    }
 }
 
 /**
@@ -1158,12 +1115,13 @@ internal fun previewCardBorder(
     @Suppress("UNUSED_PARAMETER") activeLayout: LayoutPack,
     glassEnabled: Boolean = true,
 ): BorderStroke? = when (previewLook.previewCardChrome) {
-    PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled) null else previewLook.cardBorder
+    PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled && !previewLook.highContrast) null else previewLook.cardBorder
+
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS -> if (previewLook.highContrast) previewLook.cardBorder else null
 
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
     PreviewCardChrome.STARGATE_COMMAND,
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
@@ -1265,18 +1223,23 @@ internal fun LiveDesignPreviewCard(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val previewTypography = remember(activeLayout.key, largeTypeEnabled) {
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
     val chrome = activeLayout.navChrome
-    val previewLook = remember(activeLayout, cs, lp, look) {
-        if (look.layoutKey == activeLayout.key) look else LookResolver.resolve(activeLayout, cs, lp)
+    val previewLook = remember(activeLayout, cs, lp, look, highContrast) {
+        if (look.layoutKey == activeLayout.key && look.highContrast == highContrast) {
+            look
+        } else {
+            LookResolver.resolve(activeLayout, cs, lp, highContrast = highContrast)
+        }
     }
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
-    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast
-    val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
+    val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy && !highContrast
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
     val useHairlineInnerFrame = previewCardUsesHairlineInnerFrame(previewLook.previewCardChrome, chrome)
@@ -1284,6 +1247,7 @@ internal fun LiveDesignPreviewCard(
         previewCardChrome = previewLook.previewCardChrome,
         cardSurface = previewLook.cardSurface,
         glassEnabled = effectiveGlassEnabled,
+        highContrast = highContrast,
     )
 
     val cardModifier = when (previewLook.previewCardChrome) {
@@ -1306,10 +1270,13 @@ internal fun LiveDesignPreviewCard(
                 )
         }
 
-        PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
+        PreviewCardChrome.FRUTIGER_AERO_GLOSS -> if (!highContrast) {
             Modifier
                 .fillMaxWidth()
                 .frutigerAeroGloss(cornerRadius = activeLayout.cornerMedium, tint = cs.surfaceContainerHigh)
+        } else {
+            Modifier.fillMaxWidth()
+        }
 
         PreviewCardChrome.ART_DECO_STEPPED ->
             Modifier
@@ -1509,6 +1476,7 @@ internal fun LiveDesignPreviewCard(
                                                     MacAquaTrafficLights()
                                                 }
                                                 val useBracketedTitle = isPipBoy || chrome == NavChrome.BOTTOM_TERMINAL
+                                                val rawPreviewTitle = "$activeLayoutName · $activePaletteName"
                                                 val titleStyle = previewCardTitleStyle(
                                                     useEditorialInkRules = useEditorialInkRules,
                                                     activeLayout = activeLayout,
@@ -1516,7 +1484,7 @@ internal fun LiveDesignPreviewCard(
                                                 )
                                                 Text(
                                                     text = SettingsThemeStyle.formatTitle(
-                                                        if (useBracketedTitle) "[ $activeLayoutName · $activePaletteName ]" else "$activeLayoutName · $activePaletteName",
+                                                        if (useBracketedTitle) "[ $rawPreviewTitle ]" else rawPreviewTitle,
                                                         activeLayout,
                                                     ),
                                                     style = titleStyle,
@@ -1530,6 +1498,13 @@ internal fun LiveDesignPreviewCard(
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier
                                                         .weight(1f)
+                                                        .then(
+                                                            if (useBracketedTitle) {
+                                                                Modifier.semantics { contentDescription = rawPreviewTitle }
+                                                            } else {
+                                                                Modifier
+                                                            },
+                                                        )
                                                         .testTag("appearance_live_preview_title"),
                                                 )
                                             }
@@ -1871,9 +1846,16 @@ private fun AppearanceLayoutPackSection(
 ) {
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
+    val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val activeChrome = LayoutPacks.byKey(currentLayoutKey).navChrome
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
+    val crtPausedNoteRes = when {
+        crtPausedByPowerPolicy -> R.string.settings_appearance_effects_paused_note
+        crtEffectsEnabled && (highContrast || reducedMotion) -> R.string.settings_appearance_crt_accessibility_paused_note
+        else -> null
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_layout_pack_title, LayoutPacks.ALL.size))
@@ -1907,9 +1889,9 @@ private fun AppearanceLayoutPackSection(
                                 .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                 .testTag("appearance_crt_scanlines_switch"),
                         )
-                        if (crtPausedByPowerPolicy) {
+                        if (crtPausedNoteRes != null) {
                             Text(
-                                text = stringResource(R.string.settings_appearance_effects_paused_note),
+                                text = stringResource(crtPausedNoteRes),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
@@ -1970,8 +1952,10 @@ private fun AppearanceLayoutPackSection(
                 .fillMaxWidth()
                 .testTag("appearance_layout_packs_recessed_container"),
         ) {
-            AdaptiveTwoColumnGrid(
+            AdaptiveTileGrid(
                 items = LayoutPacks.ALL,
+                minColumnWidth = 176.dp,
+                maxColumns = 4,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(gridPad)
@@ -2134,7 +2118,7 @@ private fun AppearanceColourPackSection(
             modifier = Modifier.selectableGroup(),
         ) {
             for (fam in STATIC_PALETTE_FILTER_FAMILIES) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(fam.labelRes),
                     selected = selectedFamily == fam,
                     accent = SettingsThemeStyle.presetGroupAccent(fam, cs, lp),
@@ -2236,7 +2220,12 @@ private fun AppearanceColourPackSection(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                for (p in palettesInGroup) {
+                                AdaptiveTileGrid(
+                                    items = palettesInGroup,
+                                    minColumnWidth = 260.dp,
+                                    maxColumns = 3,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { p, itemModifier ->
                                     PaletteRow(
                                         palette = p,
                                         groupAccent = groupAccent,
@@ -2245,6 +2234,7 @@ private fun AppearanceColourPackSection(
                                             performHaptic(HapticEffect.CHIP_TAP)
                                             onSelectPalette(p.key)
                                         },
+                                        modifier = itemModifier,
                                     )
                                 }
                             }
@@ -2487,18 +2477,20 @@ internal fun lcarsWireframeElbowColors(
     colorScheme: ColorScheme,
     selected: Boolean,
     frameBg: Color = colorScheme.scrim,
+    highContrast: Boolean = false,
 ): LcarsWireframeElbowColors {
     val rawTopElbow = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     return LcarsWireframeElbowColors(
         topElbow = ColorContrast.ensureMinContrast(
             rawTopElbow,
             frameBg,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
         lowerElbow = ColorContrast.ensureMinContrast(
             colorScheme.tertiary,
             frameBg,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
     )
 }
@@ -2690,6 +2682,7 @@ internal fun LayoutWireframePreview(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current
     val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) cs.scrim else cs.background
     val accent = if (selected) cs.primary else cs.secondary
     val muted = cs.outlineVariant
@@ -2823,6 +2816,7 @@ internal fun LayoutWireframePreview(
                     colorScheme = cs,
                     selected = selected,
                     frameBg = frameBg,
+                    highContrast = highContrast,
                 )
                 val pad = 2f
                 val elbowW = (w - pad * 2f).coerceAtLeast(0f)
@@ -3215,6 +3209,7 @@ private fun PaletteRow(
     groupAccent: Color,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val activeLayout = LocalLinkpointLayout.current
     val tileLook = LocalLinkpointLook.current
@@ -3223,7 +3218,7 @@ private fun PaletteRow(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,

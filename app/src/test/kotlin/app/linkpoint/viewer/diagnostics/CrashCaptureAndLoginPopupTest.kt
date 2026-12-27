@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.diagnostics
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -200,6 +201,8 @@ class CrashCaptureAndLoginPopupTest {
     }
 
     private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
+
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun readAppFile(relativePath: String): String = resolveAppFile(relativePath).readText()
 
@@ -627,15 +630,15 @@ class CrashCaptureAndLoginPopupTest {
 
     @Test
     fun bugReportAndLoginUiEnforceThemeTouchTargetsAndAccessibilityGuardrails() {
-        val bugUiSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
+        val bugUiSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val meshUiSrc =
-            readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt")
+            loadPackage("app", "app.linkpoint.viewer.ui")
         val loginSrc =
-            readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
-                "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt")
-        val rootSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+            loadPackage("app", "app.linkpoint.viewer.ui") +
+                "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val errorRecoverySrc =
-            readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt")
+            loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertFalse(
             "BugReportUi must not hardcode Color(...) literals",

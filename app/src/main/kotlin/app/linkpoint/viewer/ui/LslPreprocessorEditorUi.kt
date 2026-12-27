@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -50,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import java.text.NumberFormat
+import java.util.Locale
 
 @Composable
 internal fun LslPreprocessorOptionsControl(
@@ -443,8 +446,9 @@ internal fun LslPreprocessedPreviewPane(
                     )
 
                     else -> {
-                        val sizeKb = formatKiB(result.outputBytes)
-                        val maxKb = formatKiB(result.maxOutputBytes)
+                        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+                        val sizeKb = formatKiB(result.outputBytes, locale = activeLocale)
+                        val maxKb = formatKiB(result.maxOutputBytes, locale = activeLocale)
                         Triple(
                             LinkpointIcons.Status.Confirm,
                             cs.secondary,
@@ -482,9 +486,12 @@ internal fun LslPreprocessedPreviewPane(
     }
 }
 
-private fun formatKiB(bytes: Int): String {
+internal fun formatKiB(
+    bytes: Int,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
     val kib = bytes / 1024.0
-    val formatter = NumberFormat.getNumberInstance().apply {
+    val formatter = NumberFormat.getNumberInstance(locale).apply {
         maximumFractionDigits = 1
         minimumFractionDigits = if (bytes % 1024 == 0) 0 else 1
     }

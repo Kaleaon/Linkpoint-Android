@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -172,6 +173,7 @@ internal class AvatarRenderer(
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
         gpuMorphTargetsSupported: Boolean,
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -201,6 +203,7 @@ internal class AvatarRenderer(
         avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
         animeshCullRadiusLookup = animeshCullRadiusLookup,
+        deviceTier = deviceTier,
     )
 
     fun updatePoses(
@@ -233,6 +236,7 @@ internal class AvatarRenderer(
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
         gpuMorphTargetsSupported: Boolean,
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -263,6 +267,7 @@ internal class AvatarRenderer(
         avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
         animeshCullRadiusLookup = animeshCullRadiusLookup,
+        deviceTier = deviceTier,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)
@@ -330,14 +335,22 @@ internal class AvatarRenderer(
     )
 
     /** Upload a freshly skinned system avatar body for [avatarLocalId]. Caller owns the returned [GpuFace]s. */
-    fun buildAvatarBodyFaces(avatarLocalId: Long, fallbackScaleZ: Float): List<GpuFace> {
+    fun buildAvatarBodyFaces(
+        avatarLocalId: Long,
+        fallbackScaleZ: Float,
+        retainWireframeIndices: Boolean = false,
+    ): List<GpuFace> {
         val st = coordinator.stateFor(avatarLocalId)
         val pose = st?.pose ?: AvatarRig.computePose(fallbackScaleZ)
         val vertexMorphs = st?.effectiveVertexMorphs ?: ClassicVertexMorphWeights.NEUTRAL
         return if (sharedPool != null) {
-            AvatarBodyMesh.skinFor(pose, vertexMorphs).map { Geometry.upload(engine, it, sharedPool.geometryScratchPool) }
+            AvatarBodyMesh.skinFor(pose, vertexMorphs).map {
+                Geometry.upload(engine, it, sharedPool.geometryScratchPool, retainWireframeIndices = retainWireframeIndices)
+            }
         } else {
-            AvatarBodyMesh.skinFor(pose, vertexMorphs).map { Geometry.upload(engine, it) }
+            AvatarBodyMesh.skinFor(pose, vertexMorphs).map {
+                Geometry.upload(engine, it, retainWireframeIndices = retainWireframeIndices)
+            }
         }
     }
 
@@ -362,7 +375,7 @@ internal class AvatarRenderer(
      */
     fun uploadAvatarBodyMorphWeights(
         weights: ClassicVertexMorphWeights,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         weights.writeToFloatArray(morphWeightsScratch)
@@ -379,13 +392,25 @@ internal class AvatarRenderer(
      */
     fun buildGpuSkinnedAvatarBodyFaces(
         compacted: MeshSkinner.CompactedRiggedMesh = AvatarBodyMesh.COMPACTED_MESH,
+        retainWireframeIndices: Boolean = false,
     ): List<GpuFace> {
         val maxIdx = (compacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
         if (compacted !== AvatarBodyMesh.COMPACTED_MESH) {
             return if (sharedPool != null) {
-                Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx, sharedPool.geometryScratchPool)
+                Geometry.uploadConsolidatedRigged(
+                    engine,
+                    compacted.faces,
+                    maxIdx,
+                    sharedPool.geometryScratchPool,
+                    retainWireframeIndices = retainWireframeIndices,
+                )
             } else {
-                Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx)
+                Geometry.uploadConsolidatedRigged(
+                    engine,
+                    compacted.faces,
+                    maxIdx,
+                    retainWireframeIndices = retainWireframeIndices,
+                )
             }
         }
         if (sharedPool != null) {
@@ -401,28 +426,52 @@ internal class AvatarRenderer(
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
                 val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
-                val uploaded = Geometry.uploadPacked(engine, existingPacked, stagingPool)
+                val uploaded = Geometry.uploadPacked(
+                    engine,
+                    existingPacked,
+                    stagingPool,
+                    retainWireframeIndices = retainWireframeIndices,
+                )
                 sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
                 return uploaded
             }
             if (sharedPool.isBackendSwapPinned) {
-                val packed = compacted.faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
-                val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
+                val layout = Geometry.selectConsolidatedVertexLayout(compacted.faces)
+                val packed = compacted.faces.map {
+                    Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool, vertexLayout = layout)
+                }
+                val uploaded = Geometry.uploadPacked(
+                    engine,
+                    packed,
+                    stagingPool = null,
+                    retainWireframeIndices = retainWireframeIndices,
+                )
                 sharedPool.attachFilamentPacked(key, compacted.faces, packed)
                 return uploaded
             }
-            val uploaded = Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx, sharedPool.geometryScratchPool)
+            val uploaded = Geometry.uploadConsolidatedRigged(
+                engine,
+                compacted.faces,
+                maxIdx,
+                sharedPool.geometryScratchPool,
+                retainWireframeIndices = retainWireframeIndices,
+            )
             sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
             return uploaded
         }
-        return Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx)
+        return Geometry.uploadConsolidatedRigged(
+            engine,
+            compacted.faces,
+            maxIdx,
+            retainWireframeIndices = retainWireframeIndices,
+        )
     }
 
     /** Push initial GPU bone palette onto a freshly built GPU-skinned system avatar body. */
     fun uploadInitialAvatarBodyBones(
         avatarLocalId: Long,
         fallbackScaleZ: Float,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val pose = coordinator.poseFor(avatarLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
@@ -435,6 +484,7 @@ internal class AvatarRenderer(
         isAnimesh: Boolean,
         decoded: LlMesh.Decoded,
         fallbackScaleZ: Float,
+        retainWireframeIndices: Boolean = false,
     ): List<GpuFace>? {
         val skin = decoded.skin ?: return null
         val pose = resolveRiggedPose(ownerLocalId, isAnimesh, fallbackScaleZ)
@@ -442,9 +492,9 @@ internal class AvatarRenderer(
         return decoded.faces.map { face ->
             val skinned = MeshSkinner.skinFace(face, skin, pose, pal)
             if (sharedPool != null) {
-                Geometry.upload(engine, skinned, sharedPool.geometryScratchPool)
+                Geometry.upload(engine, skinned, sharedPool.geometryScratchPool, retainWireframeIndices = retainWireframeIndices)
             } else {
-                Geometry.upload(engine, skinned)
+                Geometry.upload(engine, skinned, retainWireframeIndices = retainWireframeIndices)
             }
         }
     }
@@ -456,6 +506,7 @@ internal class AvatarRenderer(
         assetId: UUID? = null,
         lod: String? = null,
         meshLevelCompacted: Boolean = false,
+        retainWireframeIndices: Boolean = false,
     ): List<GpuFace>? {
         if (boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES || faces.isEmpty()) return null
         val maxIdx = boneCount - 1
@@ -472,21 +523,45 @@ internal class AvatarRenderer(
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
                 val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
-                val uploaded = Geometry.uploadPacked(engine, existingPacked, stagingPool)
+                val uploaded = Geometry.uploadPacked(
+                    engine,
+                    existingPacked,
+                    stagingPool,
+                    retainWireframeIndices = retainWireframeIndices,
+                )
                 sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
                 return uploaded
             }
             if (sharedPool.isBackendSwapPinned) {
-                val packed = faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
-                val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
+                val layout = Geometry.selectConsolidatedVertexLayout(faces)
+                val packed = faces.map {
+                    Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool, vertexLayout = layout)
+                }
+                val uploaded = Geometry.uploadPacked(
+                    engine,
+                    packed,
+                    stagingPool = null,
+                    retainWireframeIndices = retainWireframeIndices,
+                )
                 sharedPool.attachFilamentPacked(key, faces, packed)
                 return uploaded
             }
-            val uploaded = Geometry.uploadConsolidatedRigged(engine, faces, maxIdx, sharedPool.geometryScratchPool)
+            val uploaded = Geometry.uploadConsolidatedRigged(
+                engine,
+                faces,
+                maxIdx,
+                sharedPool.geometryScratchPool,
+                retainWireframeIndices = retainWireframeIndices,
+            )
             sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
             return uploaded
         }
-        return Geometry.uploadConsolidatedRigged(engine, faces, maxIdx)
+        return Geometry.uploadConsolidatedRigged(
+            engine,
+            faces,
+            maxIdx,
+            retainWireframeIndices = retainWireframeIndices,
+        )
     }
 
     /** Evaluate initial posed bounds `[cx, cy, cz, hx, hy, hz]` for a system avatar body into [outBounds]. */
@@ -525,7 +600,7 @@ internal class AvatarRenderer(
         objectLocalId: Long,
         isAnimesh: Boolean,
         fallbackScaleZ: Float,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val skin = drawn.riggedSkin ?: return
@@ -820,7 +895,7 @@ internal class AvatarRenderer(
      */
     fun uploadBonesToEntity(
         entity: Int,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         isSystemAvatar: Boolean,
         objectLocalId: Long,
         fallbackScaleZ: Float,
@@ -856,7 +931,7 @@ internal class AvatarRenderer(
     private fun uploadBonePalette(
         skin: LlMesh.MeshSkin,
         pose: AvatarPose,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val boneCount = drawn.boneCount
@@ -929,7 +1004,7 @@ internal class AvatarRenderer(
      */
     fun reskinAvatarBodyIfNeeded(
         avatarLocalId: Long,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val st = coordinator.stateFor(avatarLocalId) ?: return
@@ -981,7 +1056,7 @@ internal class AvatarRenderer(
         isAnimesh: Boolean,
         skin: LlMesh.MeshSkin,
         cpuFaces: List<MeshFace>?,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val pose: AvatarPose
@@ -1022,7 +1097,7 @@ internal class AvatarRenderer(
     }
 
     private fun applyCpuSkinnedBounds(
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         minX: Float,
         minY: Float,
         minZ: Float,
