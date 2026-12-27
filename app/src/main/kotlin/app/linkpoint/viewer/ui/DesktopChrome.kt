@@ -119,6 +119,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
@@ -270,7 +271,8 @@ private fun Modifier.consumeDesktopOverlayPointers(): Modifier = pointerInput(Un
  * menu bar and taskbar as floating frosted capsule overlays over full-bleed content while reporting
  * [LocalShellOverlayInsets] and [LocalShellTopOverlayInsetReporter] (mirroring [LiquidGlassShell]).
  * All other packs (including non-capsule frosted packs like `POLISHED` and `PSP_XMB`) retain
- * [ShellScaffoldFrame].
+ * [ShellScaffoldFrame], with `PSP_XMB` layering [XmbSilkWaveBackdrop] behind a transparent
+ * scaffold frame.
  */
 @Composable
 internal fun DesktopWorkspaceShell(
@@ -395,20 +397,37 @@ internal fun DesktopWorkspaceShell(
         return
     }
 
-    ShellScaffoldFrame(
-        state = state,
-        hideBottomBarOnWide = false,
-        hideBottomBarOnIme = false,
-        hideTopBarWhenHeaderMerged = false,
-        consumeStartInsetForRail = false,
-        topBar = {
-            DesktopMenuBar(state = state)
-        },
-        bottomBar = {
-            DesktopTaskbar(state = state)
-        },
-        content = content,
-    )
+    val isPspXmb = state.layout.navChrome == NavChrome.PSP_XMB
+    val scaffold: @Composable () -> Unit = {
+        ShellScaffoldFrame(
+            state = state,
+            containerColor = if (isPspXmb) Color.Transparent else MaterialTheme.colorScheme.background,
+            hideBottomBarOnWide = false,
+            hideBottomBarOnIme = false,
+            hideTopBarWhenHeaderMerged = false,
+            consumeStartInsetForRail = false,
+            topBar = {
+                DesktopMenuBar(state = state)
+            },
+            bottomBar = {
+                DesktopTaskbar(state = state)
+            },
+            content = content,
+        )
+    }
+    if (isPspXmb) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            // Serene PSP XMB undulating silk wave ribbon atmosphere (paused behind the 3D world viewport)
+            XmbSilkWaveBackdrop(animate = LocalGlassEffectsEnabled.current && state.selectedDestination != NavDestination.WORLD)
+            scaffold()
+        }
+    } else {
+        scaffold()
+    }
 }
 
 /**
@@ -798,7 +817,7 @@ internal fun DesktopMenuButtonsRow(
                 )
                 val controlShape = menuBarChrome.controlShape
                 val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = menuBarChrome.fontSize,
+                    fontSize = metadataFontSize(menuBarChrome.fontSize),
                     letterSpacing = menuBarChrome.letterSpacingEm.em,
                 )
                 val triggerVerticalPadding = if (triggerMinHeight < 28.dp) 2.dp else 4.dp

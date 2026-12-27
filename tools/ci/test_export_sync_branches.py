@@ -490,6 +490,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             msg="tests-only export must retain tools/ci/macrobenchmark_baseline_physical.json",
         )
         for required_ci_runtime in (
+            "tools/ci/baseline_common.py",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
@@ -535,6 +536,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
         )
         for required_ci_runtime in (
+            "tools/ci/baseline_common.py",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
@@ -2100,19 +2102,25 @@ class ExportSyncBranchesTest(unittest.TestCase):
         (work / "tools/ci/benchmark_baseline.json").write_text("{}\n", encoding="utf-8")
         (work / "tools/ci/canonical_workloads.json").write_text('{"schemaVersion": 1}\n', encoding="utf-8")
         (work / "tools/ci/report_junit.py").write_text("# junit helper\n", encoding="utf-8")
+        (work / "tools/ci/baseline_common.py").write_text("# baseline common helper\n", encoding="utf-8")
         (work / "tools/ci/strict_json.py").write_text("# strict json helper\n", encoding="utf-8")
         (work / "tools/ci/source_scraping_test_allowlist.txt").write_text(
             "# allowlist\n", encoding="utf-8"
+        )
+        (work / "tools/ci/ui_token_exemption_manifest.json").write_text(
+            '{"schema_version": 1}\n', encoding="utf-8"
         )
         self._git(
             work,
             "add",
             "tools/ci/test_sample_guardrail.py",
+            "tools/ci/baseline_common.py",
             "tools/ci/benchmark_baseline.json",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
             "tools/ci/source_scraping_test_allowlist.txt",
+            "tools/ci/ui_token_exemption_manifest.json",
         )
         self._git(work, "commit", "-m", "add ci test suite and baselines")
 
@@ -2120,11 +2128,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         result = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
 
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.tests_only_files)
+        self.assertIn("tools/ci/baseline_common.py", result.tests_only_files)
         self.assertIn("tools/ci/benchmark_baseline.json", result.tests_only_files)
         self.assertIn("tools/ci/canonical_workloads.json", result.tests_only_files)
         self.assertIn("tools/ci/report_junit.py", result.tests_only_files)
         self.assertIn("tools/ci/strict_json.py", result.tests_only_files)
         self.assertIn("tools/ci/source_scraping_test_allowlist.txt", result.tests_only_files)
+        self.assertIn("tools/ci/ui_token_exemption_manifest.json", result.tests_only_files)
         self.assertNotIn("tools/ci/helper.py", result.tests_only_files)
         self.assertNotIn("tools/ci/setup_filament_matc.sh", result.tests_only_files)
         self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
@@ -2132,11 +2142,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         # Ensure import-build file set stays untouched by CI tests and baselines.
         self.assertEqual(result.import_build_count, 33)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
+        self.assertNotIn("tools/ci/baseline_common.py", result.import_build_files)
         self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
         self.assertNotIn("tools/ci/canonical_workloads.json", result.import_build_files)
         self.assertNotIn("tools/ci/report_junit.py", result.import_build_files)
         self.assertNotIn("tools/ci/strict_json.py", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
+        self.assertNotIn("tools/ci/ui_token_exemption_manifest.json", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
         self.assertIn("tools/ci/raw_material_icons_allowlist/", manifest["included_prefixes"])
@@ -2145,9 +2157,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 15)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 16)
 
-        # Verify against the real repository: all 15 exact baseline/allowlist/runtime files and all
+        # Verify against the real repository: all 16 exact baseline/allowlist/runtime files and all
         # raw_material_icons_allowlist shards export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result
@@ -2487,6 +2499,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         shutil.copytree(result.tests_only_dir, overlay_dir, dirs_exist_ok=True, symlinks=True)
 
         for required_rel in (
+            "tools/ci/baseline_common.py",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
@@ -2498,6 +2511,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         manifest = json.loads((overlay_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         for required_rel in (
+            "tools/ci/baseline_common.py",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
@@ -2568,6 +2582,96 @@ class ExportSyncBranchesTest(unittest.TestCase):
                         f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
                     ),
                 )
+
+
+    def test_external_mirror_isolates_inherited_askpass_and_preserves_git_config(self) -> None:
+        _, work, _ = self._create_synthetic_repo()
+        sha1 = self._git(work, "rev-parse", "HEAD").strip()
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "out"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        real_run_git = export_sync_branches._run_git
+        inherited_env = {
+            "GIT_ASKPASS": "/tmp/origin-askpass.sh",
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "http.followRedirects",
+            "GIT_CONFIG_VALUE_0": "false",
+            "GIT_CONFIG_KEY_1": "credential.helper",
+            "GIT_CONFIG_VALUE_1": "",
+        }
+
+        with self.subTest(case="with external token overrides inherited GIT_ASKPASS"):
+            captured_envs: list[dict[str, str]] = []
+
+            def fake_git(args, cwd, env=None):
+                if args and args[0] == "ls-remote":
+                    if env is not None:
+                        captured_envs.append(dict(env))
+                    return subprocess.CompletedProcess(["git", *args], 0, "", "")
+                if args and args[0] == "push":
+                    if env is not None:
+                        captured_envs.append(dict(env))
+                    return subprocess.CompletedProcess(["git", *args], 0, "", "")
+                return real_run_git(args, cwd=cwd, env=env)
+
+            with (
+                mock.patch.dict(os.environ, inherited_env, clear=False),
+                mock.patch.object(export_sync_branches, "_run_git", side_effect=fake_git),
+            ):
+                new_sha = export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=out_dir / "tests-only",
+                    external_repo="Kaleaon/Linkpoint-Android-Tests",
+                    token="ghp_external_token_1234567890",
+                    source_sha=sha1,
+                    author_name="CI",
+                    author_email="ci@example.com",
+                )
+
+            self.assertIsNotNone(new_sha)
+            self.assertEqual(len(captured_envs), 2)
+            for git_env in captured_envs:
+                self.assertNotEqual(git_env.get("GIT_ASKPASS"), "/tmp/origin-askpass.sh")
+                self.assertTrue(git_env.get("GIT_ASKPASS", "").endswith("git-askpass.sh"))
+                self.assertEqual(git_env.get("LINKPOINT_EXTERNAL_TESTS_TOKEN"), "ghp_external_token_1234567890")
+                self.assertEqual(git_env.get("GIT_CONFIG_COUNT"), "2")
+                self.assertEqual(git_env.get("GIT_CONFIG_KEY_0"), "http.followRedirects")
+                self.assertEqual(git_env.get("GIT_CONFIG_VALUE_0"), "false")
+                self.assertEqual(git_env.get("GIT_CONFIG_KEY_1"), "credential.helper")
+                self.assertEqual(git_env.get("GIT_CONFIG_VALUE_1"), "")
+
+        with self.subTest(case="without external token clears inherited GIT_ASKPASS"):
+            captured_envs = []
+
+            def fake_git_no_token(args, cwd, env=None):
+                if args and args[0] == "ls-remote":
+                    if env is not None:
+                        captured_envs.append(dict(env))
+                    return subprocess.CompletedProcess(["git", *args], 0, "", "")
+                if args and args[0] == "push":
+                    if env is not None:
+                        captured_envs.append(dict(env))
+                    return subprocess.CompletedProcess(["git", *args], 0, "", "")
+                return real_run_git(args, cwd=cwd, env=env)
+
+            with (
+                mock.patch.dict(os.environ, inherited_env, clear=False),
+                mock.patch.object(export_sync_branches, "_run_git", side_effect=fake_git_no_token),
+            ):
+                new_sha = export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=out_dir / "tests-only",
+                    external_repo="Kaleaon/Linkpoint-Android-Tests",
+                    token=None,
+                    source_sha=sha1,
+                    author_name="CI",
+                    author_email="ci@example.com",
+                )
+
+            self.assertIsNotNone(new_sha)
+            self.assertEqual(len(captured_envs), 2)
+            for git_env in captured_envs:
+                self.assertNotIn("GIT_ASKPASS", git_env)
+                self.assertEqual(git_env.get("GIT_CONFIG_COUNT"), "2")
 
 
 if __name__ == "__main__":

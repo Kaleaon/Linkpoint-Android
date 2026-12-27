@@ -49,6 +49,7 @@ plugins {
     id("linkpoint.robolectric-test-limiter")
     id("linkpoint.verification-dependencies")
     id("linkpoint.git-hooks")
+    id("linkpoint.spotless")
     alias(libs.plugins.android.application)
     // AGP 9 has built-in Kotlin support: applying the
     // org.jetbrains.kotlin.android plugin is a hard error since AGP 9.0
@@ -81,12 +82,16 @@ val resolvedCcachePathProvider =
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .orElse(
+                pathCcacheProvider
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() },
+            )
+            .orElse(
                 providers
                     .environmentVariable("CCACHE_PATH")
                     .map { it.trim() }
                     .filter { it.isNotEmpty() },
             )
-            .orElse(pathCcacheProvider.map { it.trim() })
             .orElse("")
     }
 val isImportBuild = isImportBuild(project)
@@ -271,23 +276,16 @@ if (skipNativeBuild) {
         Regex(
             """^(?:assemble|bundle|package|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
         )
-    val blockedTasks =
-        gradle.startParameter.taskNames.filter { rawTask ->
-            val targetsApp =
-                !rawTask.contains(':') ||
-                    rawTask.substringBeforeLast(':').let { it == ":app" || it == "app" }
-            if (!targetsApp) {
-                false
-            } else {
-                val simpleTaskName = rawTask.substringAfterLast(':')
-                blockedSkipNativeTaskPattern.containsMatchIn(simpleTaskName)
+    tasks.configureEach {
+        if (blockedSkipNativeTaskPattern.containsMatchIn(name)) {
+            val blockedTaskPath = path
+            doFirst {
+                throw org.gradle.api.GradleException(
+                    "linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): " +
+                        "$blockedTaskPath. Omit -Plinkpoint.skipNativeBuild=true so native .so libraries are compiled and packaged.",
+                )
             }
         }
-    if (blockedTasks.isNotEmpty()) {
-        throw org.gradle.api.GradleException(
-            "linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): " +
-                "${blockedTasks.joinToString(", ")}. Omit -Plinkpoint.skipNativeBuild=true so native .so libraries are compiled and packaged.",
-        )
     }
 }
 
@@ -830,17 +828,12 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
-    implementation(libs.androidx.appsearch)
-    implementation(libs.androidx.appsearch.platform.storage)
-    annotationProcessor(libs.androidx.appsearch.compiler)
-    implementation(libs.androidx.biometric)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.crashlytics)
-    implementation(libs.firebase.crashlytics.ndk)
     implementation(libs.googleid)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
@@ -853,26 +846,13 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
-    implementation(libs.media3.cast)
     implementation(libs.androidx.mediarouter)
     implementation(libs.okhttp)
-    implementation(libs.play.services.mlkit.language.id)
-    implementation(libs.mlkit.translate)
-    implementation(libs.mlkit.smart.reply) {
-        // Smart Reply pulls bundled com.google.mlkit:language-id transitively; keep
-        // language-id-common resolved via play-services-mlkit-language-id so
-        // liblanguage_id_l2c_jni.so is not packaged into release APKs.
-        exclude(group = "com.google.mlkit", module = "language-id")
-    }
-    implementation(libs.mlkit.genai.summarization)
-    implementation(libs.mlkit.pose.detection)
-    implementation(libs.play.services.mlkit.text.recognition)
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
-    implementation(libs.zxing.core)
     implementation(libs.play.services.code.scanner)
     implementation(libs.play.services.wearable)
     if (hasAnyUnitTestSources) {
@@ -894,6 +874,8 @@ dependencies {
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
         testImplementation(libs.filament.android)
+        testImplementation(libs.androidx.appsearch)
+        testImplementation(libs.androidx.biometric)
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))
@@ -916,6 +898,8 @@ dependencies {
         androidTestImplementation(libs.compose.ui.test.junit4)
         androidTestImplementation(libs.filament.android)
         androidTestImplementation(libs.stream.webrtc.android)
+        androidTestImplementation(libs.play.services.mlkit.language.id)
+        androidTestImplementation(libs.mlkit.translate)
         // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
         // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
         androidTestImplementation(libs.androidx.work.runtime) {

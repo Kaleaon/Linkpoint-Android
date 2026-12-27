@@ -83,6 +83,9 @@ import app.linkpoint.viewer.offlineBuildStudio
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -92,9 +95,9 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -275,7 +278,7 @@ internal fun OfflineCompanionHubScreen(
                                 horizontalSpacing = 8.dp,
                             ) {
                                 for (account in accountOptions) {
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = account.displayLabel,
                                         icon = Icons.Filled.SwitchAccount,
                                         selected = account.canonicalScope == selectedAccount.canonicalScope,
@@ -774,7 +777,7 @@ private fun OfflineChatLogsTab(
                                 } else {
                                     label
                                 }
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = chipLabel,
                                     selected = selectedChannel == key,
                                     role = Role.Tab,
@@ -1249,53 +1252,29 @@ private fun OfflineLandmarkCard(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onCopySlurl,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_copy_slurl"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Copy,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.offline_hub_landmarks_copy_slurl),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = onConnectAndTeleport,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_connect_teleport"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.System.Login,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.offline_hub_landmarks_connect_teleport),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.offline_hub_landmarks_copy_slurl),
+                        onClick = onCopySlurl,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        icon = LinkpointIcons.Action.Copy,
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        testTag = "${testTagPrefix}_copy_slurl",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.offline_hub_landmarks_connect_teleport),
+                        onClick = onConnectAndTeleport,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        icon = LinkpointIcons.System.Login,
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        testTag = "${testTagPrefix}_connect_teleport",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            )
         }
     }
 }
@@ -1409,7 +1388,7 @@ private fun OfflineOutfitsTab(
                 .testTag("offline_hub_outfits_filters"),
             horizontalSpacing = 8.dp,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.offline_hub_outfits_filter_all, allOutfits.size),
                 selected = !pinnedOnly,
                 role = Role.Tab,
@@ -1418,7 +1397,7 @@ private fun OfflineOutfitsTab(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_hub_outfits_filter_all"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.offline_hub_outfits_filter_pinned, pinnedCount),
                 selected = pinnedOnly,
                 role = Role.Tab,

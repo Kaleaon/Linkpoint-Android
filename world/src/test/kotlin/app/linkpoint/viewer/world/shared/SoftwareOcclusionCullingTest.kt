@@ -626,4 +626,68 @@ class SoftwareOcclusionCullingTest {
             worker.shutdown()
         }
     }
+
+    @Test
+    fun policyGatesConstrainedTierAndDebugToggleAndRespectsTextureHasAlphaInWorker() {
+        assertFalse(SoftwareOcclusionPolicy.isEnabled(DeviceTier.CONSTRAINED, RenderDebugFilter(enableOcclusionCulling = true)))
+        assertFalse(SoftwareOcclusionPolicy.isEnabled(DeviceTier.STANDARD, RenderDebugFilter(enableOcclusionCulling = false)))
+        assertFalse(SoftwareOcclusionPolicy.isEnabled(DeviceTier.HIGH_END, RenderDebugFilter(enableOcclusionCulling = false)))
+        assertTrue(SoftwareOcclusionPolicy.isEnabled(DeviceTier.STANDARD, RenderDebugFilter(enableOcclusionCulling = true)))
+        assertTrue(SoftwareOcclusionPolicy.isEnabled(DeviceTier.HIGH_END, RenderDebugFilter(enableOcclusionCulling = true)))
+
+        val scene = SceneStore()
+        val pose = defaultPose()
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val wallTexId = UUID(0x8800L, 1L)
+        scene.putForTest(solidBox(100L, Vec3(128f, 112f, 25f), Vec3(16f, 0.5f, 10f), textures = opaqueTextureEntry(1f, wallTexId)))
+        scene.putForTest(solidBox(101L, Vec3(128f, 125f, 25f), Vec3(1.5f, 1.5f, 1.5f)))
+
+        // Unloaded texture (null) conservatively prevents occlusion.
+        val scratchUnloaded = SharedSceneCuller.Scratch()
+        val unloadedCfg = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = vp,
+            textureHasAlpha = { null },
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 1,
+        )
+        val unloadedResult = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratchUnloaded,
+            occlusionConfig = unloadedCfg,
+        )
+        assertEquals(0, unloadedResult.occludedCount)
+
+        // Known-opaque texture (false) enables occlusion.
+        val scratchOpaque = SharedSceneCuller.Scratch()
+        val opaqueCfg = unloadedCfg.copy(textureHasAlpha = { id -> if (id == wallTexId) false else null })
+        val opaqueResult = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratchOpaque,
+            occlusionConfig = opaqueCfg,
+        )
+        assertEquals(1, opaqueResult.occludedCount)
+        assertTrue(101L in opaqueResult.occludedLocalIds)
+    }
 }
