@@ -638,9 +638,13 @@ internal class ViewerSessionFullOutfitWearHandler(
                             lockedWearableTargetIds += existing.itemId
                         }
                     } else {
-                        for (existing in existingList) {
-                            removedWearableIds += existing.itemId
+                        val part = attachmentRlvaGate.partitionDetachableWearables(existingList)
+                        if (part.locked.isNotEmpty()) {
+                            updatedWearables[slot] = part.locked.toMutableList()
+                            if (!slot.allowsMultipleLayers) lockedWearableSlots += slot
+                            part.locked.forEach { lockedWearableTargetIds += it.itemId }
                         }
+                        part.removable.forEach { removedWearableIds += it.itemId }
                     }
                 }
             } else {
@@ -667,7 +671,6 @@ internal class ViewerSessionFullOutfitWearHandler(
                 wearableItems
             }
             for ((slot, item) in orderedWearableItems) {
-                val layerName = slot.rlvaName
                 val targetId = inv.linkTargetId(item)
                 val resolved = inv.resolveItem(item)
                 if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
@@ -705,7 +708,7 @@ internal class ViewerSessionFullOutfitWearHandler(
                 )
                 if (!slot.allowsMultipleLayers) {
                     val replacedInSlot = existingList.map { it.itemId }.filter { it != targetId }
-                    if (!rlva.canAddOutfit(layerName) || (replacedInSlot.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+                    if (!attachmentRlvaGate.canWearWearable(slot, listOf(item.id, targetId), replacedInSlot).isAllowed) {
                         rlvaBlockedCount++
                         continue
                     }
@@ -722,7 +725,7 @@ internal class ViewerSessionFullOutfitWearHandler(
                     appliedWearableEntries += slot to item
                     appliedWearableItems += item
                 } else {
-                    if (!rlva.canAddOutfit(layerName)) {
+                    if (!attachmentRlvaGate.canWearWearable(slot, listOf(item.id, targetId)).isAllowed) {
                         rlvaBlockedCount++
                         continue
                     }
@@ -1259,7 +1262,9 @@ internal class ViewerSessionFullOutfitWearHandler(
 
                                             cofSlot != null || cofEffType == 5 -> {
                                                 val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
-                                                    cofTargetId in lockedWearableTargetIds
+                                                    (cofSlot == null && !rlva.canRemoveOutfit()) ||
+                                                    cofTargetId in lockedWearableTargetIds ||
+                                                    !attachmentRlvaGate.canDetachSharedFolderItem(listOf(cofEntry.id, cofTargetId)).isAllowed
                                                 if (!slotLocked) {
                                                     add(cofEntry.id)
                                                 }

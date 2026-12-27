@@ -17,10 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -464,7 +461,7 @@ private fun HopItineraryCard(
                         if (index > 0) {
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.hop_itinerary_action_move_up)) },
-                                leadingIcon = { Icon(Icons.Filled.ArrowUpward, contentDescription = null) },
+                                leadingIcon = { Icon(LinkpointIcons.Nav.ArrowUpward, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
                                     onMoveUp()
@@ -474,7 +471,7 @@ private fun HopItineraryCard(
                         if (index < totalCount - 1) {
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.hop_itinerary_action_move_down)) },
-                                leadingIcon = { Icon(Icons.Filled.ArrowDownward, contentDescription = null) },
+                                leadingIcon = { Icon(LinkpointIcons.Nav.ArrowDownward, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
                                     onMoveDown()
@@ -640,7 +637,7 @@ private fun HopItineraryStopRow(
                 if (index > 0) {
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.hop_itinerary_action_move_up)) },
-                        leadingIcon = { Icon(Icons.Filled.ArrowUpward, contentDescription = null) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.ArrowUpward, contentDescription = null) },
                         onClick = {
                             stopMenuExpanded = false
                             onMoveUp()
@@ -650,7 +647,7 @@ private fun HopItineraryStopRow(
                 if (index < totalStops - 1) {
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.hop_itinerary_action_move_down)) },
-                        leadingIcon = { Icon(Icons.Filled.ArrowDownward, contentDescription = null) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.ArrowDownward, contentDescription = null) },
                         onClick = {
                             stopMenuExpanded = false
                             onMoveDown()
@@ -765,7 +762,7 @@ private fun HopItineraryImportDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("hop_itinerary_import_scan_qr"),
             ) {
-                Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.QrScan, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.hop_itinerary_import_scan_qr))
             }

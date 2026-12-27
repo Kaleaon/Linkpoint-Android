@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -463,7 +462,7 @@ internal fun BodyShapeStudioContent(
                             {
                                 ThemedChip(
                                     label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
-                                    icon = Icons.Filled.ViewInAr,
+                                    icon = LinkpointIcons.World.Object3d,
                                     active = true,
                                     onClick = onOpenLivePreview,
                                     modifier = Modifier

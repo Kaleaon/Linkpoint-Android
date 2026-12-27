@@ -45,6 +45,28 @@ internal fun Materials.retireInstancedTintMaterial(assetName: String) {
     val _ = failedInstancedTintMaterials.remove(assetName)
 }
 
+internal fun Materials.getOrLoadDepthOnlyInstanceImpl(): MaterialInstance? {
+    if (destroyed) return null
+    depthOnlyMaterial?.let { mat ->
+        return if (safeMaterialObjectNativeHandle(mat) != 0L) mat.defaultInstance else null
+    }
+    if (depthOnlyLoadFailed) return null
+    val loaded = runCatching {
+        MobileMaterialCompiler.loadOrCompile(
+            engine = engine,
+            context = context,
+            name = Materials.MATERIAL_DEPTH_ONLY,
+            targetApi = targetApi,
+        )
+    }.getOrNull()
+    if (loaded != null) {
+        depthOnlyMaterial = loaded
+        return loaded.defaultInstance
+    }
+    depthOnlyLoadFailed = true
+    return null
+}
+
 internal fun Materials.faceImpl(
     app: FaceAppearance,
     texture: Texture?,

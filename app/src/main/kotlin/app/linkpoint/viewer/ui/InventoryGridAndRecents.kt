@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,7 +74,7 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_SOUND -> LinkpointIcons.Media.VolumeOn
 
-    InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
+    InventoryActionLogic.ASSET_ANIMATION -> LinkpointIcons.Avatar.Animation
 
     InventoryActionLogic.ASSET_CLOTHING,
     InventoryActionLogic.ASSET_BODY_PART,

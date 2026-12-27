@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
@@ -206,7 +205,7 @@ internal fun WorldCameraControlsSheetContent(
                 .testTag("world_cam_set_angle"),
         ) {
             Icon(
-                imageVector = Icons.Filled.BookmarkAdd,
+                imageVector = LinkpointIcons.World.BookmarkAdd,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
