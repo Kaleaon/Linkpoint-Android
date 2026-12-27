@@ -15,6 +15,7 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadata
+import app.linkpoint.viewer.data.saveCachedFavoriteLandmarks
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.InventoryActionLogic

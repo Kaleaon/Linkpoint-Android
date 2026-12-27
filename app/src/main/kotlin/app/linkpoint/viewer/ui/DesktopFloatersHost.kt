@@ -682,6 +682,7 @@ internal fun DesktopModalOverlayDialog(
         closeContentDescription = stringResource(R.string.desktop_floater_modal_close_cd),
         scrollableBody = false,
         maxWidth = 720.dp,
+        applyReadingMeasure = false,
         modifier = modifier.testTag("desktop_modal_overlay_dialog"),
     ) {
         Box(

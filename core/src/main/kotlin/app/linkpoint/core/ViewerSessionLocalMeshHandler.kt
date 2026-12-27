@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.scene.LocalMeshBudgetExceededException
 import app.linkpoint.core.scene.LocalMeshEntry
 import app.linkpoint.core.scene.LocalMeshObjectRestore
 import app.linkpoint.core.scene.LocalMeshRegistry
@@ -71,6 +72,10 @@ fun ViewerSession.reloadLocalMesh(
     val replacementFileName = sourceFileName ?: customLodModels?.get(MeshLodTier.HIGH)?.first?.takeIf { sourceBytes != null }
     val effectiveBytes = sourceBytes ?: existing.sourceBytes
     val effectiveFileName = replacementFileName ?: existing.sourceFileName
+    val activeMaxBytes = localMeshes.maxTotalBytes
+    if (effectiveBytes.size.toLong() > activeMaxBytes) {
+        throw LocalMeshBudgetExceededException(activeMaxBytes, "Local mesh source exceeds resident mesh budget")
+    }
     val parsed = MeshUploadEncoder.parseModel(effectiveBytes, effectiveFileName)
     MeshUploadEncoder.validateModelGeometry(parsed, label = existing.displayName)
     var options = existing.uploadOptions.copy(
@@ -219,6 +224,21 @@ fun ViewerSession.clearLocalMeshBindings(): Set<UUID> {
     val restores = localMeshes.clearObjectBindings()
     restoreLocalMeshObjects(restores)
     return activeIds
+}
+
+/**
+ * Release session-scoped Local Mesh memory under OS memory pressure and return evicted synthetic
+ * mesh UUIDs so callers can evict GPU buffers and release unreferenced SAF URI grants.
+ */
+fun ViewerSession.trimLocalMeshes(aggressive: Boolean): List<UUID> = localMeshes.trimMemory(aggressive = aggressive).evictedMeshIds
+
+/** Synchronize [ViewerSession.localMeshes] budget with [newTier]. */
+internal fun ViewerSession.syncLocalMeshBudgetForTier(newTier: DeviceTier) {
+    val budget = LocalMeshRegistry.budgetForTier(newTier)
+    val _ = localMeshes.updateBudget(
+        maxEntries = budget.maxEntries,
+        maxTotalBytes = budget.maxTotalBytes,
+    )
 }
 
 /** Clear all session-scoped Local Meshes and bindings (e.g. on logout or grid switch). */

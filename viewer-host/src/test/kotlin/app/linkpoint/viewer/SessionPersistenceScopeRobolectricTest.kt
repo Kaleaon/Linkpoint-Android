@@ -20,6 +20,9 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.chatLogsEnabled
+import app.linkpoint.viewer.data.loadRecentPeople
+import app.linkpoint.viewer.data.saveCustomGrids
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
 import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider

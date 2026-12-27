@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,6 +32,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -248,6 +251,36 @@ class DebugSettingsScreenTest {
             "Expected non-Press debug setting rows to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
             abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
         )
+    }
+
+    @Test
+    fun debugSettingRowTapDispatchesButtonTapAudio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val recordedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { recordedSounds += it }) {
+                LinkpointTheme {
+                    DebugSettingsScreen(host = app.host)
+                }
+            }
+        }
+
+        val searchInput = composeRule.onNodeWithTag("debug_settings_search_input")
+        searchInput.performTextInput("draw_distance_meters")
+        composeRule.waitForIdle()
+        recordedSounds.clear()
+
+        val row = composeRule.onNodeWithTag("debug_setting_row_draw_distance_meters")
+        val _ = row.assertIsDisplayed()
+        val _ = row.performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected tapping DebugSettingRow to dispatch BUTTON_TAP, got $recordedSounds",
+            recordedSounds.contains(UiInteractionSound.BUTTON_TAP),
+        )
+        val _ = composeRule.onNodeWithTag("debug_settings_editor_sheet").assertIsDisplayed()
     }
 
     @Test

@@ -32,6 +32,8 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes

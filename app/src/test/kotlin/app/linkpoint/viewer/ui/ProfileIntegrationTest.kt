@@ -62,9 +62,9 @@ class ProfileIntegrationTest {
 
     @Test
     fun profileExtrasDialogExposesFullDesktopParityTabsEditingAndSocialActions() {
-        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val supportSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val pickerSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val src = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ProfileExtrasDialog")
+        val supportSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ProfileAddFriendActionButton")
+        val pickerSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "InventoryTexturePickerDialog")
         assertTrue("Must use theme-adaptive ThemedDialog", src.contains("ThemedDialog"))
         assertFalse("Dialog must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(src))
         assertFalse("Support must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(supportSrc))
@@ -138,20 +138,21 @@ class ProfileIntegrationTest {
             rootSrc.contains("trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) }"),
         )
         val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*(?:state|if\s*\()|HeaderActionIcons\(\s*state\s*\))""")
-        val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
+        val rootShellsSrc = listOf("PolishedGlassShell", "LcarsSplitFrameShell", "OrbitalHudShell")
+            .joinToString("\n") { KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", it) }
         assertEquals(
             "All Root Layout Pack shell branches (12 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 3, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
             12,
             shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
-        val designShellsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val designShellsSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "PipBoyConsoleShell")
         // Stargate also renders explicit action icons inside its header. Count the four headers once.
         assertEquals(
             "Each design pack must render a shell header",
             4,
             Regex("""ShellHeaderRow\(""").findAll(designShellsSrc).count(),
         )
-        val classicShellsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val classicShellsSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "WinampClassicShell")
         assertEquals(
             "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state) (7 call sites)",
             7,
