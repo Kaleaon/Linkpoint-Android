@@ -432,17 +432,14 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
     if (RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in disabledNames) {
         primBlend2Pass?.let { retiredMaterials.add(it) }
         primBlend2Pass = null
-        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in disabledNames) {
         primLitBlend?.let { retiredMaterials.add(it) }
         primLitBlend = null
-        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in disabledNames) {
         primLitBlend2Pass?.let { retiredMaterials.add(it) }
         primLitBlend2Pass = null
-        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT in disabledNames) {
         val _ = litInstances.evictWhere { it.useExtendedPbr }
@@ -476,6 +473,9 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         val _ = litBlendInstances.evictWhere { it.useExtendedPbrProbe }
         primLitExtProbeBlend?.let { retiredMaterials.add(it) }
         primLitExtProbeBlend = null
+    }
+    for (instancedName in resolveDisabledInstancedTintMaterialNames(disabledNames)) {
+        retireInstancedTintMaterial(instancedName)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in disabledNames) {
         primLitRefract?.let { retiredMaterials.add(it) }

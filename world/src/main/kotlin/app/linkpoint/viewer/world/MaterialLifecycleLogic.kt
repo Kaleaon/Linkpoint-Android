@@ -583,6 +583,50 @@ internal fun resolveInstancedTintMaterialNameImpl(baseName: String, deviceTier: 
     else -> null
 }
 
+internal fun resolveDisabledInstancedTintMaterialNames(disabledNames: Set<String>): Set<String> = buildSet {
+    for (name in disabledNames) {
+        when (name) {
+            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> {
+                this += Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> {
+                this += Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> {
+                this += Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> {
+                this += Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED
+                this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> {
+                this += Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED
+                this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> {
+                this += Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> {
+                this += Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ -> {
+                this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK -> {
+                this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED
+            }
+        }
+    }
+}
+
 internal fun resolveLitInstancedTintBaseName(
     cacheKind: Materials.CacheKind,
     useExtendedPbr: Boolean,
