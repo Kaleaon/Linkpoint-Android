@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -266,7 +267,7 @@ internal fun WinampClassicShell(
                     }
 
                     // Sunken LED digital readout strip with responsive spectrum EQ visualizer
-                    val locale = Locale.getDefault()
+                    val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
                     val fallbackStatus = stringResource(R.string.shell_classic_winamp_status_online)
                     val resolvedSubtitle = state.subtitle.trim().ifBlank { fallbackStatus }.uppercase(locale)
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -275,6 +276,7 @@ internal fun WinampClassicShell(
                         val eqWidth = if (compactStrip) 24.dp else 52.dp
                         val eqEndPadding = if (compactStrip) 4.dp else 8.dp
                         val innerHorizontalPadding = if (compactStrip) 6.dp else 8.dp
+                        val leadingEqReservedWidth = if (!state.isUltraCompactWidth) eqWidth + eqEndPadding else 0.dp
                         ShellHeaderRow(
                             state = state,
                             titleText = state.title.uppercase(locale),
@@ -304,6 +306,7 @@ internal fun WinampClassicShell(
                                     state = state,
                                     showBalance = !state.isDesktopMode,
                                     showAppearance = !state.isDesktopMode,
+                                    reservedLeadingWidthDp = leadingEqReservedWidth,
                                 )
                             },
                             modifier = Modifier
@@ -314,7 +317,10 @@ internal fun WinampClassicShell(
                                 )
                                 .background(cs.background)
                                 .bevel3DFrame(sunken = true, doubleBevel = false)
-                                .padding(horizontal = innerHorizontalPadding),
+                                .padding(
+                                    start = innerHorizontalPadding,
+                                    end = LocalLinkpointDensity.current.microSpacing,
+                                ),
                         )
                     }
 
