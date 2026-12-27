@@ -1,8 +1,7 @@
 package app.linkpoint.core.net
 
-import kotlinx.coroutines.CoroutineScope
+import app.linkpoint.core.liveIoTestScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -162,7 +161,7 @@ class Socks5UdpTransportTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob())
+        val scope = liveIoTestScope()
         val socks5Endpoint = Socks5ProxyEndpoint(
             host = "127.0.0.1",
             port = proxy.tcpPort,
