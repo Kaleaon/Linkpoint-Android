@@ -235,7 +235,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         if (showStandardWorldHud) {
             WorldViewportLabelsAndReticle(boxScope = this)
             WorldStandardHudOverlayHost(
-                hudInsetModifier = hudInsetModifier,
+                modifier = hudInsetModifier,
                 keypadActive = keypadActive,
             )
             WorldRadialAndCaptureOverlays(boxScope = this)

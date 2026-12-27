@@ -56,7 +56,7 @@ class CapabilityAssetRefreshRaceTest {
                     heldRemoval = block
                     holdNext = false
                 } else {
-                    block.run()
+                    liveIoTestDispatcher().dispatch(context, block)
                 }
             }
         }

@@ -17,7 +17,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -185,7 +184,7 @@ class RlvaWornOutfitPipelineTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val errorNotices = ArrayList<ViewerNotice.Error>()
             try {
                 val login = LoginClient.login(
@@ -336,7 +335,7 @@ class RlvaWornOutfitPipelineTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val errorNotices = ArrayList<ViewerNotice.Error>()
             try {
                 val login = LoginClient.login(
