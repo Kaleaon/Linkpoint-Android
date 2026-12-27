@@ -2826,6 +2826,7 @@ internal fun RadarScope(
     onSelectAvatar: (UUID) -> Unit,
     modifier: Modifier = Modifier,
     tapToTeleportMode: Boolean = false,
+    compact: Boolean = false,
 ) {
     val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
     val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
@@ -2939,6 +2940,7 @@ internal fun RadarScope(
         onSelectAvatar = onSelectAvatar,
         onSelectObject = {},
         modifier = modifier,
+        compact = compact,
     )
 }
 
@@ -4941,6 +4943,21 @@ private fun RadarAvatarCard(
                     }
                 }
             }
+            val radarMetricsRow: @Composable () -> Unit = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    RadarElevationBadge(
+                        deltaMeters = avatarZDelta,
+                        hideLocation = hideLocation,
+                    )
+                    RadarDistanceChip(
+                        distanceMeters = distMeters,
+                        distanceBand = band,
+                    )
+                }
+            }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val stackStatusBadgesBelow = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
                     fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
@@ -4997,21 +5014,7 @@ private fun RadarAvatarCard(
                                 }
                             }
                         },
-                        trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                RadarElevationBadge(
-                                    deltaMeters = avatarZDelta,
-                                    hideLocation = hideLocation,
-                                )
-                                RadarDistanceChip(
-                                    distanceMeters = distMeters,
-                                    distanceBand = band,
-                                )
-                            }
-                        },
+                        trailingContent = if (stackStatusBadgesBelow) null else radarMetricsRow,
                         containerColor = Color.Transparent,
                         modifier = Modifier
                             .testTagForPersonId("radar_row", a.id)
@@ -5049,8 +5052,8 @@ private fun RadarAvatarCard(
                                 },
                             ),
                     )
-                    if (hasStatusBadges && stackStatusBadgesBelow) {
-                        Box(
+                    if (stackStatusBadgesBelow) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
@@ -5058,8 +5061,12 @@ private fun RadarAvatarCard(
                                     end = LocalLinkpointDensity.current.screenPadding,
                                     bottom = LocalLinkpointDensity.current.rowVerticalPadding,
                                 ),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            statusBadgesRow()
+                            radarMetricsRow()
+                            if (hasStatusBadges) {
+                                statusBadgesRow()
+                            }
                         }
                     }
                     if (!conferenceSelectMode && isSelected) {

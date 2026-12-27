@@ -617,46 +617,43 @@ internal fun GroupDetailView(
                 }
 
                 ThemedHorizontalDivider()
-                Row(
+                AdaptiveCompactActionRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainer)
                         .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = { host.groupTarget.value = current.id to current.name },
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_open_chat_${current.id}"),
-                    ) {
-                        Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.group_action_group_chat))
-                    }
-                    ThemedButton(
-                        onClick = { host.session.activateGroup(if (isActive) null else current.id) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_activate_tag"),
-                    ) {
-                        Icon(
-                            if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            stringResource(
-                                if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
-                            ),
-                        )
-                    }
-                }
+                    spacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    primaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = { host.groupTarget.value = current.id to current.name },
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = actionModifier.testTag("group_open_chat_${current.id}"),
+                        ) {
+                            Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.group_action_group_chat))
+                        }
+                    },
+                    secondaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = { host.session.activateGroup(if (isActive) null else current.id) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = actionModifier.testTag("group_activate_tag"),
+                        ) {
+                            Icon(
+                                if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(
+                                    if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
+                                ),
+                            )
+                        }
+                    },
+                )
             }
         }
     }

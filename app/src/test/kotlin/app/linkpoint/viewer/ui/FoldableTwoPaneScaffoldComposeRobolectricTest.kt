@@ -42,6 +42,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -2595,5 +2596,139 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
 
         assertEquals(390f, requireNotNull(observedSecondaryClass).heightDp, 1f)
         composeRule.onNodeWithTag("floating_trailing_tabletop_bar").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun tabletopPersistentRadarMapPane_stacksHeaderAt600dpAndUsesCompactRadarInHorizontalBothMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("tabletop_compact_primary"))
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        val titleBounds = composeRule.onNodeWithTag("persistent_pane_header_title").getUnclippedBoundsInRoot()
+        val modeChipBounds = composeRule.onNodeWithTag("persistent_pane_mode_chip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 600dp tabletop header to stack mode chips below title (titleBottom=${titleBounds.bottom}, chipTop=${modeChipBounds.top})",
+            modeChipBounds.top >= titleBounds.bottom - 2.dp,
+        )
+
+        val scopeBounds = composeRule.onNodeWithTag("radar_scope_frame").getUnclippedBoundsInRoot()
+        val readoutBounds = composeRule.onNodeWithTag("radar_nearest_readout").getUnclippedBoundsInRoot()
+        val leftInset = readoutBounds.left - scopeBounds.left
+        assertTrue(
+            "Expected compact RadarScope in horizontal BOTH mode to use compact readout inset (leftInset=$leftInset)",
+            leftInset <= 8.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun persistentRadarMapPane_gatesWideHeaderOnWidthAndFontScaleAndForwardsCompactRadarScope() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var fontScale by mutableFloatStateOf(1.0f)
+        var compactRadar by mutableStateOf(false)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .width(640.dp)
+                                .height(320.dp),
+                        ) {
+                            PersistentRadarMapPane(
+                                host = app.host,
+                                paneMode = PersistentSidePaneMode.BOTH,
+                                onCyclePaneMode = {},
+                                onSelectPaneMode = {},
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(280.dp)
+                                .height(220.dp)
+                                .testTag("direct_radar_scope_host"),
+                        ) {
+                            RadarScope(
+                                host = app.host,
+                                selectedAvatarId = null,
+                                onSelectAvatar = {},
+                                modifier = Modifier.fillMaxSize(),
+                                compact = compactRadar,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        // Above 600dp at 1.0x font scale: wide single-row header places mode chips beside the title.
+        val wideTitleBounds = composeRule.onNodeWithTag("persistent_pane_header_title").getUnclippedBoundsInRoot()
+        val wideChipBounds = composeRule.onNodeWithTag("persistent_pane_mode_chip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected >600dp header at 1.0x font scale to place mode chips beside title (titleRight=${wideTitleBounds.right}, chipLeft=${wideChipBounds.left})",
+            wideChipBounds.left >= wideTitleBounds.right - 2.dp,
+        )
+
+        // Compare non-compact vs compact inset on the direct ViewerHost RadarScope overload.
+        val directScopeBounds = composeRule.onAllNodesWithTag("radar_scope_frame")[1].getUnclippedBoundsInRoot()
+        val nonCompactReadoutBounds = composeRule.onAllNodesWithTag("radar_nearest_readout")[1].getUnclippedBoundsInRoot()
+        val nonCompactInset = nonCompactReadoutBounds.left - directScopeBounds.left
+
+        composeRule.runOnIdle {
+            fontScale = COMPACT_FONT_SCALE_BREAKPOINT
+            compactRadar = true
+        }
+        pumpFrames()
+
+        val scaledTitleBounds = composeRule.onNodeWithTag("persistent_pane_header_title").getUnclippedBoundsInRoot()
+        val scaledChipBounds = composeRule.onNodeWithTag("persistent_pane_mode_chip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected >600dp header at 1.5x font scale to stack mode chips below title (titleBottom=${scaledTitleBounds.bottom}, chipTop=${scaledChipBounds.top})",
+            scaledChipBounds.top >= scaledTitleBounds.bottom - 2.dp,
+        )
+
+        val compactReadoutBounds = composeRule.onAllNodesWithTag("radar_nearest_readout")[1].getUnclippedBoundsInRoot()
+        val compactInset = compactReadoutBounds.left - directScopeBounds.left
+        assertTrue(
+            "Expected RadarScope(compact = true) to reduce overlay inset compared to compact = false (nonCompact=$nonCompactInset, compact=$compactInset)",
+            compactInset < nonCompactInset,
+        )
     }
 }

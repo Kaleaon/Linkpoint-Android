@@ -1533,37 +1533,33 @@ internal fun ColumnScope.LoginBrandHeader(
         LoginHeaderStyle.NONE -> Unit
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+    AdaptiveCompactLeadingMediaRow(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+        leading = { LinkpointLogo(modifier = Modifier.size(78.dp)) },
     ) {
-        LinkpointLogo(modifier = Modifier.size(78.dp))
-        Column(Modifier.weight(1f)) {
-            val context = LocalContext.current
-            val appVersion = remember(context) { AppVersion.read(context) }
-            val typography = MaterialTheme.typography
-            val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
-            Text(
-                text = brandHeader,
-                style = if (isEditorialHeader) {
-                    LayoutPacks.editorialMastheadTitleStyle(layout, typography)
-                } else {
-                    typography.headlineMedium
-                },
-                color = cs.primary,
-                modifier = Modifier.linkpointHeading(),
-            )
-            Text(
-                text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
-                style = if (isEditorialHeader) {
-                    LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
-                } else {
-                    typography.labelMedium
-                },
-                color = cs.onSurfaceVariant,
-            )
-        }
+        val context = LocalContext.current
+        val appVersion = remember(context) { AppVersion.read(context) }
+        val typography = MaterialTheme.typography
+        val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
+        Text(
+            text = brandHeader,
+            style = if (isEditorialHeader) {
+                LayoutPacks.editorialMastheadTitleStyle(layout, typography)
+            } else {
+                typography.headlineMedium
+            },
+            color = cs.primary,
+            modifier = Modifier.linkpointHeading(),
+        )
+        Text(
+            text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
+            style = if (isEditorialHeader) {
+                LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
+            } else {
+                typography.labelMedium
+            },
+            color = cs.onSurfaceVariant,
+        )
     }
 
     Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))

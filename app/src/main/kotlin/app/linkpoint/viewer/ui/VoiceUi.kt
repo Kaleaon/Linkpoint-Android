@@ -2637,23 +2637,18 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                 .fillMaxWidth()
                 .testTag("voice_head_tracking_card"),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Hearing,
-                    contentDescription = null,
-                    tint = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
+            AdaptiveCompactEntityHeader(
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                leading = {
+                    Icon(
+                        imageVector = Icons.Filled.Hearing,
+                        contentDescription = null,
+                        tint = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                title = {
                     Text(
                         text = stringResource(R.string.social_voice_head_tracking_title),
                         style = MaterialTheme.typography.titleSmall,
@@ -2662,30 +2657,25 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(Modifier.height(LocalLinkpointLook.current.densityTokens.microSpacing))
                     Text(
                         text = headTrackingStatusText,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("voice_head_tracking_status"),
+                        modifier = Modifier.linkpointPoliteStatus().testTag("voice_head_tracking_status"),
                     )
-                }
-                ThemedButton(
-                    onClick = onRecenterHeadTracking,
-                    enabled = isVoiceHeadTrackingActive,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_head_tracking_recenter_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.social_voice_head_tracking_recenter),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onRecenterHeadTracking,
+                        enabled = isVoiceHeadTrackingActive,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("voice_head_tracking_recenter_button"),
+                    ) {
+                        Text(text = stringResource(R.string.social_voice_head_tracking_recenter), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
+            )
         }
     }
 }
