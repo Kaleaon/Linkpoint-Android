@@ -14,7 +14,6 @@ import app.linkpoint.core.scene.PhysicsOverlayDataBatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -394,7 +393,11 @@ class WireframeAndPhysicsOverlayCoreTest {
             // Request physics geometry; its HTTP slice fetch completes, but decode must block on decodeGate.
             val physicsJob = fetcher.requestPhysicsGeometry(physId, preferMesh = true)!!
             assertTrue("Expected physics slice HTTP fetch to finish", physSliceFetched.await(5, TimeUnit.SECONDS))
-            delay(60L)
+            // Deterministic gate sync instead of a wall-clock settle: the physics decode
+            // is queued on decodeGate (sole permit held by the blocked regular decode),
+            // so it cannot have completed yet.
+            val _ =
+                fetcher.decodeGateWaitingCount.awaitState(timeoutMs = 5_000, what = "physics decode queued on decodeGate") { it == 1 }
             assertFalse("Physics decode must wait for decodeGate permit", physicsJob.isCompleted)
 
             // Release the decodeGate permit; physics decode should now complete cleanly.
