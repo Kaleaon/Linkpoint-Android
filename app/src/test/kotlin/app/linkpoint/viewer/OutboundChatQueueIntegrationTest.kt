@@ -79,7 +79,7 @@ class OutboundChatQueueIntegrationTest {
         // transition preparations (e.g. cancelling pending Lookbook writes) may
         // legitimately appear between the same-grid guard and the queue clear.
         val switchBody = Regex(
-            pattern = """private suspend fun switchActiveGridCacheLocked\(.*?(?=\n    private fun clearInMemoryAssetCaches\()""",
+            pattern = """internal suspend fun ViewerHost\.switchActiveGridCacheLocked\(.*?(?=\ninternal fun ViewerHost\.clearInMemoryAssetCaches\()""",
             option = RegexOption.DOT_MATCHES_ALL,
         ).find(hostSrc)?.value
         assertNotNull("ViewerHost must expose the grid-switch body", switchBody)
@@ -94,10 +94,10 @@ class OutboundChatQueueIntegrationTest {
     }
 
     private val gridSwitchOrderTokens = listOf(
-        "if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }",
-        "\n        outboundChatQueue.clear()",
-        "\n        clearSessionNotifications()",
-        "\n        withStreamingCacheResetLocked(",
+        "if (targetKey == caches.activeGridKey()) {\n        activeGridCacheKey.value = targetKey\n        return\n    }",
+        "\n    outboundChatQueue.clear()",
+        "\n    clearSessionNotifications()",
+        "\n    withStreamingCacheResetLocked(",
     )
 
     private fun gridSwitchOrderingIsValid(body: String): Boolean {

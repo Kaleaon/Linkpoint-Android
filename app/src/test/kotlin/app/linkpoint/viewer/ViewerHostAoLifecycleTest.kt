@@ -158,10 +158,17 @@ class ViewerHostAoLifecycleTest {
     }
 
     private fun invokeEvaluateAoNow(host: ViewerHost) {
-        val method = host.javaClass.getDeclaredMethod("evaluateAoNow", Boolean::class.javaPrimitiveType).apply {
-            isAccessible = true
-        }
-        val _ = method.invoke(host, false)
+        // evaluateAoNow is an internal ViewerHost extension: it compiles to a
+        // static method with a mangled name on the file class.
+        val method = Class.forName(
+            "app.linkpoint.viewer.ViewerHostAnimationOverriderExtensionsKt",
+        ).declaredMethods.first {
+            it.name.startsWith("evaluateAoNow") &&
+                it.parameterTypes.contentEquals(
+                    arrayOf(ViewerHost::class.java, Boolean::class.javaPrimitiveType),
+                )
+        }.apply { isAccessible = true }
+        val _ = method.invoke(null, host, false)
     }
 
     private suspend fun attachConnectedCircuit(

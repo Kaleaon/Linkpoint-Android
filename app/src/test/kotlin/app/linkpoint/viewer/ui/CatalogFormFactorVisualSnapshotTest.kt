@@ -284,6 +284,7 @@ class CatalogFormFactorVisualSnapshotTest {
         }
 
         val allViolations = mutableListOf<LayoutInvariantViolation>()
+        val snapshotFailures = mutableListOf<String>()
         for ((index, entry) in entries.withIndex()) {
             if (index > 0) {
                 composeRule.runOnUiThread {
@@ -304,6 +305,7 @@ class CatalogFormFactorVisualSnapshotTest {
                 entry = entry,
                 config = effectiveConfig,
                 filePath = snapshotOutputPath(screenId = entry.id, bucket = bucket),
+                collectFailures = snapshotFailures,
             )
         }
 
@@ -313,8 +315,10 @@ class CatalogFormFactorVisualSnapshotTest {
             screenIds = entries.mapTo(linkedSetOf()) { it.id },
         )
         assertTrue(
-            evaluation.formatFailureReport(),
-            evaluation.isClean,
+            evaluation.formatFailureReport() +
+                "\nSnapshot failures (${snapshotFailures.size}):\n" +
+                snapshotFailures.joinToString("\n"),
+            evaluation.isClean && snapshotFailures.isEmpty(),
         )
     }
 

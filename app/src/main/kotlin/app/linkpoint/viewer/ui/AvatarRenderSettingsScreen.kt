@@ -248,7 +248,8 @@ internal fun AvatarRenderSettingsScreen(
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .testTag("avatar_render_list"),
                     contentPadding = if (foldFooterIntoList) {
                         PaddingValues(vertical = cardPadding).withShellOverlayBottom()
                     } else {

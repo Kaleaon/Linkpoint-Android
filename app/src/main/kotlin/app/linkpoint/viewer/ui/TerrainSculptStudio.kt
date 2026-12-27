@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -649,6 +650,7 @@ internal fun TerrainSculptDockedPanel(
                 compact = true,
                 useHudScrim = true,
                 hapticEffect = null,
+                sound = UiInteractionSound.SELECTION_TICK,
             )
 
             Spacer(Modifier.width(densitySpacing.itemSpacing))
@@ -787,6 +789,7 @@ internal fun TerrainSculptDockedPanel(
                 compact = true,
                 useHudScrim = true,
                 hapticEffect = null,
+                sound = UiInteractionSound.SELECTION_TICK,
             )
         }
     }

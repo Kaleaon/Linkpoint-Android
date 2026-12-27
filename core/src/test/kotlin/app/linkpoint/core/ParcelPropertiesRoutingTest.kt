@@ -14,9 +14,6 @@ import app.linkpoint.core.parcel.ParcelPropertiesProtocol
 import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import app.linkpoint.core.parcel.ParcelPropertiesRoute
 import app.linkpoint.core.parcel.ParcelPropertiesSessionState
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -29,7 +26,7 @@ import org.junit.Test
 import java.util.UUID
 
 class ParcelPropertiesRoutingTest {
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun login(port: Int, agent: UUID, seed: String) = LoginResult(
         agentId = agent.toString(),

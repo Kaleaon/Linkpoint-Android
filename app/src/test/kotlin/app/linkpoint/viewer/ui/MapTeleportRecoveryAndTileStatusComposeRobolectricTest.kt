@@ -217,8 +217,10 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         seedConnectedRegion(host)
-        val maturityField = host.session.javaClass.getDeclaredField("_accountMaturity").apply { isAccessible = true }
-        (maturityField.get(host.session) as MutableStateFlow<AccountMaturityState>).value = AccountMaturityState(
+        val worldField = host.session.javaClass.getDeclaredField("worldState").apply { isAccessible = true }
+        val worldState = checkNotNull(worldField.get(host.session))
+        val maturityField = worldState.javaClass.getDeclaredField("_accountMaturity").apply { isAccessible = true }
+        (maturityField.get(worldState) as MutableStateFlow<AccountMaturityState>).value = AccountMaturityState(
             current = MaturityRating.GENERAL,
             maxAllowed = MaturityRating.ADULT,
             canUpdate = true,

@@ -1121,7 +1121,10 @@ fun <T> ThemedSegmentedSelector(
                         )
 
                         val itemBaseModifier = when {
-                            !fillMaxWidth -> Modifier.defaultMinSize(minHeight = minTouchHeight)
+                            !fillMaxWidth -> Modifier.defaultMinSize(
+                                minWidth = 48.dp,
+                                minHeight = minTouchHeight,
+                            )
 
                             useScroll ->
                                 Modifier
@@ -1235,6 +1238,7 @@ fun <T> ThemedSegmentedSelector(
                         CompositionLocalProvider(LocalFocusRingShape provides segShape) {
                             Box(
                                 modifier = itemBaseModifier
+                                    .semantics(mergeDescendants = true) {}
                                     .clip(segShape)
                                     .then(segmentFillModifier)
                                     .retroBevelChrome(
@@ -1255,6 +1259,10 @@ fun <T> ThemedSegmentedSelector(
                                         },
                                     )
                                     .then(underlineModifier)
+                                    .linkpointFocusRingIndicator(
+                                        segmentInteractionSource,
+                                        shape = segShape,
+                                    )
                                     .then(
                                         if (optionContentDescription != null) {
                                             Modifier.semantics {
