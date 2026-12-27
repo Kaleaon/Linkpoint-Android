@@ -103,9 +103,25 @@ class ModalTransitionAudioScopeComposeTest {
         fieldName: String,
         value: T,
     ) {
-        val field = session.javaClass.getDeclaredField(fieldName)
-        field.isAccessible = true
-        val flow = field.get(session) as MutableStateFlow<T>
+        // Some queues (_scriptPermissions, _experiencePermissions) moved to
+        // ViewerSession state holders behind extension getters, so there is
+        // no backing field on ViewerSession itself; follow the delegate.
+        val directField = runCatching { session.javaClass.getDeclaredField(fieldName) }.getOrNull()
+        val flow = if (directField != null) {
+            directField.isAccessible = true
+            directField.get(session) as MutableStateFlow<T>
+        } else {
+            val holder = session.javaClass.declaredFields.firstNotNullOfOrNull { holderField ->
+                holderField.isAccessible = true
+                val holderValue = holderField.get(session) ?: return@firstNotNullOfOrNull null
+                val queueField = runCatching {
+                    holderValue.javaClass.getDeclaredField(fieldName)
+                }.getOrNull() ?: return@firstNotNullOfOrNull null
+                queueField.isAccessible = true
+                queueField.get(holderValue) as? MutableStateFlow<T>
+            }
+            requireNotNull(holder) { "No session queue field named $fieldName" }
+        }
         flow.value = value
     }
 

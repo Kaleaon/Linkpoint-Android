@@ -1044,7 +1044,12 @@
     <string name="texture_console_state_stream">ПОТОК</string>
     <string name="texture_console_subtitle_format">%1$s в памяти · %2$s в очереди</string>
     <string name="texture_console_title">Консоль текстур</string>
-    <string name="texture_console_truncated_notice">Показаны первые %1$d из %2$d текстур</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Показаны первые %1$d из %2$d текстуры</item>
+        <item quantity="few">Показаны первые %1$d из %2$d текстур</item>
+        <item quantity="many">Показаны первые %1$d из %2$d текстур</item>
+        <item quantity="other">Показаны первые %1$d из %2$d текстур</item>
+    </plurals>
     <string name="texture_console_vram_summary">Видеопамять %1$s / %2$s МБ (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="one">Принято от %1$s (%2$d объект); доставка ещё не подтверждена — проверьте инвентарь.</item>
@@ -2013,7 +2018,12 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Недопустимый или нечитаемый архив проекта студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Некорректный JSON в плане студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">В записи локальной текстуры отсутствует корректный UUID localTextureId.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">План студии содержит %1$d примов, что превышает максимально допустимый лимит в %2$d примов.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">План студии содержит %1$d прим, что превышает максимально допустимый лимит в %2$d примов.</item>
+        <item quantity="few">План студии содержит %1$d прима, что превышает максимально допустимый лимит в %2$d примов.</item>
+        <item quantity="many">План студии содержит %1$d примов, что превышает максимально допустимый лимит в %2$d примов.</item>
+        <item quantity="other">План студии содержит %1$d прима, что превышает максимально допустимый лимит в %2$d примов.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">Индекс корневого прима %1$d вне диапазона для %2$d прима.</item>
         <item quantity="few">Индекс корневого прима %1$d вне диапазона для %2$d примов.</item>
@@ -2166,7 +2176,12 @@
         <item quantity="other">%1$d изменяемого прима</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Права доступа</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Обновление %1$d из %2$d подходящих элементов · пропущено %3$d</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Обновление %1$d из %2$d подходящего элемента · пропущено %3$d</item>
+        <item quantity="few">Обновление %1$d из %2$d подходящих элементов · пропущено %3$d</item>
+        <item quantity="many">Обновление %1$d из %2$d подходящих элементов · пропущено %3$d</item>
+        <item quantity="other">Обновление %1$d из %2$d подходящих элементов · пропущено %3$d</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Область</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Весь линксе́т</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Выбранный прим</string>

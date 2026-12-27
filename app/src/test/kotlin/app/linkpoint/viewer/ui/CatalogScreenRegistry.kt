@@ -833,6 +833,17 @@ object CatalogScreenRegistry {
             },
             content = { host -> RecentPeopleScreen(host = host) },
         ),
+        CatalogScreenEntry(
+            id = "debug_settings",
+            displayName = "Debug Settings",
+            tier = "android_only",
+            composableName = "DebugSettingsScreen",
+            primaryRootTag = "debug_settings_screen",
+            primaryControlTags = listOf("debug_settings_search_input"),
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> DebugSettingsScreen(host = host) },
+        ),
     )
 
     val EXTENDED_BY_ID: Map<String, CatalogScreenEntry> = EXTENDED_ENTRIES.associateBy { it.id }
@@ -898,13 +909,13 @@ object CatalogScreenRegistry {
     )
 
     /**
-     * The 45 catalog screens (23 canonical + 22 Android-only) backed by committed Roborazzi
+     * The 46 catalog screens (23 canonical + 23 Android-only) backed by committed Roborazzi
      * golden PNGs.
      */
     val CATALOG_ENTRIES: List<CatalogScreenEntry> = ENTRIES + EXTENDED_ENTRIES
 
     /**
-     * All 47 matrix entries (23 canonical + 22 extended + 2 supplemental route-state entries).
+     * All 48 matrix entries (23 canonical + 23 extended + 2 supplemental route-state entries).
      */
     val ALL_ENTRIES: List<CatalogScreenEntry> = CATALOG_ENTRIES + TABLET_ROUTE_ENTRIES
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -232,7 +231,7 @@ internal fun OfflineCompanionHubScreen(
         widthPolicy = widthMode.widthPolicy,
         contentModifier = Modifier.testTag("offline_hub_screen"),
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
             val useCompactUnifiedHubScroll =
                 LocalWindowLayoutClass.current.isCompactHeight && selectedTab != OfflineHubTab.BUILD_STUDIO
             val hubHeader: @Composable () -> Unit = {

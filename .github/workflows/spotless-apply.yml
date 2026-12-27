@@ -51,6 +51,7 @@ jobs:
             --dependency-verification=strict \
             --continue \
             --no-build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --no-daemon \
             --stacktrace
