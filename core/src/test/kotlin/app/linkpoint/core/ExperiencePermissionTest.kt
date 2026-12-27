@@ -23,8 +23,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -78,7 +76,7 @@ class ExperiencePermissionTest {
         ): HttpResponse = reply("DELETE", url, "")
     }
 
-    private fun testScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private fun testScope(): CoroutineScope = liveIoTestScope()
 
     private fun testLogin(port: Int, agentId: UUID, seedCap: String): LoginResult = LoginResult(
         agentId = agentId.toString(),

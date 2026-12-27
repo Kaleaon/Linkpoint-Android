@@ -6,9 +6,6 @@ import app.linkpoint.core.env.KnownSkies
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.resolveEnvironment
 import app.linkpoint.core.net.HttpResponse
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,7 +86,7 @@ class FixedEnvironmentTest {
     }
 
     @Test fun sessionInstallsAndClearsAFixedSky() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope)
             assertEquals(EnvironmentSelection.REGION, s.environmentSelection.value)
