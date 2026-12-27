@@ -15516,6 +15516,7 @@
     <string name="world_phototools_quality_ssr_title">スクリーンスペースの反射(SSR)</string>
     <string name="world_phototools_quality_thermal_note">熱保護が有効な間、SSAO、TAA、SSR は一時停止します。</string>
     <string name="world_phototools_reset_cam">リセットカム</string>
+    <string name="world_phototools_reset_cam_feedback">カメラを標準フレーミングにリセットしました（FOV 60°、ロール 0°）。</string>
     <string name="world_phototools_reset_look">リセットルック</string>
     <string name="world_phototools_saturation_label">彩度</string>
     <string name="world_phototools_save_look">ルックを保存</string>

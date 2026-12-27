@@ -16109,6 +16109,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_quality_ssr_title">Screen-Space Reflections (SSR)</string>
     <string name="world_phototools_quality_thermal_note">SSAO, TAA, and SSR are paused while thermal protection is active.</string>
     <string name="world_phototools_reset_cam">Reset Cam</string>
+    <string name="world_phototools_reset_cam_feedback">Camera reset to standard framing (FOV 60°, roll 0°).</string>
     <string name="world_phototools_reset_look">Reset Look</string>
     <string name="world_phototools_saturation_label">Saturation</string>
     <string name="world_phototools_save_look">Save Look</string>

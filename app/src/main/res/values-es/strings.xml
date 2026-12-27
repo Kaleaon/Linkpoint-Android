@@ -16552,6 +16552,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_quality_ssr_title">Reflexiones de pantalla (SSR)</string>
     <string name="world_phototools_quality_thermal_note">SSAO, TAA y SSR están en pausa mientras la protección térmica está activa.</string>
     <string name="world_phototools_reset_cam">Restablecer cámara</string>
+    <string name="world_phototools_reset_cam_feedback">Cámara restablecida al encuadre estándar (FOV 60°, balanceo 0°).</string>
     <string name="world_phototools_reset_look">Restablecer estilo</string>
     <string name="world_phototools_saturation_label">Saturación</string>
     <string name="world_phototools_save_look">Guardar estilo</string>

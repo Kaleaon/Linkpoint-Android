@@ -16552,6 +16552,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_phototools_quality_ssr_title">Réflexions écran-espace (SSR)</string>
     <string name="world_phototools_quality_thermal_note">SSAO, TAA et SSR sont en pause lorsque la protection thermique est active.</string>
     <string name="world_phototools_reset_cam">Réinitialiser Cam</string>
+    <string name="world_phototools_reset_cam_feedback">Caméra réinitialisée au cadrage standard (FOV 60°, roulis 0°).</string>
     <string name="world_phototools_reset_look">Réinitialiser la vue</string>
     <string name="world_phototools_saturation_label">Saturation</string>
     <string name="world_phototools_save_look">Enregistrer le style</string>

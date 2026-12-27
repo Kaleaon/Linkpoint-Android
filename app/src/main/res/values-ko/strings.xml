@@ -15516,6 +15516,7 @@
     <string name="world_phototools_quality_ssr_title">스크린 공간 반사 (SSR)</string>
     <string name="world_phototools_quality_thermal_note">발열 보호가 활성화된 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
     <string name="world_phototools_reset_cam">리셋 캠</string>
+    <string name="world_phototools_reset_cam_feedback">카메라가 표준 프레이밍으로 재설정되었습니다(FOV 60°, 롤 0°).</string>
     <string name="world_phototools_reset_look">재설정 보기</string>
     <string name="world_phototools_saturation_label">채도</string>
     <string name="world_phototools_save_look">룩 저장</string>

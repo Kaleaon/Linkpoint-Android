@@ -16552,6 +16552,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_quality_ssr_title">Reflexões de Espaço de Tela (RSS)</string>
     <string name="world_phototools_quality_thermal_note">SSAO, TAA e SSR ficam pausados enquanto a proteção térmica estiver ativa.</string>
     <string name="world_phototools_reset_cam">Redefinir câmera</string>
+    <string name="world_phototools_reset_cam_feedback">Câmera redefinida para o enquadramento padrão (FOV 60°, rolagem 0°).</string>
     <string name="world_phototools_reset_look">Reinicie o olhar</string>
     <string name="world_phototools_saturation_label">Saturação</string>
     <string name="world_phototools_save_look">Salvar estilo</string>
