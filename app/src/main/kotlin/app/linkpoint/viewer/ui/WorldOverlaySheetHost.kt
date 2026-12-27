@@ -469,15 +469,10 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     ArSpatialInspectorSheet(
                         subject = arSubject,
                         onDismiss = { arSpatialInspectorSubject = null },
+                        host = host,
                         deviceTier = deviceTier,
                         memoryBudgetProfile = host.memoryBudgetProfile,
-                        assetCacheManager = host.caches,
                         filamentApiPreference = filamentGraphicsApi,
-                        trimEventFlow = host.buildStudioTrimEvent,
-                        registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
-                        unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
-                        hasRequestedCameraPermission = { host.hasRequestedCameraPermission() },
-                        markCameraPermissionRequested = { host.markCameraPermissionRequested() },
                     )
                 }
                 val inspectedPin = inspectedSpatialPinId?.let { id ->

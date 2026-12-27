@@ -1357,16 +1357,11 @@ internal fun OfflineBuildStudioScreen(
         ArSpatialInspectorSheet(
             subject = subject,
             onDismiss = { arInspectorSubject = null },
+            host = host,
             deviceTier = deviceTier,
             memoryBudgetProfile = memoryBudgetProfile,
-            assetCacheManager = host?.caches,
             gridKey = gridKey,
             filamentApiPreference = filamentApiPreference,
-            trimEventFlow = host?.buildStudioTrimEvent,
-            registerAsActiveEngine = registerAsActiveEngine,
-            unregisterAsActiveEngine = unregisterAsActiveEngine,
-            hasRequestedCameraPermission = host?.let { viewerHost -> { viewerHost.hasRequestedCameraPermission() } },
-            markCameraPermissionRequested = host?.let { viewerHost -> { viewerHost.markCameraPermissionRequested() } },
         )
     }
 

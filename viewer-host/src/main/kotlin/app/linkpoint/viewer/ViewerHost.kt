@@ -505,6 +505,7 @@ import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.VulkanAutoFallbackLatchCategory
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.resolveOverlayEngineTrimTier
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -17544,11 +17545,43 @@ class ViewerHost(
     fun networkTelemetrySnapshot(): NetworkTelemetry? = session.networkTelemetrySnapshot()
 
     fun registerActiveRenderEngine(engine: WorldRenderEngine) {
-        activeRenderEngineRegistry.register(engine)
+        activeRenderEngineRegistry.register(
+            engine = engine,
+            trimPriorEnginesTier = resolveOverlayEngineTrimTier(
+                deviceTier = deviceTierState.value,
+                memoryBudgetProfile = memoryBudgetProfile,
+            ),
+        )
     }
 
     fun registerActiveRenderEngine(engine: RenderMemoryTrimmable) {
-        activeRenderEngineRegistry.register(engine)
+        activeRenderEngineRegistry.register(
+            engine = engine,
+            trimPriorEnginesTier = resolveOverlayEngineTrimTier(
+                deviceTier = deviceTierState.value,
+                memoryBudgetProfile = memoryBudgetProfile,
+            ),
+        )
+    }
+
+    /**
+     * Proactively trims currently registered host renderers (such as a parked `WorldRenderer` or
+     * paused `OfflineBuildStudioRenderer`) before an overlapping overlay engine constructs its own
+     * native Filament `Engine`.
+     *
+     * Dispatches only to registered renderers via [activeRenderEngineRegistry]; does not destroy
+     * parked host engines, clear on-disk [caches], or trim [exclude].
+     */
+    fun prepareForOverlayRenderEngine(
+        deviceTier: DeviceTier = deviceTierState.value,
+        profile: MemoryBudgetProfile = memoryBudgetProfile,
+        exclude: RenderMemoryTrimmable? = null,
+    ): Boolean {
+        val tier = resolveOverlayEngineTrimTier(
+            deviceTier = deviceTier,
+            memoryBudgetProfile = profile,
+        )
+        return activeRenderEngineRegistry.dispatchTrimMemoryExcept(tier = tier, exclude = exclude)
     }
 
     fun unregisterActiveRenderEngine(engine: WorldRenderEngine) {

@@ -128,8 +128,9 @@ internal fun ArSpatialInspectorSheet(
     subject: ArSpatialInspectorSubject,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    host: ViewerHost? = null,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
-    memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forDevice(
+    memoryBudgetProfile: MemoryBudgetProfile = host?.memoryBudgetProfile ?: MemoryBudgetProfile.forDevice(
         maxHeapBytes = 512L * 1024L * 1024L,
         totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
         isLowRamDevice = false,
@@ -142,6 +143,7 @@ internal fun ArSpatialInspectorSheet(
     trimEventFlow: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
     unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
+    prepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = null,
     availabilityProber: (suspend (Context) -> ArCoreAvailabilityStatus)? = null,
     initialPermissionGranted: Boolean? = null,
     hasRequestedCameraPermission: (() -> Boolean)? = null,
@@ -152,6 +154,24 @@ internal fun ArSpatialInspectorSheet(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val effectiveAssetCacheManager = assetCacheManager ?: host?.caches
+    val effectiveTrimEventFlow = trimEventFlow ?: host?.buildStudioTrimEvent
+    val effectiveRegisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = registerAsActiveEngine
+        ?: remember(host) { host?.let { h -> { engine -> h.registerActiveRenderEngine(engine) } } }
+    val effectiveUnregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = unregisterAsActiveEngine
+        ?: remember(host) { host?.let { h -> { engine -> h.unregisterActiveRenderEngine(engine) } } }
+    val effectivePrepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = prepareHostEnginesForLaunch
+        ?: remember(host) {
+            host?.let { h ->
+                { tier, profile ->
+                    val _ = h.prepareForOverlayRenderEngine(deviceTier = tier, profile = profile)
+                }
+            }
+        }
+    val effectiveHasRequestedCameraPermission: (() -> Boolean)? = hasRequestedCameraPermission
+        ?: remember(host) { host?.let { h -> { h.hasRequestedCameraPermission() } } }
+    val effectiveMarkCameraPermissionRequested: (() -> Unit)? = markCameraPermissionRequested
+        ?: remember(host) { host?.let { h -> { h.markCameraPermissionRequested() } } }
 
     var state by remember(subject) {
         mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
@@ -161,11 +181,11 @@ internal fun ArSpatialInspectorSheet(
     val defaultCameraPermissionRequester = rememberCameraPermissionRequester(
         reason = CameraPermissionReason.AR_SPATIAL_INSPECTOR,
         hasRequestedPermission = {
-            hasRequestedCameraPermission?.invoke() ?: localCameraPermissionRequested
+            effectiveHasRequestedCameraPermission?.invoke() ?: localCameraPermissionRequested
         },
         markPermissionRequested = {
             localCameraPermissionRequested = true
-            markCameraPermissionRequested?.invoke()
+            effectiveMarkCameraPermissionRequested?.invoke()
         },
         checkPermissionOverride = initialPermissionGranted?.let { granted -> { granted } },
     )
@@ -249,24 +269,26 @@ internal fun ArSpatialInspectorSheet(
         memoryBudgetProfile.maxHeapBytes,
         memoryBudgetProfile.totalDeviceRamBytes,
         memoryBudgetProfile.isLowRamDevice,
-        assetCacheManager,
+        effectiveAssetCacheManager,
         gridKey,
         preFlight,
         filamentApiPreference,
         rendererFactory,
     ) {
         if (rendererFactory != null) {
+            effectivePrepareHostEnginesForLaunch?.invoke(deviceTier, memoryBudgetProfile)
             rendererFactory(context, deviceTier)
         } else if (preFlight == null || !preFlight.isFilamentSupported) {
             null
         } else {
+            effectivePrepareHostEnginesForLaunch?.invoke(deviceTier, memoryBudgetProfile)
             runCatching {
                 ArSpatialInspectorRenderer(
                     context = context,
                     subject = subject,
                     deviceTier = deviceTier,
                     memoryBudgetProfile = memoryBudgetProfile,
-                    assetCacheManager = assetCacheManager,
+                    assetCacheManager = effectiveAssetCacheManager,
                     gridKey = gridKey,
                     requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
                     filamentApiPreference = filamentApiPreference,
@@ -294,21 +316,21 @@ internal fun ArSpatialInspectorSheet(
         }
     }
 
-    DisposableEffect(activeRenderer, registerAsActiveEngine, unregisterAsActiveEngine) {
-        if (activeRenderer != null && registerAsActiveEngine != null) {
-            registerAsActiveEngine(activeRenderer)
+    DisposableEffect(activeRenderer, effectiveRegisterAsActiveEngine, effectiveUnregisterAsActiveEngine) {
+        if (activeRenderer != null && effectiveRegisterAsActiveEngine != null) {
+            effectiveRegisterAsActiveEngine(activeRenderer)
         }
         onDispose {
-            if (activeRenderer != null && unregisterAsActiveEngine != null) {
-                unregisterAsActiveEngine(activeRenderer)
+            if (activeRenderer != null && effectiveUnregisterAsActiveEngine != null) {
+                effectiveUnregisterAsActiveEngine(activeRenderer)
             }
         }
     }
 
     val currentRenderer by rememberUpdatedState(activeRenderer)
-    LaunchedEffect(trimEventFlow, registerAsActiveEngine) {
-        if (registerAsActiveEngine != null) return@LaunchedEffect
-        val events = trimEventFlow ?: return@LaunchedEffect
+    LaunchedEffect(effectiveTrimEventFlow, effectiveRegisterAsActiveEngine) {
+        if (effectiveRegisterAsActiveEngine != null) return@LaunchedEffect
+        val events = effectiveTrimEventFlow ?: return@LaunchedEffect
         events.drop(1).collect { event ->
             currentRenderer?.trimMemory(event.tier)
         }
