@@ -530,8 +530,8 @@ class LandmarkResolutionTest {
                     snap.items.map { it.name },
                 )
                 assertTrue(
-                    "Expected bounded parallel HTTP concurrency in 2..${ViewerSession.LANDMARK_FETCH_CONCURRENCY}, got ${peakHttp.get()}",
-                    peakHttp.get() in 2..ViewerSession.LANDMARK_FETCH_CONCURRENCY,
+                    "Expected bounded parallel HTTP concurrency in 2..${LANDMARK_FETCH_CONCURRENCY}, got ${peakHttp.get()}",
+                    peakHttp.get() in 2..LANDMARK_FETCH_CONCURRENCY,
                 )
                 // Serial execution takes >= 20 * 80 ms + 3,000 ms = 4,600 ms.
                 // Parallel execution with concurrency 6 finishes in ~3,100 ms.

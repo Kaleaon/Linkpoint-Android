@@ -21,6 +21,7 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.util.XmlSupport
+import app.linkpoint.core.viewerAssetUrl
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
