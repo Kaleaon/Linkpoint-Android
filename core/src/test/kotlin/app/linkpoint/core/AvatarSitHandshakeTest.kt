@@ -1225,7 +1225,7 @@ class AvatarSitHandshakeTest {
 
                 val contender = kotlin.concurrent.thread(name = "sit-lock-contender") {
                     try {
-                        startLatch.await()
+                        assertTrue("Timed out waiting for startLatch", startLatch.await(10, java.util.concurrent.TimeUnit.SECONDS))
                         while (!stop.get()) {
                             val _ = session.standUp()
                             val _ = session.sitOnGround()
@@ -1238,7 +1238,7 @@ class AvatarSitHandshakeTest {
 
                 val driver = kotlin.concurrent.thread(name = "sit-lock-driver") {
                     try {
-                        startLatch.await()
+                        assertTrue("Timed out waiting for startLatch", startLatch.await(10, java.util.concurrent.TimeUnit.SECONDS))
                         repeat(150) {
                             val _ = session.sitOn(benchId)
                             Thread.yield()

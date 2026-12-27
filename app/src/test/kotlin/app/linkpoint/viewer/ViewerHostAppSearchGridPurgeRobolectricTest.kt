@@ -29,6 +29,7 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -130,11 +131,16 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            done.complete(Unit)
+        val scope = CoroutineScope(Dispatchers.IO)
+        try {
+            val _ = scope.launch {
+                host.awaitGridCacheIdle()
+                val _ = done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+        } finally {
+            scope.cancel()
         }
-        runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private fun awaitCacheOperationNotRunning(host: ViewerHost) {
@@ -147,11 +153,16 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
 
     private fun switchOnIoBlocking(host: ViewerHost, grid: Grid) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.switchActiveGridCache(grid)
-            done.complete(Unit)
+        val scope = CoroutineScope(Dispatchers.IO)
+        try {
+            val _ = scope.launch {
+                host.switchActiveGridCache(grid)
+                val _ = done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+        } finally {
+            scope.cancel()
         }
-        runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private suspend fun seedAccountDocuments(
@@ -315,17 +326,22 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
             )
 
             val idleWait = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                host.awaitGridCacheIdle()
-                idleWait.complete(Unit)
-            }
-            assertFalse(
-                "awaitGridCacheIdle must wait for tracked deleteCustomGrid teardown job",
-                idleWait.isCompleted,
-            )
+            val idleScope = CoroutineScope(Dispatchers.IO)
+            try {
+                val _ = idleScope.launch {
+                    host.awaitGridCacheIdle()
+                    val _ = idleWait.complete(Unit)
+                }
+                assertFalse(
+                    "awaitGridCacheIdle must wait for tracked deleteCustomGrid teardown job",
+                    idleWait.isCompleted,
+                )
 
-            releasePurge.countDown()
-            runBlocking { withTimeout(10_000L) { idleWait.await() } }
+                releasePurge.countDown()
+                runBlocking { withTimeout(10_000L) { idleWait.await() } }
+            } finally {
+                idleScope.cancel()
+            }
             awaitCacheOperationNotRunning(host)
 
             assertTrue(

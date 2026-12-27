@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -33,50 +34,55 @@ class UiSoundPolicyTest {
     fun allElevenUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
         assertEquals(11, UiSoundEffect.entries.size)
         assertEquals(5, UiSoundCategory.entries.size)
-        val engine = LocalUiSounds(
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-            settings = MutableStateFlow(AudioSettings()),
-            policyCoordinator = UiAudioPolicyCoordinator(
-                policyGate = SystemAudioPolicyGate(
-                    object : SystemAudioPolicyGate.PolicyBridge {
-                        override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
-                        override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
-                        override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
-                        override fun isSoundEffectsEnabled(): Boolean = true
-                    },
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val engine = LocalUiSounds(
+                scope = scope,
+                settings = MutableStateFlow(AudioSettings()),
+                policyCoordinator = UiAudioPolicyCoordinator(
+                    policyGate = SystemAudioPolicyGate(
+                        object : SystemAudioPolicyGate.PolicyBridge {
+                            override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
+                            override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+                            override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+                            override fun isSoundEffectsEnabled(): Boolean = true
+                        },
+                    ),
+                    audioFocusCoordinator = AppAudioFocusCoordinator(
+                        object : AppAudioFocusCoordinator.FocusBridge {
+                            override fun requestVoiceFocus(
+                                token: Long,
+                                onFocusChange: (Int) -> Unit,
+                            ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+                            override fun abandonVoiceFocus(token: Long) = Unit
+
+                            override fun requestMediaFocus(
+                                token: Long,
+                                onFocusChange: (Int) -> Unit,
+                            ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+                            override fun abandonMediaFocus(token: Long) = Unit
+                        },
+                    ),
+                    isAppInForeground = { true },
+                    isVoiceActive = { false },
                 ),
-                audioFocusCoordinator = AppAudioFocusCoordinator(
-                    object : AppAudioFocusCoordinator.FocusBridge {
-                        override fun requestVoiceFocus(
-                            token: Long,
-                            onFocusChange: (Int) -> Unit,
-                        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-
-                        override fun abandonVoiceFocus(token: Long) = Unit
-
-                        override fun requestMediaFocus(
-                            token: Long,
-                            onFocusChange: (Int) -> Unit,
-                        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-
-                        override fun abandonMediaFocus(token: Long) = Unit
-                    },
-                ),
-                isAppInForeground = { true },
-                isVoiceActive = { false },
-            ),
-        )
-        assertEquals(1, LocalUiSounds.CHANNELS)
-        for (effect in UiSoundEffect.entries) {
-            val pcm = engine.synthesize(effect, volume = 0.7f)
-            assertTrue("$effect must synthesize non-empty PCM", pcm.isNotEmpty())
-            val expectedFrames = (LocalUiSounds.SAMPLE_RATE * LocalUiSounds.durationMsFor(effect) / 1_000L).toInt()
-            assertTrue(
-                "$effect PCM should match mono frame count (expected ~$expectedFrames, got ${pcm.size})",
-                abs(pcm.size - expectedFrames) <= 10,
             )
-            val peak = pcm.maxOf { abs(it.toInt()) }
-            assertTrue("$effect PCM must have audible non-zero peak (was $peak)", peak > 50)
+            assertEquals(1, LocalUiSounds.CHANNELS)
+            for (effect in UiSoundEffect.entries) {
+                val pcm = engine.synthesize(effect, volume = 0.7f)
+                assertTrue("$effect must synthesize non-empty PCM", pcm.isNotEmpty())
+                val expectedFrames = (LocalUiSounds.SAMPLE_RATE * LocalUiSounds.durationMsFor(effect) / 1_000L).toInt()
+                assertTrue(
+                    "$effect PCM should match mono frame count (expected ~$expectedFrames, got ${pcm.size})",
+                    abs(pcm.size - expectedFrames) <= 10,
+                )
+                val peak = pcm.maxOf { abs(it.toInt()) }
+                assertTrue("$effect PCM must have audible non-zero peak (was $peak)", peak > 50)
+            }
+        } finally {
+            scope.cancel()
         }
     }
 

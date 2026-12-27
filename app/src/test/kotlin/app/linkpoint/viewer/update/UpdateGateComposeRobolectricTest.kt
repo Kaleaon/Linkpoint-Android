@@ -18,7 +18,9 @@ import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,6 +32,16 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class UpdateGateComposeRobolectricTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
+
+    private fun newManagedScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -59,7 +71,7 @@ class UpdateGateComposeRobolectricTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = MutableStateFlow(true),
             notificationPoster = object : UpdateNotificationPoster {
                 override fun postReadyToInstall(release: ReleaseInfo) = Unit
@@ -99,7 +111,7 @@ class UpdateGateComposeRobolectricTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = MutableStateFlow(true),
             notificationPoster = object : UpdateNotificationPoster {
                 override fun postReadyToInstall(release: ReleaseInfo) = Unit
@@ -132,7 +144,7 @@ class UpdateGateComposeRobolectricTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = MutableStateFlow(true),
             notificationPoster = object : UpdateNotificationPoster {
                 override fun postReadyToInstall(release: ReleaseInfo) = Unit
@@ -189,7 +201,7 @@ class UpdateGateComposeRobolectricTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = MutableStateFlow(true),
             notificationPoster = object : UpdateNotificationPoster {
                 override fun postReadyToInstall(release: ReleaseInfo) = Unit

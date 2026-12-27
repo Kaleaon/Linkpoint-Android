@@ -50,6 +50,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -85,11 +86,16 @@ class GridSelectionAndCacheIsolationRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            done.complete(Unit)
+        val scope = CoroutineScope(Dispatchers.IO)
+        try {
+            val _ = scope.launch {
+                host.awaitGridCacheIdle()
+                val _ = done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+        } finally {
+            scope.cancel()
         }
-        runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private fun awaitCacheOperationIdleBlocking(host: ViewerHost) {

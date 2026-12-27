@@ -45,6 +45,7 @@ import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
@@ -648,7 +649,8 @@ class PlanetScreenTest {
         app.host.worldSession.value = session
         app.host.mcpPolicy.setPermission("rez_prim", McpToolPermission.ASK)
 
-        val approvalJob = CoroutineScope(Dispatchers.IO).launch {
+        val approvalScope = CoroutineScope(Dispatchers.IO)
+        val _ = approvalScope.launch {
             val _ = app.host.mcpPolicy.authorizeAndExecuteTool(
                 clientName = "Test Agent",
                 toolName = "rez_prim",
@@ -678,7 +680,7 @@ class PlanetScreenTest {
             val _ = composeRule.onNodeWithTag("mcp_extend_button").assertIsDisplayed()
         } finally {
             app.host.triggerMcpKillSwitch("Test Cleanup")
-            approvalJob.cancel()
+            approvalScope.cancel()
         }
     }
 }

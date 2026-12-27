@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.BounceLight
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.math.abs
@@ -700,7 +701,10 @@ class DynamicSHTest {
         val results = arrayOfNulls<FloatArray>(threadCount)
         val workers = List(threadCount) { idx ->
             thread(start = true) {
-                startLatch.await()
+                assertTrue(
+                    "Timed out waiting for startLatch",
+                    startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                )
                 results[idx] = sample.shIrradiance
             }
         }

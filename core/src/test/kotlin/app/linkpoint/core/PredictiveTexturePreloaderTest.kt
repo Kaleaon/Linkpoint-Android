@@ -564,7 +564,7 @@ class PredictiveTexturePreloaderTest {
             (0 until 4).map { idx ->
                 Thread {
                     try {
-                        startLatch.await()
+                        assertTrue("Timed out waiting for startLatch", startLatch.await(10, java.util.concurrent.TimeUnit.SECONDS))
                         for (iter in 0 until 80) {
                             val yaw = (iter + idx) * 0.05f
                             val pose =

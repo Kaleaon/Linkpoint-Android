@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -23,10 +24,11 @@ import okhttp3.Response
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.BufferedSource
 import okio.Source
 import okio.Timeout
 import okio.buffer
-import okio.BufferedSource
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -46,9 +48,18 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 class UpdateControllerTest {
 
+    private val managedScopes = ArrayList<CoroutineScope>()
     private lateinit var app: TestLinkpointApp
     private lateinit var prefs: Prefs
     private val fakeApkBytes = "fake-apk-payload".toByteArray(Charsets.UTF_8)
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
+
+    private fun newManagedScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
 
     private class RecordingNotificationPoster : UpdateNotificationPoster {
         val postedReleases = mutableListOf<ReleaseInfo>()
@@ -123,7 +134,7 @@ class UpdateControllerTest {
     ): UpdateController = UpdateController(
         app = app,
         prefs = prefs,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        scope = newManagedScope(),
         appInForeground = appInForeground,
         checker = checker,
         notificationPoster = poster,
@@ -929,7 +940,7 @@ class UpdateControllerTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = foreground,
             checker = checker,
             notificationPoster = RecordingNotificationPoster(),
@@ -972,7 +983,7 @@ class UpdateControllerTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = foreground,
             checker = fakeChecker(),
             notificationPoster = RecordingNotificationPoster(),

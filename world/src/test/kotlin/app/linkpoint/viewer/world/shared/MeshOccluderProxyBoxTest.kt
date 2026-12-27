@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
@@ -18,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class MeshOccluderProxyBoxTest {
@@ -213,7 +215,10 @@ class MeshOccluderProxyBoxTest {
 
             val writer = Thread {
                 try {
-                    start.await()
+                    assertTrue(
+                        "Timed out waiting for start latch",
+                        start.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     for (iter in 0 until 200) {
                         val id = ids[iter % ids.size]
                         fetcher.recordDecodedMeshForTest(id, solidMesh)
@@ -230,7 +235,10 @@ class MeshOccluderProxyBoxTest {
             val readers = List(3) { r ->
                 Thread {
                     try {
-                        start.await()
+                        assertTrue(
+                            "Timed out waiting for start latch",
+                            start.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         for (iter in 0 until 600) {
                             val id = ids[(iter + r * 17) % ids.size]
                             val proxy = fetcher.peekOccluderProxyBox(id)
@@ -250,7 +258,10 @@ class MeshOccluderProxyBoxTest {
             writer.start()
             readers.forEach { it.start() }
             start.countDown()
-            done.await()
+            assertTrue(
+                "Timed out waiting for concurrent workers to finish",
+                done.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+            )
             assertNull("Concurrent peekOccluderProxyBox must not throw", failure.get())
 
             // Verify final write is readable.

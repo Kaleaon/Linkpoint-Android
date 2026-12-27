@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.net.Http
@@ -713,7 +714,10 @@ class StudioLocalAssetStoreTest {
         try {
             val reclaimFuture = executor.submit {
                 try {
-                    startLatch.await()
+                    assertTrue(
+                        "Timed out waiting for startLatch",
+                        startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     var sweeps = 0
                     while (!stopSweeps.get() && sweeps < maxReclaimSweeps) {
                         reclaimPermits.acquire()
@@ -732,7 +736,10 @@ class StudioLocalAssetStoreTest {
             }
             val reloadFuture = executor.submit {
                 try {
-                    startLatch.await()
+                    assertTrue(
+                        "Timed out waiting for startLatch",
+                        startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     while (!stopSweeps.get()) {
                         store.loadFromDisk()
                     }
@@ -742,7 +749,10 @@ class StudioLocalAssetStoreTest {
             }
             val registerFuture = executor.submit {
                 try {
-                    startLatch.await()
+                    assertTrue(
+                        "Timed out waiting for startLatch",
+                        startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     var permitsReleased = 0
                     repeat(25) { idx ->
                         val (entry, _) = store.register(
@@ -1108,7 +1118,10 @@ class StudioLocalAssetStoreTest {
                 val loadFuture = executor.submit {
                     try {
                         ready.countDown()
-                        go.await()
+                        assertTrue(
+                            "Timed out waiting for go latch",
+                            go.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         racingStore.loadFromDisk()
                     } catch (t: Throwable) {
                         val _ = workerError.compareAndSet(null, t)
@@ -1117,7 +1130,10 @@ class StudioLocalAssetStoreTest {
                 val budgetFuture = executor.submit {
                     try {
                         ready.countDown()
-                        go.await()
+                        assertTrue(
+                            "Timed out waiting for go latch",
+                            go.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         val _ = racingStore.updateBudget(
                             maxDimension = 256,
                             maxEntries = 4,
