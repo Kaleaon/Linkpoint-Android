@@ -403,7 +403,7 @@ class MapSearchTeleportProtocolTest {
     fun localGridServerSessionUpdatesTerrainVersionStateFlowAndIgnoresNonSentinelMapBlocksDuringLookup() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-session-map-race").toFile()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
                 server.start()
