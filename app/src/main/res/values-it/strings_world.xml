@@ -3214,16 +3214,47 @@
     <string name="world_grief_guard_action_report_abuse">Segnala abuso</string>
     <string name="world_grief_guard_action_restore">Ripristina</string>
     <string name="world_grief_guard_action_turn_off">Disattiva</string>
+    <string name="world_grief_guard_action_unblock_all">Sblocca tutto</string>
     <string name="world_grief_guard_action_undo">Annulla</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s allegato</item>
         <item quantity="many">%1$s allegati</item>
         <item quantity="other">%1$s allegati</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="one">%1$s messaggio/%2$s</item>
+        <item quantity="many">%1$s messaggi/%2$s</item>
+        <item quantity="other">%1$s messaggi/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="one">ARC %1$s (%2$s allegato)</item>
         <item quantity="many">ARC %1$s (%2$s allegati)</item>
         <item quantity="other">ARC %1$s (%2$s allegati)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="one">%1$s messaggio IM/%2$s</item>
+        <item quantity="many">%1$s messaggi IM/%2$s</item>
+        <item quantity="other">%1$s messaggi IM/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="one">%1$s riga vuota</item>
+        <item quantity="many">%1$s righe vuote</item>
+        <item quantity="other">%1$s righe vuote</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="one">%1$s riga vuota nella chat locale</item>
+        <item quantity="many">%1$s righe vuote nella chat locale</item>
+        <item quantity="other">%1$s righe vuote nella chat locale</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="one">%1$s riga vuota in IM</item>
+        <item quantity="many">%1$s righe vuote in IM</item>
+        <item quantity="other">%1$s righe vuote in IM</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="one">%1$s offerta/%2$s</item>
+        <item quantity="many">%1$s offerte/%2$s</item>
+        <item quantity="other">%1$s offerte/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="one">%1$s particella</item>
@@ -3235,10 +3266,20 @@
         <item quantity="many">%1$s particelle (%2$s%% del budget)</item>
         <item quantity="other">%1$s particelle (%2$s%% del budget)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="one">%1$s finestra/%2$s</item>
+        <item quantity="many">%1$s finestre/%2$s</item>
+        <item quantity="other">%1$s finestre/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="one">%1$s attivazione/%2$s</item>
         <item quantity="many">%1$s attivazioni/%2$s</item>
         <item quantity="other">%1$s attivazioni/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="one">%1$s invito/%2$s</item>
+        <item quantity="many">%1$s inviti/%2$s</item>
+        <item quantity="other">%1$s inviti/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Nessuna fonte in quarantena automatica in questa sessione.</string>
@@ -3249,9 +3290,15 @@
     <string name="world_grief_guard_panic_toggle_title">Scudo anti-grief</string>
     <string name="world_grief_guard_quarantine_banner_title">In quarantena automatica: %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">Raffica di allegati</string>
+    <string name="world_grief_guard_reason_chat_flood">Flood chat</string>
     <string name="world_grief_guard_reason_crasher_arc">Avatar crasher (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">Flood IM</string>
+    <string name="world_grief_guard_reason_newline_flood">Flood a capo</string>
+    <string name="world_grief_guard_reason_offer_flood">Flood offerte inventario</string>
     <string name="world_grief_guard_reason_particle_flood">Flusso di particelle</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">Flood finestre script</string>
     <string name="world_grief_guard_reason_sound_spam">Spam audio</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">Flood inviti teletrasporto</string>
     <string name="world_grief_guard_status_permanent">Bloccato permanentemente</string>
     <string name="world_grief_guard_status_restored">Ripristinato (esente per la sessione)</string>
     <string name="world_grief_guard_status_temporary">In quarantena temporanea</string>

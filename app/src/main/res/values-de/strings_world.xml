@@ -3089,14 +3089,39 @@
     <string name="world_grief_guard_action_report_abuse">Missbrauch melden</string>
     <string name="world_grief_guard_action_restore">Wiederherstellen</string>
     <string name="world_grief_guard_action_turn_off">Ausschalten</string>
+    <string name="world_grief_guard_action_unblock_all">Alle entsperren</string>
     <string name="world_grief_guard_action_undo">Rückgängig</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s Anhang</item>
         <item quantity="other">%1$s Anhänge</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="one">%1$s Nachricht/%2$s</item>
+        <item quantity="other">%1$s Nachrichten/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="one">ARC %1$s (%2$s Anhang)</item>
         <item quantity="other">ARC %1$s (%2$s Anhänge)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="one">%1$s Sofortnachricht/%2$s</item>
+        <item quantity="other">%1$s Sofortnachrichten/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="one">%1$s Zeilenumbruch</item>
+        <item quantity="other">%1$s Zeilenumbrüche</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="one">%1$s Zeilenumbruch im lokalen Chat</item>
+        <item quantity="other">%1$s Zeilenumbrüche im lokalen Chat</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="one">%1$s Zeilenumbruch in IM</item>
+        <item quantity="other">%1$s Zeilenumbrüche in IM</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="one">%1$s Angebot/%2$s</item>
+        <item quantity="other">%1$s Angebote/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="one">%1$s Partikel-Sprite</item>
@@ -3106,9 +3131,17 @@
         <item quantity="one">%1$s Partikel-Sprite (%2$s %% Budget)</item>
         <item quantity="other">%1$s Partikel-Sprites (%2$s %% Budget)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="one">%1$s Skriptdialog/%2$s</item>
+        <item quantity="other">%1$s Skriptdialoge/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="one">%1$s Auslösung/%2$s</item>
         <item quantity="other">%1$s Auslösungen/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="one">%1$s Einladung/%2$s</item>
+        <item quantity="other">%1$s Einladungen/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Keine automatisch isolierten Quellen in dieser Sitzung.</string>
@@ -3119,9 +3152,15 @@
     <string name="world_grief_guard_panic_toggle_title">Grief-Panikschild</string>
     <string name="world_grief_guard_quarantine_banner_title">Automatisch isoliert: %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">Anhangs-Burst</string>
+    <string name="world_grief_guard_reason_chat_flood">Chat-Flut</string>
     <string name="world_grief_guard_reason_crasher_arc">Crasher-Avatar (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">IM-Flut</string>
+    <string name="world_grief_guard_reason_newline_flood">Zeilenumbruch-Flut</string>
+    <string name="world_grief_guard_reason_offer_flood">Inventarangebots-Flut</string>
     <string name="world_grief_guard_reason_particle_flood">Partikelflut</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">Skriptdialog-Flut</string>
     <string name="world_grief_guard_reason_sound_spam">Sound-Spam</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">Teleport-Einladungsflut</string>
     <string name="world_grief_guard_status_permanent">Dauerhaft gesperrt</string>
     <string name="world_grief_guard_status_restored">Wiederhergestellt (Sitzungsausnahme)</string>
     <string name="world_grief_guard_status_temporary">Vorübergehend isoliert</string>

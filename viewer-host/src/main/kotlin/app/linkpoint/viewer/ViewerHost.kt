@@ -71,6 +71,7 @@ import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.WeatherPreset
+import app.linkpoint.core.griefGuard
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.image.StudioLocalAssetStore
@@ -3572,10 +3573,21 @@ class ViewerHost(
         regionNameProvider = { session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName ?: "—" },
         regionIdProvider = { session.region.value?.regionId },
         nameResolver = { session.knownName(it) },
-    ).also { soundControllerRef?.setGriefGuard(it) }
+        initialAntiSpamConfig = currentAntiSpamConfig(),
+    ).also {
+        soundControllerRef?.setGriefGuard(it)
+        session.griefGuard = it
+    }
 
     /** Reactive GriefGuard incident and quarantine state observed by WorldScreen overlays and tray. */
     val griefGuardState: StateFlow<GriefGuardState> = griefGuard.state
+
+    /** Reactive communication anti-spam preferences synchronized with [griefGuard]. */
+    val antiSpamEnabled = MutableStateFlow(prefs.antiSpamEnabled)
+    val antiSpamEventThreshold = MutableStateFlow(prefs.antiSpamEventThreshold)
+    val antiSpamWindowSeconds = MutableStateFlow(prefs.antiSpamWindowSeconds)
+    val antiSpamNewlineCap = MutableStateFlow(prefs.antiSpamNewlineCap)
+    val antiSpamIncludeOwnObjects = MutableStateFlow(prefs.antiSpamIncludeOwnObjects)
 
     /** OpenXR-ready stereoscopic side-by-side preview toggle. */
     val stereoPreviewEnabled = MutableStateFlow(prefs.stereoPreviewEnabled)
@@ -10397,10 +10409,17 @@ class ViewerHost(
             name = label,
             type = incident.targetType,
         )
-        if (added) {
+        if (incident.reason.isCommunicationSpam) {
+            session.muteEntity(
+                id = incident.targetId,
+                name = label,
+                isObject = incident.targetType == AssetBlacklistType.OBJECT,
+            )
+        }
+        if (added || incident.reason.isCommunicationSpam) {
             griefGuard.markPromotedPermanent(incident.targetId)
         }
-        return added
+        return added || incident.reason.isCommunicationSpam
     }
 
     /**

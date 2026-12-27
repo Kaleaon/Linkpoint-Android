@@ -575,6 +575,20 @@
         <item quantity="other">RLVa attivo (%1$d restrizioni)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa disattivato</string>
+    <string name="settings_anti_spam_enabled_summary_off">La protezione da flood e bombe di a capo è in pausa</string>
+    <string name="settings_anti_spam_enabled_summary_on">Metti automaticamente in quarantena flood di chat, IM, finestre script, offerte e teletrasporti</string>
+    <string name="settings_anti_spam_enabled_title">Attiva protezione antispam</string>
+    <string name="settings_anti_spam_event_threshold_label">Limite raffiche (eventi)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Metti in quarantena una fonte dopo questo numero di messaggi, dialoghi o offerte in una finestra</string>
+    <string name="settings_anti_spam_newline_cap_label">Max a capo per messaggio</string>
+    <string name="settings_anti_spam_newline_cap_summary">Blocca messaggi di chat o IM che superano questo numero di interruzioni di riga</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Gli oggetti di tua proprietà sono esclusi dai limiti antispam</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Applica i limiti antispam agli oggetti non HUD di tua proprietà</string>
+    <string name="settings_anti_spam_own_objects_title">Controlla i propri oggetti</string>
+    <string name="settings_anti_spam_section_title">Protezione antispam</string>
+    <string name="settings_anti_spam_unblock_all_button">Sblocca tutto lo spam</string>
+    <string name="settings_anti_spam_window_seconds_label">Finestra di rilevamento (secondi)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Finestra scorrevole usata per contare le raffiche rapide</string>
     <string name="settings_appearance_badge_crt_off">CRT DISATTIVO</string>
     <string name="settings_appearance_badge_crt_on">CRT ATTIVO</string>
     <string name="settings_appearance_badge_crt_paused">CRT IN PAUSA</string>

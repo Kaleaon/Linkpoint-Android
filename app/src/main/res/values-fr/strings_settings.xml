@@ -575,6 +575,20 @@
         <item quantity="other">RLVa actif (%1$d restrictions)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa désactivé</string>
+    <string name="settings_anti_spam_enabled_summary_off">La protection contre les floods et bombes de sauts de ligne est en pause</string>
+    <string name="settings_anti_spam_enabled_summary_on">Mettre automatiquement en quarantaine les floods de chat, MP, dialogues, offres et téléportations</string>
+    <string name="settings_anti_spam_enabled_title">Activer la protection antispam</string>
+    <string name="settings_anti_spam_event_threshold_label">Limite de rafale (événements)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Mettre une source en quarantaine après ce nombre de messages, dialogues ou offres dans une fenêtre</string>
+    <string name="settings_anti_spam_newline_cap_label">Sauts de ligne max par message</string>
+    <string name="settings_anti_spam_newline_cap_summary">Bloquer les messages de chat ou MP dépassant ce nombre de sauts de ligne</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Vos objets sont exemptés des limites antispam</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Appliquer les limites antispam à vos objets hors HUD</string>
+    <string name="settings_anti_spam_own_objects_title">Vérifier mes propres objets</string>
+    <string name="settings_anti_spam_section_title">Protection antispam</string>
+    <string name="settings_anti_spam_unblock_all_button">Débloquer tout le spam</string>
+    <string name="settings_anti_spam_window_seconds_label">Fenêtre de détection (secondes)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Fenêtre glissante utilisée pour compter les rafales rapides</string>
     <string name="settings_appearance_badge_crt_off">CRT DÉSACTIVÉ</string>
     <string name="settings_appearance_badge_crt_on">CRT ACTIVÉ</string>
     <string name="settings_appearance_badge_crt_paused">CRT EN PAUSE</string>

@@ -3100,14 +3100,39 @@
     <string name="world_grief_guard_action_report_abuse">Report Abuse</string>
     <string name="world_grief_guard_action_restore">Restore</string>
     <string name="world_grief_guard_action_turn_off">Turn Off</string>
+    <string name="world_grief_guard_action_unblock_all">Unblock All</string>
     <string name="world_grief_guard_action_undo">Undo</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s attachment</item>
         <item quantity="other">%1$s attachments</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="one">%1$s message/%2$s</item>
+        <item quantity="other">%1$s messages/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="one">ARC %1$s (%2$s attachment)</item>
         <item quantity="other">ARC %1$s (%2$s attachments)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="one">%1$s IM/%2$s</item>
+        <item quantity="other">%1$s IMs/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="one">%1$s newline</item>
+        <item quantity="other">%1$s newlines</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="one">%1$s newline in local chat</item>
+        <item quantity="other">%1$s newlines in local chat</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="one">%1$s newline in IM</item>
+        <item quantity="other">%1$s newlines in IM</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="one">%1$s offer/%2$s</item>
+        <item quantity="other">%1$s offers/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="one">%1$s sprite</item>
@@ -3117,9 +3142,17 @@
         <item quantity="one">%1$s sprite (%2$s%% budget)</item>
         <item quantity="other">%1$s sprites (%2$s%% budget)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="one">%1$s dialog/%2$s</item>
+        <item quantity="other">%1$s dialogs/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="one">%1$s trigger/%2$s</item>
         <item quantity="other">%1$s triggers/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="one">%1$s lure/%2$s</item>
+        <item quantity="other">%1$s lures/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$ss</string>
     <string name="world_grief_guard_incidents_empty">No auto-quarantined sources in this session.</string>
@@ -3130,9 +3163,15 @@
     <string name="world_grief_guard_panic_toggle_title">Grief Panic Shield</string>
     <string name="world_grief_guard_quarantine_banner_title">Auto-quarantined %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">Attachment burst</string>
+    <string name="world_grief_guard_reason_chat_flood">Chat flood</string>
     <string name="world_grief_guard_reason_crasher_arc">Crasher avatar (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">IM flood</string>
+    <string name="world_grief_guard_reason_newline_flood">Newline flood</string>
+    <string name="world_grief_guard_reason_offer_flood">Inventory offer flood</string>
     <string name="world_grief_guard_reason_particle_flood">Particle flood</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">Script dialog flood</string>
     <string name="world_grief_guard_reason_sound_spam">Sound spam</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">Teleport lure flood</string>
     <string name="world_grief_guard_status_permanent">Blacklisted permanently</string>
     <string name="world_grief_guard_status_restored">Restored (session exempt)</string>
     <string name="world_grief_guard_status_temporary">Temporarily quarantined</string>

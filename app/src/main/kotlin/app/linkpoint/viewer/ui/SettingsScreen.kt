@@ -454,6 +454,9 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_chat_font_size_label),
             stringResource(R.string.settings_show_chat_timestamps_title),
             stringResource(R.string.settings_show_chat_timestamp_seconds_title),
+            stringResource(R.string.settings_anti_spam_section_title),
+            stringResource(R.string.settings_anti_spam_enabled_title),
+            stringResource(R.string.settings_anti_spam_unblock_all_button),
         ).joinToString(" "),
         SETTINGS_KEYWORD_ALERTS_PANEL_KEY to
             stringResource(R.string.settings_keyword_alerts_subtitle),

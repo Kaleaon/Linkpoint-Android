@@ -3589,6 +3589,7 @@
     <string name="world_grief_guard_action_report_abuse">الإبلاغ عن إساءة</string>
     <string name="world_grief_guard_action_restore">استعادة</string>
     <string name="world_grief_guard_action_turn_off">إيقاف</string>
+    <string name="world_grief_guard_action_unblock_all">إلغاء حظر الكل</string>
     <string name="world_grief_guard_action_undo">تراجع</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="zero">%1$s مرفق</item>
@@ -3598,6 +3599,14 @@
         <item quantity="many">%1$s مرفقًا</item>
         <item quantity="other">%1$s مرفق</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="zero">%1$s رسالة/%2$s</item>
+        <item quantity="one">رسالة واحدة (%1$s)/%2$s</item>
+        <item quantity="two">رسالتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s رسائل/%2$s</item>
+        <item quantity="many">%1$s رسالة/%2$s</item>
+        <item quantity="other">%1$s رسالة/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="zero">ARC %1$s (%2$s مرفق)</item>
         <item quantity="one">ARC %1$s (مرفق واحد: %2$s)</item>
@@ -3605,6 +3614,46 @@
         <item quantity="few">ARC %1$s (%2$s مرفقات)</item>
         <item quantity="many">ARC %1$s (%2$s مرفقًا)</item>
         <item quantity="other">ARC %1$s (%2$s مرفق)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="zero">%1$s رسالة فورية/%2$s</item>
+        <item quantity="one">رسالة فورية واحدة (%1$s)/%2$s</item>
+        <item quantity="two">رسالتان فوريتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s رسائل فورية/%2$s</item>
+        <item quantity="many">%1$s رسالة فورية/%2$s</item>
+        <item quantity="other">%1$s رسالة فورية/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="zero">%1$s سطر جديد</item>
+        <item quantity="one">سطر جديد واحد (%1$s)</item>
+        <item quantity="two">سطران جديدان (%1$s)</item>
+        <item quantity="few">%1$s أسطر جديدة</item>
+        <item quantity="many">%1$s سطرًا جديدًا</item>
+        <item quantity="other">%1$s سطر جديد</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="zero">%1$s سطر جديد في الدردشة المحلية</item>
+        <item quantity="one">سطر جديد واحد (%1$s) في الدردشة المحلية</item>
+        <item quantity="two">سطران جديدان (%1$s) في الدردشة المحلية</item>
+        <item quantity="few">%1$s أسطر جديدة في الدردشة المحلية</item>
+        <item quantity="many">%1$s سطرًا جديدًا في الدردشة المحلية</item>
+        <item quantity="other">%1$s سطر جديد في الدردشة المحلية</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="zero">%1$s سطر جديد في رسالة فورية</item>
+        <item quantity="one">سطر جديد واحد (%1$s) في رسالة فورية</item>
+        <item quantity="two">سطران جديدان (%1$s) في رسالة فورية</item>
+        <item quantity="few">%1$s أسطر جديدة في رسالة فورية</item>
+        <item quantity="many">%1$s سطرًا جديدًا في رسالة فورية</item>
+        <item quantity="other">%1$s سطر جديد في رسالة فورية</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="zero">%1$s عرض/%2$s</item>
+        <item quantity="one">عرض واحد (%1$s)/%2$s</item>
+        <item quantity="two">عرضان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s عروض/%2$s</item>
+        <item quantity="many">%1$s عرضًا/%2$s</item>
+        <item quantity="other">%1$s عرض/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="zero">%1$s جسيم</item>
@@ -3622,6 +3671,14 @@
         <item quantity="many">%1$s جسيمًا (%2$s%% من الميزانية)</item>
         <item quantity="other">%1$s جسيم (%2$s%% من الميزانية)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="zero">%1$s نافذة/%2$s</item>
+        <item quantity="one">نافذة واحدة (%1$s)/%2$s</item>
+        <item quantity="two">نافذتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s نوافذ/%2$s</item>
+        <item quantity="many">%1$s نافذة/%2$s</item>
+        <item quantity="other">%1$s نافذة/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="zero">%1$s تشغيل/%2$s</item>
         <item quantity="one">تشغيل واحد (%1$s)/%2$s</item>
@@ -3629,6 +3686,14 @@
         <item quantity="few">%1$s تشغيلات/%2$s</item>
         <item quantity="many">%1$s تشغيلًا/%2$s</item>
         <item quantity="other">%1$s تشغيل/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="zero">%1$s دعوة/%2$s</item>
+        <item quantity="one">دعوة واحدة (%1$s)/%2$s</item>
+        <item quantity="two">دعوتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s دعوات/%2$s</item>
+        <item quantity="many">%1$s دعوة/%2$s</item>
+        <item quantity="other">%1$s دعوة/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s ث</string>
     <string name="world_grief_guard_incidents_empty">لا توجد مصادر محجورة تلقائيا في هذه الجلسة.</string>
@@ -3639,9 +3704,15 @@
     <string name="world_grief_guard_panic_toggle_title">درع طوارئ التخريب</string>
     <string name="world_grief_guard_quarantine_banner_title">تم الحجر التلقائي لـ %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">تدفق ملحقات</string>
+    <string name="world_grief_guard_reason_chat_flood">إغراق الدردشة</string>
     <string name="world_grief_guard_reason_crasher_arc">صورة رمزية مسببة للتعطل (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">إغراق الرسائل الفورية</string>
+    <string name="world_grief_guard_reason_newline_flood">إغراق الأسطر الجديدة</string>
+    <string name="world_grief_guard_reason_offer_flood">إغراق عروض المخزون</string>
     <string name="world_grief_guard_reason_particle_flood">فيضان جسيمات</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">إغراق نوافذ السكربت</string>
     <string name="world_grief_guard_reason_sound_spam">إزعاج صوتي</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">إغراق دعوات الانتقال</string>
     <string name="world_grief_guard_status_permanent">محظور دائما</string>
     <string name="world_grief_guard_status_restored">تمت الاستعادة (مستثنى للجلسة)</string>
     <string name="world_grief_guard_status_temporary">محجور مؤقتا</string>

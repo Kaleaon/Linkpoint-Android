@@ -3339,6 +3339,7 @@
     <string name="world_grief_guard_action_report_abuse">Пожаловаться</string>
     <string name="world_grief_guard_action_restore">Восстановить</string>
     <string name="world_grief_guard_action_turn_off">Выключить</string>
+    <string name="world_grief_guard_action_unblock_all">Разблокировать все</string>
     <string name="world_grief_guard_action_undo">Отменить</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s вложение</item>
@@ -3346,11 +3347,47 @@
         <item quantity="many">%1$s вложений</item>
         <item quantity="other">%1$s вложения</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="one">%1$s сообщение/%2$s</item>
+        <item quantity="few">%1$s сообщения/%2$s</item>
+        <item quantity="many">%1$s сообщений/%2$s</item>
+        <item quantity="other">%1$s сообщения/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="one">ARC %1$s (%2$s вложение)</item>
         <item quantity="few">ARC %1$s (%2$s вложения)</item>
         <item quantity="many">ARC %1$s (%2$s вложений)</item>
         <item quantity="other">ARC %1$s (%2$s вложения)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="one">%1$s ЛС/%2$s</item>
+        <item quantity="few">%1$s ЛС/%2$s</item>
+        <item quantity="many">%1$s ЛС/%2$s</item>
+        <item quantity="other">%1$s ЛС/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="one">%1$s перенос строки</item>
+        <item quantity="few">%1$s переноса строки</item>
+        <item quantity="many">%1$s переносов строк</item>
+        <item quantity="other">%1$s переноса строки</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="one">%1$s перенос строки в локальном чате</item>
+        <item quantity="few">%1$s переноса строки в локальном чате</item>
+        <item quantity="many">%1$s переносов строк в локальном чате</item>
+        <item quantity="other">%1$s переноса строки в локальном чате</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="one">%1$s перенос строки в ЛС</item>
+        <item quantity="few">%1$s переноса строки в ЛС</item>
+        <item quantity="many">%1$s переносов строк в ЛС</item>
+        <item quantity="other">%1$s переноса строки в ЛС</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="one">%1$s предложение/%2$s</item>
+        <item quantity="few">%1$s предложения/%2$s</item>
+        <item quantity="many">%1$s предложений/%2$s</item>
+        <item quantity="other">%1$s предложения/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="one">%1$s спрайт</item>
@@ -3364,11 +3401,23 @@
         <item quantity="many">%1$s спрайтов (%2$s%% лимита)</item>
         <item quantity="other">%1$s спрайта (%2$s%% лимита)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="one">%1$s диалог/%2$s</item>
+        <item quantity="few">%1$s диалога/%2$s</item>
+        <item quantity="many">%1$s диалогов/%2$s</item>
+        <item quantity="other">%1$s диалога/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="one">%1$s срабатывание/%2$s</item>
         <item quantity="few">%1$s срабатывания/%2$s</item>
         <item quantity="many">%1$s срабатываний/%2$s</item>
         <item quantity="other">%1$s срабатывания/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="one">%1$s приглашение/%2$s</item>
+        <item quantity="few">%1$s приглашения/%2$s</item>
+        <item quantity="many">%1$s приглашений/%2$s</item>
+        <item quantity="other">%1$s приглашения/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s с</string>
     <string name="world_grief_guard_incidents_empty">В этой сессии нет источников в автокарантине.</string>
@@ -3379,9 +3428,15 @@
     <string name="world_grief_guard_panic_toggle_title">Щит от грифинга</string>
     <string name="world_grief_guard_quarantine_banner_title">Автокарантин: %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">Всплеск вложений</string>
+    <string name="world_grief_guard_reason_chat_flood">Флуд в чате</string>
     <string name="world_grief_guard_reason_crasher_arc">Крашер-аватар (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">Флуд в ЛС</string>
+    <string name="world_grief_guard_reason_newline_flood">Флуд переносами строк</string>
+    <string name="world_grief_guard_reason_offer_flood">Флуд предложений инвентаря</string>
     <string name="world_grief_guard_reason_particle_flood">Флуд частицами</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">Флуд диалогов скриптов</string>
     <string name="world_grief_guard_reason_sound_spam">Звуковой спам</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">Флуд приглашений телепорта</string>
     <string name="world_grief_guard_status_permanent">В постоянном черном списке</string>
     <string name="world_grief_guard_status_restored">Восстановлено (исключение сессии)</string>
     <string name="world_grief_guard_status_temporary">Во временном карантине</string>

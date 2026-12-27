@@ -84,6 +84,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
+import app.linkpoint.viewer.unblockAllGriefGuardSpam
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
@@ -1966,6 +1967,9 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         onReportAbuse = { incident ->
                                             activeTool = ActiveWorldTool.NONE
                                             host.openAbuseReportForIncident(incident)
+                                        },
+                                        onUnblockAll = {
+                                            val _ = host.unblockAllGriefGuardSpam()
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                     )

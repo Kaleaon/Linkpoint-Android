@@ -2964,12 +2964,31 @@
     <string name="world_grief_guard_action_report_abuse">악용 신고</string>
     <string name="world_grief_guard_action_restore">복원</string>
     <string name="world_grief_guard_action_turn_off">끄기</string>
+    <string name="world_grief_guard_action_unblock_all">모두 차단 해제</string>
     <string name="world_grief_guard_action_undo">실행 취소</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="other">부착물 %1$s개</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="other">메시지 %1$s건/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="other">ARC %1$s (부착물 %2$s개)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="other">IM %1$s건/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="other">줄바꿈 %1$s줄</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="other">로컬 채팅 줄바꿈 %1$s줄</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="other">IM 줄바꿈 %1$s줄</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="other">제안 %1$s건/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="other">스프라이트 %1$s개</item>
@@ -2977,8 +2996,14 @@
     <plurals name="world_grief_guard_detail_particle_flood_budget">
         <item quantity="other">스프라이트 %1$s개 (한도의 %2$s%%)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="other">대화상자 %1$s건/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="other">%1$s회 재생/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="other">초대 %1$s건/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s초</string>
     <string name="world_grief_guard_incidents_empty">이 세션에서 자동 격리된 항목이 없습니다.</string>
@@ -2989,9 +3014,15 @@
     <string name="world_grief_guard_panic_toggle_title">그리프 패닉 실드</string>
     <string name="world_grief_guard_quarantine_banner_title">자동 격리됨: %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">부착물 급증</string>
+    <string name="world_grief_guard_reason_chat_flood">채팅 도배</string>
     <string name="world_grief_guard_reason_crasher_arc">크래셔 아바타 (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">IM 도배</string>
+    <string name="world_grief_guard_reason_newline_flood">줄바꿈 도배</string>
+    <string name="world_grief_guard_reason_offer_flood">인벤토리 제안 도배</string>
     <string name="world_grief_guard_reason_particle_flood">파티클 폭주</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">스크립트 대화상자 도배</string>
     <string name="world_grief_guard_reason_sound_spam">사운드 스팸</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">텔레포트 초대 도배</string>
     <string name="world_grief_guard_status_permanent">영구 차단됨</string>
     <string name="world_grief_guard_status_restored">복원됨 (세션 예외)</string>
     <string name="world_grief_guard_status_temporary">임시 격리됨</string>
