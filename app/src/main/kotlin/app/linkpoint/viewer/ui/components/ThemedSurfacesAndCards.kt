@@ -477,12 +477,14 @@ internal fun calibrateFrostedControlLook(
     return if (
         calibratedControlTrackOn != look.controlTrackOn ||
         calibratedControlThumbOn != look.controlThumbOn ||
-        calibratedControlBorder != look.controlBorder
+        calibratedControlBorder != look.controlBorder ||
+        frostedSpec.compositeEnvelope != look.frostedCardEnvelope
     ) {
         look.copy(
             controlTrackOn = calibratedControlTrackOn,
             controlThumbOn = calibratedControlThumbOn,
             controlBorder = calibratedControlBorder,
+            frostedCardEnvelope = frostedSpec.compositeEnvelope,
         )
     } else {
         look
