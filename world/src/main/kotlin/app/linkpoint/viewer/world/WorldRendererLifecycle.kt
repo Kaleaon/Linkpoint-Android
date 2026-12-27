@@ -18,8 +18,6 @@ import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
-import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
-import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import com.google.android.filament.Engine
 import com.google.android.filament.LightManager
 import com.google.android.filament.RenderableManager
@@ -33,11 +31,13 @@ internal fun createWorldFilamentEngineInitResult(
     requestedFilamentApi: FilamentBackendApi,
     deviceTier: DeviceTier,
     memoryBudgetProfile: MemoryBudgetProfile,
+    onResolvedSoftwareOpenGlEs: (Boolean) -> Unit = {},
 ): FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
     requestedApi = requestedFilamentApi,
     createEngine = { api ->
         val isSoftwareGles = api == FilamentBackendApi.OPENGL_ES &&
             !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
+        onResolvedSoftwareOpenGlEs(isSoftwareGles)
         FilamentEngineConfigFactory.createEngine(
             api = api,
             deviceTier = deviceTier,
@@ -508,24 +508,6 @@ internal fun WorldRenderer.createTerrainRenderer(): TerrainRenderer = TerrainRen
     maxTextureDimension = effectiveTerrainMaxTextureDimension(),
     textureDestroyer = textureDestroyer,
     useLitMaterial = litMaterialSupported,
-)
-
-internal fun WorldRenderer.createPickingSupport(): SharedWorldPickingSupport = SharedWorldPickingSupport(
-    session.scene,
-    meshes,
-    sculpts,
-    sharedPool,
-    lodFactorProvider = { lodFactor },
-    animeshPoseProvider = { avatarRenderer.animeshPoseFor(it) },
-    avatarPoseProvider = { avatarRenderer.poseFor(it) },
-    heightmapProvider = { session.heightmap },
-)
-
-internal fun WorldRenderer.createGizmoController(): ViewportGizmoController = ViewportGizmoController(
-    scene = session.scene,
-    ownLocalIdProvider = { ownLocalId },
-    avatarPoseProvider = { avatarRenderer.poseFor(it) },
-    heightmapProvider = { session.heightmap },
 )
 
 internal fun WorldRenderer.createPredictivePreloadCoordinator(): SharedPredictivePreloadCoordinator = SharedPredictivePreloadCoordinator(
