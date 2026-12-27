@@ -455,6 +455,8 @@ fun WorldActionSheet(
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
@@ -1379,7 +1381,7 @@ fun WorldActionSheet(
                                 ThemedChip(
                                     label = stringResource(R.string.world_hud_action_drop),
                                     icon = LinkpointIcons.Nav.ArrowDownward,
-                                    enabled = isConnected && !isOutfitMutationBusy,
+                                    enabled = isConnected && !isOutfitMutationBusy && rlvaAllowsRez,
                                     onClick = {
                                         if (isHudAttachment) {
                                             showDropHudConfirm = true
@@ -2034,8 +2036,24 @@ fun WorldActionSheet(
     }
 
     if (showDropHudConfirm && attachRoot != null) {
+        val canConfirmDropHud = remember(
+            isConnected,
+            isOutfitMutationBusy,
+            rlvaAllowsRez,
+            attachRoot,
+            selfAttachmentRevision,
+        ) {
+            val selfLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
+            val liveAttachRoot = session.scene.get(attachRoot.localId)
+            isConnected &&
+                !isOutfitMutationBusy &&
+                rlvaAllowsRez &&
+                isLocalWornAttachment(liveAttachRoot, selfLocalId) &&
+                liveAttachRoot?.isTemporaryOnRez != true
+        }
         DropHudConfirmDialog(
             hudName = displayName,
+            confirmEnabled = canConfirmDropHud,
             confirmTestTag = "world_action_drop_hud_confirm",
             cancelTestTag = "world_action_drop_hud_cancel",
             onConfirm = {

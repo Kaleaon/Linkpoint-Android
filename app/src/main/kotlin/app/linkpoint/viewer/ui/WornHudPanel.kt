@@ -357,6 +357,7 @@ internal fun WornHudPanel(
         if (canReattach(option)) HudReattachAvailability.Available else HudReattachAvailability.NotInInventory
     },
     canDropHud: (HudOption) -> Boolean = { true },
+    rlvaAllowsRez: Boolean = true,
     onDropHud: (HudOption) -> Unit = {},
     showAllTestTag: String = "world_hud_show_all",
     hideAllTestTag: String = "world_hud_hide_all",
@@ -682,7 +683,7 @@ internal fun WornHudPanel(
                                 if (canDropHud(option)) {
                                     ThemedButton(
                                         onClick = { pendingDropHud = option },
-                                        enabled = canMutateAttachments,
+                                        enabled = canMutateAttachments && rlvaAllowsRez,
                                         variant = ThemedButtonVariant.OUTLINED,
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -963,8 +964,10 @@ internal fun WornHudPanel(
     }
 
     pendingDropHud?.let { target ->
+        val isStillWorn = wornHuds.any { it.localId == target.localId }
         DropHudConfirmDialog(
             hudName = target.label,
+            confirmEnabled = canMutateAttachments && rlvaAllowsRez && isStillWorn && canDropHud(target),
             confirmTestTag = "world_hud_drop_confirm",
             cancelTestTag = "world_hud_drop_cancel",
             onConfirm = {
@@ -1011,6 +1014,7 @@ internal fun WornHudPanel(
 @Composable
 internal fun DropHudConfirmDialog(
     hudName: String,
+    confirmEnabled: Boolean = true,
     confirmTestTag: String,
     cancelTestTag: String,
     onConfirm: () -> Unit,
@@ -1030,6 +1034,7 @@ internal fun DropHudConfirmDialog(
         confirmButton = {
             ThemedButton(
                 onClick = onConfirm,
+                enabled = confirmEnabled,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag(confirmTestTag),
