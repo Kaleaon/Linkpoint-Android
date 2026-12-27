@@ -2168,6 +2168,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Annulla</string>
     <string name="shell_update_available_body">Stai usando la v%1$s. La nuova build viene scaricata dalle release GitHub del progetto e installata sopra questa — le tue impostazioni vengono mantenute.</string>
     <string name="shell_update_available_title">Aggiornamento disponibile</string>
+    <string name="shell_update_cancel_download">Annulla download</string>
     <string name="shell_update_check_for_updates">Controlla aggiornamenti</string>
     <string name="shell_update_checking">Ricerca aggiornamenti…</string>
     <string name="shell_update_dismiss">Chiudi</string>
@@ -2209,7 +2210,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Apri Impostazioni</string>
     <string name="shell_update_permission_body">L\'aggiornamento è stato scaricato, ma Android richiede la tua conferma prima che Linkpoint possa installarlo. Apri Impostazioni, attiva \"Consenti da questa origine\" per Linkpoint, poi torna qui e tocca Installa.</string>
     <string name="shell_update_permission_title">Consenti a Linkpoint di installare aggiornamenti</string>
-    <string name="shell_update_please_wait">Attendere prego</string>
     <string name="shell_update_ready_body">L\'aggiornamento è stato scaricato e verificato. Tocca Installa per aprire il programma di installazione Android.</string>
     <string name="shell_update_ready_title">Aggiornamento pronto</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s è pronto per l\'installazione.</string>

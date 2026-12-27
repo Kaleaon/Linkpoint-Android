@@ -29,6 +29,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         target.pluginManager.apply("linkpoint.robolectric-test-limiter")
         target.pluginManager.apply("linkpoint.verification-dependencies")
         target.pluginManager.apply("linkpoint.git-hooks")
+        target.pluginManager.apply("linkpoint.spotless")
         target.pluginManager.apply("com.android.library")
 
         val isImportBuild = isImportBuild(target)
