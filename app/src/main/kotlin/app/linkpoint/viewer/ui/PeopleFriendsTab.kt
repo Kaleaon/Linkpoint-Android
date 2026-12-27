@@ -232,8 +232,9 @@ fun FriendsScreen(
                 val friendsListState = rememberLazyListState()
                 val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
                     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-                    val defaultLocale = Locale.getDefault()
-                    val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, defaultLocale) {
+                    val activeLocale = LocalConfiguration.current.locales.get(0)
+                        ?: LocaleFormatters.defaultLocale()
+                    val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, activeLocale) {
                         filterAndSortFriends(
                             friends = friends,
                             activePeopleSubView = activePeopleSubView,
@@ -241,7 +242,7 @@ fun FriendsScreen(
                             sortOrder = sortOrder,
                             activeSet = activeSet,
                             contactSetState = contactSetState,
-                            locale = defaultLocale,
+                            locale = activeLocale,
                         )
                     }
                     val remoteLocatableFriendIds = remember(visibleFriends, nearbyById, host.session.selfId) {

@@ -114,6 +114,7 @@ import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.DesktopShadowSpec
@@ -6842,6 +6843,221 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(
             RoundedCornerShape(999.dp),
             resolveDesktopTaskbarControlShape(orbitalLook, RectangleShape),
+        )
+    }
+
+    @Test
+    fun frostedCapsuleDesktopBars_clearSemicircularEndcapsAcrossDensitiesAndBalanceTaskbarAt1024Dp() {
+        val floaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "inventory") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val capsuleCases = listOf(
+            Triple(LayoutPacks.ORBITAL, "orbital_dark", NavChrome.ORBITAL_HUD),
+            Triple(LayoutPacks.LIQUID_GLASS, "liquid_glass", NavChrome.LIQUID_GLASS),
+        )
+        var activePack by mutableStateOf(capsuleCases.first())
+        var activeDensity by mutableStateOf(DensityProfile.COMPACT)
+
+        composeRule.setContent {
+            val (baseLayout, paletteKey, navChrome) = activePack
+            val layout = baseLayout.copy(densityProfile = activeDensity)
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(paletteKey),
+                    layout = layout,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 900.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = navChrome,
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = floaters,
+                                    camHudActive = true,
+                                ),
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        val placeholderText = ApplicationProvider
+            .getApplicationContext<TestLinkpointApp>()
+            .getString(R.string.shell_desktop_nearby_chat_placeholder)
+
+        for (packCase in capsuleCases) {
+            for (densityProfile in DensityProfile.entries) {
+                composeRule.runOnIdle {
+                    activePack = packCase
+                    activeDensity = densityProfile
+                }
+                composeRule.waitForIdle()
+
+                val label = "${packCase.first.key}/$densityProfile"
+                val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+                val leadingMenuBounds = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
+                val trailingMenuBounds = composeRule.onNodeWithTag("desktop_status_theme_trigger").getUnclippedBoundsInRoot()
+                val expectedMenuClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                    barHeight = menuBounds.height,
+                    verticalPadding = 0.dp,
+                )
+
+                assertTrue(
+                    "$label: leading menu trigger (${leadingMenuBounds.left}) must clear menu capsule left endcap (${menuBounds.left} + $expectedMenuClearance)",
+                    leadingMenuBounds.left - menuBounds.left >= expectedMenuClearance - 0.5.dp,
+                )
+                assertTrue(
+                    "$label: trailing status button (${trailingMenuBounds.right}) must clear menu capsule right endcap (${menuBounds.right} - $expectedMenuClearance)",
+                    menuBounds.right - trailingMenuBounds.right >= expectedMenuClearance - 0.5.dp,
+                )
+
+                val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+                val chatFormBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
+                val dockRowBounds = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").getUnclippedBoundsInRoot()
+                val floaterPillsBounds = composeRule.onNodeWithTag("desktop_taskbar_floater_pills").getUnclippedBoundsInRoot()
+                val expectedTaskbarClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                    barHeight = taskbarBounds.height,
+                    verticalPadding = 2.dp,
+                )
+
+                assertTrue(
+                    "$label: leading chat form (${chatFormBounds.left}) must clear taskbar left endcap (${taskbarBounds.left} + $expectedTaskbarClearance)",
+                    chatFormBounds.left - taskbarBounds.left >= expectedTaskbarClearance - 0.5.dp,
+                )
+                assertTrue(
+                    "$label: trailing dock strip (${dockRowBounds.right}) must clear taskbar right endcap (${taskbarBounds.right} - $expectedTaskbarClearance)",
+                    taskbarBounds.right - dockRowBounds.right >= expectedTaskbarClearance - 0.5.dp,
+                )
+                assertTrue(
+                    "$label: floater pills strip must retain visible width at 1024.dp (width=${floaterPillsBounds.width})",
+                    floaterPillsBounds.width >= 100.dp,
+                )
+                val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+                for (dockButton in defaultDesktopDockButtons()) {
+                    val _ = composeRule.onNodeWithTag("desktop_dock_btn_${dockButton.id.id}").assertIsDisplayed()
+                }
+
+                // Inline chat placeholder text must clear the 999.dp pill border of DesktopInlineChatInput.
+                val placeholderBounds = composeRule
+                    .onNodeWithText(placeholderText, useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                val densityTokens = LookResolver.densityTokensFor(densityProfile)
+                val expectedChatTextClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                    barHeight = chatFormBounds.height,
+                    verticalPadding = densityTokens.microSpacing,
+                )
+                assertTrue(
+                    "$label: chat placeholder (${placeholderBounds.left}) must clear chat pill left endcap (${chatFormBounds.left} + $expectedChatTextClearance)",
+                    placeholderBounds.left - chatFormBounds.left >= expectedChatTextClearance - 0.5.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun frostedCapsuleDesktopBars_keepScrolledMenuAndDockViewportsInsideEndcapClearance() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("orbital_dark"),
+                    layout = LayoutPacks.ORBITAL.copy(densityProfile = DensityProfile.COMPACT),
+                ) {
+                    Box(Modifier.size(width = 720.dp, height = 900.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    camHudActive = true,
+                                ),
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_help").performScrollTo()
+        val lastDockId = defaultDesktopDockButtons().last().id.id
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_$lastDockId").performScrollTo()
+        composeRule.waitForIdle()
+
+        val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val menuRowBounds = composeRule.onNodeWithTag("desktop_menu_buttons_row").getBoundsInRoot()
+        val expectedMenuClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = menuBounds.height,
+            verticalPadding = 0.dp,
+        )
+        assertTrue(
+            "Scrolled menu row viewport (${menuRowBounds.left}) must clear left capsule endcap (${menuBounds.left} + $expectedMenuClearance)",
+            menuRowBounds.left - menuBounds.left >= expectedMenuClearance - 0.5.dp,
+        )
+
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        val dockRowBounds = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").getBoundsInRoot()
+        val expectedTaskbarClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = taskbarBounds.height,
+            verticalPadding = 2.dp,
+        )
+        assertTrue(
+            "Scrolled dock row viewport (${dockRowBounds.right}) must clear right capsule endcap (${taskbarBounds.right} - $expectedTaskbarClearance)",
+            taskbarBounds.right - dockRowBounds.right >= expectedTaskbarClearance - 0.5.dp,
+        )
+    }
+
+    @Test
+    fun nonCapsuleDesktopBars_preserveBaseHorizontalPadding() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.POLISHED,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 900.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                            ),
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val densityTokens = LookResolver.densityTokensFor(LayoutPacks.POLISHED)
+        val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val leadingMenuBounds = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Non-capsule POLISHED menu bar must retain compactSpacing horizontal padding",
+            densityTokens.compactSpacing.value,
+            (leadingMenuBounds.left - menuBounds.left).value,
+            1.0f,
+        )
+
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        val chatFormBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Non-capsule POLISHED taskbar must retain textButtonHorizontalPadding",
+            densityTokens.textButtonHorizontalPadding.value,
+            (chatFormBounds.left - taskbarBounds.left).value,
+            1.0f,
         )
     }
 

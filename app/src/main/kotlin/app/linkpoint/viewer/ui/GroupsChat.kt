@@ -183,7 +183,8 @@ internal fun GroupsChat(
     val groupSortMode = chatNavState.groupSortMode
 
     val groupsLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val groupsDefaultLocale = Locale.getDefault()
+    val groupsActiveLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     val displayedGroups = remember(
         allGroups,
         groupSearchQuery,
@@ -194,7 +195,7 @@ internal fun GroupsChat(
         unreadGroups,
         unreadGroupNotices,
         groupsLocaleTags,
-        groupsDefaultLocale,
+        groupsActiveLocale,
     ) {
         GroupListSortFilter.filterAndSort(
             groups = allGroups,
@@ -205,7 +206,7 @@ internal fun GroupsChat(
             groupNotices = groupNotices,
             unreadChatCounts = unreadGroups,
             unreadNoticeCounts = unreadGroupNotices,
-            locale = groupsDefaultLocale,
+            locale = groupsActiveLocale,
         )
     }
 

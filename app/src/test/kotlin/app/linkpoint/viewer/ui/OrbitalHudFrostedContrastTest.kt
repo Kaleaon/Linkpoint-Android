@@ -33,6 +33,7 @@ import app.linkpoint.viewer.ui.components.resolveOrbitalCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveOrbitalRadioColors
 import app.linkpoint.viewer.ui.components.resolveOrbitalSliderThumbColors
 import app.linkpoint.viewer.ui.components.resolveOrbitalSwitchColors
+import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -404,6 +405,54 @@ class OrbitalHudFrostedContrastTest {
                 activePillColors.content,
                 activePillColors.container,
                 ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val opaqueActivePillBorder = resolveOrbitalActiveNavPillBorderColor(scheme, look)
+            assertEquals(
+                "${palette.key} opaque active pill border must match themedBorder(containerColor = primaryContainer)",
+                resolveThemedBorderSpec(
+                    look = look,
+                    color = resolveOrbitalCapsuleBorderColor(scheme),
+                    containerColor = activePillColors.container,
+                ).color,
+                opaqueActivePillBorder,
+            )
+            assertMinContrast(
+                "${palette.key} opaque active pill border vs opaque primaryContainer",
+                opaqueActivePillBorder,
+                activePillColors.container,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val frostedSpec = resolveFrostedSurfaceTreatment(
+                resolvedContainer = scheme.surfaceContainerHigh,
+                isLight = extra.isLight,
+                colorScheme = scheme,
+                rawContentColor = scheme.onSurface,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+            val frostedLook = calibrateFrostedControlLook(
+                look = look,
+                frostedSpec = frostedSpec,
+                colorScheme = scheme,
+            )
+            val frostedActivePillBorder = resolveOrbitalActiveNavPillBorderColor(scheme, frostedLook)
+            assertEquals(
+                "${palette.key} frosted active pill border must match themedBorder(containerColor = primaryContainer)",
+                resolveThemedBorderSpec(
+                    look = frostedLook,
+                    color = resolveOrbitalCapsuleBorderColor(scheme),
+                    containerColor = activePillColors.container,
+                ).color,
+                frostedActivePillBorder,
+            )
+            assertMinContrast(
+                "${palette.key} frosted active pill border vs opaque primaryContainer",
+                frostedActivePillBorder,
+                activePillColors.container,
+                ColorContrast.WCAG_AA_CHROME,
             )
 
             if (palette.key in auditRegressionPalettes) {

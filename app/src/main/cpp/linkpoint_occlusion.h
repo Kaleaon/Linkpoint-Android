@@ -55,6 +55,10 @@ int32_t rasterize_terrain_and_occluders_and_build_hiz(
     int32_t terrain_grid_dim,
     float terrain_cell_size,
     float terrain_skirt_depth,
+    float cam_x,
+    float cam_y,
+    float cam_z,
+    float camera_clearance,
     float* hiz_pyramid,
     int32_t hiz_capacity);
 
