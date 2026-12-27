@@ -12,6 +12,7 @@ import app.linkpoint.viewer.data.DebugSettingEntry
 import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.inspectDebugSetting
 import app.linkpoint.viewer.theme.LinkpointTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

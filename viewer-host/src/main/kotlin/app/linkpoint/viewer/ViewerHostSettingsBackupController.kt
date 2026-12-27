@@ -789,3 +789,21 @@ class ViewerHostSettingsBackupController(
         return restored
     }
 }
+
+/** Lists all allowlisted fixed and stored dynamic keys for the Debug Settings screen. */
+fun ViewerHost.inspectDebugSettings(): List<DebugSettingEntry> = settingsBackupController.inspectDebugSettings()
+
+/** Inspects a single allowlisted preference [key], or returns `null` if excluded/unknown. */
+fun ViewerHost.inspectDebugSetting(key: String): DebugSettingEntry? = settingsBackupController.inspectDebugSetting(key)
+
+/** Writes a single allowlisted preference [key], resyncs live flows, and records a breadcrumb. */
+fun ViewerHost.writeDebugSetting(
+    key: String,
+    value: TypedPrefValue,
+): DebugSettingWriteResult = settingsBackupController.writeDebugSetting(key, value)
+
+/** Resets a single allowlisted preference [key] to default, resyncs live flows, and records a breadcrumb. */
+fun ViewerHost.resetDebugSetting(key: String): DebugSettingResetResult = settingsBackupController.resetDebugSetting(key)
+
+/** Reverts a single-key Debug Settings edit or reset using [rollback] and resyncs live flows. */
+fun ViewerHost.restoreDebugSettingRollback(rollback: DebugSettingRollback): Boolean = settingsBackupController.restoreDebugSettingRollback(rollback)

@@ -23,8 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -319,7 +317,7 @@ internal fun LocalTexturePickerSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("local_texture_pick_photo_btn"),
                     ) {
-                        Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.world_build_studio_local_texture_pick_photo))
                     }
@@ -726,7 +724,7 @@ private fun LocalTextureEntryRow(
                     modifier = Modifier.testTag("local_texture_upload_btn"),
                 )
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.DeleteOutline,
+                    icon = LinkpointIcons.Action.DeleteOutline,
                     actionLabel = stringResource(R.string.world_build_studio_local_texture_remove),
                     entityName = entry.displayName,
                     onClick = onRemove,

@@ -1,6 +1,6 @@
 # Android Material Icon Registry Triage
 
-This document catalogs Android Material icon names currently used under `app/src/main/kotlin/app/linkpoint/viewer/ui/` that sit outside `app/src/main/design-tokens/icon-registry.v1.json` (178 canonical semantic keys).
+This document catalogs Android Material icon names currently used under `app/src/main/kotlin/app/linkpoint/viewer/ui/` that sit outside `app/src/main/design-tokens/icon-registry.v1.json` (203 canonical semantic keys).
 
 Before migrating a screen from the shrinking `tools/ci/raw_material_icons_allowlist/` shards to `LinkpointIcons`, triage any out-of-registry icon it uses into one of three buckets:
 
@@ -8,9 +8,10 @@ Before migrating a screen from the shrinking `tools/ci/raw_material_icons_allowl
 2. **Keep LTR-locked spatial controls** (`LayoutDirection.Ltr` strafe/axis controls that must never mirror in RTL).
 3. **Propose an upstream addition to `linkpoint-design/docs/icon-registry.v1.json`** and re-sync `app/src/main/design-tokens/icon-registry.v1.json` + `./gradlew :app:generateDesignTokens`.
 
-- **Remaining raw Material `Icons.*` sites in UI**: 520 across 167 allowlist shards (155 unique icons: 3 LTR-locked spatial icons [13 sites], 152 non-LTR icons [507 sites])
+- **Remaining raw Material `Icons.*` sites in UI**: 292 across 132 allowlist shards (130 unique icons: 3 LTR-locked spatial icons [13 sites], 127 non-LTR icons [279 sites]; 2,796 `LinkpointIcons` references, 90.54% adoption, 0 allowlist slack)
 - **Wave 1 (Completed)**: Registered top 15 non-LTR icons (`Clear`, `Place`, `Stop`, `ExpandMore`, `ErrorOutline`, `ExpandLess`, `CloudUpload`, `Chat`, `CameraAlt`, `OpenInNew`, `CheckCircle`, `DeleteSweep`, `RemoveCircleOutline`, `QrCode2`, `Public`), migrating 342 sites, retiring 38 allowlist shards, and clearing the 2-site slack in `AssetUploadPreviewCards.kt`.
-- **Highest remaining single-file concentrations**: `VoiceUi.kt` (24), `PeopleScreens.kt` (13), `WorldActionSheet.kt` (13), `WorldToolsMenuSheet.kt` (13), `WorldTouchCockpit.kt` (12), `AreaSearchPanel.kt` (11).
+- **Wave 2 (Completed)**: Registered 25 triaged non-LTR icons (`Animation`, `ArrowDownward`, `ArrowDropDown`, `BugReport`, `RestartAlt`, `CenterFocusStrong`, `DeleteOutline`, `Security`, `TouchApp`, `ViewInAr`, `MicOff`, `AttachMoney`, `Call`, `PhotoLibrary`, `RecordVoiceOver`, `Gamepad`, `ArrowForward` [`AutoMirrored.Filled`, `mirrorInRtl: true`], `ArrowUpward`, `GraphicEq`, `LockOpen`, `QrCodeScanner`, `BookmarkAdd`, `EventSeat`, `Gavel`, `Pause`), migrating 228 sites across 111 UI files and retiring 38 allowlist shards (520 -> 292 raw sites, 170 -> 132 shards, 0 slack).
+- **Highest remaining single-file concentrations**: `WorldToolsMenuSheet.kt` (8), `WorldTouchCockpit.kt` (8), `PlacesDrawer.kt` (7), `InventoryHeaderAndBreadcrumbs.kt` (6), `McpControlCenterScreen.kt` (6), `MoreScreens.kt` (6), `ProfileExtrasDialog.kt` (6), `VoiceUi.kt` (6), `WorldMovementPadOverlay.kt` (6).
 
 ## 1. Synonyms & Non-Filled Variants (Consolidate Immediately)
 
@@ -34,41 +35,41 @@ Final disposition: keep these three spatial controls unmirrored in RTL locales (
 | `KeyboardDoubleArrowRight` | 2 | Preserve explicit `LayoutDirection.Ltr` spatial semantics (do not RTL-mirror) |
 | `SwapHoriz` | 9 | Preserve explicit `LayoutDirection.Ltr` spatial semantics (do not RTL-mirror) |
 
-## 3. Wave 2 — Next 25 Non-LTR Icons Pending Upstream Registry Review (228 sites)
+## 3. Wave 2 — 25 Non-LTR Icons Migrated (Completed; 228 sites migrated, 38 shards retired)
 
-Registering these 25 icons expands cumulative burn-down coverage to 570 of 862 baseline sites (66.1%) and 73 retired allowlist shards.
+All 25 triaged Wave 2 icons are now registered in `app/src/main/design-tokens/icon-registry.v1.json` (178 -> 203 canonical semantic keys) and migrated to `LinkpointIcons` (0 remaining raw UI sites), expanding cumulative burn-down coverage to 570 of 862 baseline sites (66.1%) and 76 retired allowlist shards (38 in Wave 1 + 38 in Wave 2).
 
-| Material Icon | Call Sites | Triage Status |
+| Material Icon | Remaining Call Sites | Canonical `LinkpointIcons` Mapping |
 | --- | ---: | --- |
-| `Animation` | 12 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `ArrowDownward` | 12 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `ArrowDropDown` | 12 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `BugReport` | 12 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `RestartAlt` | 12 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `CenterFocusStrong` | 11 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `DeleteOutline` | 11 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `Security` | 11 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `TouchApp` | 11 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `ViewInAr` | 11 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `MicOff` | 10 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `AttachMoney` | 9 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `Call` | 9 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `PhotoLibrary` | 9 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `RecordVoiceOver` | 9 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `Gamepad` | 8 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `ArrowForward` | 7 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `ArrowUpward` | 7 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `GraphicEq` | 7 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `LockOpen` | 7 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `QrCodeScanner` | 7 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `BookmarkAdd` | 6 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `EventSeat` | 6 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `Gavel` | 6 | Wave 2 — pending `linkpoint-design` semantic key assignment |
-| `Pause` | 6 | Wave 2 — pending `linkpoint-design` semantic key assignment |
+| `Animation` | 0 | `LinkpointIcons.Avatar.Animation` (`Filled`, `mirrorInRtl: false`) |
+| `ArrowDownward` | 0 | `LinkpointIcons.Nav.ArrowDownward` (`Filled`, `mirrorInRtl: false`) |
+| `ArrowDropDown` | 0 | `LinkpointIcons.Nav.ArrowDropDown` (`Filled`, `mirrorInRtl: false`) |
+| `BugReport` | 0 | `LinkpointIcons.System.BugReport` (`Filled`, `mirrorInRtl: false`) |
+| `RestartAlt` | 0 | `LinkpointIcons.Action.Restart` (`Filled`, `mirrorInRtl: false`) |
+| `CenterFocusStrong` | 0 | `LinkpointIcons.World.FocusCamera` (`Filled`, `mirrorInRtl: false`) |
+| `DeleteOutline` | 0 | `LinkpointIcons.Action.DeleteOutline` (`Filled`, `mirrorInRtl: false`) |
+| `Security` | 0 | `LinkpointIcons.System.Security` (`Filled`, `mirrorInRtl: false`) |
+| `TouchApp` | 0 | `LinkpointIcons.Action.TouchInteract` (`Filled`, `mirrorInRtl: false`) |
+| `ViewInAr` | 0 | `LinkpointIcons.World.Object3d` (`Filled`, `mirrorInRtl: false`) |
+| `MicOff` | 0 | `LinkpointIcons.Media.VoiceMicOff` (`Filled`, `mirrorInRtl: false`) |
+| `AttachMoney` | 0 | `LinkpointIcons.World.PayLinden` (`Filled`, `mirrorInRtl: false`) |
+| `Call` | 0 | `LinkpointIcons.Comms.VoiceCall` (`Filled`, `mirrorInRtl: false`) |
+| `PhotoLibrary` | 0 | `LinkpointIcons.Media.PhotoLibrary` (`Filled`, `mirrorInRtl: false`) |
+| `RecordVoiceOver` | 0 | `LinkpointIcons.Comms.VoiceSpeaking` (`Filled`, `mirrorInRtl: false`) |
+| `Gamepad` | 0 | `LinkpointIcons.System.Gamepad` (`Filled`, `mirrorInRtl: false`) |
+| `ArrowForward` | 0 | `LinkpointIcons.Nav.Forward` (`AutoMirrored.Filled`, `mirrorInRtl: true`) |
+| `ArrowUpward` | 0 | `LinkpointIcons.Nav.ArrowUpward` (`Filled`, `mirrorInRtl: false`) |
+| `GraphicEq` | 0 | `LinkpointIcons.Media.AudioEqualizer` (`Filled`, `mirrorInRtl: false`) |
+| `LockOpen` | 0 | `LinkpointIcons.System.Unlocked` (`Filled`, `mirrorInRtl: false`) |
+| `QrCodeScanner` | 0 | `LinkpointIcons.Action.QrScan` (`Filled`, `mirrorInRtl: false`) |
+| `BookmarkAdd` | 0 | `LinkpointIcons.World.BookmarkAdd` (`Filled`, `mirrorInRtl: false`) |
+| `EventSeat` | 0 | `LinkpointIcons.Avatar.SitTarget` (`Filled`, `mirrorInRtl: false`) |
+| `Gavel` | 0 | `LinkpointIcons.System.Moderation` (`Filled`, `mirrorInRtl: false`) |
+| `Pause` | 0 | `LinkpointIcons.Media.Pause` (`Filled`, `mirrorInRtl: false`) |
 
 ## 4. Waves 3 & 4 — Remaining 127 Non-LTR Domain Icons (279 sites)
 
-Organize remaining domain icons into feature-area batches (prioritizing high-concentration screens such as `PeopleScreens.kt`, `VoiceUi.kt`, and `WorldActionSheet.kt`), consolidating synonyms onto existing `LinkpointIcons` keys where appropriate.
+Organize remaining domain icons into feature-area batches (prioritizing high-concentration screens such as `WorldToolsMenuSheet.kt`, `WorldTouchCockpit.kt`, and `PlacesDrawer.kt`), consolidating synonyms onto existing `LinkpointIcons` keys where appropriate.
 
 | Material Icon | Call Sites | Triage Status |
 | --- | ---: | --- |

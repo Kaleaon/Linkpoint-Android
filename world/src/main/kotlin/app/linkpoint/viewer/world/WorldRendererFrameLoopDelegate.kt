@@ -1364,7 +1364,7 @@ internal class WorldRendererFrameLoopDelegate(
                     }
                     if (particleDepthDecision.shouldRunSceneDepthPass) {
                         bindParticleSceneDepthMap(null)
-                        sceneDepthPass.render(renderer)
+                        renderSceneDepthPassWithDepthOnlyOverride(renderer)
                         sceneDepthTargetValid = sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
                         sceneDepthWasActive = true
                         sceneDepthLastPose = lastCameraPose

@@ -165,6 +165,7 @@ internal fun OfflineCompanionHubScreen(
     onConnectAndTeleport: (account: OfflineHubAccountOption, item: OfflineLandmarkItem) -> Unit,
     modifier: Modifier = Modifier,
     initialTab: OfflineHubTab = OfflineHubTab.CHAT_LOGS,
+    onRequestExit: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
@@ -388,6 +389,7 @@ internal fun OfflineCompanionHubScreen(
                                 host = host,
                                 gridKey = buildStudioGridKey,
                                 accountScope = selectedAccount?.canonicalScope,
+                                onRequestExit = onRequestExit,
                             )
                         } else if (accountOptions.isEmpty() || selectedAccount == null) {
                             Box(

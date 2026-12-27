@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -489,7 +487,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mesh_diag_send_github_button"),
                 ) {
-                    Icon(Icons.Filled.BugReport, contentDescription = null)
+                    Icon(LinkpointIcons.System.BugReport, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.shell_bug_report_send_bug_report_2))
                 }

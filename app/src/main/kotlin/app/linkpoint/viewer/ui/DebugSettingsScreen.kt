@@ -59,6 +59,9 @@ import app.linkpoint.viewer.data.DebugSettingWriteResult
 import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.inspectDebugSettings
+import app.linkpoint.viewer.resetDebugSetting
+import app.linkpoint.viewer.restoreDebugSettingRollback
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -78,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.writeDebugSetting
 import kotlinx.coroutines.delay
 
 /**
