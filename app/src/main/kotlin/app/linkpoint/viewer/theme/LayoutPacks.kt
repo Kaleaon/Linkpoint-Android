@@ -262,13 +262,6 @@ data class LayoutPack(
         else -> RoundedCornerShape(999.dp)
     }
 
-    /** Floating desktop camera HUD outer panel shape driven by [cameraHud] tokens. */
-    fun cameraHudPanelShape(): CornerBasedShape = when {
-        look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHud.panelRadius.coerceAtLeast(4.dp))
-        cameraHud.panelRadius <= 0.dp -> RoundedCornerShape(0.dp)
-        else -> RoundedCornerShape(cameraHud.panelRadius)
-    }
-
     /** Floating desktop camera HUD control button shape driven by [cameraHud] tokens. */
     fun cameraHudButtonShape(): CornerBasedShape = when {
         look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHud.buttonRadius.coerceAtLeast(2.dp))

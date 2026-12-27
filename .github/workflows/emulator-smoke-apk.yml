@@ -58,7 +58,6 @@ jobs:
           fi
           ./gradlew :app:assembleDebug \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --no-build-cache \
             --no-configuration-cache \
