@@ -66,9 +66,12 @@ class ViewerHostTeardownAndCacheClearTest {
     }
 
     private fun landmarkCache(host: ViewerHost): Any {
-        val field = host.session.javaClass.getDeclaredField("landmarkAssetCache")
-        field.isAccessible = true
-        return checkNotNull(field.get(host.session))
+        val delegateField = host.session.javaClass.getDeclaredField("inventoryState")
+            .apply { isAccessible = true }
+        val delegate = checkNotNull(delegateField.get(host.session))
+        val field = delegate.javaClass.getDeclaredField("landmarkAssetCache")
+            .apply { isAccessible = true }
+        return checkNotNull(field.get(delegate))
     }
 
     private fun putLandmarkCacheEntry(cache: Any, assetId: UUID, entry: ParsedLandmarkAsset) {
