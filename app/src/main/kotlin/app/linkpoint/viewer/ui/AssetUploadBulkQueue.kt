@@ -388,7 +388,11 @@ internal suspend fun ingestBulkUriToItem(
                     },
                     onFailure = { err ->
                         skippedItem(
-                            reason = err.message ?: ctx.getString(R.string.commerce_upload_error_invalid_material_json),
+                            reason = err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.commerce_upload_error_invalid_material_json,
+                                logTag = "AssetUploadBulkQueue",
+                            ),
                             kind = UploadAssetKind.MATERIAL,
                         )
                     },
@@ -429,7 +433,11 @@ internal suspend fun ingestBulkUriToItem(
         skippedItem(AssetUploadLogic.formatTooLargeError(errKind, tooLarge.maxBytes), resolvedKindForError)
     } catch (err: Exception) {
         skippedItem(
-            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
+            err.toUserFacingError(
+                context = ctx,
+                fallbackResId = R.string.commerce_upload_error_load_selected_asset,
+                logTag = "AssetUploadBulkQueue",
+            ),
             resolvedKindForError,
         )
     }
@@ -1849,6 +1857,13 @@ internal class BulkUploadController(
                         insufficientBalanceMessage = ctx.getString(R.string.upload_bulk_error_insufficient_balance),
                         maxConcurrency = maxConcurrency,
                         quoteChangedMessage = ctx.getString(R.string.commerce_upload_cta_get_fee_quote_first),
+                        formatError = { err ->
+                            err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.upload_failed_generic,
+                                logTag = "AssetUploadBulkQueue",
+                            )
+                        },
                         onItemUpdated = { itemId, newStatus, updatedQuote, assetId, errMsg ->
                             queue = queue.map { entry ->
                                 if (entry.id == itemId) {
@@ -1943,9 +1958,14 @@ internal class BulkUploadController(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
+                    val friendlyError = err.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.commerce_upload_error_quote_failed,
+                        logTag = "AssetUploadBulkQueue",
+                    )
                     quoteState = BatchUploadQuoteState.Failed(
-                        message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
-                        reason = UploadQuoteFailureReason.UploadFailed(err.message),
+                        message = friendlyError,
+                        reason = UploadQuoteFailureReason.UploadFailed(friendlyError),
                     )
                 } finally {
                     onFinishUploading()
@@ -2022,9 +2042,14 @@ internal class BulkUploadController(
                 queue = queue.map { entry ->
                     if (entry.status == BulkUploadItemStatus.QUOTING) entry.copy(status = BulkUploadItemStatus.READY) else entry
                 }
+                val friendlyError = err.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = R.string.commerce_upload_error_quote_failed,
+                    logTag = "AssetUploadBulkQueue",
+                )
                 quoteState = BatchUploadQuoteState.Failed(
-                    message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
-                    reason = UploadQuoteFailureReason.QuoteFetchFailed(err.message),
+                    message = friendlyError,
+                    reason = UploadQuoteFailureReason.QuoteFetchFailed(friendlyError),
                 )
             }
         }

@@ -1387,4 +1387,46 @@ class OfflineBuildStudioControllerTest {
             rawIoDispatcher.close()
         }
     }
+
+    @Test
+    fun importPfsRoutesPersistenceErrorsThroughInjectedFormatter() = runTest {
+        val failingFilesDir = File(tempFilesDir, "formatted-error-files").apply { val _ = mkdirs() }
+        val projectDirPath = OfflineBuildStudioController.projectDir(failingFilesDir)
+        val _ = projectDirPath.parentFile?.mkdirs()
+        projectDirPath.writeText("blocker")
+
+        val project = app.linkpoint.core.sim.PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(projectId = "proj-fmt", projectName = "Formatted Error"),
+            prims = listOf(
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 1L,
+                    name = "Cube",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+        )
+        val bytes = ByteArrayOutputStream().also { app.linkpoint.core.sim.PrimforgeProjectCodec.write(project, it) }.toByteArray()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controller = OfflineBuildStudioController(
+            filesDir = failingFilesDir,
+            studioLocalAssetStore = StudioLocalAssetStore(File(failingFilesDir, "studio-assets")),
+            tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+            scope = backgroundScope,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+            autosaveDebounceMs = 60_000L,
+            formatError = { "Localized persistence error" },
+        )
+
+        val _ = controller.importPfs(ByteArrayInputStream(bytes))
+        assertEquals(
+            "Localized persistence error",
+            controller.persistenceState.value.lastErrorMessage,
+        )
+    }
 }

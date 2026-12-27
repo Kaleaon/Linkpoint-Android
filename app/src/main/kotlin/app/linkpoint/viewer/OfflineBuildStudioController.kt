@@ -77,6 +77,7 @@ internal class OfflineBuildStudioController(
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val autosaveDebounceMs: Long = DEFAULT_AUTOSAVE_DEBOUNCE_MS,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val formatError: (Throwable) -> String = { DEFAULT_PERSISTENCE_ERROR_MESSAGE },
 ) {
     val state: OfflineBuildStudioState = OfflineBuildStudioState()
 
@@ -152,7 +153,7 @@ internal class OfflineBuildStudioController(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        loadError = e.message
+                        loadError = formatError(e)
                         null
                     }
                     if (recovery != null) {
@@ -262,7 +263,7 @@ internal class OfflineBuildStudioController(
                 } catch (e: Exception) {
                     dirty.set(true)
                     _persistenceState.update {
-                        it.copy(lastErrorMessage = e.message, hasUnsavedChanges = true)
+                        it.copy(lastErrorMessage = formatError(e), hasUnsavedChanges = true)
                     }
                     throw e
                 }
@@ -329,7 +330,7 @@ internal class OfflineBuildStudioController(
                 throw e
             } catch (e: Exception) {
                 _persistenceState.update {
-                    it.copy(isWorking = false, lastErrorMessage = e.message, hasUnsavedChanges = dirty.get())
+                    it.copy(isWorking = false, lastErrorMessage = formatError(e), hasUnsavedChanges = dirty.get())
                 }
                 throw e
             }
@@ -399,7 +400,7 @@ internal class OfflineBuildStudioController(
                         throw e
                     } catch (e: Exception) {
                         dirty.set(true)
-                        saveError = e.message ?: e::class.java.simpleName
+                        saveError = formatError(e)
                     }
                     val statusAfter = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
@@ -423,7 +424,7 @@ internal class OfflineBuildStudioController(
                 throw e
             } catch (e: Exception) {
                 _persistenceState.update {
-                    it.copy(isWorking = false, lastErrorMessage = e.message, hasUnsavedChanges = dirty.get())
+                    it.copy(isWorking = false, lastErrorMessage = formatError(e), hasUnsavedChanges = dirty.get())
                 }
                 throw e
             }
@@ -613,6 +614,7 @@ internal class OfflineBuildStudioController(
         const val DEFAULT_AUTOSAVE_DEBOUNCE_MS: Long = 1_500L
         const val DEFAULT_PROJECT_NAME: String = "Offline Build Studio"
         const val ACTIVE_PROJECT_SUBDIR: String = "offline-studio/active-project"
+        const val DEFAULT_PERSISTENCE_ERROR_MESSAGE: String = "Offline Build Studio persistence failed."
         private const val RECOVERY_UNSAVED_EDITS_MESSAGE =
             "Recovery cannot replace unsaved edits. Export the current scene separately before reopening the saved project."
 

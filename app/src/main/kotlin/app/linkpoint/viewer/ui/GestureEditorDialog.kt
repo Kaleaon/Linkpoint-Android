@@ -627,8 +627,11 @@ internal fun GestureEditorLoaderDialogContent(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        loadError = e.message?.takeIf { it.isNotBlank() }
-                            ?: ctx.getString(R.string.world_gesture_editor_error_load_metadata, targetLabel)
+                        loadError = e.toUserFacingError(
+                            ctx,
+                            fallbackMessage = ctx.getString(R.string.world_gesture_editor_error_load_metadata, targetLabel),
+                            logTag = "GestureEditorDialog",
+                        )
                         loading = false
                         return@LaunchedEffect
                     }
@@ -845,8 +848,7 @@ fun GestureEditorDialog(
                 throw e
             } catch (e: Exception) {
                 if (firstError == null) {
-                    firstError = e.message?.takeIf { it.isNotBlank() }
-                        ?: ctx.getString(R.string.world_gesture_editor_error_load_animations)
+                    firstError = e.toUserFacingError(ctx, fallbackResId = R.string.world_gesture_editor_error_load_animations, logTag = "GestureEditorDialog")
                 }
             }
         }
@@ -872,8 +874,7 @@ fun GestureEditorDialog(
                 throw e
             } catch (e: Exception) {
                 if (firstError == null) {
-                    firstError = e.message?.takeIf { it.isNotBlank() }
-                        ?: ctx.getString(R.string.world_gesture_editor_error_load_sounds)
+                    firstError = e.toUserFacingError(ctx, fallbackResId = R.string.world_gesture_editor_error_load_sounds, logTag = "GestureEditorDialog")
                 }
             }
         }
@@ -1201,8 +1202,7 @@ internal fun GestureEditorDialogContent(
                             error = if (e is GestureAuthoringFailure) {
                                 e.formatLocalized(ctx)
                             } else {
-                                e.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.world_gesture_editor_error_save_failed)
+                                e.toUserFacingError(ctx, fallbackResId = R.string.world_gesture_editor_error_save_failed, logTag = "GestureEditorDialog")
                             }
                         } finally {
                             saving = false
@@ -1279,8 +1279,7 @@ internal fun GestureEditorDialogContent(
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    error = e.message?.takeIf { it.isNotBlank() }
-                                        ?: ctx.getString(R.string.world_gesture_editor_error_preview_failed)
+                                    error = e.toUserFacingError(ctx, fallbackResId = R.string.world_gesture_editor_error_preview_failed, logTag = "GestureEditorDialog")
                                 } finally {
                                     previewing = false
                                     previewJob = null

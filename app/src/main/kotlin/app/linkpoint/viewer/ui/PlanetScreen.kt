@@ -1228,10 +1228,7 @@ private fun PlanetViewportSurface(
                             severity = BugReportSeverity.RENDERER_ERROR,
                             title = "PlanetRenderer init failed",
                         )
-                        onInitError(
-                            t.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
-                                ?: t::class.java.simpleName,
-                        )
+                        onInitError(t.toUserFacingError(ctx, logTag = "PlanetScreen"))
                     }
                 }
             },

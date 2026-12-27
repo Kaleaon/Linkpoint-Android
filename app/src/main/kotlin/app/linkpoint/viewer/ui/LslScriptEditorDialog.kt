@@ -1620,8 +1620,7 @@ private fun LslScriptEditorDialogContent(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
-                    val detail = err.message?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.world_lsl_script_editor_load_error_fallback)
+                    val detail = err.toUserFacingError(context, fallbackResId = R.string.world_lsl_script_editor_load_error_fallback, logTag = "LslScriptEditor")
                     hasLoadedSource = false
                     loadError = detail
                     statusText = context.getString(R.string.world_lsl_script_editor_download_failed, detail)
@@ -1922,8 +1921,7 @@ private fun LslScriptEditorDialogContent(
                                 running = next
                             }
                         } catch (e: IllegalArgumentException) {
-                            statusText = e.message?.takeIf { it.isNotBlank() }
-                                ?: context.getString(R.string.world_build_studio_features_read_only)
+                            statusText = e.toUserFacingError(context, fallbackResId = R.string.world_build_studio_features_read_only, logTag = "LslScriptEditor")
                             statusIsError = true
                         }
                     },
@@ -2472,8 +2470,7 @@ private fun LslScriptEditorDialogContent(
                             statusText = if (err is IllegalStateException) {
                                 disconnectedMsg
                             } else {
-                                err.message?.takeIf { it.isNotBlank() }
-                                    ?: context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                                err.toUserFacingError(context, fallbackResId = R.string.world_lsl_script_editor_status_save_failed, logTag = "LslScriptEditor")
                             }
                         } finally {
                             saving = false
@@ -2701,8 +2698,7 @@ private fun LslScriptEditorDialogContent(
                                         statusIsError = false
                                     }
                                 } catch (e: IllegalArgumentException) {
-                                    statusText = e.message?.takeIf { it.isNotBlank() }
-                                        ?: context.getString(R.string.world_build_studio_features_read_only)
+                                    statusText = e.toUserFacingError(context, fallbackResId = R.string.world_build_studio_features_read_only, logTag = "LslScriptEditor")
                                     statusIsError = true
                                 }
                             },

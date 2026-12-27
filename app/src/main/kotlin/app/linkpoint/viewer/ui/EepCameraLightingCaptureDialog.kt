@@ -201,7 +201,11 @@ internal fun EepCameraLightingCaptureDialog(
                 },
                 { err ->
                     captureHandle = null
-                    cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                    cameraError = err.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.upload_camera_unavailable,
+                        logTag = "EepCameraLighting",
+                    )
                 },
             )
             onDispose {
@@ -249,7 +253,11 @@ internal fun EepCameraLightingCaptureDialog(
                         onError = { err ->
                             if (dialogDisposed.get()) return@captureLighting
                             captureBusy = false
-                            cameraError = err.message ?: ctx.getString(R.string.world_eep_match_error_unreadable)
+                            cameraError = err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.world_eep_match_error_unreadable,
+                                logTag = "EepCameraLighting",
+                            )
                         },
                     )
                 },

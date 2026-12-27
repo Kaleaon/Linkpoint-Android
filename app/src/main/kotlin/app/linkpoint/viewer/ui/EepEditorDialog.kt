@@ -365,7 +365,11 @@ fun EepEditorDialog(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorText = e.message ?: eepContext.getString(R.string.world_eep_error_load_settings)
+            errorText = e.toUserFacingError(
+                context = eepContext,
+                fallbackResId = R.string.world_eep_error_load_settings,
+                logTag = "EepEditorDialog",
+            )
         } finally {
             working = false
         }
@@ -483,12 +487,18 @@ fun EepEditorDialog(
                 } else {
                     eepContext.getString(R.string.world_eep_status_applied_region)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                errorText = e.message ?: if (applyScope == GridApplyScope.PARCEL) {
-                    eepContext.getString(R.string.world_eep_error_parcel_denied)
-                } else {
-                    eepContext.getString(R.string.world_eep_error_region_estate_manager)
-                }
+                errorText = e.toUserFacingError(
+                    context = eepContext,
+                    fallbackResId = if (applyScope == GridApplyScope.PARCEL) {
+                        R.string.world_eep_error_parcel_denied
+                    } else {
+                        R.string.world_eep_error_region_estate_manager
+                    },
+                    logTag = "EepEditorDialog",
+                )
             } finally {
                 working = false
             }
@@ -524,7 +534,11 @@ fun EepEditorDialog(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                errorText = e.message ?: eepContext.getString(R.string.world_eep_error_save_settings)
+                errorText = e.toUserFacingError(
+                    context = eepContext,
+                    fallbackResId = R.string.world_eep_error_save_settings,
+                    logTag = "EepEditorDialog",
+                )
             } finally {
                 working = false
             }

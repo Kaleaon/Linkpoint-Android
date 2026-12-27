@@ -6,9 +6,9 @@ import java.io.File
  * Static scanner enforcing Linkpoint's user-facing UI error mapping contract across
  * `app/src/main/kotlin/app/linkpoint/viewer/ui/`:
  *
- * 1. **Zero reflection class names (`::class.simpleName`)**: UI code must never expose Kotlin
- *    reflection class names (e.g. `err::class.simpleName`) in user-facing error text. Diagnostic
- *    `Log.*` calls are ignored.
+ * 1. **Zero reflection class names (`::class.simpleName` / `::class.java.simpleName`)**: UI code
+ *    must never expose Kotlin or Java reflection class names (e.g. `err::class.simpleName` or
+ *    `err::class.java.simpleName`) in user-facing error text. Diagnostic `Log.*` calls are ignored.
  * 2. **Ratcheted raw `Throwable.message` guardrail**: UI code must route caught exceptions through
  *    `Throwable.toUserFacingError(...)` instead of surfacing raw `Throwable.message` strings
  *    directly to users. Only the documented remaining legacy files in [LEGACY_RAW_MESSAGE_ALLOWLIST]
@@ -34,7 +34,7 @@ object UiErrorMappingScanner {
     ) {
         override fun toString(): String = when (kind) {
             ViolationKind.CLASS_SIMPLE_NAME ->
-                "$filePath:$lineNumber: ::class.simpleName must not be exposed in UI error text; " +
+                "$filePath:$lineNumber: ::class.simpleName / ::class.java.simpleName must not be exposed in UI error text; " +
                     "route through Throwable.toUserFacingError() -> ${line.trim()}"
 
             ViolationKind.RAW_THROWABLE_MESSAGE ->
@@ -87,24 +87,12 @@ object UiErrorMappingScanner {
      */
     val LEGACY_RAW_MESSAGE_ALLOWLIST: Map<String, Int> = mapOf(
         "AddCustomGridDialog.kt" to 2,
-        "AssetUploadBulkQueue.kt" to 7,
         "BomLayerManagerTab.kt" to 1,
-        "BuildStudioMediaSection.kt" to 2,
-        "BuildStudioPbrSection.kt" to 1,
-        "BuildStudioScriptRecompileSheet.kt" to 1,
-        "BuildStudioSheet.kt" to 1,
-        "CockpitDragAndDrop.kt" to 1,
-        "EepCameraLightingCaptureDialog.kt" to 1,
-        "EepEditorDialog.kt" to 3,
         "ExperiencesScreen.kt" to 2,
-        "GestureEditorDialog.kt" to 5,
         "GesturesScreen.kt" to 6,
         "GridSplashPanel.kt" to 2,
-        "InventoryLinkManagerSheet.kt" to 2,
         "InventoryMediaPreviewSheet.kt" to 1,
-        "InventorySharePickerSheet.kt" to 4,
         "LandExperiencesPanel.kt" to 3,
-        "LslScriptEditorDialog.kt" to 4,
         "MeshAssetIntegrityScannerPanel.kt" to 1,
         "MyEnvironmentsPickerSheet.kt" to 1,
         "NotecardReaderSheet.kt" to 2,
@@ -113,7 +101,6 @@ object UiErrorMappingScanner {
         "OfflineGridCards.kt" to 6,
         "OutfitBomDialogs.kt" to 1,
         "PlacesDrawer.kt" to 2,
-        "PlanetScreen.kt" to 1,
         "PoserDrawer.kt" to 1,
         "PresenceAndLogsUi.kt" to 2,
         "ProfileExtrasDialog.kt" to 8,
@@ -134,7 +121,7 @@ object UiErrorMappingScanner {
 
     private const val CENTRAL_ERROR_MAPPER_FILE = "LocalizedCoreMessages.kt"
 
-    private val CLASS_SIMPLE_NAME_REGEX = Regex("""::class\.simpleName\b""")
+    private val CLASS_SIMPLE_NAME_REGEX = Regex("""::class(?:\.java)?\.simpleName\b""")
     private val LOG_CALL_REGEX = Regex("""\bLog\.(?:v|d|i|w|e|wtf)\s*\(""")
     private val CATCH_BLOCK_REGEX = Regex("""\bcatch\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*:[^)]*\)\s*\{""")
     private val FAILURE_CALLBACK_REGEX = Regex(
@@ -157,38 +144,73 @@ object UiErrorMappingScanner {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
+    fun resolveViewerDir(): File {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer"),
+            File("app/src/main/kotlin/app/linkpoint/viewer"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer directory from ${File(".").absolutePath}")
+    }
+
     fun scanDirectory(
         uiDir: File,
         allowlist: Map<String, Int> = LEGACY_RAW_MESSAGE_ALLOWLIST,
+    ): DirectoryScanReport = scanFiles(
+        rootDir = uiDir,
+        files = uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .toList(),
+        allowlist = allowlist,
+    )
+
+    /**
+     * Scans top-level UI-facing controller and activity `.kt` files directly under
+     * `app/src/main/kotlin/app/linkpoint/viewer/` (excluding subdirectories such as `ui/`).
+     */
+    fun scanViewerControllers(
+        viewerDir: File,
+        allowlist: Map<String, Int> = emptyMap(),
+    ): DirectoryScanReport = scanFiles(
+        rootDir = viewerDir,
+        files = viewerDir.listFiles()
+            ?.filter { it.isFile && it.extension == "kt" }
+            ?.sortedBy { it.path }
+            .orEmpty(),
+        allowlist = allowlist,
+    )
+
+    private fun scanFiles(
+        rootDir: File,
+        files: List<File>,
+        allowlist: Map<String, Int>,
     ): DirectoryScanReport {
         val classSimpleNameViolations = mutableListOf<Violation>()
         val unallowlistedRawMessageViolations = mutableListOf<Violation>()
         val overCeilingFiles = linkedMapOf<String, Pair<Int, Int>>()
         val observedCounts = linkedMapOf<String, Int>()
 
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val relativePath = uiDir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
-                val found = scanSource(relativePath, file.readText())
-                val simpleNameHits = found.filter { it.kind == ViolationKind.CLASS_SIMPLE_NAME }
-                val rawMessageHits = found.filter { it.kind == ViolationKind.RAW_THROWABLE_MESSAGE }
+        files.forEach { file ->
+            val relativePath = rootDir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
+            val found = scanSource(relativePath, file.readText())
+            val simpleNameHits = found.filter { it.kind == ViolationKind.CLASS_SIMPLE_NAME }
+            val rawMessageHits = found.filter { it.kind == ViolationKind.RAW_THROWABLE_MESSAGE }
 
-                classSimpleNameViolations += simpleNameHits
-                observedCounts[relativePath] = rawMessageHits.size
+            classSimpleNameViolations += simpleNameHits
+            observedCounts[relativePath] = rawMessageHits.size
 
-                val allowed = allowlist[relativePath]
-                when {
-                    allowed == null && rawMessageHits.isNotEmpty() -> {
-                        unallowlistedRawMessageViolations += rawMessageHits
-                    }
+            val allowed = allowlist[relativePath]
+            when {
+                allowed == null && rawMessageHits.isNotEmpty() -> {
+                    unallowlistedRawMessageViolations += rawMessageHits
+                }
 
-                    allowed != null && rawMessageHits.size > allowed -> {
-                        overCeilingFiles[relativePath] = rawMessageHits.size to allowed
-                    }
+                allowed != null && rawMessageHits.size > allowed -> {
+                    overCeilingFiles[relativePath] = rawMessageHits.size to allowed
                 }
             }
+        }
 
         val staleAllowlistEntries = linkedMapOf<String, Pair<Int, Int>>()
         for ((relativePath, allowed) in allowlist) {

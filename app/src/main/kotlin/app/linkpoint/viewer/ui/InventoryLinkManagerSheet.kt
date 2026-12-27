@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -429,6 +430,7 @@ internal fun InventoryLinkManagerSheetContent(
     twoColumn: Boolean = LocalAdaptiveSheetSpec.current.twoColumn,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val columnCount = linkManagerColumnCount(twoColumn)
 
@@ -541,7 +543,7 @@ internal fun InventoryLinkManagerSheetContent(
                     errors = listOf(
                         LinkBulkOperationError(
                             kind = LinkBulkFailureKind.UNEXPECTED_DELETE_FAILED,
-                            detail = e.message?.takeIf { it.isNotBlank() },
+                            detail = e.toUserFacingError(context, fallbackResId = R.string.link_manager_error_unexpected_delete, logTag = "InventoryLinkManager"),
                         ),
                     ),
                 )
@@ -593,7 +595,7 @@ internal fun InventoryLinkManagerSheetContent(
                     errors = listOf(
                         LinkBulkOperationError(
                             kind = LinkBulkFailureKind.UNEXPECTED_REPLACE_FAILED,
-                            detail = e.message?.takeIf { it.isNotBlank() },
+                            detail = e.toUserFacingError(context, fallbackResId = R.string.link_manager_error_unexpected_replace, logTag = "InventoryLinkManager"),
                         ),
                     ),
                 )

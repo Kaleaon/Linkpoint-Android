@@ -311,6 +311,7 @@ internal object CockpitDropRouter {
     fun executeConfirmedShare(
         successMessage: String,
         shareFailedMessage: String,
+        formatError: (Throwable) -> String = { shareFailedMessage },
         share: () -> UUID,
     ): ChatDropShareOutcome = try {
         val ok = share() != Messages.NULL_UUID
@@ -322,7 +323,7 @@ internal object CockpitDropRouter {
         throw e
     } catch (e: Exception) {
         ChatDropShareOutcome(
-            message = e.message?.takeIf { it.isNotBlank() } ?: shareFailedMessage,
+            message = formatError(e).takeIf { it.isNotBlank() } ?: shareFailedMessage,
             isError = true,
         )
     }

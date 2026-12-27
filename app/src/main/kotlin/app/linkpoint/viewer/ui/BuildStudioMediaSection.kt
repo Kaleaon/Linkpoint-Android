@@ -255,7 +255,11 @@ internal fun BuildStudioMediaSection(
                             onStatus(
                                 context.getString(
                                     R.string.world_build_studio_media_status_apply_failed,
-                                    err.message ?: capabilityUnavailableMsg,
+                                    err.toUserFacingError(
+                                        context = context,
+                                        fallbackMessage = capabilityUnavailableMsg,
+                                        logTag = "BuildStudioMedia",
+                                    ),
                                 ),
                                 true,
                             )
@@ -411,7 +415,11 @@ internal fun BuildStudioMediaSection(
                                 onStatus(
                                     context.getString(
                                         R.string.world_build_studio_media_status_remove_failed,
-                                        err.message ?: capabilityUnavailableMsg,
+                                        err.toUserFacingError(
+                                            context = context,
+                                            fallbackMessage = capabilityUnavailableMsg,
+                                            logTag = "BuildStudioMedia",
+                                        ),
                                     ),
                                     true,
                                 )

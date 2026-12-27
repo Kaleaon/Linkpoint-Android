@@ -562,6 +562,13 @@ fun ChatScreen(host: ViewerHost) {
                             val outcome = CockpitDropRouter.executeConfirmedShare(
                                 successMessage = shareAction.label.asString(chatContext),
                                 shareFailedMessage = shareFailedMsg,
+                                formatError = {
+                                    it.toUserFacingError(
+                                        context = chatContext,
+                                        fallbackMessage = shareFailedMsg,
+                                        logTag = "CockpitDragAndDrop",
+                                    )
+                                },
                             ) {
                                 host.session.shareInventoryItem(
                                     shareAction.item.id,

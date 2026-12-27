@@ -534,6 +534,8 @@ class AssetUploadBulkQueueTest {
                     uploadPrice = quote.uploadPrice,
                 )
             },
+            defaultFailureMessage = "Localized upload failure.",
+            formatError = { "Mapped upload failure" },
             onItemUpdated = { id, status, quote, assetId, err ->
                 queue = queue.map { item ->
                     if (item.id == id) {
@@ -546,7 +548,7 @@ class AssetUploadBulkQueueTest {
         )
 
         assertEquals(listOf(1, 3), firstPass.succeededItemIds)
-        assertEquals(mapOf(2 to "Simulator busy"), firstPass.failedItemErrors)
+        assertEquals(mapOf(2 to "Mapped upload failure"), firstPass.failedItemErrors)
         assertEquals(BulkUploadItemStatus.UPLOADED, queue.first { it.id == 1 }.status)
         assertEquals(BulkUploadItemStatus.FAILED, queue.first { it.id == 2 }.status)
         assertEquals(BulkUploadItemStatus.UPLOADED, queue.first { it.id == 3 }.status)
@@ -943,7 +945,7 @@ class AssetUploadBulkQueueTest {
             parallelElapsed < serialElapsed / 2,
         )
         assertEquals(listOf(1, 2, 4, 5, 6, 7, 8), result.succeededItemIds)
-        assertEquals(mapOf(3 to "Asset 3 rejected"), result.failedItemErrors)
+        assertEquals(mapOf(3 to "Upload failed."), result.failedItemErrors)
         assertEquals(setOf(folderA, folderB), result.touchedFolderIds)
         assertEquals(1, result.requotedCount)
         assertEquals(8, progressSnapshots.last())
@@ -1056,6 +1058,7 @@ class AssetUploadBulkQueueTest {
         }.exceptionOrNull()
         assertTrue(failure is ArithmeticException)
     }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionStateFlow(session: ViewerSession, fieldName: String, value: T) {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
@@ -1267,6 +1270,7 @@ class AssetUploadBulkQueueTest {
         } finally {
             scope.cancel()
         }
+    }
 
     @Test
     fun localReceiptFailureDoesNotReclassifyPaidUploadAsRetryable() = runTest {

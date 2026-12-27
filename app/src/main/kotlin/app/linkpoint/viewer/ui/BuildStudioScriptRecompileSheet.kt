@@ -163,8 +163,11 @@ internal fun BuildStudioBulkScriptRecompileSheet(
                 val msg = if (err is IllegalStateException) {
                     disconnectedMsg
                 } else {
-                    err.message?.takeIf(String::isNotBlank)
-                        ?: context.getString(R.string.world_build_studio_scripts_recompile_status_failed_fallback)
+                    err.toUserFacingError(
+                        context = context,
+                        fallbackResId = R.string.world_build_studio_scripts_recompile_status_failed_fallback,
+                        logTag = "BuildStudioScriptRecompile",
+                    )
                 }
                 onStatus(msg, true)
             } finally {

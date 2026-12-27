@@ -449,7 +449,7 @@ class CockpitDragAndDropTest {
             throw IllegalStateException("Not connected to a simulator.")
         }
 
-        assertEquals("Not connected to a simulator.", outcome.message)
+        assertEquals("Could not share item.", outcome.message)
         assertTrue(outcome.isError)
     }
 
@@ -458,21 +458,23 @@ class CockpitDragAndDropTest {
         val outcome = CockpitDropRouter.executeConfirmedShare(
             successMessage = "Share Gift Box with Alice",
             shareFailedMessage = "Could not share item.",
+            formatError = { "Localized error (${it::class.simpleName})" },
         ) {
             throw IllegalArgumentException("This item is not transferable.")
         }
 
-        assertEquals("This item is not transferable.", outcome.message)
+        assertEquals("Localized error (IllegalArgumentException)", outcome.message)
         assertTrue(outcome.isError)
     }
 
     @Test
-    fun executeConfirmedShareFallsBackToShareFailedMessageWhenExceptionMessageIsNullOrBlank() {
+    fun executeConfirmedShareFallsBackToShareFailedMessageWhenFormatterReturnsBlank() {
         val nullMsgOutcome = CockpitDropRouter.executeConfirmedShare(
             successMessage = "Share Gift Box with Alice",
             shareFailedMessage = "Could not share item.",
+            formatError = { "" },
         ) {
-            throw IllegalStateException()
+            throw IllegalStateException("raw secret detail")
         }
         assertEquals("Could not share item.", nullMsgOutcome.message)
         assertTrue(nullMsgOutcome.isError)
@@ -480,8 +482,9 @@ class CockpitDragAndDropTest {
         val blankMsgOutcome = CockpitDropRouter.executeConfirmedShare(
             successMessage = "Share Gift Box with Alice",
             shareFailedMessage = "Could not share item.",
+            formatError = { "   " },
         ) {
-            throw IllegalArgumentException("   ")
+            throw IllegalArgumentException("raw secret detail")
         }
         assertEquals("Could not share item.", blankMsgOutcome.message)
         assertTrue(blankMsgOutcome.isError)

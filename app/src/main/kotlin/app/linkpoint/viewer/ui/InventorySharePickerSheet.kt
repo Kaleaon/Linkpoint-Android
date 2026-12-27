@@ -637,7 +637,7 @@ internal fun InventorySharePickerSheetContent(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.message ?: shareFailedMsg
+            val msg = e.toUserFacingError(context, fallbackMessage = shareFailedMsg, logTag = "InventorySharePicker")
             inlineFeedback = AsyncActionFeedback.Error(msg)
             onReportFeedback(msg, true)
         } finally {
@@ -678,7 +678,7 @@ internal fun InventorySharePickerSheetContent(
                 inlineFeedback = AsyncActionFeedback.Idle
                 throw e
             } catch (e: Exception) {
-                val msg = e.message?.takeIf { it.isNotBlank() } ?: shareFailedMsg
+                val msg = e.toUserFacingError(context, fallbackMessage = shareFailedMsg, logTag = "InventorySharePicker")
                 inlineFeedback = AsyncActionFeedback.Error(msg)
                 onReportFeedback(msg, true)
             } finally {
@@ -807,7 +807,11 @@ internal fun InventorySharePickerSheetContent(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            subtreeLoadError = e.message ?: subtreeLoadFailedMsg
+                            subtreeLoadError = e.toUserFacingError(
+                                context = context,
+                                fallbackMessage = subtreeLoadFailedMsg,
+                                logTag = "InventorySharePicker",
+                            )
                         } finally {
                             subtreeLoadInProgress = false
                         }
@@ -1101,7 +1105,11 @@ internal fun InventoryPickerBrowserContent(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            folderLoadError = e.message?.takeIf { it.isNotBlank() } ?: folderLoadFailedMsg
+            folderLoadError = e.toUserFacingError(
+                context = context,
+                fallbackMessage = folderLoadFailedMsg,
+                logTag = "InventorySharePicker",
+            )
         } finally {
             loadingFolder = false
         }

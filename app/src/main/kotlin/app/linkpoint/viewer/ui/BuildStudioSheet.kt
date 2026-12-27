@@ -741,7 +741,7 @@ fun BuildStudioSheet(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notecardError = e.message?.takeIf { it.isNotBlank() } ?: notecardLoadFailedMsg
+            notecardError = e.toUserFacingError(context, fallbackMessage = notecardLoadFailedMsg, logTag = "BuildStudioSheet")
         } finally {
             notecardLoading = false
         }
