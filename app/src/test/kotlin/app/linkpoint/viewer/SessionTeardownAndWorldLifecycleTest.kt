@@ -106,6 +106,12 @@ class SessionTeardownAndWorldLifecycleTest {
             logoutBody.contains("clearSessionTransientState(userInitiated = true)"),
         )
 
+        // switchToSavedAccount() delegates to the switchToSavedAccountImpl
+        // extension, which clears transient state via the bridge.
+        assertTrue(
+            "ViewerHost.switchToSavedAccount must delegate to switchToSavedAccountImpl(profile)",
+            hostSrc.contains("fun switchToSavedAccount(profile: SavedAccountProfile) = switchToSavedAccountImpl(profile)"),
+        )
         val switchBody = KotlinPackageSourceLookup.readDeclarationBlock(
             "viewer-host",
             "app.linkpoint.viewer",
@@ -349,6 +355,18 @@ class SessionTeardownAndWorldLifecycleTest {
             )
         }
 
+        // The mutex stays on the public switchActiveGridCache wrapper; the
+        // synchronization body moved to the switchActiveGridCacheLocked
+        // extension in ViewerHostCacheTopologyExtensions.kt.
+        val wrapperBody = sliceBetween(
+            hostSrc,
+            "suspend fun switchActiveGridCache(",
+            "fun reloadAutomationPrefs(",
+        )
+        assertTrue(
+            "switchActiveGridCache must serialize with gridCacheMutex.withLock and delegate to switchActiveGridCacheLocked",
+            listOf("gridCacheMutex.withLock", "switchActiveGridCacheLocked(").all { wrapperBody.contains(it) },
+        )
         val switchBody = sliceBetween(
             hostSrc,
             "internal suspend fun ViewerHost.switchActiveGridCacheLocked(",

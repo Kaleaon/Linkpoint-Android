@@ -2341,7 +2341,8 @@ internal fun ShellBodyWithOverlayInsets(
                     0.dp
                 }
                 Box(
-                    modifier = bookLeadingPaneOverlayHost(
+                    modifier = Modifier.bookLeadingPaneOverlayHost(
+                        boxScope = this,
                         bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
                         bookAlignment = Alignment.TopStart,
                         defaultAlignment = Alignment.TopStart,

@@ -381,7 +381,8 @@ internal fun PolishedGlassShell(
                     }
                     LinkpointSnackbarHost(
                         hostState = state.snack,
-                        modifier = bookLeadingPaneOverlayHost(
+                        modifier = Modifier.bookLeadingPaneOverlayHost(
+                            boxScope = this,
                             bookLeadingPaneWidthDp = snackbarBookLeadingPaneWidthDp,
                             bookAlignment = Alignment.BottomStart,
                             defaultAlignment = Alignment.BottomCenter,
