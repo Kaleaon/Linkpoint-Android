@@ -177,7 +177,6 @@ core/src/test/kotlin/app/linkpoint/core/ParcelFlagsAndCapabilityUpdateTest.kt 7
 core/src/test/kotlin/app/linkpoint/core/ParcelObjectsAndScopedUpdateTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/ParcelPermissionsAndSyncTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/ParcelSaleAndReleaseTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/PerGridCacheIsolationTest.kt 7
 core/src/test/kotlin/app/linkpoint/core/PersistedAppearanceParamsIsolationTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/PersistentConnectionTest.kt 5
 core/src/test/kotlin/app/linkpoint/core/PersonalSystemFolderLookupTest.kt 3
