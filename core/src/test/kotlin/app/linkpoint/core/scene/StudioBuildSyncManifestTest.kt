@@ -152,6 +152,37 @@ class StudioBuildSyncManifestTest {
     }
 
     @Test
+    fun syncHashesTrackMaskedPhysicalMaterialAndRetainV2Compatibility() {
+        val pos = Vec3(10f, 20f, 30f)
+        val primWood = LocalScenePrim(
+            localId = 1L,
+            name = "Block",
+            x = 10f,
+            y = 20f,
+            z = 30f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            physicalMaterial = PhysicalMaterial.WOOD,
+        )
+        val primMetal = primWood.copy(physicalMaterial = PhysicalMaterial.METAL)
+        val primMetalHighBits = primWood.copy(physicalMaterial = 0xE0 or PhysicalMaterial.METAL)
+        assertNotEquals(computeProjectPrimHash(primWood, pos), computeProjectPrimHash(primMetal, pos))
+        assertEquals(computeProjectPrimHash(primMetal, pos), computeProjectPrimHash(primMetalHighBits, pos))
+
+        val scene = SceneStore()
+        val liveWood = SimObject(localId = 20L, fullId = UUID(0L, 20L), position = pos, physicalMaterial = PhysicalMaterial.WOOD)
+        val liveGlass = liveWood.copy(physicalMaterial = PhysicalMaterial.GLASS)
+        val liveGlassHighBits = liveWood.copy(physicalMaterial = 0xC0 or PhysicalMaterial.GLASS)
+        assertNotEquals(computeLiveObjectHash(liveWood, scene), computeLiveObjectHash(liveGlass, scene))
+        assertEquals(computeLiveObjectHash(liveGlass, scene), computeLiveObjectHash(liveGlassHighBits, scene))
+
+        // Legacy v2 hash excludes physicalMaterial so pre-v3 manifests reconcile cleanly.
+        assertEquals(computeLiveObjectHashV2(liveWood, scene), computeLiveObjectHashV2(liveGlass, scene))
+        assertNotEquals(computeLiveObjectHash(liveWood, scene), computeLiveObjectHashV2(liveWood, scene))
+    }
+
+    @Test
     fun provenanceTokenVerificationAndLegacyManifestDeserialization() {
         // Legacy on-disk manifest JSON without provenanceToken deserializes cleanly with "".
         val legacyJson = """

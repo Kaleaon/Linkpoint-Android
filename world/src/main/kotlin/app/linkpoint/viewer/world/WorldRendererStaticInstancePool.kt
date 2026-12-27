@@ -53,6 +53,7 @@ internal class FilamentBatchHandle(
     val blendEntity: Int = 0,
     val blendInstanceBuffer: InstanceBuffer? = null,
     val shaderPaths: Array<String>,
+    val primaryFaceIndices: IntArray,
     val boundMaterialInstances: List<MaterialInstance>,
     val ownedMaterialInstances: List<MaterialInstance>,
 )
@@ -60,7 +61,7 @@ internal class FilamentBatchHandle(
 internal class StaticInstancePool(
     private val host: WorldRenderer,
 ) {
-    private val stickyPool = StickyStaticInstancePool<PendingStaticInstance, GpuFace, MaterialInstance, FilamentBatchHandle>()
+    internal val stickyPool = StickyStaticInstancePool<PendingStaticInstance, GpuFace, MaterialInstance, FilamentBatchHandle>()
     private val dirtyBatchCoordinator =
         StaticInstanceDirtyBatchCoordinator<StickyStaticInstanceBatch<GpuFace, MaterialInstance, FilamentBatchHandle>>()
     private val scratchUnionBox = Box()
@@ -518,6 +519,7 @@ internal class StaticInstancePool(
                     blendEntity = blendEntity,
                     blendInstanceBuffer = blendInstanceBuffer,
                     shaderPaths = shaderPaths,
+                    primaryFaceIndices = splitPlan.primaryFaceIndices,
                     boundMaterialInstances = boundMaterialInstances,
                     ownedMaterialInstances = ownedMaterialInstances,
                 ),

@@ -99,7 +99,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -126,7 +125,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -390,6 +388,54 @@ internal fun rememberWindowHeightDp(): Dp {
 internal fun rememberCompactNavBarAvailableWidthDp(
     viewportWidthDp: Dp = rememberWindowWidthDp(),
 ): Dp = rememberBookLeadingPaneWidthDp(viewportWidthDp = viewportWidthDp) ?: viewportWidthDp
+
+/**
+ * Resolves the [WindowInsetsSides] globally covered by floating overlay chrome so destination
+ * content does not double-count safe-area insets already included in [LocalShellOverlayInsets].
+ *
+ * When floating top or bottom chrome is clamped strictly to the leading book pane
+ * ([topCoversLeadingPaneOnly] / [bottomCoversLeadingPaneOnly]), `Top` and `Bottom` are excluded
+ * from global consumption so trailing-pane content retains status-bar, cutout, and gesture-bar
+ * insets while leading-pane split hosts still consume covered edges locally.
+ */
+internal fun resolveFloatingChromeCoveredSafeAreaSides(
+    hasTopOverlayInset: Boolean = false,
+    hasBottomOverlayInset: Boolean = false,
+    hasStartOverlayInset: Boolean = false,
+    topCoversLeadingPaneOnly: Boolean = false,
+    bottomCoversLeadingPaneOnly: Boolean = false,
+): WindowInsetsSides? {
+    var sides: WindowInsetsSides? = null
+    if (hasTopOverlayInset && !topCoversLeadingPaneOnly) {
+        sides = sides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+    }
+    if (hasBottomOverlayInset && !bottomCoversLeadingPaneOnly) {
+        sides = sides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+    }
+    if (hasStartOverlayInset) {
+        sides = sides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+    }
+    return sides
+}
+
+/**
+ * Resolves the maximum width in [Dp] available to top canopy chrome inside the leading BOOK pane.
+ *
+ * Returns `null` when [bookLeadingPaneWidthDp] is `null` (not in BOOK posture with valid split
+ * geometry). When [useStartRail] is `true`, subtracts [startRailWidthDp] (and any outer
+ * [horizontalPadding]) so the canopy fits strictly between the start rail and the vertical hinge.
+ */
+internal fun resolveBookLeadingPaneCanopyMaxWidth(
+    bookLeadingPaneWidthDp: Dp?,
+    useStartRail: Boolean,
+    startRailWidthDp: Dp = 0.dp,
+    horizontalPadding: Dp = 0.dp,
+): Dp? {
+    if (bookLeadingPaneWidthDp == null) return null
+    val occupiedStartWidth = if (useStartRail) startRailWidthDp.coerceAtLeast(0.dp) else 0.dp
+    return (bookLeadingPaneWidthDp - occupiedStartWidth - horizontalPadding.coerceAtLeast(0.dp))
+        .coerceAtLeast(0.dp)
+}
 
 @Composable
 internal fun rememberShouldScrollCompactNavBar(
@@ -1331,6 +1377,35 @@ internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCom
 }
 
 /**
+ * Resolves whether a shell header should collapse to a single line to preserve viewport height.
+ *
+ * Collapses when [compactPolicy] requests compact-height single-line collapse, when [fontScale]
+ * reaches or exceeds [COMPACT_FONT_SCALE_BREAKPOINT] (`1.5f`), or when [isUltraCompactWidth] is
+ * `true`.
+ */
+internal fun shouldCollapseShellHeader(
+    compactPolicy: ShellCompactHeightPolicy,
+    fontScale: Float,
+    isUltraCompactWidth: Boolean,
+): Boolean = compactPolicy.collapseHeaderToSingleLine ||
+    fontScale >= COMPACT_FONT_SCALE_BREAKPOINT ||
+    isUltraCompactWidth
+
+/**
+ * Composable wrapper around [shouldCollapseShellHeader] reading [currentEffectiveFontScale] and
+ * [ShellChromeState.isUltraCompactWidth] so shells share one single-line header collapse policy.
+ */
+@Composable
+internal fun rememberShouldCollapseShellHeader(
+    compactPolicy: ShellCompactHeightPolicy,
+    state: ShellChromeState,
+): Boolean = shouldCollapseShellHeader(
+    compactPolicy = compactPolicy,
+    fontScale = currentEffectiveFontScale(),
+    isUltraCompactWidth = state.isUltraCompactWidth,
+)
+
+/**
  * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
  * compact live status readouts (such as the Cyberpunk wide navigation rail).
  */
@@ -2215,105 +2290,6 @@ internal fun rememberSafeAreaChromeHorizontalInsetWidthDp(
             .coerceAtLeast(0)
             .toDp()
     }
-}
-
-/**
- * Resolves which [safeAreaChromeInsets] edges are covered across the full shell width/height
- * by floating shell chrome and should therefore be consumed on the ancestor content container.
- *
- * Edges whose floating chrome only covers the leading pane (such as a Book-posture clamped
- * canopy or bottom dock, or a horizontal-split leading canopy) are omitted so trailing split
- * panes continue receiving system-bar and display-cutout clearance.
- */
-internal fun resolveCoveredShellSafeAreaSides(
-    topOverlayInsetDp: Dp = 0.dp,
-    bottomOverlayInsetDp: Dp = 0.dp,
-    startOverlayInsetDp: Dp = 0.dp,
-    canopyCoversLeadingPaneOnly: Boolean = false,
-    dockCoversLeadingPaneOnly: Boolean = false,
-): WindowInsetsSides? {
-    var sides: WindowInsetsSides? = null
-    if (topOverlayInsetDp > 0.dp && !canopyCoversLeadingPaneOnly) {
-        sides = sides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
-    }
-    if (bottomOverlayInsetDp > 0.dp && !dockCoversLeadingPaneOnly) {
-        sides = sides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
-    }
-    if (startOverlayInsetDp > 0.dp) {
-        sides = sides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
-    }
-    return sides
-}
-
-/**
- * Resolves horizontal [safeAreaChromeInsets] edges for a floating chrome host.
- *
- * - Omits [WindowInsetsSides.Start] when [startEdgeCovered] is `true` (e.g., a start navigation
- *   rail already owns the leading safe-area edge).
- * - Omits [WindowInsetsSides.End] when [bookLeadingPaneClamped] is `true` (the trailing edge sits
- *   against the vertical Book hinge rather than the display's end edge) or when [endEdgeCovered]
- *   is `true`.
- */
-internal fun resolveBookLeadingPaneHorizontalSafeAreaSides(
-    bookLeadingPaneClamped: Boolean,
-    startEdgeCovered: Boolean = false,
-    endEdgeCovered: Boolean = false,
-): WindowInsetsSides? {
-    var sides: WindowInsetsSides? = null
-    if (!startEdgeCovered) {
-        sides = WindowInsetsSides.Start
-    }
-    if (!bookLeadingPaneClamped && !endEdgeCovered) {
-        sides = sides?.plus(WindowInsetsSides.End) ?: WindowInsetsSides.End
-    }
-    return sides
-}
-
-/**
- * Shared Book-posture host modifier for floating overlay chrome (top bar frames, snackbar hosts,
- * and floating World parcel audio bars).
- *
- * When [bookLeadingPaneWidthDp] is non-null, aligns to [bookAlignment] (logical leading pane) and
- * clamps max width to [bookLeadingPaneWidthDp] before applying [startOffsetDp] so start-rail
- * offsets never push the host across the vertical hinge. Optionally applies
- * [safeAreaChromePadding] for [verticalSafeAreaSide] combined with
- * [resolveBookLeadingPaneHorizontalSafeAreaSides] (omitting [WindowInsetsSides.End] whenever Book
- * clamping is active).
- */
-@Composable
-internal fun BoxScope.bookLeadingPaneOverlayHost(
-    bookLeadingPaneWidthDp: Dp?,
-    bookAlignment: Alignment,
-    defaultAlignment: Alignment,
-    startOffsetDp: Dp = 0.dp,
-    verticalSafeAreaSide: WindowInsetsSides? = null,
-    applySafeAreaPadding: Boolean = false,
-    startEdgeCovered: Boolean = startOffsetDp > 0.dp,
-    endEdgeCovered: Boolean = false,
-    onSizeChanged: ((IntSize) -> Unit)? = null,
-): Modifier {
-    val isBookClamped = bookLeadingPaneWidthDp != null
-    val horizontalSafeAreaSides = if (applySafeAreaPadding) {
-        resolveBookLeadingPaneHorizontalSafeAreaSides(
-            bookLeadingPaneClamped = isBookClamped,
-            startEdgeCovered = startEdgeCovered,
-            endEdgeCovered = endEdgeCovered,
-        )
-    } else {
-        null
-    }
-    val safeAreaSides = when {
-        !applySafeAreaPadding -> null
-        verticalSafeAreaSide != null && horizontalSafeAreaSides != null -> verticalSafeAreaSide + horizontalSafeAreaSides
-        verticalSafeAreaSide != null -> verticalSafeAreaSide
-        else -> horizontalSafeAreaSides
-    }
-    return Modifier
-        .align(if (isBookClamped) bookAlignment else defaultAlignment)
-        .then(if (bookLeadingPaneWidthDp != null) Modifier.widthIn(max = bookLeadingPaneWidthDp) else Modifier)
-        .then(if (startOffsetDp > 0.dp) Modifier.padding(start = startOffsetDp) else Modifier)
-        .then(if (onSizeChanged != null) Modifier.onSizeChanged(onSizeChanged) else Modifier)
-        .then(if (safeAreaSides != null) Modifier.safeAreaChromePadding(safeAreaSides) else Modifier)
 }
 
 /**
@@ -3847,15 +3823,24 @@ internal fun ShellTitleHeading(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     textAlign: TextAlign? = null,
+    contentDescription: String? = null,
     semanticText: String? = null,
 ) {
     val headingModifier = if (semanticText != null) {
         modifier.clearAndSetSemantics {
             heading()
             this.text = AnnotatedString(semanticText)
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
         }
     } else {
-        modifier.semantics { heading() }
+        modifier.semantics {
+            heading()
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
+        }
     }
     Text(
         text = text,

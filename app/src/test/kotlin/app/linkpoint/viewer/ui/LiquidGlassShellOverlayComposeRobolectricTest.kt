@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +43,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -3117,5 +3119,110 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             .getUnclippedBoundsInRoot()
         assertEquals("Non-World body must pad start exactly once", 88f, bodyBounds.left.value, 1.5f)
         assertEquals("Non-World body must pad top exactly once", 72f, bodyBounds.top.value, 1.5f)
+    }
+
+    @Test
+    fun portraitLargeFontScaleCollapsesHeaderDropsCanopyPaddingAndShrinksTopOverlayInset() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var fontScale by mutableFloatStateOf(1.0f)
+        var reportedTopInsetDp by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                LocalShellTopOverlayInsetReporter provides { reportedTopInsetDp = it },
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    val look = LocalLinkpointLook.current
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                            look = look,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1.0x: uncollapsed two-line header with subtitle and extra canopy vertical padding.
+        val _ = composeRule.onNodeWithText("World").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Ahern").assertIsDisplayed()
+        val uncollapsedTopBar = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val uncollapsedInsetDp = reportedTopInsetDp
+        assertTrue(
+            "At 1.0x, LiquidGlass canopy must include extra vertical padding (top=${uncollapsedTopBar.top})",
+            uncollapsedTopBar.top > 0.dp,
+        )
+        assertTrue(
+            "At 1.0x, reported topOverlayInsetDp ($uncollapsedInsetDp) must exceed canopy height (${uncollapsedTopBar.height}) due to vertical padding",
+            uncollapsedInsetDp > uncollapsedTopBar.height,
+        )
+
+        // 1.5x: collapsed single-line header hides subtitle, drops extra canopy vertical padding, and shrinks topOverlayInsetDp.
+        composeRule.runOnIdle { fontScale = 1.5f }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("World").assertIsDisplayed()
+        composeRule.onNodeWithText("Ahern").assertDoesNotExist()
+        val collapsed15TopBar = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val collapsed15InsetDp = reportedTopInsetDp
+        assertEquals(
+            "At 1.5x, collapsed LiquidGlass canopy must drop top vertical padding",
+            0f,
+            collapsed15TopBar.top.value,
+            0.5f,
+        )
+        assertEquals(
+            "At 1.5x, topOverlayInsetDp must match collapsed canopy height without extra vertical padding",
+            collapsed15TopBar.height.value,
+            collapsed15InsetDp.value,
+            1.0f,
+        )
+        assertTrue(
+            "At 1.5x, collapsed topOverlayInsetDp ($collapsed15InsetDp) must be smaller than 1.0x uncollapsed inset ($uncollapsedInsetDp)",
+            collapsed15InsetDp < uncollapsedInsetDp,
+        )
+
+        // 2.0x: collapsed single-line header hides subtitle and drops extra canopy vertical padding while keeping title visible.
+        composeRule.runOnIdle { fontScale = 2.0f }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("World").assertIsDisplayed()
+        composeRule.onNodeWithText("Ahern").assertDoesNotExist()
+        val collapsed20TopBar = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val collapsed20InsetDp = reportedTopInsetDp
+        assertEquals(
+            "At 2.0x, collapsed LiquidGlass canopy must drop top vertical padding",
+            0f,
+            collapsed20TopBar.top.value,
+            0.5f,
+        )
+        assertEquals(
+            "At 2.0x, topOverlayInsetDp must match collapsed canopy height without extra vertical padding",
+            collapsed20TopBar.height.value,
+            collapsed20InsetDp.value,
+            1.0f,
+        )
     }
 }

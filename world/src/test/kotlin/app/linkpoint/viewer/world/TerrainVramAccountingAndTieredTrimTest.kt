@@ -1031,11 +1031,83 @@ class TerrainVramAccountingAndTieredTrimTest {
             planarMirrorTargetBytes = -2L,
             refractionTargetBytes = 2_048L,
             sceneDepthTargetBytes = -16L,
+            projectorGoboAtlasTargetBytes = -32L,
         )
         assertSame(reused, result)
         assertEquals(512L + 1_024L + 256L, result.textureBytes)
         assertEquals(2_048L + 128L + 64L, result.geometryBytes)
         assertEquals(4_096L + 2_048L, result.passBufferBytes)
         assertEquals(result.textureBytes + result.geometryBytes + result.passBufferBytes, result.totalBytes)
+    }
+
+    @Test
+    fun filamentGpuMemoryAccountingReportsExactProjectorShadowAndGoboAtlasBytes() {
+        val unsafe = unsafeInstance()
+        val renderer = unsafe.allocateInstance(WorldRenderer::class.java) as WorldRenderer
+        val shadowPass = unsafe.allocateInstance(ProjectorShadowPass::class.java) as ProjectorShadowPass
+        val goboPass = unsafe.allocateInstance(ProjectorGoboAtlasPass::class.java) as ProjectorGoboAtlasPass
+        val pingPong = ProjectorShadowPingPong<String, String, String>()
+        val breakdown = GpuMemoryBreakdown()
+        setField(shadowPass, "pingPong", pingPong)
+        setField(renderer, "projectorShadowPass", shadowPass)
+        setField(renderer, "projectorGoboAtlasPass", goboPass)
+        setField(renderer, "stats", WorldStats(sunShadowsActive = false))
+
+        // Unallocated: both passes contribute 0 bytes.
+        assertEquals(0L, renderer.estimateFilamentShadowTargetBytes())
+        assertEquals(0L, renderer.computeGpuMemoryBreakdown(breakdown).passBufferBytes)
+
+        // Allocate gobo atlas -> exact 2,793,472 bytes reported in passBufferBytes.
+        val passResourcesClass = Class.forName("app.linkpoint.viewer.world.ProjectorGoboAtlasPass\$PassResources")
+        val fakeGoboResources = unsafe.allocateInstance(passResourcesClass)
+        setField(goboPass, "resources", fakeGoboResources)
+        assertEquals(ProjectorGoboAtlas.ATLAS_ALLOCATED_BYTES, renderer.computeGpuMemoryBreakdown(breakdown).passBufferBytes)
+
+        // Verify exact dynamic shadow target bytes across 256px, 512px, and 1024px (with and without R8 fallback).
+        val cases = listOf(
+            Triple(256, 1_048_576L, 1_179_648L),
+            Triple(512, 4_194_304L, 4_718_592L),
+            Triple(1024, 16_777_216L, 18_874_368L),
+        )
+        for ((slotSize, expectedDepthOnly, expectedWithR8) in cases) {
+            val _ = pingPong.ensureAllocated(
+                slotSize = slotSize,
+                createDepthTexture = { "depth_$slotSize" },
+                createFallbackColorTexture = { throw AssertionError("Unexpected fallback") },
+                buildDepthOnlyTarget = { d -> "rt_$d" },
+                buildColorDepthTarget = { _, _ -> throw AssertionError("Unexpected fallback") },
+                destroyDepthTexture = {},
+                destroyColorTexture = {},
+                destroyRenderTarget = {},
+            )
+            assertEquals(expectedDepthOnly, renderer.estimateFilamentShadowTargetBytes())
+            assertEquals(
+                expectedDepthOnly + ProjectorGoboAtlas.ATLAS_ALLOCATED_BYTES,
+                renderer.computeGpuMemoryBreakdown(breakdown).passBufferBytes,
+            )
+            pingPong.destroy(destroyRenderTarget = {}, destroyDepthTexture = {}, destroyColorTexture = {})
+
+            val _ = pingPong.ensureAllocated(
+                slotSize = slotSize,
+                createDepthTexture = { "depth_$slotSize" },
+                createFallbackColorTexture = { "r8_$slotSize" },
+                buildDepthOnlyTarget = { throw IllegalStateException("depth-only unsupported") },
+                buildColorDepthTarget = { c, d -> "rt_${c}_$d" },
+                destroyDepthTexture = {},
+                destroyColorTexture = {},
+                destroyRenderTarget = {},
+            )
+            assertEquals(expectedWithR8, renderer.estimateFilamentShadowTargetBytes())
+            assertEquals(
+                expectedWithR8 + ProjectorGoboAtlas.ATLAS_ALLOCATED_BYTES,
+                renderer.computeGpuMemoryBreakdown(breakdown).passBufferBytes,
+            )
+            pingPong.destroy(destroyRenderTarget = {}, destroyDepthTexture = {}, destroyColorTexture = {})
+        }
+
+        // Release gobo atlas -> passBufferBytes drops back to 0.
+        setField(goboPass, "resources", null)
+        assertEquals(0L, renderer.estimateFilamentShadowTargetBytes())
+        assertEquals(0L, renderer.computeGpuMemoryBreakdown(breakdown).passBufferBytes)
     }
 }

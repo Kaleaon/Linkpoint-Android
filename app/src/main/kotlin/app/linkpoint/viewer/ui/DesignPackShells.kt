@@ -1725,7 +1725,7 @@ internal fun LiquidGlassShell(
     )
     val glassContainerShape = RoundedCornerShape(layout.cornerLarge)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val collapseHeader = compactPolicy.collapseHeaderToSingleLine || state.isUltraCompactWidth
+    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
     val dockPillRadius = 999.dp
     val dockPillShape = RoundedCornerShape(dockPillRadius)
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
@@ -1781,17 +1781,15 @@ internal fun LiquidGlassShell(
 
     val isHorizontalSplit = state.isSplitCockpitOpen &&
         (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
-    val canopyCoversLeadingPaneOnly = isHorizontalSplit &&
-        (useStartRail || bookLeadingPaneWidthDp != null)
-    val dockCoversLeadingPaneOnly = state.isSplitCockpitOpen &&
-        state.splitMode == SplitCockpitMode.BOOK &&
-        bookDockWidthDp != null
-    val coveredSafeAreaSides = resolveCoveredShellSafeAreaSides(
-        topOverlayInsetDp = topOverlayInsetDp,
-        bottomOverlayInsetDp = bottomOverlayInsetDp,
-        startOverlayInsetDp = startOverlayInsetDp,
-        canopyCoversLeadingPaneOnly = canopyCoversLeadingPaneOnly,
-        dockCoversLeadingPaneOnly = dockCoversLeadingPaneOnly,
+    val topCoversLeadingPaneOnly = bookLeadingPaneWidthDp != null ||
+        (isHorizontalSplit && useStartRail)
+    val bottomCoversLeadingPaneOnly = bookDockWidthDp != null
+    val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
+        hasTopOverlayInset = topOverlayInsetDp > 0.dp,
+        hasBottomOverlayInset = bottomOverlayInsetDp > 0.dp,
+        hasStartOverlayInset = startOverlayInsetDp > 0.dp,
+        topCoversLeadingPaneOnly = topCoversLeadingPaneOnly,
+        bottomCoversLeadingPaneOnly = bottomCoversLeadingPaneOnly,
     )
     val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
 
@@ -2392,9 +2390,7 @@ internal fun M3ExpressiveShell(
                         .background(topBarContainerColor)
                         .testTag("shell_m3_expressive_top_bar"),
                 ) {
-                    val collapseHeader = compactPolicy.collapseHeaderToSingleLine ||
-                        currentEffectiveFontScale() >= 1.5f ||
-                        state.isUltraCompactWidth
+                    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                     ShellHeaderRow(
                         state = state,
                         titleStyle = if (collapseHeader) {
