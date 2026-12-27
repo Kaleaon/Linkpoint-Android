@@ -1956,6 +1956,7 @@ jobs:
           RATCHET_ENABLED="$(python3 tools/ci/device_baseline_ratchet.py tools/ci/device_baseline_ratchet.json tools/ci/macrobenchmark_baseline.json emulatorMacrobenchmarkFailOnNew)"
           if [ "$RATCHET_ENABLED" = "1" ]; then
             FAIL_ON_NEW_ARGS+=(--fail-on-new)
+            FAIL_ON_NEW_ARGS+=(--fail-on-new-renderer-traces)
           fi
           python3 tools/ci/report_benchmarks.py \
             --title "Android Macrobenchmarks (Pixel 6 API 34 ATD)" \

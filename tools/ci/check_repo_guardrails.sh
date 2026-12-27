@@ -1086,6 +1086,70 @@ else:
     )
     print(status_line)
 
+renderer_trace_tokens = (
+    ".rendererFrameDurationMs.",
+    ".rendererRenderDurationMs.",
+    ".rendererGpuSubmitSwapDurationMs.",
+)
+
+
+def baseline_has_renderer_trace_entries(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(payload, dict):
+        return False
+    benchmarks = payload.get("benchmarks")
+    if not isinstance(benchmarks, dict):
+        return False
+    return any(
+        token in key
+        for key in benchmarks
+        for token in renderer_trace_tokens
+    )
+
+
+promotion_warnings: list[tuple[str, str, str]] = []
+for scope_name, rel_baseline, strict_env, refresh_hint in (
+    (
+        "emulator-macrobenchmark",
+        "tools/ci/macrobenchmark_baseline.json",
+        "EMULATOR_MACROBENCHMARK_STRICT",
+        "macrobenchmark-baseline-refresh.yml and promote-device-baselines.yml (scope=emulator-macrobenchmark)",
+    ),
+    (
+        "physical-macrobenchmark",
+        "tools/ci/macrobenchmark_baseline_physical.json",
+        "PHYSICAL_MACROBENCHMARK_STRICT",
+        "physical-device-lab.yml (refresh_baselines=true) and promote-device-baselines.yml (scope=physical-macrobenchmark)",
+    ),
+):
+    strict_enabled = os.environ.get(strict_env, "0").strip().lower() in ("1", "true", "yes")
+    if not strict_enabled and not baseline_has_renderer_trace_entries(repo_root / rel_baseline):
+        promotion_warnings.append((
+            f"Promotion readiness ({scope_name})",
+            f"{rel_baseline} has 0 calibrated 3D renderer trace baseline(s) and {strict_env}=0; "
+            f"run {refresh_hint} to lock renderer trace gating.",
+            f"- Promotion readiness warning (`{scope_name}`): `{rel_baseline}` has 0 calibrated 3D renderer trace baselines (`{strict_env}=0`).",
+        ))
+
+startup_profile_path = repo_root / "app" / "src" / "main" / "startup-prof.txt"
+strict_profile_enabled = os.environ.get("STRICT_BASELINE_PROFILE", "0").strip().lower() in ("1", "true", "yes")
+if not strict_profile_enabled and not startup_profile_path.is_file():
+    promotion_warnings.append((
+        "Promotion readiness (profile)",
+        "app/src/main/startup-prof.txt is missing and STRICT_BASELINE_PROFILE=0; "
+        "run baseline-profile-refresh.yml and promote-device-baselines.yml (scope=profile) "
+        "to lock trace-captured ART profiles.",
+        "- Promotion readiness warning (`profile`): `app/src/main/startup-prof.txt` is missing (`STRICT_BASELINE_PROFILE=0`).",
+    ))
+
+for warn_title, warn_message, _ in promotion_warnings:
+    print(f"::warning title={warn_title}::{warn_message}")
+
 summary_env = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
 if summary_env:
     try:
@@ -1110,6 +1174,8 @@ if summary_env:
                         + ", ".join(f"`{key}`" for key in disabled_fail_on_new)
                         + "\n"
                     )
+                for _, _, summary_bullet in promotion_warnings:
+                    fh.write(summary_bullet + "\n")
     except OSError:
         pass
 PY

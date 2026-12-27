@@ -1709,13 +1709,87 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertIn('tools/ci/device_baseline_ratchet.json', reusable)
         self.assertIn('emulatorMacrobenchmarkFailOnNew', reusable)
         self.assertIn('benchmarksSha256', reusable)
+        self.assertIn('FAIL_ON_NEW_ARGS+=(--fail-on-new-renderer-traces)', reusable)
         self.assertNotIn("EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '0'", reusable)
 
         pdl = (REPO_ROOT / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
         self.assertIn('tools/ci/device_baseline_ratchet.json', pdl)
         self.assertIn('physicalMacrobenchmarkFailOnNew', pdl)
         self.assertIn('benchmarksSha256', pdl)
+        self.assertIn('BENCHMARK_ARGS+=(--fail-on-new-renderer-traces)', pdl)
         self.assertNotIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '0'", pdl)
+
+    def test_decoupled_staged_promotion_locks_emulator_and_profile_before_physical(self) -> None:
+        ratchet_script = REPO_ROOT / "tools/ci/device_baseline_ratchet.py"
+        ratchet_json = self.root / "tools/ci/device_baseline_ratchet.json"
+        emu_baseline = self.root / "tools/ci/macrobenchmark_baseline.json"
+        phys_baseline = self.root / "tools/ci/macrobenchmark_baseline_physical.json"
+
+        # Before promotion, both lanes return 0 from device_baseline_ratchet.py.
+        for baseline_file, key in (
+            (emu_baseline, "emulatorMacrobenchmarkFailOnNew"),
+            (phys_baseline, "physicalMacrobenchmarkFailOnNew"),
+        ):
+            proc = subprocess.run(
+                [sys.executable, str(ratchet_script), str(ratchet_json), str(baseline_file), key],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(proc.stdout.strip(), "0")
+
+        # Stage 1: Promote emulator-macrobenchmark and profile independently of physical lab.
+        self._write_candidate(
+            "macrobenchmark",
+            "macrobenchmark_baseline_candidate.json",
+            _build_valid_macrobenchmark_candidate(physical=False),
+        )
+        self._write_candidate("profile", "baseline-prof.txt", _build_valid_baseline_profile_text())
+        self._write_candidate("profile", "startup-prof.txt", _build_valid_startup_profile_text())
+
+        promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="emulator-macrobenchmark",
+            artifacts_dir=self.artifacts_dir,
+        )
+        promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="profile",
+            artifacts_dir=self.artifacts_dir,
+        )
+
+        emu_after_stage1 = subprocess.run(
+            [sys.executable, str(ratchet_script), str(ratchet_json), str(emu_baseline), "emulatorMacrobenchmarkFailOnNew"],
+            capture_output=True, text=True, check=True,
+        )
+        phys_after_stage1 = subprocess.run(
+            [sys.executable, str(ratchet_script), str(ratchet_json), str(phys_baseline), "physicalMacrobenchmarkFailOnNew"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(emu_after_stage1.stdout.strip(), "1")
+        self.assertEqual(phys_after_stage1.stdout.strip(), "0")
+
+        guardrails_stage1 = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-1}"', guardrails_stage1)
+        self.assertIn('STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-1}"', guardrails_stage1)
+        self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"', guardrails_stage1)
+
+        # Stage 2: Promote physical-macrobenchmark independently; now physical lane locks to 1 as well.
+        self._write_candidate(
+            "physical-macrobenchmark",
+            "macrobenchmark_baseline_physical_candidate.json",
+            _build_valid_macrobenchmark_candidate(physical=True),
+        )
+        promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="physical-macrobenchmark",
+            artifacts_dir=self.artifacts_dir,
+        )
+        phys_after_stage2 = subprocess.run(
+            [sys.executable, str(ratchet_script), str(ratchet_json), str(phys_baseline), "physicalMacrobenchmarkFailOnNew"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(phys_after_stage2.stdout.strip(), "1")
+        guardrails_stage2 = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-1}"', guardrails_stage2)
 
     def test_cli_returns_nonzero_when_candidate_missing(self) -> None:
         rc = promote_device_baselines.main(
