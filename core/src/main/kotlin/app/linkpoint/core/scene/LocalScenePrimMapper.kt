@@ -202,6 +202,15 @@ object LocalScenePrimMapper {
     }
 
     /**
+     * Returns `true` when [asset] is a synthetic local PNG texture managed by
+     * [StudioLocalAssetStore] rather than an external or non-PNG texture retained in project
+     * metadata.
+     */
+    fun isManagedLocalPngTexture(asset: PfsBundledAsset): Boolean = LocalTextureRegistry.isLocalTextureId(asset.id) &&
+        asset.kind == PfsAssetKind.TEXTURE &&
+        asset.extension.equals("png", ignoreCase = true)
+
+    /**
      * Re-register extracted local texture PNG entries from [project] into [assetStore], preserving
      * their synthetic local texture UUIDs so restored prim faces resolve immediately.
      *

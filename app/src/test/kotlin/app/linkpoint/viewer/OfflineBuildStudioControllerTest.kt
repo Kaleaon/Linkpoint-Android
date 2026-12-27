@@ -390,6 +390,18 @@ class OfflineBuildStudioControllerTest {
                     sy = 2f,
                     sz = 3f,
                     materialIds = listOf(matId),
+                    sculpt = app.linkpoint.core.scene.SculptInfo(assetId = meshId, type = 5),
+                ),
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 2L,
+                    name = "Column Sculpt",
+                    x = 126f,
+                    y = 128f,
+                    z = 26f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 3f,
+                    sculpt = app.linkpoint.core.scene.SculptInfo(assetId = sculptId, type = 1),
                 ),
             ),
             pbrMaterials = mapOf(
@@ -427,7 +439,7 @@ class OfflineBuildStudioControllerTest {
         assertNotNull(reloaded)
         assertEquals("proj-rich-import", reloaded!!.manifest.projectId)
         assertEquals("Imported Cathedral", reloaded.manifest.projectName)
-        assertEquals(2, reloaded.prims.size)
+        assertEquals(3, reloaded.prims.size)
         assertTrue("Expected pbrMaterials to be retained on autosave", matId in reloaded.pbrMaterials)
         assertArrayEquals(meshBytes, reloaded.assets[meshId]?.bytes)
         assertArrayEquals(sculptBytes, reloaded.assets[sculptId]?.bytes)
@@ -1386,5 +1398,224 @@ class OfflineBuildStudioControllerTest {
             rawMainDispatcher.close()
             rawIoDispatcher.close()
         }
+    }
+
+    @Test
+    fun standardUuidJ2kAndSyntheticNonPngTexturesSurviveAutosaveAndExport() = runTest {
+        val standardJ2kId = UUID.fromString("22222222-3333-4000-8000-000000000001")
+        val syntheticJ2kId = UUID.fromString("4c504c54-4c54-4123-8000-000000000042")
+        assertTrue(app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(syntheticJ2kId))
+        val standardJ2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x01)
+        val syntheticJ2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x02)
+
+        val sourcePrim = app.linkpoint.core.sim.LocalScenePrim(
+            localId = 10L,
+            name = "Textured Wall",
+            x = 128f,
+            y = 128f,
+            z = 26f,
+            sx = 4f,
+            sy = 0.25f,
+            sz = 3f,
+            textures = app.linkpoint.core.scene.TextureEntry(
+                default = FaceAppearance(
+                    textureId = standardJ2kId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = mapOf(
+                    1 to FaceAppearance(
+                        textureId = syntheticJ2kId,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                    ),
+                ),
+            ),
+        )
+        val sourceProject = PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(projectName = "J2K Texture Retention"),
+            regionName = "J2K Texture Retention",
+            prims = listOf(sourcePrim),
+            assets = mapOf(
+                standardJ2kId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = standardJ2kId,
+                    extension = "j2k",
+                    bytes = standardJ2kBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+                syntheticJ2kId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = syntheticJ2kId,
+                    extension = "j2k",
+                    bytes = syntheticJ2kBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+        val sourceBytes = ByteArrayOutputStream().also {
+            val _ = PrimforgeProjectCodec.write(sourceProject, it)
+        }.toByteArray()
+
+        val controller = newController(debounceMs = 60_000L)
+        val _ = controller.importPfs(ByteArrayInputStream(sourceBytes))
+
+        // Mutate the prim so flushPendingAutosaveNow() rebuilds the project snapshot.
+        val _ = controller.state.updateFaceAppearance(10L) { it.copy(glow = 0.25f) }
+        assertNotNull(controller.flushPendingAutosaveNow())
+
+        val autosaved = controller.projectStore().openWithRecovery().project
+        assertNotNull(autosaved)
+        assertArrayEquals(standardJ2kBytes, autosaved!!.assets[standardJ2kId]?.bytes)
+        assertEquals("j2k", autosaved.assets[standardJ2kId]?.extension)
+        assertArrayEquals(syntheticJ2kBytes, autosaved.assets[syntheticJ2kId]?.bytes)
+        assertEquals("j2k", autosaved.assets[syntheticJ2kId]?.extension)
+
+        val exportedOut = ByteArrayOutputStream()
+        val _ = controller.exportPfs(exportedOut, projectName = "J2K Export")
+        val reimported = PrimforgeProjectCodec.read(ByteArrayInputStream(exportedOut.toByteArray()))
+        assertTrue(reimported.missingAssetIds.isEmpty())
+        assertArrayEquals(standardJ2kBytes, reimported.project.assets[standardJ2kId]?.bytes)
+        assertArrayEquals(syntheticJ2kBytes, reimported.project.assets[syntheticJ2kId]?.bytes)
+    }
+
+    @Test
+    fun deletingPrimPrunesUnreferencedAssetsFromSnapshotWhileInSessionUndoRestoresThem() = runTest {
+        val keepTexId = UUID.fromString("33333333-4444-4000-8000-000000000001")
+        val deleteTexId = UUID.fromString("33333333-4444-4000-8000-000000000002")
+        val deleteMeshId = UUID.fromString("33333333-4444-4000-8000-000000000003")
+        val deleteMatId = UUID.fromString("33333333-4444-4000-8000-000000000004")
+        val deleteMatTexId = UUID.fromString("33333333-4444-4000-8000-000000000005")
+
+        val keepTexBytes = byteArrayOf(0x10, 0x20, 0x30)
+        val deleteTexBytes = byteArrayOf(0x40, 0x50, 0x60)
+        val deleteMeshBytes = byteArrayOf(0x70, 0x71, 0x72)
+        val deleteMatTexBytes = byteArrayOf(0x73, 0x74, 0x75)
+
+        val keepPrim = app.linkpoint.core.sim.LocalScenePrim(
+            localId = 1L,
+            name = "Keep Prim",
+            x = 126f,
+            y = 128f,
+            z = 26f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            textures = app.linkpoint.core.scene.TextureEntry(
+                default = FaceAppearance(
+                    textureId = keepTexId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+        )
+        val deletePrim = app.linkpoint.core.sim.LocalScenePrim(
+            localId = 2L,
+            name = "Delete Prim",
+            x = 130f,
+            y = 128f,
+            z = 26f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            textures = app.linkpoint.core.scene.TextureEntry(
+                default = FaceAppearance(
+                    textureId = deleteTexId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+            materialIds = listOf(deleteMatId),
+            sculpt = app.linkpoint.core.scene.SculptInfo(assetId = deleteMeshId, type = 5),
+        )
+        val deleteMaterial = app.linkpoint.core.scene.GltfMaterial(
+            metallicFactor = 0.6f,
+            roughnessFactor = 0.4f,
+            textures = mapOf(app.linkpoint.core.scene.TextureSlot.BASE_COLOR to deleteMatTexId),
+        )
+        val sourceProject = PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(projectName = "Prune And Undo"),
+            regionName = "Prune And Undo",
+            prims = listOf(keepPrim, deletePrim),
+            pbrMaterials = mapOf(deleteMatId to deleteMaterial),
+            assets = mapOf(
+                keepTexId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = keepTexId,
+                    extension = "j2k",
+                    bytes = keepTexBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+                deleteTexId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = deleteTexId,
+                    extension = "j2k",
+                    bytes = deleteTexBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+                deleteMeshId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = deleteMeshId,
+                    extension = "llmesh",
+                    bytes = deleteMeshBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.MESH,
+                ),
+                deleteMatTexId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = deleteMatTexId,
+                    extension = "j2k",
+                    bytes = deleteMatTexBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+        val sourceBytes = ByteArrayOutputStream().also {
+            val _ = PrimforgeProjectCodec.write(sourceProject, it)
+        }.toByteArray()
+
+        val controller = newController(debounceMs = 60_000L)
+        val _ = controller.importPfs(ByteArrayInputStream(sourceBytes))
+
+        // Delete the second prim and flush autosave + export: unreferenced assets & PBR material must be pruned.
+        controller.state.selectPrim(deletePrim.localId)
+        assertTrue(controller.state.deleteSelectedPrims() > 0)
+        assertNotNull(controller.flushPendingAutosaveNow())
+
+        val prunedAutosave = controller.projectStore().openWithRecovery().project!!
+        assertEquals(listOf(keepPrim.localId), prunedAutosave.prims.map { it.localId })
+        assertEquals(setOf(keepTexId), prunedAutosave.assets.keys)
+        assertTrue(prunedAutosave.pbrMaterials.isEmpty())
+
+        val prunedExportBytes = ByteArrayOutputStream()
+        val _ = controller.exportPfs(prunedExportBytes, projectName = "Pruned Export")
+        val prunedExport = PrimforgeProjectCodec.read(ByteArrayInputStream(prunedExportBytes.toByteArray())).project
+        assertEquals(setOf(keepTexId), prunedExport.assets.keys)
+        assertTrue(prunedExport.pbrMaterials.isEmpty())
+
+        // Undo deletion in-session: retained metadata must restore the deleted prim's mesh, textures, and PBR material.
+        assertNotNull(controller.state.undo())
+        assertNotNull(controller.flushPendingAutosaveNow())
+
+        val restoredAutosave = controller.projectStore().openWithRecovery().project!!
+        assertEquals(setOf(keepPrim.localId, deletePrim.localId), restoredAutosave.prims.map { it.localId }.toSet())
+        assertArrayEquals(keepTexBytes, restoredAutosave.assets[keepTexId]?.bytes)
+        assertArrayEquals(deleteTexBytes, restoredAutosave.assets[deleteTexId]?.bytes)
+        assertArrayEquals(deleteMeshBytes, restoredAutosave.assets[deleteMeshId]?.bytes)
+        assertArrayEquals(deleteMatTexBytes, restoredAutosave.assets[deleteMatTexId]?.bytes)
+        assertTrue(deleteMatId in restoredAutosave.pbrMaterials)
+        assertEquals(0.6f, restoredAutosave.pbrMaterials[deleteMatId]?.metallicFactor ?: -1f, 1e-5f)
+
+        val restoredExportBytes = ByteArrayOutputStream()
+        val _ = controller.exportPfs(restoredExportBytes, projectName = "Restored Export")
+        val restoredExport = PrimforgeProjectCodec.read(ByteArrayInputStream(restoredExportBytes.toByteArray()))
+        assertTrue(restoredExport.missingAssetIds.isEmpty())
+        assertArrayEquals(deleteMeshBytes, restoredExport.project.assets[deleteMeshId]?.bytes)
+        assertArrayEquals(deleteTexBytes, restoredExport.project.assets[deleteTexId]?.bytes)
+        assertArrayEquals(deleteMatTexBytes, restoredExport.project.assets[deleteMatTexId]?.bytes)
+        assertTrue(deleteMatId in restoredExport.project.pbrMaterials)
     }
 }

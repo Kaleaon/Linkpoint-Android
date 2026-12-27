@@ -105,15 +105,15 @@ internal class OfflineBuildStudioController(
     private var retainedPbrMaterials: Map<UUID, GltfMaterial> = emptyMap()
 
     @Volatile
-    private var retainedNonTextureAssets: Map<UUID, PfsBundledAsset> = emptyMap()
+    private var retainedAssets: Map<UUID, PfsBundledAsset> = emptyMap()
 
     fun retainedPbrMaterial(materialId: UUID): GltfMaterial? = retainedPbrMaterials[materialId]
 
-    fun retainedNonTextureAsset(assetId: UUID): PfsBundledAsset? = retainedNonTextureAssets[assetId]
+    fun retainedNonTextureAsset(assetId: UUID): PfsBundledAsset? = retainedAssets[assetId]?.takeIf { it.kind != PfsAssetKind.TEXTURE }
 
     fun retainedPbrMaterialsSnapshot(): Map<UUID, GltfMaterial> = retainedPbrMaterials
 
-    fun retainedNonTextureAssetsSnapshot(): Map<UUID, PfsBundledAsset> = retainedNonTextureAssets
+    fun retainedNonTextureAssetsSnapshot(): Map<UUID, PfsBundledAsset> = retainedAssets.filterValues { it.kind != PfsAssetKind.TEXTURE }
 
     init {
         state.setOnSceneMutatedListener {
@@ -532,7 +532,7 @@ internal class OfflineBuildStudioController(
     private fun retainProjectMetadata(project: PrimforgeProject) {
         retainedManifest = project.manifest
         retainedPbrMaterials = project.pbrMaterials.toMap()
-        retainedNonTextureAssets = project.assets.filterValues { it.kind != PfsAssetKind.TEXTURE }
+        retainedAssets = project.assets.filterValues { !LocalScenePrimMapper.isManagedLocalPngTexture(it) }
         _retainedAssetsVersion.update { it + 1 }
     }
 
@@ -577,13 +577,25 @@ internal class OfflineBuildStudioController(
     )
 
     private fun buildProjectSnapshot(projectName: String, prims: List<LocalScenePrim>): PrimforgeProject {
+        val currentRetainedPbrMaterials = retainedPbrMaterials
+        val currentRetainedAssets = retainedAssets
+        val referenced = PrimforgeProjectCodec.collectReferencedAssets(
+            prims = prims,
+            pbrMaterials = currentRetainedPbrMaterials,
+        )
+        val livePbrMaterials = referenced.referencedPbrMaterials
+        val liveAssetIds = referenced.referencedAssetIds
         val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
             prims = prims,
             textureStore = studioLocalAssetStore,
-            pbrMaterials = retainedPbrMaterials,
+            pbrMaterials = livePbrMaterials,
         )
-        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(retainedNonTextureAssets.size + textureAssets.size)
-        mergedAssets.putAll(retainedNonTextureAssets)
+        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(liveAssetIds.size)
+        for ((assetId, asset) in currentRetainedAssets) {
+            if (assetId in liveAssetIds) {
+                mergedAssets[assetId] = asset
+            }
+        }
         mergedAssets.putAll(textureAssets)
         val baseManifest = retainedManifest
         val effectiveName = if (
@@ -604,7 +616,7 @@ internal class OfflineBuildStudioController(
             manifest = manifest,
             regionName = effectiveName,
             prims = prims,
-            pbrMaterials = retainedPbrMaterials,
+            pbrMaterials = livePbrMaterials,
             assets = mergedAssets,
         )
     }

@@ -392,7 +392,7 @@ internal fun OfflineBuildStudioScreen(
         localTextureEntries.associate { it.id to it.displayName }
     }
     var fallbackRetainedPbrMaterials by remember { mutableStateOf<Map<UUID, GltfMaterial>>(emptyMap()) }
-    var fallbackRetainedNonTextureAssets by remember { mutableStateOf<Map<UUID, PfsBundledAsset>>(emptyMap()) }
+    var fallbackRetainedAssets by remember { mutableStateOf<Map<UUID, PfsBundledAsset>>(emptyMap()) }
     var fallbackRetainedAssetsVersion by remember { mutableIntStateOf(0) }
     val controllerRetainedAssetsVersion by if (controller != null) {
         controller.retainedAssetsVersion.collectAsStateWithLifecycle()
@@ -401,7 +401,7 @@ internal fun OfflineBuildStudioScreen(
     }
     val retainedAssetsVersion = controllerRetainedAssetsVersion + fallbackRetainedAssetsVersion
     val currentFallbackPbrMaterials by rememberUpdatedState(fallbackRetainedPbrMaterials)
-    val currentFallbackNonTextureAssets by rememberUpdatedState(fallbackRetainedNonTextureAssets)
+    val currentFallbackAssets by rememberUpdatedState(fallbackRetainedAssets)
     val currentDeviceTier by rememberUpdatedState(deviceTier)
 
     val projectBaseMaterialProvider: (UUID) -> GltfMaterial? = remember(controller) {
@@ -412,14 +412,14 @@ internal fun OfflineBuildStudioScreen(
     val projectMeshBytesProvider: (UUID) -> ByteArray? = remember(controller) {
         { assetId: UUID ->
             val asset = controller?.retainedNonTextureAsset(assetId)
-                ?: currentFallbackNonTextureAssets[assetId]
+                ?: currentFallbackAssets[assetId]
             asset?.takeIf { it.kind == PfsAssetKind.MESH }?.bytes
         }
     }
     val projectSculptBytesProvider: (UUID) -> ByteArray? = remember(controller) {
         { assetId: UUID ->
             val asset = controller?.retainedNonTextureAsset(assetId)
-                ?: currentFallbackNonTextureAssets[assetId]
+                ?: currentFallbackAssets[assetId]
             asset?.takeIf { it.kind == PfsAssetKind.SCULPT }?.bytes
         }
     }
@@ -584,8 +584,8 @@ internal fun OfflineBuildStudioScreen(
                                 val restored = LocalScenePrimMapper.restoreSceneSnapshot(parsed.project.prims)
                                 withContext(Dispatchers.Main.immediate) {
                                     fallbackRetainedPbrMaterials = parsed.project.pbrMaterials.toMap()
-                                    fallbackRetainedNonTextureAssets = parsed.project.assets.filterValues {
-                                        it.kind != PfsAssetKind.TEXTURE
+                                    fallbackRetainedAssets = parsed.project.assets.filterValues {
+                                        !LocalScenePrimMapper.isManagedLocalPngTexture(it)
                                     }
                                     fallbackRetainedAssetsVersion++
                                     state.replaceSceneObjects(
@@ -643,6 +643,8 @@ internal fun OfflineBuildStudioScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         pfsWorking = true
         statusBanner = null
+        val fallbackPbrMaterials = currentFallbackPbrMaterials
+        val fallbackAssets = currentFallbackAssets
         val _ = scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -655,15 +657,22 @@ internal fun OfflineBuildStudioScreen(
                             controller.exportPfs(output)
                         } else {
                             val prims = state.buildLocalScenePrims()
-                            val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
-                                prims = prims,
-                                textureStore = effectiveTextureStore,
+                            val referenced = PrimforgeProjectCodec.collectReferencedAssets(prims, fallbackPbrMaterials)
+                            val assets = LinkedHashMap<UUID, PfsBundledAsset>(referenced.referencedAssetIds.size)
+                            assets.putAll(fallbackAssets.filterKeys { it in referenced.referencedAssetIds })
+                            assets.putAll(
+                                LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+                                    prims = prims,
+                                    textureStore = effectiveTextureStore,
+                                    pbrMaterials = referenced.referencedPbrMaterials,
+                                ),
                             )
                             PrimforgeProjectCodec.write(
                                 project = PrimforgeProject(
                                     manifest = PfsManifest(projectName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME),
                                     regionName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME,
                                     prims = prims,
+                                    pbrMaterials = referenced.referencedPbrMaterials,
                                     assets = assets,
                                 ),
                                 output = output,

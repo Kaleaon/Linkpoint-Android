@@ -348,31 +348,44 @@ object LocalGridRuntime {
         assets: Map<UUID, PfsBundledAsset>,
         textureStore: LocalTextureStore?,
     ): PrimforgeProject {
-        val mergedPbrMaterials = LinkedHashMap<UUID, GltfMaterial>(retainedPbrMaterials.size + pbrMaterials.size)
-        mergedPbrMaterials.putAll(retainedPbrMaterials)
-        mergedPbrMaterials.putAll(pbrMaterials)
+        val candidatePbrMaterials = LinkedHashMap<UUID, GltfMaterial>(retainedPbrMaterials.size + pbrMaterials.size)
+        candidatePbrMaterials.putAll(retainedPbrMaterials)
+        candidatePbrMaterials.putAll(pbrMaterials)
+
+        val referenced = PrimforgeProjectCodec.collectReferencedAssets(
+            prims = prims,
+            pbrMaterials = candidatePbrMaterials,
+        )
+        val livePbrMaterials = referenced.referencedPbrMaterials
+        val liveAssetIds = referenced.referencedAssetIds
 
         val localTextureAssets = if (textureStore != null) {
             LocalScenePrimMapper.collectReferencedLocalTextureAssets(
                 prims = prims,
                 textureStore = textureStore,
-                pbrMaterials = mergedPbrMaterials,
+                pbrMaterials = livePbrMaterials,
             )
         } else {
             emptyMap()
         }
-        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
-            retainedAssets.size + assets.size + localTextureAssets.size,
-        )
-        mergedAssets.putAll(retainedAssets)
-        mergedAssets.putAll(assets)
+        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(liveAssetIds.size)
+        for ((assetId, asset) in retainedAssets) {
+            if (assetId in liveAssetIds) {
+                mergedAssets[assetId] = asset
+            }
+        }
+        for ((assetId, asset) in assets) {
+            if (assetId in liveAssetIds) {
+                mergedAssets[assetId] = asset
+            }
+        }
         mergedAssets.putAll(localTextureAssets)
 
         return PrimforgeProject(
             manifest = PfsManifest(projectName = projectName),
             regionName = LocalGridServer.REGION_NAME,
             prims = prims,
-            pbrMaterials = mergedPbrMaterials,
+            pbrMaterials = livePbrMaterials,
             assets = mergedAssets,
         )
     }

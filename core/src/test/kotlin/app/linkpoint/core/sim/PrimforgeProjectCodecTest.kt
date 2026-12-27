@@ -909,6 +909,150 @@ class PrimforgeProjectCodecTest {
         }
     }
 
+    @Test
+    fun unindexedArchiveEntriesDoNotOverwriteVerifiedIndexedAssetsOrMaterials() {
+        val texId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000001")
+        val matId = UUID.fromString("bbbbbbbb-2222-4000-8000-000000000002")
+        val verifiedTexBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20)
+        val verifiedMaterial = GltfMaterial(
+            metallicFactor = 0.85f,
+            roughnessFactor = 0.2f,
+        )
+        val verifiedMatBytes = verifiedMaterial.toGltfJson().toByteArray(Charsets.UTF_8)
+        val spoofedPngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x01, 0x02)
+        val spoofedGltfBytes = GltfMaterial(
+            metallicFactor = 0.05f,
+            roughnessFactor = 0.95f,
+        ).toGltfJson().toByteArray(Charsets.UTF_8)
+
+        val manifestJson = """
+            {
+              "schemaVersion": 3,
+              "createdAtUtc": "2026-06-01T00:00:00Z",
+              "updatedAtUtc": "2026-06-01T00:00:00Z",
+              "generatorVersion": "Linkpoint-Android/1.0",
+              "projectId": "dddddddd-0000-4000-8000-000000000004",
+              "projectName": "Indexed Collision Guard",
+              "assetIndex": {
+                "$texId": {
+                  "path": "assets/$texId.j2k",
+                  "sha256": "${PrimforgeProjectCodec.sha256Hex(verifiedTexBytes)}",
+                  "sizeBytes": ${verifiedTexBytes.size},
+                  "kind": "TEXTURE"
+                },
+                "$matId": {
+                  "path": "assets/$matId.gltf",
+                  "sha256": "${PrimforgeProjectCodec.sha256Hex(verifiedMatBytes)}",
+                  "sizeBytes": ${verifiedMatBytes.size},
+                  "kind": "GLTF_MATERIAL"
+                }
+              }
+            }
+        """.trimIndent()
+        val sceneJson = """
+            {
+              "regionName": "Indexed Guard",
+              "prims": []
+            }
+        """.trimIndent()
+
+        val zipBytes = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to manifestJson.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to sceneJson.toByteArray(Charsets.UTF_8),
+            "assets/$texId.j2k" to verifiedTexBytes,
+            "assets/$texId.png" to spoofedPngBytes,
+            "assets/$texId.gltf" to spoofedGltfBytes,
+            "assets/$matId.gltf" to verifiedMatBytes,
+            "assets/$matId.glb" to spoofedGltfBytes,
+        )
+
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(zipBytes))
+        val texAsset = imported.project.assets[texId]
+        assertEquals("j2k", texAsset?.extension)
+        assertEquals(PfsAssetKind.TEXTURE, texAsset?.kind)
+        assertArrayEquals(verifiedTexBytes, texAsset?.bytes)
+        assertFalse("Unindexed glTF must not inject a PBR material for an indexed texture UUID", texId in imported.project.pbrMaterials)
+
+        val matAsset = imported.project.assets[matId]
+        assertEquals("gltf", matAsset?.extension)
+        assertEquals(PfsAssetKind.GLTF_MATERIAL, matAsset?.kind)
+        assertArrayEquals(verifiedMatBytes, matAsset?.bytes)
+        val parsedMat = imported.project.pbrMaterials[matId]
+        assertEquals(0.85f, parsedMat?.metallicFactor ?: -1f, 1e-5f)
+        assertEquals(0.2f, parsedMat?.roughnessFactor ?: -1f, 1e-5f)
+    }
+
+    @Test
+    fun collectReferencedAssetsTwoPassPrunesOrphanedPbrMaterialsAndTheirTextures() {
+        val faceTexId = UUID.fromString("11111111-1111-4000-8000-000000000001")
+        val liveMatId = UUID.fromString("11111111-1111-4000-8000-000000000002")
+        val liveMatTexId = UUID.fromString("11111111-1111-4000-8000-000000000003")
+        val orphanMatId = UUID.fromString("11111111-1111-4000-8000-000000000004")
+        val orphanMatTexId = UUID.fromString("11111111-1111-4000-8000-000000000005")
+        val inventoryAssetId = UUID.fromString("11111111-1111-4000-8000-000000000006")
+        val primFullId = UUID.fromString("11111111-1111-4000-8000-000000000010")
+
+        val prim = LocalScenePrim(
+            localId = 42L,
+            name = "Live Prim",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            fullId = primFullId,
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = faceTexId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+            materialIds = listOf(liveMatId),
+            taskInventory = listOf(
+                TaskInventoryItem(
+                    itemId = UUID.fromString("11111111-1111-4000-8000-000000000011"),
+                    parentId = primFullId,
+                    assetId = inventoryAssetId,
+                    name = "Script.lsl",
+                    description = "",
+                    assetType = 10,
+                    invType = 10,
+                ),
+            ),
+        )
+        val materials = mapOf(
+            liveMatId to GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to liveMatTexId)),
+            orphanMatId to GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to orphanMatTexId)),
+        )
+
+        val referenced = PrimforgeProjectCodec.collectReferencedAssets(
+            prims = listOf(prim),
+            pbrMaterials = materials,
+        )
+        assertEquals(setOf(liveMatId), referenced.referencedPbrMaterials.keys)
+        assertEquals(
+            setOf(faceTexId, liveMatId, liveMatTexId, inventoryAssetId),
+            referenced.referencedAssetIds,
+        )
+        assertFalse(orphanMatId in referenced.referencedAssetIds)
+        assertFalse(orphanMatTexId in referenced.referencedAssetIds)
+
+        val withoutInventory = PrimforgeProjectCodec.collectReferencedAssets(
+            prims = listOf(prim),
+            pbrMaterials = materials,
+            includeTaskInventory = false,
+        )
+        assertEquals(
+            setOf(faceTexId, liveMatId, liveMatTexId),
+            withoutInventory.referencedAssetIds,
+        )
+    }
+
     private fun buildZip(vararg entries: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->

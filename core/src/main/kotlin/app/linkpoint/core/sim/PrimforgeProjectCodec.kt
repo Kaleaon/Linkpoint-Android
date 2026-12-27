@@ -126,6 +126,12 @@ data class PfsImportResult(
     val appliedMigrations: List<Int>,
 )
 
+/** Result of two-pass asset reference collection over a `.pfs` prim list and PBR material table. */
+data class PfsReferencedAssets(
+    val referencedAssetIds: Set<UUID>,
+    val referencedPbrMaterials: Map<UUID, GltfMaterial>,
+)
+
 /** Decompression safety bounds enforced when reading `.pfs` ZIP archives. */
 data class PfsReadLimits(
     val maxEntries: Int = PrimforgeProjectCodec.MAX_ZIP_ENTRIES,
@@ -392,6 +398,7 @@ object PrimforgeProjectCodec {
             val uuidPart = if (dotIdx > 0) fileName.substring(0, dotIdx) else fileName
             val ext = if (dotIdx > 0) fileName.substring(dotIdx + 1) else PfsAssetKind.BINARY.defaultExtension
             val assetId = runCatching { UUID.fromString(uuidPart) }.getOrNull() ?: continue
+            if (assetId in bundledAssets) continue
             val kind = kindFromExtension(ext)
             bundledAssets[assetId] = PfsBundledAsset(
                 id = assetId,
@@ -399,7 +406,7 @@ object PrimforgeProjectCodec {
                 bytes = bytes,
                 kind = kind,
             )
-            if (kind == PfsAssetKind.GLTF_MATERIAL) {
+            if (kind == PfsAssetKind.GLTF_MATERIAL && assetId !in pbrMaterials) {
                 pbrMaterials[assetId] = GltfMaterial.parseGltf(String(bytes, Charsets.UTF_8))
             }
         }
@@ -530,11 +537,19 @@ object PrimforgeProjectCodec {
         else -> PfsAssetKind.BINARY
     }
 
-    private fun collectMissingAssetIds(
+    /**
+     * Collects asset UUIDs referenced by [prims] and live [pbrMaterials] in two passes:
+     * 1. Direct prim references (faces, `materialIds`, overrides, legacy materials, sculpt/mesh,
+     *    light image, particles, and optionally `taskInventory`), then filters [pbrMaterials] to
+     *    those live IDs.
+     * 2. Texture UUIDs referenced by the surviving live [pbrMaterials], so orphaned materials
+     *    cannot keep their textures alive.
+     */
+    fun collectReferencedAssets(
         prims: List<LocalScenePrim>,
-        pbrMaterials: Map<UUID, GltfMaterial>,
-        bundledIds: Set<UUID>,
-    ): Set<UUID> {
+        pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
+        includeTaskInventory: Boolean = true,
+    ): PfsReferencedAssets {
         val referenced = LinkedHashSet<UUID>()
         fun addIfExternal(id: UUID?) {
             if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) return
@@ -565,12 +580,39 @@ object PrimforgeProjectCodec {
             addIfExternal(prim.sculpt?.assetId)
             addIfExternal(prim.lightImage?.texture)
             addIfExternal(prim.particles?.textureId)
+            if (includeTaskInventory) {
+                for (item in prim.taskInventory) {
+                    addIfExternal(item.assetId)
+                }
+            }
         }
-        for (material in pbrMaterials.values) {
+        val livePbrMaterials = LinkedHashMap<UUID, GltfMaterial>()
+        for ((matId, material) in pbrMaterials) {
+            if (matId in referenced) {
+                livePbrMaterials[matId] = material
+            }
+        }
+        for (material in livePbrMaterials.values) {
             for (texId in material.textures.values) {
                 addIfExternal(texId)
             }
         }
+        return PfsReferencedAssets(
+            referencedAssetIds = referenced,
+            referencedPbrMaterials = livePbrMaterials,
+        )
+    }
+
+    private fun collectMissingAssetIds(
+        prims: List<LocalScenePrim>,
+        pbrMaterials: Map<UUID, GltfMaterial>,
+        bundledIds: Set<UUID>,
+    ): Set<UUID> {
+        val referenced = collectReferencedAssets(
+            prims = prims,
+            pbrMaterials = pbrMaterials,
+            includeTaskInventory = false,
+        ).referencedAssetIds
         return referenced.filterTo(LinkedHashSet()) { it !in bundledIds }
     }
 
