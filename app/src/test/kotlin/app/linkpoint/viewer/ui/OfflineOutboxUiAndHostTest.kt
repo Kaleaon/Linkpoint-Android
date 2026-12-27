@@ -959,12 +959,13 @@ class OfflineOutboxUiAndHostTest {
             host.queueOfflineStudioBuildSync(
                 projectId = "proj-host-retarget",
                 projectName = "Dock",
-                pfsFilePath = "/tmp/dock.pfs",
                 targetRegionName = "Ahern",
                 targetRegionHandle = 42L,
                 targetParcelName = "South Pier",
                 conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
-            ) as OfflineOutboxResult.Ok
+            ) { out ->
+                out.write("dock-pfs-bytes".toByteArray())
+            } as OfflineOutboxResult.Ok
             ).value
         val updated = host.updatePendingOutboxStudioBuild(
             itemId = item.id,

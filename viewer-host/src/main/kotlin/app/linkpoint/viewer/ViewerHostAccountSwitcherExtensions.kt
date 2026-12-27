@@ -31,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 // ---- Multi-Account Alt Switcher ------------------------------------------------------------
@@ -255,6 +256,44 @@ internal fun ViewerHost.queueOfflineStudioBuildSyncImpl(
         manifestProvenanceToken = manifestProvenanceToken,
         allowInPlaceUpdates = allowInPlaceUpdates,
         replaceExistingItemId = replaceExistingItemId,
+    )
+    if (result is OfflineOutboxResult.Ok) {
+        pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+    }
+    return result
+}
+
+internal fun ViewerHost.queueOfflineStudioBuildSyncImpl(
+    projectId: String,
+    projectName: String,
+    enqueueId: String = UUID.randomUUID().toString(),
+    targetRegionName: String? = null,
+    targetRegionHandle: Long? = null,
+    targetParcelName: String? = null,
+    uploadBundledAssets: Boolean = true,
+    approvedUploadFeeLinden: Int? = null,
+    conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+    manifestProvenanceToken: String? = null,
+    allowInPlaceUpdates: Boolean = false,
+    replaceExistingItemId: String? = null,
+    writeArchive: (FileOutputStream) -> Unit,
+): OfflineOutboxResult<OfflineOutboxItem> {
+    val accountScope = activeAccountKey()
+    val result = offlineOutboxStore.stageAndEnqueueStudioBuild(
+        accountScope = accountScope,
+        projectId = projectId,
+        projectName = projectName,
+        enqueueId = enqueueId,
+        targetRegionName = targetRegionName,
+        targetRegionHandle = targetRegionHandle,
+        targetParcelName = targetParcelName,
+        uploadBundledAssets = uploadBundledAssets,
+        approvedUploadFeeLinden = approvedUploadFeeLinden,
+        conflictResolution = conflictResolution,
+        manifestProvenanceToken = manifestProvenanceToken,
+        allowInPlaceUpdates = allowInPlaceUpdates,
+        replaceExistingItemId = replaceExistingItemId,
+        writeArchive = writeArchive,
     )
     if (result is OfflineOutboxResult.Ok) {
         pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
