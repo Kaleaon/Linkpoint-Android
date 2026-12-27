@@ -2274,10 +2274,12 @@ fun MasterAudioMuteButton(
                             rimColor = colors.borderColor,
                         )
 
-                        else -> Modifier.themedBorder(
-                            border = look.borderStroke(colors.borderColor),
-                            shape = shape,
-                        )
+                        else -> resolveMasterAudioMuteButtonBorder(look, colors.borderColor)?.let { border ->
+                            Modifier.themedBorder(
+                                border = border,
+                                shape = shape,
+                            )
+                        } ?: Modifier
                     },
                 )
                 // ui-audio-primitive: AccessibleSwitchRow wraps toggleable with UI audio
@@ -2850,15 +2852,21 @@ fun ThemedDropdownSelector(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val resolvedShape = look.inputShape
+    val tonalExpanded = expanded && look.look.card == CardStyle.TONAL && !look.highContrast
+    val containerColor = if (tonalExpanded) cs.secondaryContainer else look.inputContainer
+    val primaryTextColor = when {
+        !enabled -> cs.onSurfaceVariant
+        tonalExpanded -> cs.onSecondaryContainer
+        else -> look.inputTextColor
+    }
+    val secondaryTextColor = if (tonalExpanded) cs.onSecondaryContainer else cs.onSurfaceVariant
     Box(modifier = Modifier.fillMaxWidth()) {
         ThemedClickableSurface(
             onClick = { onExpandedChange(!expanded) },
             enabled = enabled,
             shape = resolvedShape,
-            color = look.inputContainer,
-            border = look.borderStroke(
-                if (expanded) look.inputFocusedBorder else look.inputUnfocusedBorder,
-            ),
+            color = containerColor,
+            border = resolveThemedDropdownSelectorBorder(look = look, expanded = expanded),
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
@@ -2885,12 +2893,12 @@ fun ThemedDropdownSelector(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = secondaryTextColor,
                         )
                         Text(
                             text = selectedValue,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
+                            color = primaryTextColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -2899,7 +2907,7 @@ fun ThemedDropdownSelector(
                     Text(
                         text = selectedValue,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
+                        color = primaryTextColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -2908,7 +2916,7 @@ fun ThemedDropdownSelector(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ArrowDropDown,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = secondaryTextColor,
                 )
             }
         }
@@ -3665,11 +3673,29 @@ internal fun stepPrecisionSliderValue(
     return scaled.coerceIn(valueRange.start, valueRange.endInclusive)
 }
 
+internal fun resolveMasterAudioMuteButtonBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(borderColor)
+}
+
+internal fun resolveThemedDropdownSelectorBorder(
+    look: ResolvedLook,
+    expanded: Boolean,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(if (expanded) look.inputFocusedBorder else look.inputUnfocusedBorder)
+}
+
 internal fun resolveLinkpointInlineTextFieldBorder(
     look: ResolvedLook,
     outlineColor: Color,
     explicitBorder: BorderStroke? = null,
-): BorderStroke? = explicitBorder ?: if (look.look.card == CardStyle.TONAL) {
+): BorderStroke? = explicitBorder ?: if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
     look.borderStroke(outlineColor)
