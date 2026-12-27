@@ -794,7 +794,9 @@ private fun ProfileHeroHeader(
     portraitId: UUID?,
 ) {
     val cs = MaterialTheme.colorScheme
-    val bannerColors = resolveProfileHeroBannerColors(cs)
+    val look = LocalLinkpointLook.current
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
+    val bannerColors = resolveProfileHeroBannerColors(cs, useFlatWireframeChrome = useFlatWireframeChrome)
     val bannerShape = MaterialTheme.shapes.medium
     val portraitShape = MaterialTheme.shapes.medium
     val bannerHeight = 158.dp
@@ -805,26 +807,32 @@ private fun ProfileHeroHeader(
             .fillMaxWidth()
             .testTag("profile_hero_header"),
     ) {
+        val bannerBackgroundModifier = if (useFlatWireframeChrome) {
+            Modifier.background(bannerColors.flatFillColor)
+        } else {
+            Modifier.background(
+                brush = Brush.linearGradient(
+                    colors = bannerColors.gradientStops,
+                ),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(bannerHeight)
                 .clip(bannerShape)
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = bannerColors.gradientStops,
-                    ),
-                )
-                .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant), shape = bannerShape)
+                .then(bannerBackgroundModifier)
+                .themedBorder(border = look.borderStroke(color = cs.outlineVariant), shape = bannerShape)
                 .testTag("profile_hero_banner"),
         )
 
         val fontScale = currentEffectiveFontScale()
+        val portraitBorderWidth = look.emphasisBorderWidth(preferredWidth = 3.dp)
         val portraitBox: @Composable () -> Unit = {
             Box(
                 modifier = Modifier
                     .size(76.dp)
-                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = cs.surface, width = 3.dp), shape = portraitShape)
+                    .themedBorder(border = look.borderStroke(color = cs.surface, width = portraitBorderWidth), shape = portraitShape)
                     .clip(portraitShape),
             ) {
                 ProfileTexturePreview(
@@ -921,17 +929,32 @@ internal data class ProfileHeroBannerColors(
     val gradientStops: List<Color>,
     val displayNameColor: Color,
     val statusLineColor: Color,
+    val flatFillColor: Color = gradientStops.first(),
 )
 
-internal fun resolveProfileHeroBannerColors(colorScheme: ColorScheme): ProfileHeroBannerColors = ProfileHeroBannerColors(
-    gradientStops = listOf(
-        colorScheme.primaryContainer.copy(alpha = 1f),
-        colorScheme.secondaryContainer.copy(alpha = 1f),
-        colorScheme.surfaceContainerLow.copy(alpha = 1f),
-    ),
-    displayNameColor = colorScheme.onSurface.copy(alpha = 1f),
-    statusLineColor = colorScheme.onSurfaceVariant.copy(alpha = 1f),
-)
+internal fun resolveProfileHeroBannerColors(
+    colorScheme: ColorScheme,
+    useFlatWireframeChrome: Boolean = false,
+): ProfileHeroBannerColors = if (useFlatWireframeChrome) {
+    val flatSurface = colorScheme.surfaceContainerLow.copy(alpha = 1f)
+    ProfileHeroBannerColors(
+        gradientStops = listOf(flatSurface, flatSurface),
+        displayNameColor = colorScheme.onSurface.copy(alpha = 1f),
+        statusLineColor = colorScheme.onSurfaceVariant.copy(alpha = 1f),
+        flatFillColor = flatSurface,
+    )
+} else {
+    ProfileHeroBannerColors(
+        gradientStops = listOf(
+            colorScheme.primaryContainer.copy(alpha = 1f),
+            colorScheme.secondaryContainer.copy(alpha = 1f),
+            colorScheme.surfaceContainerLow.copy(alpha = 1f),
+        ),
+        displayNameColor = colorScheme.onSurface.copy(alpha = 1f),
+        statusLineColor = colorScheme.onSurfaceVariant.copy(alpha = 1f),
+        flatFillColor = colorScheme.surfaceContainerLow.copy(alpha = 1f),
+    )
+}
 
 @Composable
 private fun ProfileActionBar(
