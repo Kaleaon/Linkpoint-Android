@@ -252,9 +252,9 @@ internal fun resolveTabletopStructuralContainerHeightDp(
  * shrinkage never shifts `posture_hinge_spacer` off the physical hinge or triggers
  * single-pane fallback when a valid structural hinge exists.
  *
- * Clamps [TabletopSplitLayout.effectiveLeadingSizePx] only when [liveContainerHeightPx] is smaller
- * than `leadingSizePx + effectiveHingeGapPx`, and suppresses `trailingTabletopBar` when IME
- * shrinkage leaves limited height below the hinge.
+ * Clips the physical leading pane and hinge to [liveContainerHeightPx] without moving the
+ * hinge into visible primary content, and suppresses `trailingTabletopBar` when IME shrinkage
+ * leaves limited height below it.
  */
 internal fun resolveTabletopSplitLayout(
     posture: WindowPostureState,
@@ -296,18 +296,20 @@ internal fun resolveTabletopSplitLayout(
             minPaneSizePx = minPaneSizePx,
         )
     }
-    val baseHingeGapPx = structuralGeometry?.hingeGapPx ?: minHingeGapPx
-    val effectiveHingeGapPx = if (safeLiveHeightPx > 0f && safeLiveHeightPx < baseHingeGapPx) {
-        safeLiveHeightPx
-    } else {
-        baseHingeGapPx
-    }
     val effectiveLeadingSizePx = structuralGeometry?.let { geometry ->
-        if (safeLiveHeightPx > 0f && safeLiveHeightPx < geometry.leadingSizePx + effectiveHingeGapPx) {
-            (safeLiveHeightPx - effectiveHingeGapPx).coerceAtLeast(0f)
+        if (safeLiveHeightPx > 0f) {
+            geometry.leadingSizePx.coerceAtMost(safeLiveHeightPx)
         } else {
             geometry.leadingSizePx
         }
+    }
+    val baseHingeGapPx = structuralGeometry?.hingeGapPx ?: minHingeGapPx
+    // A keyboard intersecting or completely covering the hinge clips its visible span;
+    // reserving the full gap here would incorrectly move the divider above the fold.
+    val effectiveHingeGapPx = if (safeLiveHeightPx > 0f) {
+        baseHingeGapPx.coerceAtMost((safeLiveHeightPx - (effectiveLeadingSizePx ?: 0f)).coerceAtLeast(0f))
+    } else {
+        baseHingeGapPx
     }
     val isImeShrunk =
         useWindowLayoutHeight &&
@@ -648,23 +650,25 @@ internal fun FoldableTwoPaneScaffold(
                     }
                 }
                 if (showSecondary || pinCollapsedToHinge) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(hingeGapDp)
-                            .background(resolvedHingeSpacerColor)
-                            .then(hingeSpacerModifier)
-                            .testTag("posture_hinge_spacer"),
-                    ) {
-                        ThemedHorizontalDivider(
-                            color = horizontalHingeDividerColor,
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
-                        tabletopHingeCenterContent?.invoke(this)
-                        ThemedHorizontalDivider(
-                            color = horizontalHingeDividerColor,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
+                    if (hingeGapDp > 0.dp) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(hingeGapDp)
+                                .background(resolvedHingeSpacerColor)
+                                .then(hingeSpacerModifier)
+                                .testTag("posture_hinge_spacer"),
+                        ) {
+                            ThemedHorizontalDivider(
+                                color = horizontalHingeDividerColor,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            )
+                            tabletopHingeCenterContent?.invoke(this)
+                            ThemedHorizontalDivider(
+                                color = horizontalHingeDividerColor,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
                     }
                     CompositionLocalProvider(
                         LocalWindowLayoutClass provides bottomLayoutClass,
