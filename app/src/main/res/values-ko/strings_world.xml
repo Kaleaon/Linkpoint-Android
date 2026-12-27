@@ -486,6 +486,7 @@
     <string name="hud_layout_edit_2d_reset_undo">%1$s 2D HUD 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_global_scale_label">전체 HUD 배율</string>
     <string name="hud_layout_global_scale_summary">개별 HUD 핀치 확대/축소와 함께 착용 중인 모든 HUD 오버레이에 적용됩니다.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">한 손 모드가 활성화된 동안 저장된 세로 사용자 지정 위치는 일시 중지되며, 끄면 복원됩니다.</string>
     <string name="hud_layout_one_handed_label">한 손 엄지 아크</string>
     <string name="hud_layout_one_handed_left">왼손 엄지</string>
     <string name="hud_layout_one_handed_off">끄기</string>

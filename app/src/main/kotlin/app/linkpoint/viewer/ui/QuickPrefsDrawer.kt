@@ -46,6 +46,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
+import app.linkpoint.viewer.avatarGroupTitleMode
+import app.linkpoint.viewer.avatarNameplateMode
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.OneHandedHudMode

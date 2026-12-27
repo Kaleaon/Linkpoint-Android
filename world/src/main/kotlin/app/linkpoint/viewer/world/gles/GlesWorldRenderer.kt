@@ -14,6 +14,7 @@ import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
@@ -554,6 +555,12 @@ class GlesWorldRenderer(
     @Volatile internal var lastSelfAvatarLocalId: Long? = null
 
     override fun residentBytesForTexture(id: UUID): Long? = textures?.residentBytesForTexture(id)
+
+    override fun textureConsoleSnapshot(maxEntries: Int): TextureConsoleSnapshot = app.linkpoint.viewer.world.shared.buildTextureConsoleSnapshot(
+        residentSnapshots = textures?.coordinator?.residentTextureSnapshots().orEmpty(),
+        streamTracks = sharedPool.textureStreamer.streamTrackSnapshots(),
+        maxEntries = maxEntries,
+    )
 
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
         internal set

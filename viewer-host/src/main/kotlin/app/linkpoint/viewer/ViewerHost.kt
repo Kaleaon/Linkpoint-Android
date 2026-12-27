@@ -375,12 +375,7 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
-import app.linkpoint.viewer.data.avatarGroupTitleMode
-import app.linkpoint.viewer.data.avatarNameplateBriefSeconds
-import app.linkpoint.viewer.data.avatarNameplateMode
-import app.linkpoint.viewer.data.colorizeContactSetNameplates
 import app.linkpoint.viewer.data.compactGroupsSlot
-import app.linkpoint.viewer.data.highlightFriendsNameplates
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
 import app.linkpoint.viewer.data.loadProxyConfig
@@ -389,7 +384,6 @@ import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
 import app.linkpoint.viewer.data.saveProxyConfig
-import app.linkpoint.viewer.data.showOwnNameplate
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -858,7 +852,7 @@ class ViewerHost(
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     private val mcpController by lazy { ViewerHostMcpController(this) }
-    private val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
+    internal val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
     val scope = CoroutineScope(SupervisorJob() + scopeDispatcher + bugReporter.coroutineExceptionHandler)
     val _deviceHardwareProfile = MutableStateFlow(
         ViewerHostBridge.deviceHardwareProfile(app) ?: DeviceCapabilityProbe.probeHardwareProfile(app),
@@ -3551,12 +3545,7 @@ class ViewerHost(
 
     /** Projected nearby avatar nameplate overlay toggle (default on, gated by RLVa). */
     val showAvatarNameplates = MutableStateFlow(prefs.showAvatarNameplates)
-    val avatarNameplateMode = MutableStateFlow(prefs.avatarNameplateMode)
-    val avatarNameplateBriefSeconds = MutableStateFlow(prefs.avatarNameplateBriefSeconds)
-    val avatarGroupTitleMode = MutableStateFlow(prefs.avatarGroupTitleMode)
-    val showOwnNameplate = MutableStateFlow(prefs.showOwnNameplate)
-    val highlightFriendsNameplates = MutableStateFlow(prefs.highlightFriendsNameplates)
-    val colorizeContactSetNameplates = MutableStateFlow(prefs.colorizeContactSetNameplates)
+    internal val avatarNameplateSettingsState = ViewerHostNameplateSettingsState(prefs)
 
     /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
     val hideLookAtFromOthers = MutableStateFlow(prefs.hideLookAtFromOthers)

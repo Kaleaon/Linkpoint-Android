@@ -504,6 +504,7 @@
     <string name="hud_layout_edit_2d_reset_undo">Позиции 2D HUD (%1$s) сброшены к значениям по умолчанию</string>
     <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
     <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">Сохранённые пользовательские позиции в портретном режиме приостановлены, пока включён режим одной руки, и восстановятся после его выключения.</string>
     <string name="hud_layout_one_handed_label">Дуга для одной руки</string>
     <string name="hud_layout_one_handed_left">Левый палец</string>
     <string name="hud_layout_one_handed_off">Выкл</string>

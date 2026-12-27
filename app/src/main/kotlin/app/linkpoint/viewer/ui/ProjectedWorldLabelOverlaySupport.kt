@@ -16,6 +16,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.NameplateAccentKind
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.avatarGroupTitleMode
+import app.linkpoint.viewer.avatarNameplateBriefSeconds
+import app.linkpoint.viewer.avatarNameplateMode
+import app.linkpoint.viewer.colorizeContactSetNameplates
+import app.linkpoint.viewer.highlightFriendsNameplates
+import app.linkpoint.viewer.showOwnNameplate
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
