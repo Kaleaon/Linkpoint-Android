@@ -486,7 +486,7 @@ internal fun PhototoolsEepActionsSection(
             icon = Icons.Filled.PhotoLibrary,
             enabled = !envLockedByRlva && !matchingLighting,
             onClick = {
-                if (envLockedByRlva || matchingLighting) return@ThemedHudChip
+                if (envLockedByRlva || matchingLighting) return@ThemedChip
                 matchError = null
                 val _ = photoMatcherLauncher.safeLaunch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -503,7 +503,7 @@ internal fun PhototoolsEepActionsSection(
             icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !envLockedByRlva && !matchingLighting,
             onClick = {
-                if (envLockedByRlva || matchingLighting) return@ThemedHudChip
+                if (envLockedByRlva || matchingLighting) return@ThemedChip
                 matchError = null
                 if (!hasCameraHardware(ctx)) {
                     matchError = ctx.getString(R.string.upload_camera_unavailable)

@@ -589,8 +589,8 @@ object QuickPrefsCatalog {
             prefKey = "haptic_feedback_enabled",
             titleRes = R.string.world_quick_prefs_catalog_item_haptic_feedback,
             control = simpleToggle(
-                read = { host -> host.hapticFeedbackEnabled.collectAsStateWithLifecycle().value },
-                write = { host, v -> host.setHapticFeedbackEnabled(v) },
+                read = { host -> host.haptics.hapticFeedbackEnabled.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.haptics.setHapticFeedbackEnabled(v) },
             ),
         ),
         catalogEntry(
