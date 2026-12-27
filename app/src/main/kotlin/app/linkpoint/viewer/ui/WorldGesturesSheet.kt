@@ -410,10 +410,16 @@ internal fun WorldGesturesSheetContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .adaptiveSheetListHeight(
-                        columnScope = this,
-                        phoneMaxHeight = if (unifiedScroll) 240.dp else 360.dp,
-                        useWeightOnBottomSheet = true,
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier.adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 240.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                        } else {
+                            Modifier.weight(1f, fill = false)
+                        },
                     ),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
