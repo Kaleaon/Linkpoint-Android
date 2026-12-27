@@ -15,6 +15,7 @@ import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.SessionPresenceThrottler
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.locale.AppLocaleController
 import com.google.android.gms.common.ConnectionResult
@@ -250,6 +251,8 @@ object WearPresencePublisher {
     var languageTagProvider: (Context) -> String = { ctx ->
         AppLocaleController.readStoredTag(ctx)
     }
+    var uiSoundsEnabledProvider: (Context) -> Boolean = ::readStoredUiSoundsEnabled
+    var hapticFeedbackEnabledProvider: (Context) -> Boolean = ::readStoredHapticFeedbackEnabled
     var dataGateway: WearableDataGateway = PlayServicesWearableDataGateway
 
     /**
@@ -257,6 +260,16 @@ object WearPresencePublisher {
      * tag to any connected Wear OS watch.
      */
     fun publishLocaleUpdate(context: Context): Boolean {
+        val appContext = context.applicationContext ?: context
+        val latest = latestSnapshotProvider(appContext)
+        return publish(appContext, latest, forceImmediate = true)
+    }
+
+    /**
+     * Immediately pushes the latest presence snapshot together with the current phone UI sound
+     * and haptic feedback preferences to any connected Wear OS watch.
+     */
+    fun publishAudioPreferencesUpdate(context: Context): Boolean {
         val appContext = context.applicationContext ?: context
         val latest = latestSnapshotProvider(appContext)
         return publish(appContext, latest, forceImmediate = true)
@@ -410,10 +423,14 @@ object WearPresencePublisher {
         }
 
         val appLanguageTag = languageTagProvider(appContext)
+        val uiSoundsEnabled = uiSoundsEnabledProvider(appContext)
+        val hapticFeedbackEnabled = hapticFeedbackEnabledProvider(appContext)
         val dataMap = SessionPresenceDataMapCodec.toDataMap(
             snapshot = accepted,
             updatedAtMs = nowMs,
             appLanguageTag = appLanguageTag,
+            uiSoundsEnabled = uiSoundsEnabled,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
         )
         dataGateway.putPresenceData(
             context = appContext,
@@ -479,10 +496,14 @@ object WearPresencePublisher {
         }
 
         val appLanguageTag = languageTagProvider(appContext)
+        val uiSoundsEnabled = uiSoundsEnabledProvider(appContext)
+        val hapticFeedbackEnabled = hapticFeedbackEnabledProvider(appContext)
         val dataMap = SessionPresenceDataMapCodec.toDataMap(
             snapshot = accepted,
             updatedAtMs = nowMs,
             appLanguageTag = appLanguageTag,
+            uiSoundsEnabled = uiSoundsEnabled,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
         )
         dataGateway.putPresenceData(
             context = appContext,
@@ -513,9 +534,23 @@ object WearPresencePublisher {
         powerPolicy = DefaultWearablePowerPolicy
         latestSnapshotProvider = { ctx -> SessionPresenceStore.readEffective(ctx) }
         languageTagProvider = { ctx -> AppLocaleController.readStoredTag(ctx) }
+        uiSoundsEnabledProvider = ::readStoredUiSoundsEnabled
+        hapticFeedbackEnabledProvider = ::readStoredHapticFeedbackEnabled
         dataGateway = PlayServicesWearableDataGateway
         WearCompanionPublisher.resetForTesting()
     }
+
+    private fun readStoredUiSoundsEnabled(context: Context): Boolean = runCatching {
+        val prefs = (context.applicationContext ?: context)
+            .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getBoolean("ui_sounds_on", true) && prefs.getBoolean("ui_interaction_sounds_on", true)
+    }.getOrDefault(true)
+
+    private fun readStoredHapticFeedbackEnabled(context: Context): Boolean = runCatching {
+        val prefs = (context.applicationContext ?: context)
+            .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getBoolean("haptic_feedback_enabled", true)
+    }.getOrDefault(true)
 
     fun ensureWatchConnectedOrProbe(context: Context): Boolean {
         if (!availabilityChecker.isWearableAvailable(context)) {

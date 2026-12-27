@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
@@ -9,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
@@ -908,5 +910,44 @@ class InventoryDualPaneAndMultiWindowUiTest {
         assertEquals("all", host.inventoryNavigation.activeSubViewKey())
         assertEquals(listOf(folderAlpha), host.inventoryNavigation.allPath.value)
         assertEquals(initialPrimaryHistory, host.inventoryNavigation.history.value)
+    }
+
+    @Test
+    fun targetFolderBannerClearsShellOverlayBottomInset() {
+        val overlayBottomInset = 84.dp
+        val containerHeight = 320.dp
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalShellOverlayInsets provides PaddingValues(bottom = overlayBottomInset),
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 480.dp, height = containerHeight)
+                            .testTag("inventory_target_banner_container"),
+                    ) {
+                        InventoryTargetFolderBanner(
+                            folderName = "Folder Beta",
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val containerBounds = composeRule.onNodeWithTag("inventory_target_banner_container")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bannerBounds = composeRule.onNodeWithTag("inventory_target_folder_banner")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Target folder banner bottom (${bannerBounds.bottom}) must clear bottom overlay inset ($overlayBottomInset) within container bottom (${containerBounds.bottom})",
+            bannerBounds.bottom <= containerBounds.bottom - overlayBottomInset,
+        )
     }
 }

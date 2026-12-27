@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -55,7 +57,6 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
-import java.util.Locale
 import java.util.UUID
 
 @Composable
@@ -198,7 +199,8 @@ internal fun TranscriptList(
                 }
             }
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
-                val locale = Locale.getDefault()
+                val locale = LocalConfiguration.current.locales.get(0)
+                    ?: LocaleFormatters.defaultLocale()
                 val time = remember(msg.timestampMs, showChatTimestamps, showChatTimestampSeconds, locale) {
                     formatChatTimestamp(
                         timestampMs = msg.timestampMs,

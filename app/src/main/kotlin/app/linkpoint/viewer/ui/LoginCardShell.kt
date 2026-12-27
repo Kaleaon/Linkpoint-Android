@@ -394,8 +394,21 @@ internal fun resolveWinampLoginHeaderColors(colorScheme: ColorScheme): WinampLog
     ),
 )
 
-internal fun resolveAeroLoginHeaderLabelColor(colorScheme: ColorScheme): Color = ColorContrast.bestOnGlossedColor(
-    base = colorScheme.primaryContainer,
-    highlight = ColorContrast.specularHighlightFor(colorScheme),
-    preferred = colorScheme.onPrimaryContainer,
-)
+internal fun resolveAeroLoginHeaderLabelColor(
+    colorScheme: ColorScheme,
+    surfaceTreatment: SurfaceTreatment = SurfaceTreatment.GLOSS,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+): Color = if (surfaceTreatment == SurfaceTreatment.GLOSS) {
+    ColorContrast.bestOnGlossedColor(
+        base = colorScheme.primaryContainer,
+        highlight = ColorContrast.specularHighlightFor(colorScheme),
+        preferred = colorScheme.onPrimaryContainer,
+        minRatio = minRatio,
+    )
+} else {
+    ColorContrast.bestOnColor(
+        container = colorScheme.primaryContainer,
+        preferred = colorScheme.onPrimaryContainer,
+        minRatio = minRatio,
+    )
+}

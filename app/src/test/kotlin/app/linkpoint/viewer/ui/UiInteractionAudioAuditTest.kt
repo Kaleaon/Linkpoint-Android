@@ -533,6 +533,51 @@ class UiInteractionAudioAuditTest {
     }
 
     @Test
+    fun scannerCatchesWearAlertDialogNewerMaterial3ControlsAndClickableWearCards() {
+        val wearScreen =
+            """
+            package app.linkpoint.wear.ui
+            fun SampleModernWearScreen() {
+                AlertDialog(visible = true, onDismissRequest = {}, title = {}) {}
+                FilledTonalButton(onClick = {}, label = {})
+                OutlinedButton(onClick = {}, label = {})
+                SwitchButton(checked = true, onCheckedChange = {}, label = {})
+                CheckboxButton(checked = false, onCheckedChange = {}, label = {})
+                RadioButton(selected = true, onSelect = {}, label = {})
+                IconButton(onClick = {}) {}
+                Slider(value = 0.5f, onValueChange = {})
+                Card(onClick = {}) {}
+                AppCard(onClick = {}, appName = {}, time = {}, title = {}) {}
+                OutlinedCard(onClick = {}) {}
+                Card(onClick = {}, enabled = false) {}
+                WearAudioAlertDialog(visible = true, onDismissRequest = {}, title = {}) {}
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanWearSource("SampleModernWearScreen.kt", wearScreen)
+        assertEquals(
+            listOf(
+                "AlertDialog",
+                "FilledTonalButton",
+                "OutlinedButton",
+                "SwitchButton",
+                "CheckboxButton",
+                "RadioButton",
+                "IconButton",
+                "Slider",
+                UiInteractionAudioScanner.CLICKABLE_WEAR_CARD_VIOLATION,
+                UiInteractionAudioScanner.CLICKABLE_WEAR_CARD_VIOLATION,
+                UiInteractionAudioScanner.CLICKABLE_WEAR_CARD_VIOLATION,
+            ),
+            violations.map { it.modifierName },
+        )
+        assertTrue(
+            "All Wear violations must recommend WearAudio* wrappers: $violations",
+            violations.all { it.toString().contains("WearAudio") },
+        )
+    }
+
+    @Test
     fun allowlistContainsOnlyDedicatedPrimitiveAndOverlayHostFiles() {
         assertEquals(
             setOf(
@@ -670,6 +715,86 @@ class UiInteractionAudioAuditTest {
         assertEquals(
             listOf("Button", "TextButton", "OutlinedButton"),
             violations.map { it.modifierName },
+        )
+    }
+
+    @Test
+    fun scannerFlagsSilentPreviewKeyEventsAndUnannotatedNonLambdaKeyHandlers() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            fun PreviewKeySample(
+                performUiAudio: (UiInteractionSound) -> Unit,
+                currentPerformUiAudio: (UiInteractionSound) -> Unit,
+                handlerRef: (KeyEvent) -> Boolean,
+            ) {
+                val silentLocalHandler: (KeyEvent) -> Boolean = { event ->
+                    handleQuietly(event)
+                    true
+                }
+                val audioLocalHandler: (KeyEvent) -> Boolean = { event ->
+                    dispatchHelper(event = event, performUiAudio = currentPerformUiAudio)
+                }
+                Modifier.onPreviewKeyEvent { event ->
+                    onSubmit()
+                    true
+                }
+                Modifier.onPreviewKeyEvent(handlerRef)
+                Modifier.onKeyEvent(handlerRef)
+                Modifier.onPreviewKeyEvent(silentLocalHandler)
+                Modifier.onPreviewKeyEvent(::externalHandler)
+                Modifier.onPreviewKeyEvent { event ->
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    true
+                }
+                Modifier.onPreviewKeyEvent { event ->
+                    resolveSound(event)?.let(performUiAudio)
+                    true
+                }
+                Modifier.onPreviewKeyEvent { event ->
+                    delegate(event, performUiAudio = performUiAudio)
+                }
+                Modifier.onPreviewKeyEvent(audioLocalHandler)
+                // ui-audio-quiet: Escape clears focus only
+                Modifier.onPreviewKeyEvent(handlerRef)
+                // ui-audio-primitive: must not bypass outside primitive files
+                Modifier.onPreviewKeyEvent(handlerRef)
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanSource("PreviewKeySample.kt", sample)
+        assertEquals(
+            listOf(15, 19, 20, 21, 22, 38),
+            violations.map { it.lineNumber },
+        )
+        assertTrue(
+            "All violations must report SILENT_KEY_EVENT_VIOLATION: $violations",
+            violations.all { it.modifierName == UiInteractionAudioScanner.SILENT_KEY_EVENT_VIOLATION },
+        )
+
+        val annotatedPrimitivePreviewKey =
+            """
+            package app.linkpoint.viewer.ui.components
+            import androidx.compose.ui.Modifier
+            fun ModalPrimitive(handlerRef: (KeyEvent) -> Boolean) {
+                // ui-audio-primitive: modal primitive dispatches close audio via handleDismiss
+                Modifier.onPreviewKeyEvent { true }
+                // ui-audio-primitive: modal primitive delegates to audio-aware handler
+                Modifier.onPreviewKeyEvent(handlerRef)
+            }
+            """.trimIndent()
+        assertTrue(
+            "Line-annotated .onPreviewKeyEvent in allowed primitive file must pass",
+            UiInteractionAudioScanner.scanSource("components/ThemedDialog.kt", annotatedPrimitivePreviewKey).isEmpty(),
+        )
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.SILENT_KEY_EVENT_VIOLATION,
+                UiInteractionAudioScanner.SILENT_KEY_EVENT_VIOLATION,
+            ),
+            UiInteractionAudioScanner.scanSource("RegularScreen.kt", annotatedPrimitivePreviewKey)
+                .map { it.modifierName },
         )
     }
 
