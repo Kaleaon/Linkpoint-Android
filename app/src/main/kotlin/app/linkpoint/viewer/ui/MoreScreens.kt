@@ -106,6 +106,7 @@ import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
@@ -423,11 +424,8 @@ internal enum class MoreScreen(
         icon = Icons.AutoMirrored.Filled.HelpOutline,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
-    DEVELOPER_SETTINGS(
-        labelRes = R.string.more_developer_settings_label,
-        icon = LinkpointIcons.Action.BuildTools,
-        section = MoreSection.SYSTEM_AND_ACCOUNT,
-    ),
+    DEVELOPER_SETTINGS(labelRes = R.string.more_developer_settings_label, icon = LinkpointIcons.Action.BuildTools, section = MoreSection.SYSTEM_AND_ACCOUNT),
+    DEBUG_SETTINGS(labelRes = R.string.debug_settings_title, icon = LinkpointIcons.Action.BuildTools, section = MoreSection.SYSTEM_AND_ACCOUNT),
 }
 
 private fun syncMoreSubscreenState(
@@ -1268,7 +1266,10 @@ private fun MoreSubscreenContent(
             onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, true) },
             onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, true) },
             onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, true) },
+            onOpenDebugSettings = { openRoute(MoreScreen.DEBUG_SETTINGS, true) },
         )
+
+        MoreScreen.DEBUG_SETTINGS -> DebugSettingsScreen(host)
 
         MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
 
@@ -1528,6 +1529,11 @@ private fun MoreSectionToggleHeader(
             .fillMaxWidth()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .audioClickable(role = Role.Button, onClick = onToggle)
+            .linkpointExpandableState(
+                expanded = expanded,
+                expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+            )
             .testTag("more_section_toggle_${section.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

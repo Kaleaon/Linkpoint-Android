@@ -389,6 +389,54 @@ internal fun rememberCompactNavBarAvailableWidthDp(
     viewportWidthDp: Dp = rememberWindowWidthDp(),
 ): Dp = rememberBookLeadingPaneWidthDp(viewportWidthDp = viewportWidthDp) ?: viewportWidthDp
 
+/**
+ * Resolves the [WindowInsetsSides] globally covered by floating overlay chrome so destination
+ * content does not double-count safe-area insets already included in [LocalShellOverlayInsets].
+ *
+ * When floating top or bottom chrome is clamped strictly to the leading book pane
+ * ([topCoversLeadingPaneOnly] / [bottomCoversLeadingPaneOnly]), `Top` and `Bottom` are excluded
+ * from global consumption so trailing-pane content retains status-bar, cutout, and gesture-bar
+ * insets while leading-pane split hosts still consume covered edges locally.
+ */
+internal fun resolveFloatingChromeCoveredSafeAreaSides(
+    hasTopOverlayInset: Boolean = false,
+    hasBottomOverlayInset: Boolean = false,
+    hasStartOverlayInset: Boolean = false,
+    topCoversLeadingPaneOnly: Boolean = false,
+    bottomCoversLeadingPaneOnly: Boolean = false,
+): WindowInsetsSides? {
+    var sides: WindowInsetsSides? = null
+    if (hasTopOverlayInset && !topCoversLeadingPaneOnly) {
+        sides = sides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+    }
+    if (hasBottomOverlayInset && !bottomCoversLeadingPaneOnly) {
+        sides = sides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+    }
+    if (hasStartOverlayInset) {
+        sides = sides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+    }
+    return sides
+}
+
+/**
+ * Resolves the maximum width in [Dp] available to top canopy chrome inside the leading BOOK pane.
+ *
+ * Returns `null` when [bookLeadingPaneWidthDp] is `null` (not in BOOK posture with valid split
+ * geometry). When [useStartRail] is `true`, subtracts [startRailWidthDp] (and any outer
+ * [horizontalPadding]) so the canopy fits strictly between the start rail and the vertical hinge.
+ */
+internal fun resolveBookLeadingPaneCanopyMaxWidth(
+    bookLeadingPaneWidthDp: Dp?,
+    useStartRail: Boolean,
+    startRailWidthDp: Dp = 0.dp,
+    horizontalPadding: Dp = 0.dp,
+): Dp? {
+    if (bookLeadingPaneWidthDp == null) return null
+    val occupiedStartWidth = if (useStartRail) startRailWidthDp.coerceAtLeast(0.dp) else 0.dp
+    return (bookLeadingPaneWidthDp - occupiedStartWidth - horizontalPadding.coerceAtLeast(0.dp))
+        .coerceAtLeast(0.dp)
+}
+
 @Composable
 internal fun rememberShouldScrollCompactNavBar(
     availableWidthDp: Dp? = null,
@@ -1327,6 +1375,35 @@ internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCom
         posture = posture,
     )
 }
+
+/**
+ * Resolves whether a shell header should collapse to a single line to preserve viewport height.
+ *
+ * Collapses when [compactPolicy] requests compact-height single-line collapse, when [fontScale]
+ * reaches or exceeds [COMPACT_FONT_SCALE_BREAKPOINT] (`1.5f`), or when [isUltraCompactWidth] is
+ * `true`.
+ */
+internal fun shouldCollapseShellHeader(
+    compactPolicy: ShellCompactHeightPolicy,
+    fontScale: Float,
+    isUltraCompactWidth: Boolean,
+): Boolean = compactPolicy.collapseHeaderToSingleLine ||
+    fontScale >= COMPACT_FONT_SCALE_BREAKPOINT ||
+    isUltraCompactWidth
+
+/**
+ * Composable wrapper around [shouldCollapseShellHeader] reading [currentEffectiveFontScale] and
+ * [ShellChromeState.isUltraCompactWidth] so shells share one single-line header collapse policy.
+ */
+@Composable
+internal fun rememberShouldCollapseShellHeader(
+    compactPolicy: ShellCompactHeightPolicy,
+    state: ShellChromeState,
+): Boolean = shouldCollapseShellHeader(
+    compactPolicy = compactPolicy,
+    fontScale = currentEffectiveFontScale(),
+    isUltraCompactWidth = state.isUltraCompactWidth,
+)
 
 /**
  * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
@@ -3746,15 +3823,24 @@ internal fun ShellTitleHeading(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     textAlign: TextAlign? = null,
+    contentDescription: String? = null,
     semanticText: String? = null,
 ) {
     val headingModifier = if (semanticText != null) {
         modifier.clearAndSetSemantics {
             heading()
             this.text = AnnotatedString(semanticText)
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
         }
     } else {
-        modifier.semantics { heading() }
+        modifier.semantics {
+            heading()
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
+        }
     }
     Text(
         text = text,

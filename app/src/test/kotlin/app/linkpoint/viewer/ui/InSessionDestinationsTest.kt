@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.resolveLocaleCatalogFile
@@ -11,14 +12,7 @@ import java.io.File
 
 class InSessionDestinationsTest {
 
-    private fun readRepoFile(relPath: String): String {
-        val candidates = listOf(
-            File(relPath),
-            File("app", relPath),
-            File("..", relPath),
-        )
-        return candidates.first { it.exists() }.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun resolveResDir(): File {
         val candidates = listOf(
@@ -143,12 +137,12 @@ class InSessionDestinationsTest {
 
     @Test
     fun slurlWebViewSecurityAndInSessionWiringGuardrailsHold() {
-        val splashSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
-        val hostSrc = readRepoFile("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        val placesSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
-        val moreSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
-        val rootSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt") +
-            "\n" + readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val splashSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val placesSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(splashSrc.contains("internal fun SlurlWebView("))
         assertTrue(splashSrc.contains("WebSettings.MIXED_CONTENT_NEVER_ALLOW"))
@@ -181,7 +175,7 @@ class InSessionDestinationsTest {
         assertFalse(moreSrc.contains("DestinationsGuideScreen"))
 
         val dialogFn = rootSrc.substringAfter("internal fun ExternalTeleportConfirmDialog(")
-            .substringBefore("internal fun shouldCollapseHeaderActions(")
+            .substringBefore("internal fun rememberImeVisible(")
         assertTrue(dialogFn.contains("external_teleport_open_map"))
         assertTrue(dialogFn.contains("external_teleport_save_recent"))
         assertTrue(dialogFn.contains("external_teleport_blocked_reason"))

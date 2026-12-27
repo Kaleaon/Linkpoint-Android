@@ -83,6 +83,10 @@ internal class RlvaRestrictionStore {
 
     fun hasRestrictionKey(key: String): Boolean = restrictionsByObject.values.any { set -> key in set }
 
+    fun hasRestrictionKeyExcluding(key: String, excludedObjectIds: Set<UUID>): Boolean = restrictionsByObject.entries.any { (ownerId, set) ->
+        ownerId !in excludedObjectIds && key in set
+    }
+
     fun hasRestrictionKeyForObject(objectId: UUID, key: String): Boolean = restrictionsByObject[objectId]?.contains(key) == true
 
     fun objectIdsHoldingRestrictionKey(key: String): Set<UUID> {

@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -38,9 +39,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.VideoRecordingPolicy
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
@@ -134,6 +137,73 @@ class OneHandedHudComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(OneHandedHudMode.OFF, lastSelectedMode)
         assertEquals(OneHandedHudMode.OFF, currentSettings.oneHandedMode)
+    }
+
+    @Test
+    fun hudOverlayLayoutControlsShowsPausedCustomPositionsNoticeOnlyWhenOneHandedActiveWithPortraitCustomPositions() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val portraitCustomPos = Hud2dClusterPosition(0.15f, 0.85f)
+        val landscapeCustomPos = Hud2dClusterPosition(0.5f, 0.1f)
+        var currentSettings by mutableStateOf(
+            HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(390.dp, 844.dp)) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        HudOverlayLayoutControls(
+                            settings = currentSettings,
+                            onGlobalScaleChange = {},
+                            onHorizontalPaddingChange = {},
+                            onTopPaddingChange = {},
+                            onBottomPaddingChange = {},
+                            onSelectPreset = {},
+                            onOneHandedModeChange = { mode ->
+                                currentSettings = currentSettings.withOneHandedMode(mode)
+                            },
+                            onReset = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hud_layout_one_handed_custom_positions_notice").assertDoesNotExist()
+
+        currentSettings = currentSettings.withClusterPosition(
+            Hud2dClusterId.MINIMAP,
+            landscapeCustomPos,
+            Hud2dLayoutOrientation.LANDSCAPE,
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hud_layout_one_handed_custom_positions_notice").assertDoesNotExist()
+
+        currentSettings = currentSettings.withClusterPosition(
+            Hud2dClusterId.MINIMAP,
+            portraitCustomPos,
+            Hud2dLayoutOrientation.PORTRAIT,
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hud_layout_one_handed_custom_positions_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals(context.getString(R.string.hud_layout_one_handed_custom_positions_paused))
+
+        val _ = composeRule.onNodeWithTag("hud_layout_one_handed_off").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hud_layout_one_handed_custom_positions_notice").assertDoesNotExist()
+        assertEquals(
+            mapOf(Hud2dClusterId.MINIMAP to portraitCustomPos),
+            currentSettings.clusterPositionsFor(Hud2dLayoutOrientation.PORTRAIT),
+        )
+
+        val _ = composeRule.onNodeWithTag("hud_layout_one_handed_left_thumb").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hud_layout_one_handed_custom_positions_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
