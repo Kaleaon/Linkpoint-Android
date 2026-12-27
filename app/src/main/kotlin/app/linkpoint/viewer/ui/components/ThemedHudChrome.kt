@@ -1444,6 +1444,12 @@ fun ThemedHudChip(
 
         pack.navChrome == NavChrome.SKEUOMORPH -> {
             val bevelCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
+            val bevelRaised = rememberSkeuomorphBevelRaised(
+                look = resolvedLook,
+                interactionSource = chipInteractionSource,
+                selectedOrActive = isActive,
+                enabled = enabled,
+            )
             Modifier
                 .then(
                     if (skeuomorphChipElevation > 0.dp) {
@@ -1458,7 +1464,7 @@ fun ThemedHudChip(
                 )
                 .roundedTactileBevel(
                     cornerRadius = bevelCornerRadii.topStart,
-                    raised = !isActive,
+                    raised = bevelRaised,
                     drawRim = chipBorderPolicy.modifierBorder == null,
                     cornerRadii = bevelCornerRadii,
                     enabled = enabled,

@@ -3900,6 +3900,7 @@ internal fun ShellTabSurface(
     contentColor: Color = LocalContentColor.current,
     border: BorderStroke? = null,
     contentAlignment: Alignment = Alignment.Center,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -3911,6 +3912,7 @@ internal fun ShellTabSurface(
                 selected = selected,
                 shape = shape,
                 onClick = onClick,
+                interactionSource = interactionSource,
             ),
         contentAlignment = contentAlignment,
     ) {

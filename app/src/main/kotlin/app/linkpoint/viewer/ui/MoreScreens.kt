@@ -112,6 +112,7 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.rememberSkeuomorphBevelRaised
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -1038,7 +1039,10 @@ internal fun MoreHubTile(
             navChrome == NavChrome.SKEUOMORPH -> {
                 Modifier.roundedTactileBevel(
                     cornerRadius = layout.cornerMedium,
-                    raised = true,
+                    raised = rememberSkeuomorphBevelRaised(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
                     drawRim = false,
                 )
             }
@@ -1681,6 +1685,7 @@ internal fun MoreProfileCard(
     val cs = MaterialTheme.colorScheme
     val navChrome = layout.navChrome
     val profileShape = look.cardShape
+    val interactionSource = remember { MutableInteractionSource() }
     val dotColor =
         when (presenceStatus) {
             PresenceStatus.ONLINE -> cs.primary
@@ -1733,7 +1738,10 @@ internal fun MoreProfileCard(
             PreviewCardChrome.SKEUOMORPH_TACTILE -> {
                 Modifier.roundedTactileBevel(
                     cornerRadius = layout.cornerMedium,
-                    raised = true,
+                    raised = rememberSkeuomorphBevelRaised(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
                     drawRim = false,
                 )
             }
@@ -1835,7 +1843,12 @@ internal fun MoreProfileCard(
             .fillMaxWidth()
             .clip(profileShape)
             .then(profileDecor)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .testTag("more_item_my_profile"),
     ) {
         val profileContent: @Composable () -> Unit = {
