@@ -127,8 +127,8 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -2490,7 +2490,7 @@ internal fun RootDestinationBody(
                                 }
                             }
                             .testTag("split_cockpit_expand")
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.shell_root_split_cockpit_label),
                             icon =
                             if (isVerticalSplit) {
@@ -2961,6 +2961,7 @@ internal fun ShellHeaderRow(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
     titleText: String = state.title,
+    titleSemanticText: String? = null,
     subtitleText: String = state.subtitle,
     titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
     titleColor: Color = Color.Unspecified,
@@ -3023,6 +3024,7 @@ internal fun ShellHeaderRow(
                 fontWeight = titleFontWeight,
                 letterSpacing = titleLetterSpacing,
                 textAlign = titleTextAlign,
+                semanticText = titleSemanticText,
             )
             if (!compactHeight && subtitleText.isNotBlank()) {
                 Text(

@@ -185,7 +185,13 @@ class PeopleHubAndBadgesTest {
 
     @Test
     fun compactFriendsRowUsesOverflowSheetAndContactsHasImButton() {
-        val peopleSrc = File(uiDir(), "ui/PeopleScreens.kt").readText()
+        val peopleSrc = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { File(uiDir(), "ui/$it").readText() }
         val moreSrc = File(uiDir(), "ui/ContactsScreen.kt").readText()
         assertTrue("ThemedBottomSheet" in peopleSrc)
         assertTrue("testTagForPersonId(\"friend_more\"" in peopleSrc)

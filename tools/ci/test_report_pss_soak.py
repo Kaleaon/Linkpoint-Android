@@ -1268,6 +1268,25 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertFalse(os.path.exists(vp_out))
             self.assertIn("512x512", vp_stdout.getvalue())
 
+            # 5. Missing soakClassification and missing usedSoftwareGlFallback both fail.
+            missing_dir = os.path.join(tmp, "missing_flags")
+            missing_report = dict(hw_report)
+            missing_report.pop("soakClassification", None)
+            missing_report.pop("usedSoftwareGlFallback", None)
+            _write_json(os.path.join(missing_dir, "multi-teleport-pss-soak-report-filament.json"), missing_report)
+            missing_out = os.path.join(tmp, "missing_baseline.json")
+            missing_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", missing_stdout):
+                rc_missing = report_pss_soak.main([
+                    "--results-dir", missing_dir,
+                    "--require-hardware-soak",
+                    "--write-baseline", missing_out,
+                ])
+            self.assertEqual(rc_missing, 1)
+            self.assertFalse(os.path.exists(missing_out))
+            self.assertIn("soakClassification", missing_stdout.getvalue())
+            self.assertIn("usedSoftwareGlFallback", missing_stdout.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

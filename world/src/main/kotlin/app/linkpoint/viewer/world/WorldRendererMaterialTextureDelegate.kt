@@ -4,14 +4,10 @@ import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.*
-import app.linkpoint.viewer.world.WorldRenderer.AvatarSilhouetteOverlay
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SILHOUETTE_FALLBACK
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_PBR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.HIGHLIGHT_TRANSPARENT_APPEARANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
-import app.linkpoint.viewer.world.WorldRenderer.Drawn
-import app.linkpoint.viewer.world.WorldRenderer.FilamentSpecularBinding
-import app.linkpoint.viewer.world.WorldRenderer.FilamentTransmissionThicknessBinding
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.AvatarRevealSnapshot
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue

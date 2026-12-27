@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
@@ -298,11 +300,15 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             composeRule.waitForIdle()
             assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
 
-            // Editing Shirt Tint Green (param 804) to 0.25f triggers live BoM compositing with updated tint.
+            // Editing Shirt tint via the unified Color Tint picker (#FF40FF: G ~ 0.25) triggers live BoM compositing.
             val _ = composeRule.onNodeWithTag("appearance_editor_list")
-                .performScrollToNode(hasTestTag("appearance_slider_804"))
-            val _ = composeRule.onNodeWithTag("appearance_slider_804")
-                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.25f)) }
+                .performScrollToNode(hasTestTag("appearance_tint_pick_button"))
+            val _ = composeRule.onNodeWithTag("appearance_tint_pick_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
+            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("#FF40FF")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_tint_picker_confirm").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
             }

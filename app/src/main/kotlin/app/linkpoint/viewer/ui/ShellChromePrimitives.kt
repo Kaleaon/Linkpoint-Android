@@ -117,6 +117,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -206,7 +208,7 @@ internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 
 private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
-private val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
+internal val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
 
 /**
  * Measured chrome insets for floating overlay shells (such as [LiquidGlassShell] and the floating
@@ -3708,7 +3710,16 @@ internal fun ShellTitleHeading(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     textAlign: TextAlign? = null,
+    semanticText: String? = null,
 ) {
+    val headingModifier = if (semanticText != null) {
+        modifier.clearAndSetSemantics {
+            heading()
+            this.text = AnnotatedString(semanticText)
+        }
+    } else {
+        modifier.semantics { heading() }
+    }
     Text(
         text = text,
         style = style,
@@ -3718,7 +3729,7 @@ internal fun ShellTitleHeading(
         maxLines = maxLines,
         overflow = overflow,
         textAlign = textAlign,
-        modifier = modifier.semantics { heading() },
+        modifier = headingModifier,
     )
 }
 
