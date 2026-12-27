@@ -58,6 +58,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.ui.components.LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP
+import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
+import app.linkpoint.viewer.ui.components.LcarsDecorativeTextLayoutKey
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.resolveLcarsWorldBadgeReservedWidth
 import kotlinx.coroutines.runBlocking
@@ -628,14 +630,10 @@ class LcarsWorldFrameAndPillsRobolectricTest {
                 badgeBounds.width >= 68.dp,
             )
 
-            val badgeTextNode = composeRule.onNodeWithText("LCARS-47", useUnmergedTree = true).fetchSemanticsNode()
-            val textLayouts = mutableListOf<TextLayoutResult>()
-            val getTextLayoutAction = badgeTextNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
-            assertTrue(
-                "LCARS-47 badge text must expose GetTextLayoutResult",
-                getTextLayoutAction?.invoke(textLayouts) == true && textLayouts.isNotEmpty(),
-            )
-            val badgeTextLayout = textLayouts.first()
+            val badgeNode = composeRule.onNodeWithTag("shell_lcars_rail_badge").fetchSemanticsNode()
+            val badgeTextLayout = requireNotNull(badgeNode.config.getOrNull(LcarsDecorativeTextLayoutKey)) {
+                "LCARS-47 badge must expose non-spoken LcarsDecorativeTextLayoutKey"
+            }
             assertEquals("LCARS-47 badge text must stay single-line", 1, badgeTextLayout.lineCount)
             assertFalse(
                 "LCARS-47 badge text must not ellipsize or overflow in 76dp stacked rail header " +
@@ -937,7 +935,10 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             assertTrue("Chat sub-view $subId width (${subBounds.width}) must be >= 48.dp", subBounds.width >= 48.dp)
             assertTrue("Chat sub-view $subId height (${subBounds.height}) must be >= 48.dp", subBounds.height >= 48.dp)
         }
-        val _ = composeRule.onNodeWithText("01", useUnmergedTree = true).assertExists()
+        val subCodeNode = composeRule
+            .onNodeWithTag("lcars_subview_chat_local_code", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertEquals("01", subCodeNode.config.getOrNull(LcarsDecorativeLabelKey))
     }
 
     @Test
@@ -984,9 +985,9 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             assertTrue("840x800 Chat sub-view $subId height (${subBounds.height}) must be >= 48.dp", subBounds.height >= 48.dp)
         }
         // Slim 76.dp rails omit inline sub-view numeric code suffixes ("01", "02", "03") to prevent crowding.
-        composeRule.onNodeWithText("01", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithText("02", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithText("03", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("lcars_subview_chat_local_code", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("lcars_subview_chat_im_code", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("lcars_subview_chat_group_code", useUnmergedTree = true).assertDoesNotExist()
 
         // Switching to WORLD (no inline sub-views) keeps all 12 rail tabs >= 48.dp touch targets.
         composeRule.runOnUiThread { selected = NavDestination.WORLD }
