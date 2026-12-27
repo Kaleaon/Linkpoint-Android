@@ -34,12 +34,14 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
             -> IM_AND_GROUPS
 
             UiSoundEffect.OFFER_RECEIVED,
-            UiSoundEffect.PAYMENT,
+            UiSoundEffect.MONEY_INCREASE,
+            UiSoundEffect.MONEY_DECREASE,
             UiSoundEffect.INVENTORY_UNPACKED,
             -> INVENTORY_AND_COMMERCE
 
             UiSoundEffect.TELEPORT,
             UiSoundEffect.FRIEND_ONLINE,
+            UiSoundEffect.FRIEND_OFFLINE,
             -> WORLD_EVENTS
 
             UiSoundEffect.ALERT -> ALERT
@@ -161,11 +163,7 @@ class UiSoundPolicy(
         senderId: UUID?,
         mutedIds: Set<UUID>,
     ): Boolean {
-        val effectiveVolume = if (effect == UiSoundEffect.KEYWORD_ALERT) {
-            settings.effectiveUiVolume
-        } else {
-            settings.effectiveCategoryVolume(effect.category)
-        }
+        val effectiveVolume = settings.effectiveEffectVolume(effect)
         if (effectiveVolume <= MIN_AUDIBLE_VOLUME) {
             return false
         }

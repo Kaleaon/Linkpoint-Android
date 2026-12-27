@@ -173,8 +173,12 @@
     <string name="debug_settings_error_invalid_translation_lang">サポートされている翻訳言語コードを入力するか、空欄にしてください。</string>
     <string name="debug_settings_error_non_finite_float">NaN および Infinity の値は使用できません。</string>
     <string name="debug_settings_error_type_mismatch">値がこの設定の型と一致しません。</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d キー</string>
-    <string name="debug_settings_key_count">%1$d キー</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="other">%1$d / %2$d キー</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="other">%1$d キー</item>
+    </plurals>
     <string name="debug_settings_modified_badge">変更済み</string>
     <string name="debug_settings_open_btn">デバッグ設定</string>
     <string name="debug_settings_open_cd">検索可能なデバッグ設定インスペクターを開く</string>
@@ -676,6 +680,7 @@
     <string name="settings_auto_replace_new_list">新規リスト</string>
     <string name="settings_auto_replace_new_list_dialog_title">新しい置換リスト</string>
     <string name="settings_auto_replace_no_entries">項目がありません。「項目を追加」をタップして置換ルールを作成してください。</string>
+    <string name="settings_auto_replace_no_entries_title">置換エントリがありません</string>
     <string name="settings_auto_replace_no_lists">置換リストがありません。「新規リスト」または「リストを読み込む」から追加してください。</string>
     <string name="settings_auto_replace_replacement_empty_error">置換後のテキストを入力してください。</string>
     <string name="settings_auto_replace_replacement_label">置換後</string>
@@ -2088,7 +2093,9 @@
     <string name="settings_nav_layout_hide_cd">%1$sを非表示</string>
     <string name="settings_nav_layout_move_down_cd">%1$sを下に移動</string>
     <string name="settings_nav_layout_move_up_cd">%1$sを上に移動</string>
-    <string name="settings_nav_layout_panel_subtitle">%2$d件中%1$d件表示 · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="other">%2$d件中%1$d件表示 · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">ナビゲーションレイアウト</string>
     <string name="settings_nav_layout_preset_builder">ビルダー</string>
     <string name="settings_nav_layout_preset_custom">カスタム</string>
@@ -2183,6 +2190,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">組み込み型の衝突ボリュームをローカルに更新し、VisualParamsをグリッドに同期</string>
     <string name="settings_outfits_appearance_loading_wearable">ウェアラブルなローディング…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">在庫がまだ積み込まれるテクスチャはありません。 テクスチャフォルダを開き、下にあるテクスチャUUIDを貼り付けます。</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">テクスチャが読み込まれていません</string>
     <string name="settings_outfits_appearance_no_modify_hint">変更不可アイテム — 「コピーとして保存」を使用してください</string>
     <string name="settings_outfits_appearance_outfits">アウトフィット</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">腹部の揺れ</string>
@@ -2238,6 +2246,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">体形を保存できませんでした。</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">明確な検索</string>
     <string name="settings_outfits_appearance_shape_search_empty">形状のスライダは「%1$s」と一致しません。</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">一致するスライダーがありません</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="other">%1$d 形状のスライダを検索…</item>
     </plurals>
@@ -2463,6 +2472,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">置換テクスチャを選択</string>
     <string name="settings_parcel_admin_media_width">幅 (px)</string>
     <string name="settings_parcel_admin_no_object_owners">この区画にはまだオブジェクトが報告されていません。</string>
+    <string name="settings_parcel_admin_no_object_owners_title">区画にオブジェクトがありません</string>
     <string name="settings_parcel_admin_not_authorized">この小包を編集する許可はありません。</string>
     <string name="settings_parcel_admin_object_owners_title">オブジェクト所有者</string>
     <string name="settings_parcel_admin_objects_section_title">区画オブジェクトと自動返却</string>
@@ -2976,6 +2986,9 @@
     <string name="sound_notif_vip_dnd_status_off">サイレントモードのオーバーライド: オフ — Androidのチャンネル設定で有効にしてください</string>
     <string name="sound_notif_vip_dnd_status_on">サイレントモードのオーバーライド: 有効</string>
     <string name="sound_notif_vip_dnd_status_unknown">サイレントモードのオーバーライド: —</string>
+    <string name="sound_tab_alerts">アラート</string>
+    <string name="sound_tab_mixer">ミキサー</string>
+    <string name="sound_tab_ui_sounds">UIサウンド</string>
     <string name="sound_ui_categories_section">サウンドカテゴリ</string>
     <string name="sound_ui_category_camera_summary">2Dおよび360°スナップショットのシャッター音</string>
     <string name="sound_ui_category_camera_title">カメラとUI</string>
@@ -2990,9 +3003,39 @@
     <string name="sound_ui_chimes_summary">チャット、IM、提供、支払い、テレポート、スナップショット用のローカルチャイムです。</string>
     <string name="sound_ui_chimes_title">ビューアUI・アラートチャイム</string>
     <string name="sound_ui_chimes_volume_label">ビューアUIおよびアラートチャイムの音量</string>
+    <string name="sound_ui_copy_uuid_cd">サウンドUUIDをコピー</string>
+    <string name="sound_ui_event_alert">ワールドアラート</string>
+    <string name="sound_ui_event_chat_message">チャットメッセージ</string>
+    <string name="sound_ui_event_friend_offline">フレンドがオフライン</string>
+    <string name="sound_ui_event_friend_online">フレンドがオンライン</string>
+    <string name="sound_ui_event_group_notice">グループ通知</string>
+    <string name="sound_ui_event_im_received">IM受信</string>
+    <string name="sound_ui_event_inventory_unpacked">インベントリ展開</string>
+    <string name="sound_ui_event_keyword_alert">キーワードアラート</string>
+    <string name="sound_ui_event_money_decrease">支払い</string>
+    <string name="sound_ui_event_money_increase">入金</string>
+    <string name="sound_ui_event_offer_received">持ち物の受け渡し</string>
+    <string name="sound_ui_event_preview_cd">%1$sをプレビュー</string>
+    <string name="sound_ui_event_snapshot_shutter">スナップショットシャッター</string>
+    <string name="sound_ui_event_teleport">テレポート</string>
+    <string name="sound_ui_filter_clear">絞り込みをクリア</string>
+    <string name="sound_ui_filter_empty">条件に一致するUIサウンドがありません。</string>
+    <string name="sound_ui_filter_placeholder">UIサウンドを絞り込み</string>
+    <string name="sound_ui_money_threshold_decrease">L$支払い音のしきい値を下げる</string>
+    <string name="sound_ui_money_threshold_increase">L$支払い音のしきい値を上げる</string>
+    <string name="sound_ui_money_threshold_summary">この金額未満の支払い音をミュートします</string>
+    <string name="sound_ui_money_threshold_title">L$支払い音のしきい値</string>
     <string name="sound_ui_panel_subtitle_off">オフ</string>
     <string name="sound_ui_panel_subtitle_on">オン (%1$d%%)</string>
     <string name="sound_ui_panel_title">ローカルUI・フィードバック音</string>
+    <string name="sound_ui_pick_from_inventory">インベントリから選択</string>
+    <string name="sound_ui_picker_empty">インベントリにサウンドが見つかりません。</string>
+    <string name="sound_ui_picker_preview_cd">%1$sをプレビュー</string>
+    <string name="sound_ui_picker_search_placeholder">インベントリのサウンドを検索</string>
+    <string name="sound_ui_picker_select">選択</string>
+    <string name="sound_ui_picker_stop_preview_cd">サウンドプレビューを停止</string>
+    <string name="sound_ui_picker_title">インベントリからサウンドを選択</string>
+    <string name="sound_ui_preview_button">プレビュー</string>
     <string name="sound_ui_preview_chat">ローカルチャット</string>
     <string name="sound_ui_preview_im">IMチャイム</string>
     <string name="sound_ui_preview_offer">提供</string>
@@ -3000,6 +3043,17 @@
     <string name="sound_ui_preview_section">サウンドの試聴</string>
     <string name="sound_ui_preview_shutter">シャッター</string>
     <string name="sound_ui_preview_teleport">テレポート</string>
+    <string name="sound_ui_reset_button">リセット</string>
+    <string name="sound_ui_source_android_tone">Android通知音</string>
+    <string name="sound_ui_source_custom">カスタムSLサウンド</string>
+    <string name="sound_ui_source_custom_named">カスタムSLサウンド · %1$s</string>
+    <string name="sound_ui_source_default_chime">既定のチャイム</string>
+    <string name="sound_ui_source_muted">ミュート中</string>
+    <string name="sound_ui_source_parent_muted">カテゴリによりミュート中</string>
+    <string name="sound_ui_uuid_error_malformed">有効な36文字のUUIDを入力してください</string>
+    <string name="sound_ui_uuid_error_sentinel">空またはプレースホルダーUUIDはUIサウンドに使用できません</string>
+    <string name="sound_ui_uuid_field_label">サウンドアセットUUID</string>
+    <string name="sound_ui_uuid_field_placeholder">Second LifeサウンドUUIDを貼り付け</string>
     <string name="theme_studio_action_export_json">JSON 出力</string>
     <string name="theme_studio_action_import">インポート</string>
     <string name="theme_studio_action_reset">リセット</string>

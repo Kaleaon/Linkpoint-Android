@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -284,12 +285,7 @@ class WorldMapSimInfoAndLandmarksUiTest {
 
     @Test
     fun mapRefreshBlocksButtonEnforces48DpTouchTargetWithCompactIcon() {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt"),
-        )
-        val mapScreenFile = candidates.first { it.exists() }
-        val source = mapScreenFile.readText()
+        val source = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "WorldMapCanvasPanel")
         val hudSection = source
             .substringAfter(""".testTag("map_grid_hud")""")
             .substringBefore(""".testTag("map_zoom_in")""")

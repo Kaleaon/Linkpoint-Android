@@ -577,11 +577,35 @@ internal fun NotificationsSettingsPanel(
         }
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    val activity = LocalActivity.current
+
+    fun openAppNotificationSettings() {
+        val _ = runCatching {
+            val intent = buildAppNotificationSettingsIntent(ctx.packageName)
+            if (ctx !is Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        }
+    }
+
     val requestNotificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         host.onNotificationPermissionResult(granted)
         postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
+        val shouldShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            (activity ?: ctx.findActivity())?.shouldShowRequestPermissionRationale(
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == true
+        if (shouldOpenNotificationSettingsAfterDenial(
+                sdkInt = Build.VERSION.SDK_INT,
+                granted = granted,
+                shouldShowRationale = shouldShowRationale,
+            )
+        ) {
+            openAppNotificationSettings()
+        }
     }
 
     val extraChannelStates = listOf(
@@ -649,23 +673,9 @@ internal fun NotificationsSettingsPanel(
         )
     }
 
-    fun openAppNotificationSettings() {
-        val _ = runCatching {
-            val intent = buildAppNotificationSettingsIntent(ctx.packageName)
-            if (ctx !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            ctx.startActivity(intent)
-        }
-    }
-
-    val activity = LocalActivity.current
     val canRequestRuntimePermission = shouldRequestRuntimeNotificationPermission(
         sdkInt = Build.VERSION.SDK_INT,
         postNotificationsGranted = postNotificationsGranted,
-        alreadyRequested = host.hasRequestedNotificationPermission(),
-        shouldShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true,
     )
     ThemedToolPanel(
         title = stringResource(R.string.settings_notifications_panel_title),
@@ -1564,11 +1574,13 @@ internal fun evaluateOsNotificationsEnabled(
 internal fun shouldRequestRuntimeNotificationPermission(
     sdkInt: Int,
     postNotificationsGranted: Boolean,
-    alreadyRequested: Boolean,
+): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !postNotificationsGranted
+
+internal fun shouldOpenNotificationSettingsAfterDenial(
+    sdkInt: Int,
+    granted: Boolean,
     shouldShowRationale: Boolean,
-): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU &&
-    !postNotificationsGranted &&
-    (!alreadyRequested || shouldShowRationale)
+): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !granted && !shouldShowRationale
 
 internal fun buildAppNotificationSettingsIntent(packageName: String): Intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
     putExtra(Settings.EXTRA_APP_PACKAGE, packageName)

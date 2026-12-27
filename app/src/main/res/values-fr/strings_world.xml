@@ -563,6 +563,7 @@
     <string name="land_watchdog_dismiss_cd">Ignorer l\'avertissement de quota de terrain</string>
     <string name="land_watchdog_edit_lease_title">Modifier le contrat de location</string>
     <string name="land_watchdog_empty_state">Aucune location suivie pour le moment. Payez une boîte de location, recevez un MI d\'expiration ou appuyez sur Ajouter un bail.</string>
+    <string name="land_watchdog_empty_title">Aucun bail suivi</string>
     <string name="land_watchdog_error_expiry_format">Utilisez YYYY-MM-DD HH:MM pour la date d\'expiration.</string>
     <string name="land_watchdog_error_name_required">Saisissez le nom d\'une boîte de location ou d\'une parcelle.</string>
     <string name="land_watchdog_field_box_name">Nom de la boîte de location</string>
@@ -1031,7 +1032,11 @@
     <string name="texture_console_state_stream">FLUX</string>
     <string name="texture_console_subtitle_format">%1$s résidentes · %2$s en file</string>
     <string name="texture_console_title">Console de textures</string>
-    <string name="texture_console_truncated_notice">Affichage des %1$d premières textures sur %2$d</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Affichage de la première texture sur %2$d (%1$d)</item>
+        <item quantity="many">Affichage des %1$d premières textures sur %2$d</item>
+        <item quantity="other">Affichage des %1$d premières textures sur %2$d</item>
+    </plurals>
     <string name="texture_console_vram_summary">Mémoire vidéo %1$s / %2$s Mo (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="one">Accepté de %1$s (%2$d élément) ; livraison non confirmée — vérifiez votre inventaire.</item>
@@ -1926,7 +1931,11 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archive de projet studio .pfs invalide ou illisible.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON invalide dans le plan de studio .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Une entrée de texture locale ne possède pas d\'UUID localTextureId valide.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Le plan studio contient %1$d prims, ce qui dépasse la limite maximale autorisée de %2$d prims.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">Le plan studio contient %1$d prim, ce qui dépasse la limite maximale autorisée de %2$d prims.</item>
+        <item quantity="many">Le plan studio contient %1$d prims, ce qui dépasse la limite maximale autorisée de %2$d prims.</item>
+        <item quantity="other">Le plan studio contient %1$d prims, ce qui dépasse la limite maximale autorisée de %2$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">L\'index du prim racine %1$d est hors plage pour %2$d prim.</item>
         <item quantity="many">L\'index du prim racine %1$d est hors plage pour %2$d prims.</item>
@@ -2067,7 +2076,11 @@
         <item quantity="other">%1$d prims modifiables</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Autorisations</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Mise à jour de %1$d sur %2$d éléments correspondants · %3$d ignorés</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Mise à jour de %1$d sur %2$d élément correspondant · %3$d ignorés</item>
+        <item quantity="many">Mise à jour de %1$d sur %2$d éléments correspondants · %3$d ignorés</item>
+        <item quantity="other">Mise à jour de %1$d sur %2$d éléments correspondants · %3$d ignorés</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Portée</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Tout l\'ensemble lié</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Prim sélectionné</string>
@@ -3199,6 +3212,10 @@
     <string name="world_gestures_deactivate_cd">Désactiver %1$s</string>
     <string name="world_gestures_disabled_banner">Les gestes sont en sourdine. Les déclencheurs de chat et la lecture sont en pause tandis que vos gestes actifs restent enregistrés.</string>
     <string name="world_gestures_done_selecting">Terminer</string>
+    <string name="world_gestures_empty_active_title">Aucun geste actif</string>
+    <string name="world_gestures_empty_inventory_search_title">Aucun résultat dans l\'inventaire</string>
+    <string name="world_gestures_empty_inventory_title">Aucun geste dans l\'inventaire</string>
+    <string name="world_gestures_empty_search_title">Aucun geste correspondant</string>
     <string name="world_gestures_enable_action">Activer les gestes</string>
     <string name="world_gestures_enabled_label">Gestes activés</string>
     <string name="world_gestures_fallback_name">Geste %1$s</string>
@@ -3471,6 +3488,7 @@
     <string name="world_inspect_attachments_creator_profile">Profil du créateur</string>
     <string name="world_inspect_attachments_derender_cd">Masquer %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Masquer temporairement</string>
+    <string name="world_inspect_attachments_empty_title">Aucun accessoire porté</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d objet attaché</item>
         <item quantity="many">%1$s · %2$s ARC · %3$d objets attachés</item>
@@ -3481,6 +3499,7 @@
     <string name="world_inspect_attachments_mesh_badge">Maillage</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triangles</string>
     <string name="world_inspect_attachments_no_matches">Aucun objet attaché correspondant.</string>
+    <string name="world_inspect_attachments_no_matches_title">Aucun accessoire correspondant</string>
     <string name="world_inspect_attachments_owner_profile">Profil du propriétaire</string>
     <string name="world_inspect_attachments_search_placeholder">Rechercher des objets ou créateurs</string>
     <string name="world_inspect_attachments_sort_attach_point">Point d\'attache</string>
@@ -3943,7 +3962,10 @@
     <string name="world_map_landmark_saved_pinned">Repère enregistré et épinglé aux Favoris</string>
     <string name="world_map_landmarks_all">Tous</string>
     <string name="world_map_landmarks_empty">Aucun repère chargé pour l\'instant. Ajoutez votre position actuelle aux favoris ou ouvrez Repères dans l\'inventaire.</string>
+    <string name="world_map_landmarks_empty_favorites">Aucun repère favori pour l\'instant.</string>
     <string name="world_map_landmarks_empty_filtered">Aucun repère ne correspond à \"%1$s\".</string>
+    <string name="world_map_landmarks_empty_filtered_title">Aucun repère correspondant</string>
+    <string name="world_map_landmarks_empty_title">Aucun repère pour l\'instant</string>
     <string name="world_map_landmarks_favorites">Favoris</string>
     <string name="world_map_landmarks_filter">Filtrer les repères…</string>
     <string name="world_map_landmarks_locate">Localiser</string>
