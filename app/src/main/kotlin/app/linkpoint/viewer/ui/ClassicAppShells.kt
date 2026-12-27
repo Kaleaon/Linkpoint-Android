@@ -568,10 +568,7 @@ internal fun Win95ClassicShell(
                             .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
-                            .retroBevelChrome(
-                                look = state.look,
-                                polarity = resolveRetroBevelPolarity(selectedOrChecked = active),
-                            )
+                            .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = active))
                             .shellTabSelectable(
                                 selected = active,
                                 shape = navShape,
@@ -634,11 +631,7 @@ internal fun Win95ClassicShell(
                                         .padding(end = LocalLinkpointDensity.current.compactSpacing)
                                         .size(18.dp)
                                         .background(cs.surface)
-                                        .retroBevelChrome(
-                                            look = state.look,
-                                            polarity = RetroBevelPolarity.RAISED,
-                                            doubleBevel = false,
-                                        )
+                                        .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED, doubleBevel = false)
                                         .testTag("shell_win95_titlebar_icon"),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -696,11 +689,7 @@ internal fun Win95ClassicShell(
                                     modifier = Modifier
                                         .size(18.dp)
                                         .background(cs.surface)
-                                        .retroBevelChrome(
-                                            look = state.look,
-                                            polarity = RetroBevelPolarity.RAISED,
-                                            doubleBevel = false,
-                                        )
+                                        .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED, doubleBevel = false)
                                         .testTag("shell_win95_titlebar_icon"),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -781,10 +770,7 @@ internal fun Win95ClassicShell(
                             border = null,
                             tonalElevation = chromeElevation,
                             shadowElevation = chromeElevation,
-                            containerModifier = Modifier.retroBevelChrome(
-                                look = state.look,
-                                polarity = RetroBevelPolarity.RAISED,
-                            ),
+                            containerModifier = Modifier.retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED),
                             modifier = Modifier.testTag("shell_win95_taskbar"),
                         ) {
                             val taskbarItems =
@@ -821,10 +807,7 @@ internal fun Win95ClassicShell(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(cs.surface)
-                                            .retroBevelChrome(
-                                                look = state.look,
-                                                polarity = resolveRetroBevelPolarity(selectedOrChecked = startSelected),
-                                            )
+                                            .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = startSelected))
                                             .semantics { selected = startSelected }
                                             .shellTabFocusRing(startInteractionSource, navShape)
                                             .audioClickable(
@@ -865,10 +848,7 @@ internal fun Win95ClassicShell(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(navShape)
                                     .background(if (active) cs.surfaceContainerHigh else cs.surface)
-                                    .retroBevelChrome(
-                                        look = state.look,
-                                        polarity = resolveRetroBevelPolarity(selectedOrChecked = active),
-                                    )
+                                    .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = active))
                                     .shellTabSelectable(
                                         selected = active,
                                         shape = navShape,
@@ -1115,10 +1095,7 @@ private fun Win95MenuBarStrip(
                     containerColor = if (expanded) cs.surfaceContainerHigh else cs.surface,
                     contentColor = cs.onSurface,
                     contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
-                    frameModifier = Modifier.retroBevelChrome(
-                        look = state.look,
-                        polarity = resolveRetroBevelPolarity(selectedOrChecked = expanded),
-                    ),
+                    frameModifier = Modifier.retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = expanded)),
                     interactionSource = interactionSource,
                     labelStyle = MaterialTheme.typography.labelSmall,
                     modifier = Modifier
