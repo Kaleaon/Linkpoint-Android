@@ -176,7 +176,7 @@ class RenderBackendCapabilitiesTest {
         assertTrue("PhototoolsDrawer must render capability chip", phototools.contains("phototools_backend_capability_chip"))
         assertTrue("PhototoolsDrawer must gate offscreen grading/DoF on offscreenPostEnabled", phototools.contains("enabled = offscreenPostEnabled"))
         assertTrue("PhototoolsDrawer must share host.phototoolsSkyState", phototools.contains("host.phototoolsSkyState"))
-        assertTrue("PhototoolsDrawer must write via host.setPhototoolsSkyPreset", phototools.contains("host.setPhototoolsSkyPreset("))
+        assertTrue("PhototoolsDrawer must write via host.auroraWeather.setPhototoolsSkyPreset", phototools.contains("host.auroraWeather.setPhototoolsSkyPreset("))
 
         val worldScreen = resolveAppSource("ui/WorldScreen.kt")
         assertTrue("WorldScreen must pass selectedFormat to PhototoolsDrawer", worldScreen.contains("selectedFormat = selectedSnapshotFormat"))

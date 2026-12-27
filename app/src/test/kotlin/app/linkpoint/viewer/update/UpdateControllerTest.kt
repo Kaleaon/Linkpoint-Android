@@ -9,6 +9,9 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.updateDeferredInstall
+import app.linkpoint.viewer.data.updateLastCheckMs
+import app.linkpoint.viewer.data.updateSkippedTag
 import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

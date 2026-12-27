@@ -397,7 +397,7 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_inventory_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         itemsIndexed(
@@ -466,7 +466,7 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_inventory_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         items(activeFolder.subfolders, key = { "folder_${it.id}" }) { folder ->

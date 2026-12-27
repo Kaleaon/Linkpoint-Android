@@ -44,6 +44,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.clearRecentPeople
+import app.linkpoint.viewer.data.loadRecentPeople
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.saveRecentPeople
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred

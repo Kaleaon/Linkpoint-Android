@@ -7,6 +7,7 @@ import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.addCustomGrid
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

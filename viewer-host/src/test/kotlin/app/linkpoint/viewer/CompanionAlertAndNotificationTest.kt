@@ -1921,4 +1921,118 @@ class CompanionAlertAndNotificationTest {
         manager.clearCompanionNotifications(scopeAria)
         assertTrue(poster.postedConversations.isEmpty())
     }
+
+    @Test
+    fun primaryIncomingGroupNoticeSuppressesServerMutedAndLocallyMutedGroups() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val serverMutedGroupId = UUID.randomUUID()
+        val locallyMutedGroupId = UUID.randomUUID()
+        val unmutedGroupId = UUID.randomUUID()
+        var nowMs = 1_700_000_200_000L
+        var mutedIds = setOf(serverMutedGroupId)
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            mutedIdsProvider = { mutedIds },
+            isGroupMuted = { it == locallyMutedGroupId },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        // Server-muted group notice must be suppressed.
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = serverMutedGroupId,
+                groupName = "Server Muted Guild",
+                senderName = "Officer.A",
+                subject = "Ignored notice",
+                body = "Should not alert",
+                timestampMs = nowMs,
+            ),
+        )
+        assertTrue(poster.postedConversations.isEmpty())
+        assertTrue(poster.postEvents.isEmpty())
+
+        // Locally muted group notice must remain suppressed.
+        nowMs += 1_000L
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = locallyMutedGroupId,
+                groupName = "Locally Muted Guild",
+                senderName = "Officer.B",
+                subject = "Locally silenced",
+                body = "Should not alert",
+                timestampMs = nowMs,
+            ),
+        )
+        assertTrue(poster.postedConversations.isEmpty())
+        assertTrue(poster.postEvents.isEmpty())
+
+        // Unmuted group notice must be posted.
+        nowMs += 1_000L
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = unmutedGroupId,
+                groupName = "Active Guild",
+                senderName = "Officer.C",
+                subject = "Event starting",
+                body = "Join now",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(1, poster.postedConversations.size)
+        assertEquals(1, poster.postEvents.size)
+        val posted = poster.postedConversations.values.single()
+        assertEquals("Active Guild", posted.title)
+        assertEquals(NotificationDestination.GROUP_CHAT, posted.deepLink.destination)
+        assertEquals(unmutedGroupId, posted.deepLink.targetId)
+
+        // Runtime updates to mutedIdsProvider take effect immediately without restarting.
+        mutedIds = setOf(serverMutedGroupId, unmutedGroupId)
+        nowMs += 1_000L
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = unmutedGroupId,
+                groupName = "Active Guild",
+                senderName = "Officer.C",
+                subject = "Muted at runtime",
+                body = "Should now be suppressed",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(1, poster.postEvents.size)
+
+        // Unmuting the previously server-muted group allows subsequent notices through.
+        mutedIds = emptySet()
+        nowMs += 1_000L
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = serverMutedGroupId,
+                groupName = "Server Muted Guild",
+                senderName = "Officer.A",
+                subject = "Unmuted notice",
+                body = "Should now alert",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(2, poster.postedConversations.size)
+        assertEquals(2, poster.postEvents.size)
+        assertTrue(poster.postedConversations.values.any { it.deepLink.targetId == serverMutedGroupId })
+    }
 }

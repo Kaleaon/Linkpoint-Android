@@ -737,8 +737,9 @@ object Geometry {
         bitangentScratch: FloatArray? = null,
         vertexLayout: FilamentVertexLayout? = null,
         optimizeCache: Boolean = true,
+        remapVertexFetch: Boolean = true,
     ): PackedFilamentMeshFace {
-        val effectiveFace = if (optimizeCache) VertexCacheOptimizer.optimizeFace(f, remapVertexFetch = true) else f
+        val effectiveFace = if (optimizeCache) VertexCacheOptimizer.optimizeFace(f, remapVertexFetch = remapVertexFetch) else f
         val n = effectiveFace.vertexCount
         val resolvedLayout = vertexLayout ?: selectVertexLayout(effectiveFace)
         val (data, c, h) = packVertices(effectiveFace, resolvedLayout, tangentScratch, bitangentScratch)
@@ -1136,11 +1137,12 @@ object Geometry {
         maxBoneIndex: Int,
         stagingPool: NativeBufferPool,
         optimizeCache: Boolean = false,
+        remapVertexFetch: Boolean = true,
         retainWireframeIndices: Boolean = false,
     ): List<GpuFace> {
         if (faces.isEmpty()) return emptyList()
         val effectiveFaces = if (optimizeCache) {
-            faces.map { VertexCacheOptimizer.optimizeFace(it, remapVertexFetch = true) }
+            faces.map { VertexCacheOptimizer.optimizeFace(it, remapVertexFetch = remapVertexFetch) }
         } else {
             faces
         }
@@ -1295,6 +1297,7 @@ object Geometry {
         maxBoneIndex: Int,
         stagingPool: NativeBufferPool = defaultScratchPool,
         optimizeCache: Boolean = true,
+        remapVertexFetch: Boolean = true,
         retainWireframeIndices: Boolean = false,
     ): List<GpuFace> = uploadConsolidated(
         engine = engine,
@@ -1303,6 +1306,7 @@ object Geometry {
         maxBoneIndex = maxBoneIndex,
         stagingPool = stagingPool,
         optimizeCache = optimizeCache,
+        remapVertexFetch = remapVertexFetch,
         retainWireframeIndices = retainWireframeIndices,
     )
 

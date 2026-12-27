@@ -91,7 +91,7 @@ internal fun applyPipBoyInventorySettingsLocally(
 ) {
     uiScope.launch {
         try {
-            val applied = host.applyInventorySettingsLocally(item)
+            val applied = host.auroraWeather.applyInventorySettingsLocally(item)
             onNotice(
                 if (applied != null) {
                     ctx.getString(R.string.social_info_notice_applied_settings_local, item.name)

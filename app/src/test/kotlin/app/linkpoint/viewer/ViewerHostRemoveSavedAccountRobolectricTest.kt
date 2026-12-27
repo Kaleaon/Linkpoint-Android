@@ -23,6 +23,14 @@ import app.linkpoint.viewer.data.HopItinerarySnapshot
 import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.loadMediaFilterRules
+import app.linkpoint.viewer.data.loadProtectedFolderIds
+import app.linkpoint.viewer.data.loadVipFriendIds
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.saveMediaFilterRules
+import app.linkpoint.viewer.data.saveProtectedFolderIds
+import app.linkpoint.viewer.data.saveVipFriendIds
+import app.linkpoint.viewer.data.upsertSavedAccount
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals

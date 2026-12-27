@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.VideoRecordingPolicy
+import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.LinkpointApp
@@ -77,6 +78,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerHostSettingsBackupController
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.layoutPackOverrides
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -90,6 +92,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
@@ -690,10 +693,12 @@ class DesktopFloatersHostTest {
         }
 
         // LCARS displays elbow badges ("LCARS" on active radar, "SYS" on inactive friends) and 24dp pill buttons.
-        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertIsDisplayed()
-        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertTextEquals("LCARS")
-        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertIsDisplayed()
-        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertTextEquals("SYS")
+        val radarBadgeNode = composeRule.onNodeWithTag("floater_elbow_badge_radar").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("LCARS", radarBadgeNode.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(radarBadgeNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        val friendsBadgeNode = composeRule.onNodeWithTag("floater_elbow_badge_friends").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("SYS", friendsBadgeNode.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(friendsBadgeNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         val lcarsBtnBounds = composeRule
             .onNodeWithTag("floater_close_chrome_radar", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
@@ -703,8 +708,14 @@ class DesktopFloatersHostTest {
         // Clicking friends swaps elbow badge active/inactive labels.
         composeRule.onNodeWithTag("floater_titlebar_friends").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertTextEquals("LCARS")
-        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertTextEquals("SYS")
+        assertEquals(
+            "LCARS",
+            composeRule.onNodeWithTag("floater_elbow_badge_friends").fetchSemanticsNode().config.getOrNull(LcarsDecorativeLabelKey),
+        )
+        assertEquals(
+            "SYS",
+            composeRule.onNodeWithTag("floater_elbow_badge_radar").fetchSemanticsNode().config.getOrNull(LcarsDecorativeLabelKey),
+        )
 
         // Switching to Win95 + retro_os live removes elbow badges and updates caption buttons to 28dp.
         composeRule.runOnIdle {
@@ -3517,6 +3528,210 @@ class DesktopFloatersHostTest {
         assertEquals(listOf(primaryFolderId), primaryAfterReload.path)
         assertEquals("primary-filter", primaryAfterReload.filterQuery)
         assertEquals(setOf(primaryItemId), primaryAfterReload.selectedIds)
+    }
+
+    @Test
+    fun mainInDesktopFloatersMode_routesChatDeepLinksAndChatTabTargetToChatFloaterAndExitsZen() {
+        host.setDesktopFloatersEnabled(true)
+        val _ = host.requestAppNavigation(tab = "WORLD")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    Main(
+                        host = host,
+                        state = ConnectionState.CONNECTED,
+                        worldViewportOverride = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+
+        // 1. imTarget exits Zen mode and opens the chat floater while staying on WORLD.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("chat")
+            val _ = host.requestAppNavigation(zenMode = true)
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.zenModeActive.value)
+
+        composeRule.runOnIdle {
+            host.imTarget.value = UUID.randomUUID() to "Alice Resident"
+        }
+        composeRule.waitForIdle()
+        assertFalse("imTarget must exit Zen mode in desktop floaters mode", host.zenModeActive.value)
+        assertTrue(host.layoutState.value.panels["chat"]?.open == true)
+        assertFalse(host.layoutState.value.panels["chat"]?.minimised == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+
+        // 2. groupTarget re-opens chat floater and exits Zen mode without leaving WORLD.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("chat")
+            val _ = host.requestAppNavigation(zenMode = true)
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.zenModeActive.value)
+
+        composeRule.runOnIdle {
+            host.groupTarget.value = UUID.randomUUID() to "Builders Group"
+        }
+        composeRule.waitForIdle()
+        assertFalse("groupTarget must exit Zen mode in desktop floaters mode", host.zenModeActive.value)
+        assertTrue(host.layoutState.value.panels["chat"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+
+        // 3. conferenceTarget re-opens chat floater and exits Zen mode without leaving WORLD.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("chat")
+            val _ = host.requestAppNavigation(zenMode = true)
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.zenModeActive.value)
+
+        composeRule.runOnIdle {
+            host.conferenceTarget.value = UUID.randomUUID() to "Ad-Hoc Conference"
+        }
+        composeRule.waitForIdle()
+        assertFalse("conferenceTarget must exit Zen mode in desktop floaters mode", host.zenModeActive.value)
+        assertTrue(host.layoutState.value.panels["chat"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+
+        // 4. chatTabTarget opens chat floater and exits Zen mode without leaving WORLD.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("chat")
+            val _ = host.requestAppNavigation(zenMode = true)
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.zenModeActive.value)
+
+        composeRule.runOnIdle {
+            host.chatTabTarget.value = 1L to 0
+        }
+        composeRule.waitForIdle()
+        assertFalse("chatTabTarget must exit Zen mode in desktop floaters mode", host.zenModeActive.value)
+        assertTrue(host.layoutState.value.panels["chat"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+    }
+
+    @Test
+    fun mainInDesktopFloatersMode_routesProfileMapInventoryPeopleAndMoreModalWithoutUnmountingHost() {
+        host.setDesktopFloatersEnabled(true)
+        val _ = host.requestAppNavigation(tab = "WORLD")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    Main(
+                        host = host,
+                        state = ConnectionState.CONNECTED,
+                        worldViewportOverride = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+
+        // 1. openProfile opens the profile floater, consumes pendingMoreNavigation, and keeps WORLD mounted.
+        composeRule.runOnIdle {
+            host.openProfile(UUID.randomUUID(), "Bob Resident")
+        }
+        composeRule.waitForIdle()
+        assertNull("openProfile must consume pendingTabNavigation", host.pendingTabNavigation.value)
+        assertNull("openProfile must consume pendingMoreNavigation", host.pendingMoreNavigation.value)
+        assertTrue(host.layoutState.value.panels["profile"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_profile").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertDoesNotExist()
+
+        // Opening Start hub (MORE with no subscreen) afterward must open the hub, not stale PROFILE.
+        composeRule.runOnIdle {
+            val _ = host.requestAppNavigation(tab = "MORE")
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
+        assertNull("Start hub must not show stale PROFILE subscreen", host.activeMoreSubscreen.value)
+
+        // 2. Non-floater More subscreen opens inside the desktop More modal overlay without leaving WORLD.
+        composeRule.runOnIdle {
+            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        }
+        composeRule.waitForIdle()
+        assertNull(host.pendingTabNavigation.value)
+        assertEquals("ASSET_UPLOAD", host.activeMoreSubscreen.value)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
+
+        // 3. openLocationOnMap opens the map floater and dismisses the More modal while keeping WORLD mounted.
+        composeRule.runOnIdle {
+            host.openLocationOnMap(SlurlDestination(region = "Ahern", x = 128, y = 128, z = 25))
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["map"]?.open == true)
+        composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_map").assertIsDisplayed()
+
+        // 4. pendingMapRegionQuery opens the map floater via RootPendingNavigationEffects.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("map")
+            host.pendingMapRegionQuery.value = "Morris"
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["map"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_map").assertIsDisplayed()
+
+        // 5. pendingOpenLinkManager opens the inventory floater via RootPendingNavigationEffects.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("inventory")
+            host.pendingOpenLinkManager.value = LinkManagerLaunchRequest()
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["inventory"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+
+        // 6. Command Palette / tab requests for FRIENDS and RADAR open matching floaters and preserve NEARBY tab.
+        composeRule.runOnIdle {
+            host.peopleHubTab.value = PeopleHubTab.FRIENDS
+            val _ = host.requestAppNavigation(tab = "FRIENDS")
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["friends"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floater_friends").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            val _ = host.requestAppNavigation(tab = "RADAR")
+        }
+        composeRule.waitForIdle()
+        assertEquals(PeopleHubTab.NEARBY, host.peopleHubTab.value)
+        assertTrue(host.layoutState.value.panels["radar"]?.open == true)
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
     }
 }
 

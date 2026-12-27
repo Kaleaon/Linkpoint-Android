@@ -663,14 +663,14 @@ class PruneActionsCachesTest(unittest.TestCase):
                 "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # Exact-key PR duplicate of main ccache-bin -> prune (303).
+            # Exact-key PR duplicate of main ccache-bin -> prune unconditionally (303).
             _cache(
                 303,
                 "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2",
                 ref="refs/pull/42/merge",
                 created_at="2026-12-22T01:00:00Z",
             ),
-            # PR testing a new ccache version not yet on main -> preserve (304).
+            # PR testing a new ccache version not yet on main -> prune unconditionally (304).
             _cache(
                 304,
                 "ccache-bin-linux-x86_64-4.15.0-aaaaaaaa",
@@ -693,14 +693,14 @@ class PruneActionsCachesTest(unittest.TestCase):
                 "android-gmd-v4-Linux-agp-9.5.3-api34-aosp-atd-x86_64-rev1",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # Exact-key PR duplicate of main android-gmd -> prune (313).
+            # Exact-key PR duplicate of main android-gmd -> prune unconditionally (313).
             _cache(
                 313,
                 "android-gmd-v4-Linux-agp-9.5.3-api34-aosp-atd-x86_64-rev1",
                 ref="refs/pull/42/merge",
                 created_at="2026-12-22T01:00:00Z",
             ),
-            # PR testing AGP upgrade GMD key not on main -> preserve (314).
+            # PR testing AGP upgrade GMD key not on main -> prune unconditionally (314).
             _cache(
                 314,
                 "android-gmd-v4-Linux-agp-9.6.0-api34-aosp-atd-x86_64-rev1",
@@ -717,13 +717,193 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {301, 303, 310, 311, 313})
+        self.assertEqual(deleted_ids, {301, 303, 304, 310, 311, 313, 314})
         reasons = {c.cache_id: c.reason for c in candidates}
         self.assertEqual(reasons[301], "superseded-ccache-bin")
-        self.assertEqual(reasons[303], "pr-duplicate-ccache-bin")
+        self.assertEqual(reasons[303], "non-main-ccache-bin")
+        self.assertEqual(reasons[304], "non-main-ccache-bin")
         self.assertEqual(reasons[310], "superseded-android-gmd")
         self.assertEqual(reasons[311], "superseded-android-gmd")
-        self.assertEqual(reasons[313], "pr-duplicate-android-gmd")
+        self.assertEqual(reasons[313], "non-main-android-gmd")
+        self.assertEqual(reasons[314], "non-main-android-gmd")
+
+    def test_prunes_android_sdk_filament_matc_and_firestore_emulator_tool_caches(self) -> None:
+        caches = [
+            # android-sdk-linux-* full on main: keep newest (352), prune older (351).
+            _cache(
+                351,
+                "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2",
+                ref=MAIN_REF,
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                352,
+                "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # android-sdk-linux-* slim on main: keep newest (354) separately from full, prune older (353).
+            _cache(
+                353,
+                "android-sdk-linux-37.0-37.0.0-v2",
+                ref=MAIN_REF,
+                created_at="2026-12-20T01:00:00Z",
+            ),
+            _cache(
+                354,
+                "android-sdk-linux-37.0-37.0.0-v3",
+                ref=MAIN_REF,
+                created_at="2026-12-22T01:00:00Z",
+            ),
+            # Non-main android-sdk-linux-* (PR merge & feature branch) -> prune unconditionally (355, 356).
+            _cache(
+                355,
+                "android-sdk-linux-37.0-37.0.0-v3",
+                ref="refs/pull/5177/merge",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+            _cache(
+                356,
+                "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+                ref="refs/heads/feature/sdk-bump",
+                created_at="2026-12-23T01:00:00Z",
+            ),
+            # filament-matc-linux-* on main: keep newest (362), prune older (361) and non-main (363, 364).
+            _cache(
+                361,
+                "filament-matc-linux-1.69.0-aaaa1111-glibc-2.39",
+                ref=MAIN_REF,
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                362,
+                "filament-matc-linux-1.70.0-bbbb2222-glibc-2.39",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            _cache(
+                363,
+                "filament-matc-linux-1.70.0-bbbb2222-glibc-2.39",
+                ref="refs/pull/5177/merge",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+            _cache(
+                364,
+                "filament-matc-linux-1.71.0-cccc3333-glibc-2.39",
+                ref="refs/heads/feature/filament-bump",
+                created_at="2026-12-23T01:00:00Z",
+            ),
+            # firestore-emulator-* on main: keep newest (372), prune older (371) and non-main (373, 374).
+            _cache(
+                371,
+                "firestore-emulator-v1.22.0-Linux-oldsha",
+                ref=MAIN_REF,
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                372,
+                "firestore-emulator-v1.23.0-Linux-05fc86a1",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            _cache(
+                373,
+                "firestore-emulator-v1.23.0-Linux-05fc86a1",
+                ref="refs/pull/5177/merge",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+            _cache(
+                374,
+                "firestore-emulator-v1.24.0-Linux-newsha",
+                ref="refs/heads/feature/emulator-bump",
+                created_at="2026-12-23T01:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {351, 353, 355, 356, 361, 363, 364, 371, 373, 374})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[351], "superseded-android-sdk:full")
+        self.assertEqual(reasons[353], "superseded-android-sdk:slim")
+        self.assertEqual(reasons[355], "non-main-android-sdk")
+        self.assertEqual(reasons[356], "non-main-android-sdk")
+        self.assertEqual(reasons[361], "superseded-filament-matc")
+        self.assertEqual(reasons[363], "non-main-filament-matc")
+        self.assertEqual(reasons[364], "non-main-filament-matc")
+        self.assertEqual(reasons[371], "superseded-firestore-emulator")
+        self.assertEqual(reasons[373], "non-main-firestore-emulator")
+        self.assertEqual(reasons[374], "non-main-firestore-emulator")
+
+    def test_prunes_all_35_pr_tool_caches_when_main_baselines_are_absent(self) -> None:
+        # Simulate the 2026-12-27 eviction incident: zero refs/heads/main tool baselines
+        # and 35 refs/pull/*/merge tool caches across all five prefixes.
+        pr_tool_caches: list[dict] = []
+        expected_reasons: dict[int, str] = {}
+        next_id = 1000
+
+        def add_pr_entries(count: int, key_template: str, reason: str, size_mib: int) -> None:
+            nonlocal next_id
+            for idx in range(count):
+                cache_id = next_id
+                next_id += 1
+                pr_tool_caches.append(
+                    _cache(
+                        cache_id,
+                        key_template,
+                        ref=f"refs/pull/{5100 + idx}/merge",
+                        created_at=f"2026-12-27T01:{idx:02d}:00Z",
+                        size_in_bytes=size_mib * BYTES_PER_MIB,
+                    )
+                )
+                expected_reasons[cache_id] = reason
+
+        add_pr_entries(10, "android-sdk-linux-37.0-37.0.0-v3", "non-main-android-sdk", 115)
+        add_pr_entries(
+            5,
+            "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+            "non-main-android-sdk",
+            300,
+        )
+        add_pr_entries(
+            15,
+            "filament-matc-linux-1.70.0-bbbb2222-glibc-2.39",
+            "non-main-filament-matc",
+            66,
+        )
+        add_pr_entries(
+            2,
+            "firestore-emulator-v1.23.0-Linux-05fc86a1",
+            "non-main-firestore-emulator",
+            65,
+        )
+        add_pr_entries(
+            2,
+            "android-gmd-v5-Linux-api34-aosp-atd-x86_64-rev1",
+            "non-main-android-gmd",
+            544,
+        )
+        add_pr_entries(
+            1,
+            "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2",
+            "non-main-ccache-bin",
+            2,
+        )
+        self.assertEqual(len(pr_tool_caches), 35)
+
+        # Include an unrelated main baseline cache to ensure it is preserved.
+        main_gradle_home = _cache(
+            9999,
+            "gradle-home-v2|Linux-X64|app-checks-canonical",
+            ref=MAIN_REF,
+            created_at="2026-12-27T00:00:00Z",
+            size_in_bytes=100 * BYTES_PER_MIB,
+        )
+
+        candidates = select_caches_to_delete([*pr_tool_caches, main_gradle_home])
+        self.assertEqual({c.cache_id for c in candidates}, set(expected_reasons.keys()))
+        self.assertEqual({c.cache_id: c.reason for c in candidates}, expected_reasons)
+        self.assertNotIn(9999, {c.cache_id for c in candidates})
 
     def test_extract_ccache_v2_scope_parses_valid_keys_and_rejects_malformed_keys(self) -> None:
         self.assertEqual(

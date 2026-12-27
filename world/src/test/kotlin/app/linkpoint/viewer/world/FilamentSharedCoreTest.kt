@@ -1794,7 +1794,33 @@ class FilamentSharedCoreTest {
         assertTrue("Materials.relight must skip key.hud entries", relightBody.contains("if (!key.hud) applyLight(mi, l)"))
 
         val refogBody = materialsSrc.substringAfter("fun Materials.refogImpl(l: Lighting)").substringBefore("internal fun Materials.reaerialFogImpl(")
-        assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (!key.hud) applyFogParams(mi, l)"))
+        for (snippet in listOf(
+            "UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(",
+            "isHud = { it.hud }",
+            "applyWaterFog = { applyFogParams(it, l) }",
+        )) {
+            assertTrue("Materials.refog must delegate HUD water-fog filtering ($snippet)", refogBody.contains(snippet))
+        }
+        val waterFogTargets = mutableListOf<String>()
+        val activeUnlit = linkedMapOf(
+            true to "hud-face",
+            false to "world-face",
+        )
+        UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
+            activeUnlitEntries = activeUnlit.entries,
+            isHud = { it },
+            retiredUnlitInstances = emptyList(),
+            staticBatchUnlitInstances = emptyList(),
+            unlitTerrainInstance = null,
+            particleInstances = emptyList(),
+            isAlive = { true },
+            applyWaterFog = { waterFogTargets.add(it) },
+        )
+        assertEquals(
+            "broadcastWaterFogToUnlitAndParticles must skip HUD entries and fog non-HUD entries",
+            listOf("world-face"),
+            waterFogTargets,
+        )
 
         // Materials.retireFromCache must still add HUD instances to retiredInstances for reclamation,
         // while excluding them from retiredUnlitInstances and retiredUnlitBlendInstances.

@@ -74,6 +74,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -553,12 +554,12 @@ class StargateTacticalFramingComposeRobolectricTest {
         assertEquals(
             "STARGATE collapsed split-host toggle must clip to CutCornerShape(5.dp)",
             CutCornerShape(5.dp),
-            resolveNonWorldSplitToggleShape(isStargate = true),
+            resolveNonWorldSplitToggleShape(navChrome = NavChrome.STARGATE_COMMAND),
         )
         assertEquals(
             "Non-Stargate collapsed split-host toggle must retain RectangleShape",
             RectangleShape,
-            resolveNonWorldSplitToggleShape(isStargate = false),
+            resolveNonWorldSplitToggleShape(navChrome = LayoutPacks.DEFAULT.navChrome),
         )
         for (destination in NavDestination.entries) {
             assertEquals(
@@ -1312,7 +1313,7 @@ class StargateTacticalFramingComposeRobolectricTest {
     fun touchCockpitHeaderUsesCutCorner6DpWithoutBorderInStargateAndPreservesFallbackOtherwise() {
         val fallbackBorder = BorderStroke(1.dp, Color.Cyan)
         val stargateStyle = resolveTouchCockpitHeaderFrameStyle(
-            isStargate = true,
+            navChrome = NavChrome.STARGATE_COMMAND,
             fallbackBorder = fallbackBorder,
         )
         assertEquals(RectangleShape, stargateStyle.shape)
@@ -1320,7 +1321,7 @@ class StargateTacticalFramingComposeRobolectricTest {
         assertEquals(0.dp, stargateStyle.chamferSize)
 
         val defaultStyle = resolveTouchCockpitHeaderFrameStyle(
-            isStargate = false,
+            navChrome = LayoutPacks.DEFAULT.navChrome,
             fallbackBorder = fallbackBorder,
         )
         assertEquals(RectangleShape, defaultStyle.shape)
@@ -1330,12 +1331,12 @@ class StargateTacticalFramingComposeRobolectricTest {
 
     @Test
     fun worldTouchCockpitRootUsesCutCorner6DpWithoutNotchesInStargateAndRectangleOtherwise() {
-        val stargateRootStyle = resolveWorldTouchCockpitRootFrameStyle(isStargate = true)
+        val stargateRootStyle = resolveWorldTouchCockpitRootFrameStyle(navChrome = NavChrome.STARGATE_COMMAND)
         assertEquals(CutCornerShape(6.dp), stargateRootStyle.shape)
         assertEquals(6.dp, stargateRootStyle.chamferSize)
         assertEquals(false, stargateRootStyle.showChevronNotches)
 
-        val defaultRootStyle = resolveWorldTouchCockpitRootFrameStyle(isStargate = false)
+        val defaultRootStyle = resolveWorldTouchCockpitRootFrameStyle(navChrome = LayoutPacks.DEFAULT.navChrome)
         assertEquals(RectangleShape, defaultRootStyle.shape)
         assertEquals(0.dp, defaultRootStyle.chamferSize)
         assertEquals(false, defaultRootStyle.showChevronNotches)

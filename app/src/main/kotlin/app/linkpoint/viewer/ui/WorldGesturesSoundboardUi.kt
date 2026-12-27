@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -65,6 +64,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 
@@ -386,7 +387,6 @@ internal fun WorldGesturesSoundboardView(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GestureSoundboardTile(
     gesture: ActiveGesture,
@@ -399,6 +399,7 @@ private fun GestureSoundboardTile(
     customizeTag: String,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
+    val performUiAudio = LocalUiAudioFeedback.current
     val fallbackName = stringResource(
         R.string.world_gestures_fallback_name,
         gesture.itemId.toString().take(8),
@@ -423,14 +424,17 @@ private fun GestureSoundboardTile(
                 if (isFavorite) {
                     stateDescription = favoriteStateDescription
                 }
-                customActions = listOf(
-                    CustomAccessibilityAction(label = customizeActionLabel) {
-                        onCustomize()
-                        true
-                    },
-                )
+                if (!playEnabled) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(label = customizeActionLabel) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
+                            onCustomize()
+                            true
+                        },
+                    )
+                }
             }
-            .combinedClickable(
+            .audioCombinedClickable(
                 enabled = playEnabled,
                 onClickLabel = playActionLabel,
                 role = Role.Button,

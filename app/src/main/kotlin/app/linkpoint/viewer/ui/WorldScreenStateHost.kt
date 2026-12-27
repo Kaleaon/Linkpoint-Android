@@ -61,10 +61,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
-import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.Hud2dLayoutOrientation
-import app.linkpoint.viewer.data.OneHandedHudMode
-import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.mapTrimMemoryLevel
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
@@ -905,7 +902,7 @@ internal class WorldScreenState(
         passthroughNoticeOverride = null
         if (!backdrop.isTransparentPassthrough) {
             passthroughPermissionDenied = false
-            host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
+            host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
             return
         }
         if (!renderer.supportsCameraPassthrough) {
@@ -926,7 +923,7 @@ internal class WorldScreenState(
             requestCameraPassthroughPermission()
             return
         }
-        host.updateCinematicLook(
+        host.auroraWeather.updateCinematicLook(
             CameraPassthroughPolicy.resolveBackdropSelection(
                 current = cinematicLook,
                 backdrop = backdrop,
@@ -1895,7 +1892,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                     passthroughNoticeOverride = null
                     passthroughCameraError = null
                     passthroughMemoryTrimPaused = false
-                    host.updateCinematicLook(
+                    host.auroraWeather.updateCinematicLook(
                         CameraPassthroughPolicy.resolveBackdropSelection(
                             current = this.cinematicLook,
                             backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
@@ -1909,7 +1906,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                     passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
                     performHaptic(HapticEffect.REJECT)
                     if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
-                        host.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+                        host.auroraWeather.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
                     }
                 },
             )
@@ -1963,7 +1960,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
 
                 else -> passthroughNoticeOverride
             }
-            host.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+            host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
         }
     }
     LaunchedEffect(host, cinematicLook.studioBackdrop.isTransparentPassthrough) {

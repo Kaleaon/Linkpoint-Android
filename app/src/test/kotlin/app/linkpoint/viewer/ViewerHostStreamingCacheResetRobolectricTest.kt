@@ -7,6 +7,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.media.ManagedExoPlayer
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.media.VideoTrackCaps
