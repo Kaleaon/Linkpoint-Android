@@ -146,6 +146,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                     firstSoundFriendId = friend.id
                 }
             }
+            var firstOfflineSoundFriendId: UUID? = null
             for (friend in newlyOffline) {
                 val decision = FriendPresenceAlertRouter.decide(
                     online = false,
@@ -171,9 +172,15 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                         ),
                     )
                 }
+                if (decision.playOfflineSound && firstOfflineSoundFriendId == null) {
+                    firstOfflineSoundFriendId = friend.id
+                }
             }
             if (firstSoundFriendId != null) {
                 playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = firstSoundFriendId)
+            }
+            if (firstOfflineSoundFriendId != null) {
+                playUiSound(UiSoundEffect.FRIEND_OFFLINE, senderId = firstOfflineSoundFriendId)
             }
         }
     }
