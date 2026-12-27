@@ -14,14 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.ButtonDefaults
@@ -772,7 +767,7 @@ fun WorldActionSheet(
                     add {
                         ThemedChip(
                             label = stringResource(R.string.world_shared_media_action_focus),
-                            icon = Icons.Filled.CenterFocusStrong,
+                            icon = LinkpointIcons.World.FocusCamera,
                             onClick = {
                                 onFocusCamera(
                                     CameraFocusTarget(
@@ -790,7 +785,7 @@ fun WorldActionSheet(
                         add {
                             ThemedChip(
                                 label = stringResource(R.string.world_area_search_action_pay),
-                                icon = Icons.Filled.AttachMoney,
+                                icon = LinkpointIcons.World.PayLinden,
                                 onClick = {
                                     host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
                                 },
@@ -1080,7 +1075,7 @@ fun WorldActionSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.TouchApp,
+                                    imageVector = LinkpointIcons.Action.TouchInteract,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -1105,7 +1100,7 @@ fun WorldActionSheet(
                         add {
                             ThemedChip(
                                 label = stringResource(R.string.world_world_action_stand),
-                                icon = Icons.Filled.EventSeat,
+                                icon = LinkpointIcons.Avatar.SitTarget,
                                 active = true,
                                 accent = cs.tertiary,
                                 enabled = !unsitBlockedByRlva,
@@ -1127,7 +1122,7 @@ fun WorldActionSheet(
                         add {
                             ThemedChip(
                                 label = sitLabel,
-                                icon = Icons.Filled.EventSeat,
+                                icon = LinkpointIcons.Avatar.SitTarget,
                                 enabled = !sitBlockedByRlva,
                                 stateDescription = if (sitBlockedByRlva) stringResource(R.string.world_rlva_locked_state) else null,
                                 onClick = {
@@ -1172,7 +1167,7 @@ fun WorldActionSheet(
                         add {
                             ThemedChip(
                                 label = stringResource(R.string.world_area_search_action_pay),
-                                icon = Icons.Filled.AttachMoney,
+                                icon = LinkpointIcons.World.PayLinden,
                                 onClick = {
                                     showDetails = false
                                     showBuyConfirm = false
@@ -1194,7 +1189,7 @@ fun WorldActionSheet(
                     add {
                         ThemedChip(
                             label = stringResource(R.string.world_shared_media_action_focus),
-                            icon = Icons.Filled.CenterFocusStrong,
+                            icon = LinkpointIcons.World.FocusCamera,
                             onClick = {
                                 onFocusCamera(
                                     CameraFocusTarget(
@@ -1383,7 +1378,7 @@ fun WorldActionSheet(
                             if (canShowDrop) {
                                 ThemedChip(
                                     label = stringResource(R.string.world_hud_action_drop),
-                                    icon = Icons.Filled.ArrowDownward,
+                                    icon = LinkpointIcons.Nav.ArrowDownward,
                                     enabled = isConnected && !isOutfitMutationBusy,
                                     onClick = {
                                         if (isHudAttachment) {

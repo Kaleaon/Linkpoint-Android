@@ -804,6 +804,7 @@ class LocalizedCoreMessagesTest {
             StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 4, primCount = 1),
             StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 4, primCount = 3),
             StudioPlanParseFailure.InvalidLocalTextureId,
+            StudioPlanParseFailure.PrimLimitExceeded(primCount = 300, maxPrims = 256),
         )
         for (failure in parseFailures) {
             val en = StudioPlanParseException(failure).formatLocalized(context)

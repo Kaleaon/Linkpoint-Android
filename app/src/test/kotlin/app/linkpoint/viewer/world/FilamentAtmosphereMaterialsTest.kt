@@ -236,10 +236,12 @@ class FilamentAtmosphereMaterialsTest {
             "water.mat must premultiply RGB by alpha for Filament transparent blending",
             water.fragmentCode.contains("material.baseColor = vec4(color * alpha, alpha);"),
         )
-        assertFalse(
-            "water.mat must retain the Filament fog shader variant so distant water blends into horizon fog",
+        assertTrue(
+            "water.mat must strip the unused Filament fog shader variant because above-water aerial fog uses pbr_aerial_fog.glsl",
             water.variantFilter.any { it.equals("fog", ignoreCase = true) },
         )
+        assertTrue("Canonical water.mat must include pbr_aerial_fog_params.glsl", waterRaw.contains("//!include pbr_aerial_fog_params.glsl"))
+        assertTrue("Canonical water.mat must include pbr_aerial_fog.glsl", waterRaw.contains("//!include pbr_aerial_fog.glsl"))
         assertTrue(
             "water.mat must use Filament per-view getWorldCameraPosition()",
             "getWorldCameraPosition()" in water.fragmentCode,

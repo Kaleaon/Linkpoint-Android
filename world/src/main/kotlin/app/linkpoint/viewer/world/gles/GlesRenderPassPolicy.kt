@@ -73,13 +73,18 @@ internal fun resolveGlesSoftwareRendererCapabilities(
     val safeMaxTex = maxTextureSize.coerceAtLeast(1)
     if (!isSoftwareRenderer) {
         val allowTerrainPbrArrays = deviceTier != DeviceTier.CONSTRAINED
+        val maxShaderCompilesPerFrame = if (deviceTier == DeviceTier.CONSTRAINED) {
+            1
+        } else {
+            GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET
+        }
         return GlesSoftwareRendererCapabilities(
             allowGpuMipmapGeneration = true,
             allowShadowMaps = true,
             allowOffscreenPostProcessing = true,
             allowShaderWarmup = true,
             maxTerrainArrayDimension = safeMaxTex,
-            maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+            maxShaderCompilesPerFrame = maxShaderCompilesPerFrame,
             maxTerrainChunksPerFrame = Int.MAX_VALUE,
             allowTerrainPbrArrays = allowTerrainPbrArrays,
             allowEs3ShaderPipeline = true,
@@ -101,6 +106,32 @@ internal fun resolveGlesSoftwareRendererCapabilities(
         isSoftwareRenderer = true,
     )
 }
+
+/**
+ * Pure-Kotlin gate deciding whether speculative end-of-frame OpenGL ES shader warmup
+ * (`warmUpNext` / `warmUpInstancedNext`) may execute on the current frame.
+ *
+ * Mirrors Filament's idle-frame warmup gating by deferring speculative compilation whenever the
+ * renderer disallows warmup (software rasterizers) or any active pointer gesture, cubemap capture,
+ * GPU overload, thermal throttling, Battery Saver, or [AdaptiveFrameGovernor.BudgetTier.CONSERVE]
+ * guard is active. On-demand compilation via `lib[id]` and `lib.getInstanced(id)` still executes
+ * within the frame's compile budget so visible geometry continues to render normally.
+ */
+internal fun shouldRunGlesShaderWarmup(
+    allowShaderWarmup: Boolean,
+    pointerGestureActive: Boolean = false,
+    capturingCubemap: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
+    batterySaverEnabled: Boolean = false,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+): Boolean = allowShaderWarmup &&
+    !pointerGestureActive &&
+    !capturingCubemap &&
+    !gpuOverloaded &&
+    !thermalThrottling &&
+    !batterySaverEnabled &&
+    budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
 
 /**
  * Pure-Kotlin helper deferring sun shadow shader lookups until [shouldRenderGlesSunShadowMap]

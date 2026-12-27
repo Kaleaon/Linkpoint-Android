@@ -36,6 +36,7 @@ class DeclutterUiContractTest {
 
             "GlesWorldRenderer.kt" -> listOf(
                 file,
+                File(file.parentFile?.parentFile, "BaseWorldRenderEngine.kt"),
                 File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
@@ -50,7 +51,9 @@ class DeclutterUiContractTest {
                 File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
-            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
+            "WorldRenderer.kt" -> (
+                file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
+                ) + File(file.parentFile, "BaseWorldRenderEngine.kt")
 
             else -> listOf(file)
         }

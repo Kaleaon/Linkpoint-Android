@@ -308,4 +308,70 @@ class RlvaCamUnlockTest {
         dest.enterCameraOnlyOrbit()
         assertEquals(CameraMode.ORBIT, dest.mode)
     }
+
+    @Test
+    fun camzoomminAndCamzoommaxClampFovWithoutTriggeringMouselook() {
+        val rlva = RlvaEngine(enabled = true)
+        val collarId = UUID.randomUUID()
+
+        // Small @camzoommax factor must NOT map to orbit distance meters or force mouselook.
+        val _ = rlva.processCommand(collarId, "Collar", "@camzoommax:0.05=n")
+        assertNull(rlva.maxCameraDistanceMeters())
+        assertNull(rlva.minCameraDistanceMeters())
+        assertEquals(0.05f, rlva.maxCameraZoomFactor() ?: -1f, 1e-5f)
+
+        val rig = CameraRig()
+        rig.applyDistanceLimits(
+            minMeters = rlva.minCameraDistanceMeters(),
+            maxMeters = rlva.maxCameraDistanceMeters(),
+            allowCameraUnlock = rlva.canUnlockCamera(),
+            minZoomFactor = rlva.minCameraZoomFactor(),
+            maxZoomFactor = rlva.maxCameraZoomFactor(),
+        )
+        assertFalse("Small @camzoommax must not trigger mouselook", rig.isMouselookForced())
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(CameraRig.MAX_FOV_DEGREES, rig.fovDegrees, 1e-4f)
+
+        // Normal zoom factor range: [0.5, 2.0] -> FOV [30°, 120°].
+        val _ = rlva.processCommand(collarId, "Collar", "@clear,camzoommin:0.5=n,camzoommax:2.0=n")
+        assertEquals(0.5f, rlva.minCameraZoomFactor() ?: -1f, 1e-5f)
+        assertEquals(2.0f, rlva.maxCameraZoomFactor() ?: -1f, 1e-5f)
+
+        rig.applyZoomLimits(rlva.minCameraZoomFactor(), rlva.maxCameraZoomFactor())
+        assertEquals(30f, rig.effectiveMinFovDegrees(), 1e-4f)
+        assertEquals(120f, rig.effectiveMaxFovDegrees(), 1e-4f)
+        rig.fovDegrees = 15f
+        assertEquals(30f, rig.fovDegrees, 1e-4f)
+        rig.fovDegrees = 140f
+        assertEquals(120f, rig.fovDegrees, 1e-4f)
+        rig.fovDegrees = 60f
+        assertEquals(60f, rig.fovDegrees, 1e-4f)
+
+        // Non-positive and non-finite zoom values are ignored.
+        val _ = rlva.processCommand(collarId, "Collar", "@clear,camzoommin:0=n,camzoommin:-2=n,camzoommin:NaN=n,camzoommax:0=n,camzoommax:-0.5=n,camzoommax:Infinity=n")
+        assertNull(rlva.minCameraZoomFactor())
+        assertNull(rlva.maxCameraZoomFactor())
+        rig.applyZoomLimits(rlva.minCameraZoomFactor(), rlva.maxCameraZoomFactor())
+        assertEquals(CameraRig.MIN_FOV_DEGREES, rig.effectiveMinFovDegrees(), 1e-4f)
+        assertEquals(CameraRig.MAX_FOV_DEGREES, rig.effectiveMaxFovDegrees(), 1e-4f)
+
+        // Inverted bounds (minZoom > maxZoom) clamp safely inside [MIN_FOV_DEGREES, MAX_FOV_DEGREES].
+        val _ = rlva.processCommand(collarId, "Collar", "@clear,camzoommin:4.0=n,camzoommax:2.0=n")
+        rig.applyZoomLimits(rlva.minCameraZoomFactor(), rlva.maxCameraZoomFactor())
+        assertTrue(rig.effectiveMinFovDegrees() >= CameraRig.MIN_FOV_DEGREES)
+        assertTrue(rig.effectiveMaxFovDegrees() <= CameraRig.MAX_FOV_DEGREES)
+        assertTrue(rig.effectiveMinFovDegrees() <= rig.effectiveMaxFovDegrees())
+        assertTrue(rig.fovDegrees in CameraRig.MIN_FOV_DEGREES..CameraRig.MAX_FOV_DEGREES)
+
+        // distanceFlow tracks live distance mutations and copyFrom.
+        rig.distance = 4.25f
+        assertEquals(4.25f, rig.distanceFlow.value, 1e-5f)
+        rig.zoom(1.5f)
+        assertEquals(5.75f, rig.distanceFlow.value, 1e-5f)
+        val copied = CameraRig()
+        copied.copyFrom(rig)
+        assertEquals(5.75f, copied.distanceFlow.value, 1e-5f)
+        assertEquals(rig.effectiveMinFovDegrees(), copied.effectiveMinFovDegrees(), 1e-4f)
+        assertEquals(rig.effectiveMaxFovDegrees(), copied.effectiveMaxFovDegrees(), 1e-4f)
+    }
 }

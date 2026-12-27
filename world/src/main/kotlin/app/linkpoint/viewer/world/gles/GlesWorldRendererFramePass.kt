@@ -732,7 +732,16 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         hudMediaFrameCreatedThisFrame = false
         hudStreamPollAllowed = false
     }
-    if (softwareRendererCaps.allowShaderWarmup) {
+    if (shouldRunGlesShaderWarmup(
+            allowShaderWarmup = softwareRendererCaps.allowShaderWarmup,
+            pointerGestureActive = activeTouchController?.isPointerGestureActive == true,
+            capturingCubemap = activeFrameCubemapToken.pose != null,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = currentBudget.tier,
+        )
+    ) {
         if (lib.hasPendingDeferredPrograms) {
             val _ = lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)
         } else if (useEs3Pipeline && uniformBuffers.isInstanceReady && lib.hasPendingInstancedPrograms) {
