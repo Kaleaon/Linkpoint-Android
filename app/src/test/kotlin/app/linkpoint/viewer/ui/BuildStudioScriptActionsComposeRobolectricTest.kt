@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -375,7 +375,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
             }
             try {
                 composeRule.setContent {
-                    val liveScriptStatus by host.session.scriptRunningStates.collectAsState()
+                    val liveScriptStatus by host.session.scriptRunningStates.collectAsStateWithLifecycle()
                     LinkpointTheme(palette = Palettes.ALL.first()) {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             BuildStudioContentsTab(
@@ -650,7 +650,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
                 }
 
                 composeRule.setContent {
-                    val liveScriptStatus by host.session.scriptRunningStates.collectAsState()
+                    val liveScriptStatus by host.session.scriptRunningStates.collectAsStateWithLifecycle()
                     LinkpointTheme(palette = Palettes.ALL.first()) {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             BuildStudioContentsTab(

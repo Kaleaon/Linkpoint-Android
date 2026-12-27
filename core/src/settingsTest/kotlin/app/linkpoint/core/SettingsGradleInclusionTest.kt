@@ -18,18 +18,18 @@ import java.util.concurrent.TimeUnit
  * a copy of root `settings.gradle.kts` to verify:
  *  - slim checkouts without `mockgrid/` configure cleanly with `:core` only in JVM-only mode,
  *  - a regular file named `mockgrid`, `app/src/test`, `viewer-contracts/src/test`, `world/src/test`,
- *    `viewer-data/src/test`, `media-audio/src/test`, `viewer-host/src/test`, or `core/src/test`
- *    does not trigger inclusion or a Gradle failure,
+ *    `viewer-data/src/test`, `media-audio/src/test`, `viewer-host/src/test`,
+ *    `wear-contract/src/test`, or `core/src/test` does not trigger inclusion or a Gradle failure,
  *  - full checkouts include `:core`, `:mockgrid`, `:viewer-contracts`, `:world`, `:viewer-data`,
  *    `:media-audio`, `:viewer-host`, `:app`, `:wear`, and `:macrobenchmark`,
  *  - any of the local test-suite directories (`app/src/test`, `viewer-contracts/src/test`,
- *    `world/src/test`, `viewer-data/src/test`, `media-audio/src/test`, `viewer-host/src/test`, or
- *    `core/src/test`) disables import mode even without `mockgrid/`,
+ *    `world/src/test`, `viewer-data/src/test`, `media-audio/src/test`, `viewer-host/src/test`,
+ *    `wear-contract/src/test`, or `core/src/test`) disables import mode even without `mockgrid/`,
  *  - `-Plinkpoint.importBuild=true` overrides local test suites and excludes `:mockgrid`, `:wear`,
  *    and `:macrobenchmark`,
  *  - Gradle configuration cache invalidates when `mockgrid/` is added or removed between runs, and
- *  - `settings.gradle.kts` and the shared `build-logic` helper share the exact same eight
- *    `hasLocalTestSuites` directory markers while `AndroidLibraryConventionPlugin` and all eight
+ *  - `settings.gradle.kts` and the shared `build-logic` helper share the exact same nine
+ *    `hasLocalTestSuites` directory markers while `AndroidLibraryConventionPlugin` and all nine
  *    project `build.gradle.kts` scripts delegate to the shared helper without inline re-declarations.
  */
 class SettingsGradleInclusionTest {
@@ -356,6 +356,56 @@ class SettingsGradleInclusionTest {
     }
 
     @Test
+    fun wearContractTestDirectoryDisablesImportModeInNonJvmLayout() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+                includeWearContractTestDir = true,
+            )
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when wear-contract/src/test exists:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :wear-contract to be included:\n${result.output}", result.output.contains("Project ':wear-contract'"))
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertTrue("Expected :wear to be included when wear-contract/src/test disables import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertTrue("Expected :macrobenchmark to be included when wear-contract/src/test disables import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to be excluded when mockgrid/ is absent:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun regularFileNamedWearContractTestDoesNotDisableImportMode() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+            )
+        val wearContractSrcDir = projectDir.resolve("wear-contract/src")
+        assertTrue("Failed to create wear-contract/src directory", wearContractSrcDir.mkdirs())
+        wearContractSrcDir.resolve("test").writeText("not a directory\n")
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when wear-contract/src/test is a regular file:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :wear-contract to be included:\n${result.output}", result.output.contains("Project ':wear-contract'"))
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertFalse("Expected :wear to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertFalse("Expected :macrobenchmark to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
     fun coreTestDirectoryDisablesImportModeInNonJvmLayout() {
         val projectDir =
             createProjectLayout(
@@ -475,7 +525,7 @@ class SettingsGradleInclusionTest {
     }
 
     @Test
-    fun allEightProjectScriptsDelegateToSharedBuildLogicImportBuildHelper() {
+    fun allNineProjectScriptsDelegateToSharedBuildLogicImportBuildHelper() {
         val repoRoot = resolveRepoRoot()
         val settingsMarkers = extractSettingsGradleMarkers(repoRoot)
         val expectedMarkers =
@@ -486,11 +536,12 @@ class SettingsGradleInclusionTest {
                 "viewer-data/src/test",
                 "media-audio/src/test",
                 "viewer-host/src/test",
+                "wear-contract/src/test",
                 "core/src/test",
                 "mockgrid",
             )
         assertEquals(
-            "Expected settings.gradle.kts hasLocalTestSuites to check all eight canonical markers",
+            "Expected settings.gradle.kts hasLocalTestSuites to check all nine canonical markers",
             expectedMarkers,
             settingsMarkers,
         )
@@ -523,6 +574,29 @@ class SettingsGradleInclusionTest {
             assertFalse(
                 "Expected $relativePath not to declare an inline hasLocalTestSuites guard",
                 content.contains("hasLocalTestSuites"),
+            )
+        }
+    }
+
+    @Test
+    fun allAndroidLibraryModulesApplySharedConventionPlugin() {
+        val repoRoot = resolveRepoRoot()
+        val androidLibraryScripts =
+            listOf(
+                "viewer-contracts/build.gradle.kts",
+                "world/build.gradle.kts",
+                "viewer-data/build.gradle.kts",
+                "media-audio/build.gradle.kts",
+                "viewer-host/build.gradle.kts",
+            )
+
+        for (relativePath in androidLibraryScripts) {
+            val scriptFile = repoRoot.resolve(relativePath)
+            assertTrue("Expected Gradle script at $relativePath", scriptFile.isFile)
+            val content = scriptFile.readText(Charsets.UTF_8)
+            assertTrue(
+                "Expected $relativePath to apply id(\"linkpoint.android-library\")",
+                content.contains("id(\"linkpoint.android-library\")"),
             )
         }
     }
@@ -721,6 +795,7 @@ class SettingsGradleInclusionTest {
         includeViewerDataTestDir: Boolean = false,
         includeMediaAudioTestDir: Boolean = false,
         includeViewerHostTestDir: Boolean = false,
+        includeWearContractTestDir: Boolean = false,
         includeCoreTestDir: Boolean = false,
         includeAppTestDir: Boolean = false,
     ): File {
@@ -776,6 +851,10 @@ class SettingsGradleInclusionTest {
         if (includeViewerHostTestDir) {
             val viewerHostTestDir = projectDir.resolve("viewer-host/src/test")
             assertTrue("Failed to create viewer-host/src/test directory", viewerHostTestDir.mkdirs())
+        }
+        if (includeWearContractTestDir) {
+            val wearContractTestDir = projectDir.resolve("wear-contract/src/test")
+            assertTrue("Failed to create wear-contract/src/test directory", wearContractTestDir.mkdirs())
         }
         if (includeCoreTestDir) {
             val coreTestDir = projectDir.resolve("core/src/test")
