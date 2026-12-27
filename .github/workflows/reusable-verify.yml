@@ -735,12 +735,13 @@ jobs:
 
       - name: Checkout upstream linkpoint-design repository
         if: needs.detect-changes.outputs.app == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Kaleaon/linkpoint-design
           ref: main
           fetch-depth: 0
           path: .linkpoint-design
+          persist-credentials: false
 
       - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, library unit tests, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks

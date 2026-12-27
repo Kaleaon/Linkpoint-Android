@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.ControlCamera
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -202,7 +201,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         .testTag("world_movement_reveal_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Gamepad,
+                        imageVector = LinkpointIcons.System.Gamepad,
                         contentDescription = stringResource(R.string.world_movement_reveal_cd),
                         modifier = Modifier.size(22.dp),
                     )
@@ -243,7 +242,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             .testTag("world_movement_style_toggle"),
                     ) {
                         Icon(
-                            imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) Icons.Filled.ControlCamera else Icons.Filled.Gamepad,
+                            imageVector = if (movementControlStyle == MovementControlStyle.JOYSTICK) Icons.Filled.ControlCamera else LinkpointIcons.System.Gamepad,
                             contentDescription = if (movementControlStyle == MovementControlStyle.JOYSTICK) {
                                 stringResource(R.string.world_touch_joystick_action_switch_dpad)
                             } else {

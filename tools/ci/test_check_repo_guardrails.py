@@ -6812,24 +6812,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_rejects_duplicate_allowlisted_checkout_step_name(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow = fixture / ".github/workflows/branch-hygiene.yml"
-        original = workflow.read_text(encoding="utf-8")
-        needle = (
-            "      - name: Check out repository\n"
-            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
-            "        with:\n"
-            "          fetch-depth: 0\n"
-        )
-        self.assertIn(needle, original)
-        workflow.write_text(original.replace(needle, needle + needle, 1), encoding="utf-8")
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("duplicate checkout matches", result.stderr)
-        self.assertIn(".github/workflows/branch-hygiene.yml", result.stderr)
-
-    def test_rejects_non_allowlisted_checkout_omitting_persist_credentials_false(self) -> None:
+    def test_rejects_workflow_checkout_omitting_persist_credentials_false(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/publish.yml"
         original = workflow.read_text(encoding="utf-8")
@@ -6855,6 +6838,68 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
+    def test_rejects_write_workflows_omitting_persist_credentials_false_with_zero_exceptions(self) -> None:
+        cases = (
+            (
+                ".github/workflows/refresh-verification-metadata.yml",
+                "commit-and-comment",
+                "Check out PR commit",
+                (
+                    "          rm -rf trusted-base\n"
+                    "\n"
+                    "      - name: Check out PR commit\n"
+                    "        if: steps.validate.outputs.should_run == 'true'\n"
+                    "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                    "        with:\n"
+                    "          ref: ${{ steps.validate.outputs.head_sha }}\n"
+                    "          fetch-depth: 0\n"
+                    "          persist-credentials: false\n"
+                ),
+            ),
+            (
+                ".github/workflows/promote-device-baselines.yml",
+                "open-promotion-pr",
+                "Check out main",
+                (
+                    "      - name: Check out main\n"
+                    "        if: steps.check-bundle.outputs.available == 'true'\n"
+                    "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                    "        with:\n"
+                    "          ref: ${{ github.sha }}\n"
+                    "          fetch-depth: 0\n"
+                    "          persist-credentials: false\n"
+                ),
+            ),
+            (
+                ".github/workflows/sync-branches.yml",
+                "sync-branches",
+                "Check out repository",
+                (
+                    "      - name: Check out repository\n"
+                    "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                    "        with:\n"
+                    "          fetch-depth: 1\n"
+                    "          persist-credentials: false\n"
+                ),
+            ),
+        )
+        for rel_path, job_id, step_name, needle in cases:
+            with self.subTest(workflow=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / rel_path
+                original = workflow.read_text(encoding="utf-8")
+                self.assertIn(needle, original)
+                replacement = needle.replace("          persist-credentials: false\n", "")
+                workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'{rel_path} (job {job_id}, "{step_name}"): '
+                    "actions/checkout must set persist-credentials: false",
+                    result.stderr,
+                )
+
     def test_rejects_composite_action_checkout_omitting_persist_credentials_false(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_dir = fixture / ".github/actions/synthetic-checkout-test"
@@ -6877,48 +6922,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "actions/checkout must set persist-credentials: false",
             result.stderr,
         )
-
-    def test_rejects_stale_persisted_checkout_allowlist_entry(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
-        guardrails = fixture / "tools/ci/check_repo_guardrails.sh"
-        original = guardrails.read_text(encoding="utf-8")
-        needle = '  [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],\n'
-        replacement = (
-            needle
-            + '  [".github/workflows/nonexistent.yml", "phantom-job", "Check out phantom"],\n'
-        )
-        self.assertIn(needle, original)
-        guardrails.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("stale allowlist entry", result.stderr)
-        self.assertIn(".github/workflows/nonexistent.yml", result.stderr)
-
-    def test_rejects_allowlisted_checkout_that_sets_persist_credentials_false(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow = fixture / ".github/workflows/branch-hygiene.yml"
-        original = workflow.read_text(encoding="utf-8")
-        needle = (
-            "      - name: Check out repository\n"
-            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
-            "        with:\n"
-            "          fetch-depth: 0\n"
-        )
-        replacement = (
-            "      - name: Check out repository\n"
-            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
-            "        with:\n"
-            "          persist-credentials: false\n"
-            "          fetch-depth: 0\n"
-        )
-        self.assertIn(needle, original)
-        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("remove stale entry", result.stderr)
-        self.assertIn(".github/workflows/branch-hygiene.yml", result.stderr)
 
     def test_fails_when_pre_commit_agents_md_or_auto_publish_omits_wear_contract_or_viewer_host_tasks(self) -> None:
         tasks = (

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -501,7 +500,7 @@ internal fun InventoryMediaPreviewSheetContent(
                         imageVector = if (kind == InventoryMediaPreviewKind.SOUND) {
                             LinkpointIcons.Media.VolumeOn
                         } else {
-                            Icons.Filled.Animation
+                            LinkpointIcons.Avatar.Animation
                         },
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
@@ -793,7 +792,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Icon(
-                    imageVector = Icons.Filled.Animation,
+                    imageVector = LinkpointIcons.Avatar.Animation,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

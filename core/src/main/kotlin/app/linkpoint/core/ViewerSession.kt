@@ -117,6 +117,7 @@ class ViewerSession(
     internal val http: Http,
     internal val scope: CoroutineScope,
     internal val circuitFactory: ((CoroutineScope, String, Int) -> Circuit)? = null,
+    internal val socks5ProxyProvider: () -> app.linkpoint.core.net.Socks5ProxyEndpoint? = { null },
     internal val clock: () -> Long = System::currentTimeMillis,
     internal val handshakeTimeoutMs: Long = 30_000,
     internal val silenceTimeoutMs: Long = 60_000,
