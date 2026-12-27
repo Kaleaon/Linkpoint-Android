@@ -123,11 +123,13 @@ TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
         "tools/ci/opensim_live_latency_baseline.json",
         "tools/ci/opensim_workload_baseline.json",
         "tools/ci/pss_soak_baseline.json",
+        "tools/ci/pss_soak_baseline_physical.json",
         "tools/ci/real_dispatcher_test_baseline.txt",
         "tools/ci/report_junit.py",
         "tools/ci/source_scraping_test_allowlist.txt",
         "tools/ci/strict_json.py",
         "tools/ci/thermal_stability_baseline.json",
+        "tools/ci/thermal_stability_baseline_physical.json",
         "tools/ci/ui_token_exemption_manifest.json",
         "tools/ci/wall_clock_polling_baseline.txt",
     }

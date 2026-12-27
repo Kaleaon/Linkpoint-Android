@@ -1511,9 +1511,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         // 3. Opaque prims, meshes, sculpts, avatars, attachments
         if (pendingWireframeBufferEvict && !effectiveFilter.showWireframe) {
             pendingWireframeBufferEvict = false
-            for (buf in collectActiveMeshBuffers()) {
-                buf.destroyWireframeBuffers()
-            }
+            evictWireframeBuffersAndIndices()
         }
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glDepthMask(true)

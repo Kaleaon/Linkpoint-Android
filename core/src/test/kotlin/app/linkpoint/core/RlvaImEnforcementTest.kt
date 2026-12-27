@@ -322,7 +322,7 @@ class RlvaImEnforcementTest {
                         autoResponseMessage = "Busy right now",
                     ),
                 )
-                session.chatHandler.onInstantMessage(
+                session.onInstantMessage(
                     im(
                         from = blockedPeer,
                         fromName = "Blocked Resident",
@@ -372,53 +372,53 @@ class RlvaImEnforcementTest {
             val _ = session.rlva.processCommand(collarId, "Collar", "@recvim=n,recvim:$exemptSender=add")
 
             // 1. Live 1:1 IM from blockedSender is suppressed.
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = blockedSender, fromName = "Blocked Resident", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "secret live"),
             )
             // 2. Offline 1:1 IM from blockedSender is suppressed.
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = blockedSender, fromName = "Blocked Resident", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "secret offline", offline = 1),
             )
             // 3. Busy auto-response from blockedSender is suppressed.
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = blockedSender, fromName = "Blocked Resident", dialog = ImDialog.BUSY_AUTO_RESPONSE, message = "I am busy"),
             )
             // 4. Typing start from blockedSender is suppressed.
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = blockedSender, fromName = "Blocked Resident", dialog = ImDialog.TYPING_START, message = ""),
             )
             assertFalse(blockedSender in session.typingPeers.value)
 
             // 5. Group SESSION_SEND and Conference SESSION_INVITE are suppressed.
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = blockedSender, fromName = "Blocked Resident", dialog = ImDialog.SESSION_SEND, sessionId = groupId, message = "blocked group", fromGroup = true),
             )
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = blockedSender, fromName = "Blocked Resident", dialog = ImDialog.SESSION_INVITE, sessionId = confId, message = "join conf", fromGroup = false),
             )
             assertTrue(session.groupChat.value[groupId].orEmpty().isEmpty())
             assertTrue(session.offers.value.none { it is PendingOffer.ConferenceInvitation })
 
             // 6. Exempted 1:1 IM arrives.
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = exemptSender, fromName = "Exempt Resident", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "allowed exempt"),
             )
             assertTrue(session.chat.value.any { it.kind == ChatKind.IM && it.text == "allowed exempt" })
 
             // 7. Linden Lab staff IM arrives even under @recvim=n.
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = lindenSender, fromName = "Support Linden", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "linden support"),
             )
             assertTrue(session.chat.value.any { it.kind == ChatKind.IM && it.text == "linden support" })
 
             // 8. Scripted object IM (MESSAGE_FROM_OBJECT) arrives even under @recvim=n.
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = objectId, fromName = "Rental Box", dialog = ImDialog.MESSAGE_FROM_OBJECT, message = "object notice"),
             )
             assertTrue(session.chat.value.any { it.kind == ChatKind.OBJECT_IM && it.text == "object notice" })
 
             // 9. Non-IM dialogs (e.g. FRIENDSHIP_OFFERED) are not blocked by @recvim=n.
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = blockedSender, fromName = "Blocked Resident", dialog = ImDialog.FRIENDSHIP_OFFERED, sessionId = UUID.randomUUID(), message = "be friends?"),
             )
             assertTrue(session.offers.value.any { it is PendingOffer.Friend && it.fromAgentId == blockedSender })
@@ -426,10 +426,10 @@ class RlvaImEnforcementTest {
             // 10. Targeted @recvim:<uuid>=n blocks only that sender.
             session.rlva.clearAll()
             val _ = session.rlva.processCommand(collarId, "Collar", "@recvim:$blockedSender=n")
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = blockedSender, fromName = "Blocked Resident", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "targeted blocked", to = selfId),
             )
-            session.chatHandler.onInstantMessage(
+            session.onInstantMessage(
                 im(from = exemptSender, fromName = "Other Resident", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "targeted allowed", to = selfId),
             )
             assertTrue(session.chat.value.none { it.text == "targeted blocked" })

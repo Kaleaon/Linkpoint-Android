@@ -179,7 +179,6 @@ internal fun DebugSettingsScreen(
 
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner header and LazyColumn own screen padding
     ) {
         Column(
             modifier = Modifier
@@ -189,7 +188,7 @@ internal fun DebugSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = densityTokens.screenPadding, vertical = densityTokens.listSpacing),
+                    .padding(bottom = densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Row(
@@ -198,7 +197,7 @@ internal fun DebugSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.debug_settings_title),
+                        text = SettingsThemeStyle.formatTitle(stringResource(R.string.debug_settings_title), layout),
                         style = MaterialTheme.typography.titleMedium,
                         color = cs.onSurface,
                     )
@@ -432,8 +431,6 @@ internal fun DebugSettingsScreen(
                         .fillMaxSize()
                         .testTag("debug_settings_list"),
                     contentPadding = PaddingValues(
-                        start = densityTokens.screenPadding,
-                        end = densityTokens.screenPadding,
                         top = densityTokens.compactSpacing,
                         bottom = densityTokens.sectionSpacing,
                     ).withShellOverlayBottom(),

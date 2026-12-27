@@ -567,7 +567,6 @@ internal fun SettingsScreen(
     val lp = LocalLinkpoint.current
     val activeLayout = LocalLinkpointLayout.current
     val currentPalette by host.palette.collectAsStateWithLifecycle()
-    val currentLayout by host.layout.collectAsStateWithLifecycle()
     val activePalette = Palettes.byKey(currentPalette)
     val activeGroup = activePalette.family()
 
@@ -921,7 +920,6 @@ internal fun SettingsScreen(
                                 val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
                                 var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
                                 AppearanceStudioLauncherCard(
-                                    currentLayoutKey = currentLayout,
                                     currentPaletteKey = currentPalette,
                                     crtEffectsEnabled = uiEffects.crtEffectsEnabled,
                                     crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
@@ -1252,7 +1250,7 @@ internal fun SettingsScreen(
                                         ),
                                         checked = hapticsEnabled,
                                         onCheckedChange = { enabled ->
-                                            host.setHapticFeedbackEnabled(enabled)
+                                            host.haptics.setHapticFeedbackEnabled(enabled)
                                             if (enabled) {
                                                 // Immediate confirmation pulse when re-enabling haptics
                                                 LinkpointHaptics.performToggle(settingsView, checked = true, enabled = true)
@@ -1271,12 +1269,12 @@ internal fun SettingsScreen(
                                             },
                                         ),
                                         checked = worldHapticsEnabled,
-                                        onCheckedChange = { enabled -> host.setWorldHapticsEnabled(enabled) },
+                                        onCheckedChange = { enabled -> host.haptics.setWorldHapticsEnabled(enabled) },
                                         enabled = hapticsEnabled,
                                         modifier = Modifier.testTag("settings_world_haptics_toggle"),
                                     )
                                     WorldAndBeatHapticsSettingsControls(
-                                        host = host,
+                                        haptics = host.haptics,
                                         hapticsEnabled = hapticsEnabled,
                                         worldHapticsEnabled = worldHapticsEnabled,
                                         gamepadRumbleEnabled = gamepadRumbleEnabled,

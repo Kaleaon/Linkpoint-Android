@@ -1,5 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -17,9 +24,20 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.loadProxyConfig
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -167,5 +185,126 @@ class ProxySettingsUiRobolectricTest {
         } finally {
             host.close()
         }
+    }
+
+    @Test
+    fun cyberpunkHighContrastStatusBannerUsesThemedFramingAndAssertiveLiveRegion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = ViewerHost(app)
+        var observedLook: ResolvedLook? = null
+        try {
+            host.updateProxyConfig(ProxyConfig.DIRECT)
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.Dark,
+                    layout = LayoutPacks.CYBERPUNK,
+                    highContrastOverride = true,
+                ) {
+                    observedLook = LocalLinkpointLook.current
+                    ProxySettingsSheet(
+                        host = host,
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            composeRule.onNodeWithTag("proxy_http_toggle").performScrollTo().performClick()
+            composeRule.onNodeWithTag("proxy_http_host_input").performScrollTo().performTextInput("proxy.example.net")
+            composeRule.onNodeWithTag("proxy_http_port_input").performScrollTo().performTextClearance()
+            composeRule.onNodeWithTag("proxy_http_port_input").performTextInput("70000")
+            composeRule.onNodeWithTag("proxy_save_button").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("proxy_status_banner")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.LiveRegion,
+                        LiveRegionMode.Assertive,
+                    ),
+                )
+
+            val look = requireNotNull(observedLook)
+            assertTrue(look.highContrast)
+            assertEquals(2.dp, look.controlBorderWidth)
+            assertTrue(
+                "Expected Cyberpunk banner shape to use CutCornerShape, got ${look.tileShape}",
+                look.tileShape is CutCornerShape,
+            )
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun proxyStatusBannerTonesMeetWcagAaAndHighContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val proxyTones = listOf(
+            StatusBadgeTone.POSITIVE,
+            StatusBadgeTone.ERROR,
+            StatusBadgeTone.NEUTRAL,
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.CYBERPUNK, cs, lp, highContrast = highContrast)
+                val textFloor = ColorContrast.textFloor(highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+                for (tone in proxyTones) {
+                    val bannerStyle = resolveThemedInlineStatusBannerStyle(
+                        tone = tone,
+                        look = look,
+                        colorScheme = cs,
+                        linkpointColors = lp,
+                    )
+                    val surfaceStyle = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        role = bannerStyle.role,
+                        containerColor = bannerStyle.containerColor,
+                        borderColor = bannerStyle.borderColor,
+                        allowRuleBorderRouting = false,
+                    )
+                    val border = requireNotNull(surfaceStyle.border) {
+                        "${palette.key}(hc=$highContrast,$tone) expected non-null banner border"
+                    }
+                    if (highContrast) {
+                        assertEquals(
+                            "${palette.key}($tone) High Contrast border width must be 2.dp",
+                            2.dp,
+                            border.width,
+                        )
+                    }
+                    val borderColor = (border.brush as? SolidColor)?.value
+                    assertNotNull("${palette.key}(hc=$highContrast,$tone) expected SolidColor border", borderColor)
+
+                    val bg = if (bannerStyle.containerColor.alpha < 1f) {
+                        bannerStyle.containerColor.compositeOver(cs.surface)
+                    } else {
+                        bannerStyle.containerColor
+                    }
+                    val textRatio = ColorContrast.contrastRatio(bannerStyle.contentColor, bg)
+                    val borderRatio = ColorContrast.compositedContrastRatio(borderColor!!, bg)
+                    val tag = "${palette.key}(hc=$highContrast,$tone)"
+                    if (textRatio < textFloor - 0.05) {
+                        failures += "$tag text=${"%.2f".format(textRatio)}:1 < $textFloor"
+                    }
+                    if (borderRatio < chromeFloor - 0.05) {
+                        failures += "$tag border=${"%.2f".format(borderRatio)}:1 < $chromeFloor"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "ProxySettingsSheet status banner contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 }

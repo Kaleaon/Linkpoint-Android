@@ -19,9 +19,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
@@ -29,6 +31,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -40,6 +43,8 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -47,6 +52,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.components.LcarsCodeBadge
+import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
+import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import org.junit.Assert.assertEquals
@@ -597,5 +605,178 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
             "shell_pipboy_telemetry_toggle must not create nested duplicate focusable descendants",
             toggleNode.children.none { child -> child.config.getOrNull(SemanticsProperties.Focused) != null },
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun lcarsWideRailSubViewsAndDecorativeChrome_clearDuplicateAndDecorativeSemantics() {
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("LCARS chat body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Rail sub-view pills must expose only rowContentDescription, Role.Tab, Selected, and OnClick —
+        // no duplicate SemanticsProperties.Text from shortLabel, badgeLabel, or entry.code.
+        for ((subId, expectedLabel) in listOf("local" to "Local", "im" to "Messages", "group" to "Groups")) {
+            val node = composeRule.onNodeWithTag("lcars_subview_chat_$subId").fetchSemanticsNode()
+            val spokenTexts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            val spokenCds = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            assertTrue(
+                "LCARS rail sub-view $subId must not merge duplicate spoken Text entries, got $spokenTexts",
+                spokenTexts.isEmpty(),
+            )
+            assertEquals(
+                "LCARS rail sub-view $subId must expose full label in ContentDescription",
+                listOf(expectedLabel),
+                spokenCds,
+            )
+            assertEquals(Role.Tab, node.config.getOrNull(SemanticsProperties.Role))
+            assertTrue(
+                "LCARS rail sub-view $subId must expose Selected semantics",
+                node.config.getOrNull(SemanticsProperties.Selected) != null,
+            )
+            assertTrue(
+                "LCARS rail sub-view $subId must expose OnClick semantics",
+                node.config.getOrNull(SemanticsActions.OnClick) != null,
+            )
+        }
+
+        // Top LCARS elbow header decorative label ("LCARS-47") must be cleared from TalkBack.
+        val elbowLabelNode = composeRule.onNodeWithTag("shell_lcars_elbow_label").fetchSemanticsNode()
+        assertEquals("LCARS-47", elbowLabelNode.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(
+            "shell_lcars_elbow_label must expose empty SemanticsProperties.Text",
+            elbowLabelNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+        )
+        assertTrue(
+            "shell_lcars_elbow_label must expose empty SemanticsProperties.ContentDescription",
+            elbowLabelNode.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty(),
+        )
+
+        // No node in the semantics tree should speak decorative LCARS-47 or 47-OK labels.
+        assertEquals(0, composeRule.onAllNodesWithText("LCARS-47", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("47-OK", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h1200dp-land")
+    fun lcarsLowerSpineTerminatorAndPrimitives_clearDecorativeSemanticsWhilePreservingTestTags() {
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                Box(Modifier.size(width = 1024.dp, height = 1200.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            railItems = listOf(NavDestination.WORLD, NavDestination.CHAT, NavDestination.MAP),
+                        ),
+                    ) {
+                        val lcars = LocalLinkpointLook.current.lcars
+                        LcarsCodeBadge(
+                            label = "LCARS-47",
+                            modifier = Modifier.testTag("test_lcars_code_badge"),
+                            tokens = lcars,
+                        )
+                        LcarsElbowHeader(
+                            spineWidth = lcars.compactSpineWidth,
+                            barHeight = lcars.compactSweepBarHeight,
+                            outerRadius = lcars.compactElbowOuterRadius,
+                            innerRadius = lcars.compactElbowInnerRadius,
+                            gap = lcars.dragHandleGap,
+                            elbowOverhang = lcars.compactElbowInnerRadius,
+                            minHeight = lcars.compactHeaderMinHeight,
+                            elbowLabel = "LCARS-47",
+                            elbowLabelTestTag = "test_lcars_elbow_label",
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val terminatorNode = composeRule.onNodeWithTag("shell_lcars_lower_spine_terminator").fetchSemanticsNode()
+        assertEquals("47-OK", terminatorNode.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(terminatorNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        assertTrue(terminatorNode.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty())
+
+        val badgeNode = composeRule.onNodeWithTag("test_lcars_code_badge").fetchSemanticsNode()
+        assertEquals("LCARS-47", badgeNode.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(badgeNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        assertTrue(badgeNode.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty())
+
+        val elbowLabelNode = composeRule.onNodeWithTag("test_lcars_elbow_label").fetchSemanticsNode()
+        assertEquals("LCARS-47", elbowLabelNode.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(elbowLabelNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        assertTrue(elbowLabelNode.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty())
+
+        assertEquals(0, composeRule.onAllNodesWithText("47-OK", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("LCARS-47", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun lcarsFloaterElbowBadge_clearsTalkBackSemanticsWhileRecordingNonSpokenState() {
+        var isFocused by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    FloaterWindowFrame(
+                        panelId = "radar",
+                        title = "Radar",
+                        rect = LpRect(40, 40, 420, 320),
+                        viewport = LpViewport(1280, 800),
+                        isFocused = isFocused,
+                        isShaded = false,
+                        zIndex = 1f,
+                        onFocus = {},
+                        onMoveBy = { _, _ -> },
+                        onResizeBy = { _, _ -> },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Radar body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val activeBadge = composeRule.onNodeWithTag("floater_elbow_badge_radar").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("LCARS", activeBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(activeBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        assertTrue(activeBadge.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty())
+        assertEquals(0, composeRule.onAllNodesWithText("LCARS", useUnmergedTree = true).fetchSemanticsNodes().size)
+
+        composeRule.runOnUiThread { isFocused = false }
+        composeRule.waitForIdle()
+
+        val inactiveBadge = composeRule.onNodeWithTag("floater_elbow_badge_radar").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("SYS", inactiveBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(inactiveBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        assertTrue(inactiveBadge.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty())
+        assertEquals(0, composeRule.onAllNodesWithText("SYS", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 }
