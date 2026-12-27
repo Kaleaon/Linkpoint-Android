@@ -2655,7 +2655,7 @@ class ThemeAndLayoutTest {
                     val termDa = pack.desktopAdaptation
                     assertEquals(DesktopHeaderStyle.TERMINAL_BAR, termDa.windowChrome.headerStyle)
                     assertEquals(26.dp, termDa.windowChrome.titleBarHeight)
-                    assertEquals(DesktopCornerStyle.SHARP, termDa.windowChrome.cornerStyle)
+                    assertEquals(DesktopCornerStyle.ROUNDED, termDa.windowChrome.cornerStyle)
                     assertEquals(4.dp, termDa.windowChrome.panelRadius)
                     assertEquals(4.dp, termDa.windowChrome.controlRadius)
                     assertEquals(1.dp, termDa.windowChrome.borderWidth)
@@ -4114,7 +4114,16 @@ class ThemeAndLayoutTest {
                 val activeChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
                 val inactiveChrome = resolved.resolveFloaterChrome(isActive = false, isShaded = false)
 
-                if (pack.key != LayoutPacks.TERMINAL.key) {
+                if (pack.key == LayoutPacks.TERMINAL.key) {
+                    val activeShadedChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = true)
+                    val inactiveShadedChrome = resolved.resolveFloaterChrome(isActive = false, isShaded = true)
+                    assertEquals("$tag active cornerStyle must be ROUNDED", DesktopCornerStyle.ROUNDED, activeChrome.cornerStyle)
+                    assertEquals("$tag inactive cornerStyle must be ROUNDED", DesktopCornerStyle.ROUNDED, inactiveChrome.cornerStyle)
+                    assertEquals("$tag active open shape must be RoundedCornerShape(4.dp)", RoundedCornerShape(4.dp), activeChrome.shape)
+                    assertEquals("$tag inactive open shape must be RoundedCornerShape(4.dp)", RoundedCornerShape(4.dp), inactiveChrome.shape)
+                    assertEquals("$tag active shaded shape must be RoundedCornerShape(3.2.dp)", RoundedCornerShape(3.2.dp), activeShadedChrome.shape)
+                    assertEquals("$tag inactive shaded shape must be RoundedCornerShape(3.2.dp)", RoundedCornerShape(3.2.dp), inactiveShadedChrome.shape)
+                } else {
                     assertNotEquals("$tag active headerStyle must not bleed TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, activeChrome.headerStyle)
                     assertNotEquals("$tag inactive headerStyle must not bleed TERMINAL_BAR", DesktopHeaderStyle.TERMINAL_BAR, inactiveChrome.headerStyle)
                 }

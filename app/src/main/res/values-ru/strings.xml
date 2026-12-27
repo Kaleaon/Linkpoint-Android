@@ -1913,6 +1913,7 @@
     <string name="notecard_loading">Загрузка заметки…</string>
     <string name="notif_channel_radar_alerts_desc">Появление и уход аватаров на радаре, когда Linkpoint работает в фоне</string>
     <string name="notif_channel_radar_alerts_name">Присутствие на радаре</string>
+    <string name="notification_external_web_link">Внешняя веб-ссылка</string>
     <string name="notification_web_link_in_chat">Веб-ссылка в чате</string>
     <string name="offline_grid_account_setup_btn">НАСТРОЙКА АККАУНТА</string>
     <string name="offline_grid_accounts_empty">Локальные аккаунты жителей ещё не созданы.</string>

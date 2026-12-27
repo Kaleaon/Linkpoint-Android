@@ -477,7 +477,7 @@ internal class ViewerSessionPowerWatchdogHandler(
         flags: Long = session.controlFlags,
         autoPilotState: AutoPilotState = session._autoPilot.value,
     ): Boolean = with(session) {
-        hasActiveControlFlags(flags) || autoPilotState !is AutoPilotState.Idle
+        hasActiveControlFlags(flags) || primaryFireState.isHeld || autoPilotState !is AutoPilotState.Idle
     }
 
     fun wakeAgentUpdateOnIdleToActive(

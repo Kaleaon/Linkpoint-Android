@@ -1842,6 +1842,7 @@
     <string name="notecard_loading">Carregando nota…</string>
     <string name="notif_channel_radar_alerts_desc">Chegadas e saídas de avatares detectadas pelo radar com o Linkpoint em segundo plano</string>
     <string name="notif_channel_radar_alerts_name">Presença do radar</string>
+    <string name="notification_external_web_link">Link da web externo</string>
     <string name="notification_web_link_in_chat">Link da web no chat</string>
     <string name="offline_grid_account_setup_btn">CONFIGURAR CONTA</string>
     <string name="offline_grid_accounts_empty">Nenhuma conta de residente local criada ainda.</string>

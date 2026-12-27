@@ -1700,6 +1700,7 @@
     <string name="notecard_loading">ノートカードを読み込み中…</string>
     <string name="notif_channel_radar_alerts_desc">バックグラウンド中にレーダーが検出したアバターの出入り通知</string>
     <string name="notif_channel_radar_alerts_name">レーダー在席通知</string>
+    <string name="notification_external_web_link">外部ウェブリンク</string>
     <string name="notification_web_link_in_chat">チャット内のウェブリンク</string>
     <string name="offline_grid_account_setup_btn">アカウント設定</string>
     <string name="offline_grid_accounts_empty">ローカル住人アカウントはまだ作成されていません。</string>

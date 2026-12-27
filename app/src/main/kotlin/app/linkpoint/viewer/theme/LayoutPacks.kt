@@ -601,7 +601,7 @@ object LayoutPacks {
         windowChrome = DesktopWindowChromeTokens(
             titleBarHeight = 26.dp,
             headerStyle = DesktopHeaderStyle.TERMINAL_BAR,
-            cornerStyle = DesktopCornerStyle.SHARP,
+            cornerStyle = DesktopCornerStyle.ROUNDED,
             panelRadius = 4.dp,
             controlRadius = 4.dp,
             borderWidth = 1.dp,

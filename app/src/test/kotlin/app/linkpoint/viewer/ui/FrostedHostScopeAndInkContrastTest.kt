@@ -1205,6 +1205,115 @@ class FrostedHostScopeAndInkContrastTest {
     }
 
     @Test
+    fun frostedSegmentedSubViewBarAppliesClipAfterThemedLiquidGlassAndSkipsWhenDisabledOrNested() {
+        val palette = Palettes.byKey("noir")
+        val entries = listOf(
+            SubViewEntry(id = "one", label = "One"),
+            SubViewEntry(id = "two", label = "Two"),
+            SubViewEntry(id = "three", label = "Three"),
+            SubViewEntry(id = "four", label = "Four"),
+        )
+
+        composeRule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                for (pack in frostedPacks) {
+                    LinkpointTheme(palette = palette, layout = pack) {
+                        CompositionLocalProvider(
+                            LocalGlassEffectsEnabled provides true,
+                            LocalFrostedBackdropHost provides false,
+                        ) {
+                            ThemedSegmentedSubViewBar(
+                                entries = entries,
+                                selectedId = "one",
+                                onSelect = {},
+                                rowTestTag = "frosted_seg_row_${pack.key}",
+                            )
+                        }
+                    }
+                }
+
+                LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                    CompositionLocalProvider(
+                        LocalGlassEffectsEnabled provides false,
+                        LocalFrostedBackdropHost provides false,
+                    ) {
+                        ThemedSegmentedSubViewBar(
+                            entries = entries,
+                            selectedId = "one",
+                            onSelect = {},
+                            rowTestTag = "frosted_seg_row_disabled",
+                        )
+                    }
+                }
+
+                LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                    CompositionLocalProvider(
+                        LocalGlassEffectsEnabled provides true,
+                        LocalFrostedBackdropHost provides true,
+                    ) {
+                        ThemedSegmentedSubViewBar(
+                            entries = entries,
+                            selectedId = "one",
+                            onSelect = {},
+                            rowTestTag = "frosted_seg_row_nested",
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun innerBoxModifiersForRow(rowTag: String): List<Modifier> {
+            val rowNode = composeRule.onNodeWithTag(rowTag).assertIsDisplayed().fetchSemanticsNode()
+            val innerBoxLayoutInfo = requireNotNull(rowNode.layoutInfo.parentInfo) {
+                "Expected inner frosted Box parent for rowTestTag=$rowTag"
+            }
+            return innerBoxLayoutInfo.getModifierInfo().map { it.modifier }
+        }
+
+        for (pack in frostedPacks) {
+            val modifiers = innerBoxModifiersForRow("frosted_seg_row_${pack.key}")
+            val glassIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "ThemedLiquidGlassElement" }
+            val expectFrostedFill = pack != LayoutPacks.PSP_XMB
+            if (expectFrostedFill) {
+                assertTrue(
+                    "${pack.key} frosted segmented bar must attach ThemedLiquidGlassElement, modifiers=$modifiers",
+                    glassIndex >= 0,
+                )
+                val clipIndex = modifiers.withIndex().indexOfFirst { (idx, mod) ->
+                    idx > glassIndex && mod.toString().contains("clip=true")
+                }
+                assertTrue(
+                    "${pack.key} frosted segmented bar must apply .clip(RoundedCornerShape(layout.cornerLarge)) after .themedLiquidGlass(...), modifiers=$modifiers",
+                    clipIndex > glassIndex,
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} non-fill segmented bar must not attach ThemedLiquidGlassElement, modifiers=$modifiers",
+                    -1,
+                    glassIndex,
+                )
+                assertFalse(
+                    "${pack.key} non-fill segmented bar must not attach frosted .clip(...), modifiers=$modifiers",
+                    modifiers.any { it.toString().contains("clip=true") },
+                )
+            }
+        }
+
+        for (tag in listOf("frosted_seg_row_disabled", "frosted_seg_row_nested")) {
+            val modifiers = innerBoxModifiersForRow(tag)
+            assertFalse(
+                "$tag must not attach ThemedLiquidGlassElement, modifiers=$modifiers",
+                modifiers.any { it.javaClass.simpleName == "ThemedLiquidGlassElement" },
+            )
+            assertFalse(
+                "$tag must not attach frosted .clip(...), modifiers=$modifiers",
+                modifiers.any { it.toString().contains("clip=true") },
+            )
+        }
+    }
+
+    @Test
     fun standaloneInteractiveFrostedControlsPropagateFrostedHostAndBypassWhenDisabledOrNonFrosted() {
         val palette = Palettes.byKey("noir")
         val entries = listOf(

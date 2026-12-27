@@ -1776,6 +1776,7 @@
     <string name="notecard_loading">Loading notecard…</string>
     <string name="notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar while Linkpoint is in the background</string>
     <string name="notif_channel_radar_alerts_name">Radar Presence</string>
+    <string name="notification_external_web_link">External Web Link</string>
     <string name="notification_web_link_in_chat">Web link in chat</string>
     <string name="offline_grid_account_setup_btn">ACCOUNT SETUP</string>
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>

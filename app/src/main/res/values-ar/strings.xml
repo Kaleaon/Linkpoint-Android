@@ -2055,6 +2055,7 @@
     <string name="notecard_loading">جارٍ تحميل بطاقة الملاحظات…</string>
     <string name="notif_channel_radar_alerts_desc">وصول ومغادرة الصور الرمزية المكتشفة بالرادار أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_radar_alerts_name">حضور الرادار</string>
+    <string name="notification_external_web_link">رابط ويب خارجي</string>
     <string name="notification_web_link_in_chat">رابط ويب في المحادثة</string>
     <string name="offline_grid_account_setup_btn">إعداد الحساب</string>
     <string name="offline_grid_accounts_empty">لم يتم إنشاء أي حسابات مقيمين محليين بعد.</string>

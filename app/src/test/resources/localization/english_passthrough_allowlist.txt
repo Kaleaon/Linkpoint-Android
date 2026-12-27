@@ -256,6 +256,7 @@ string:performance_deck_linden_amount
 string:performance_deck_supporter_meta
 string:world_build_studio_measure_deltas
 [values-es]
+string:world_sound_radar_unknown_speaker
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
 string:enum_bom_channel_short_aux3
@@ -410,6 +411,7 @@ string:spatial_pin_drop_chip
 plurals:offline_hub_field_notes_pin_count_format[one]
 string:settings_nav_layout_preset_social
 [values-pt-rBR]
+string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_item
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
@@ -605,6 +607,7 @@ plurals:offline_hub_field_notes_pin_count_format[one]
 plurals:offline_hub_field_notes_pin_count_format[other]
 string:settings_nav_layout_preset_social
 [values-fr]
+string:world_sound_radar_unknown_speaker
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
 string:enum_bom_channel_short_aux3
@@ -920,6 +923,7 @@ string:world_build_default_perms_category_scripts
 string:settings_nav_layout_preset_social
 string:settings_nav_layout_destinations_title
 [values-de]
+string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_mesh
 string:world_parcel_budget_unit_prim
 string:enum_bom_channel_short_left_arm
@@ -1351,6 +1355,7 @@ string:world_build_default_perms_category_uploads
 plurals:offline_hub_field_notes_pin_count_format[one]
 plurals:offline_hub_field_notes_pin_count_format[other]
 [values-it]
+string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_mesh
 string:world_parcel_budget_unit_prim
 plurals:social_chat_landmark_avatars
