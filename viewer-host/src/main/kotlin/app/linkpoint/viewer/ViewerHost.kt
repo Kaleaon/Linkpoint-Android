@@ -3978,14 +3978,7 @@ class ViewerHost(
                 companionState = companionSessionManager.effectiveConnectionState(),
             )
         },
-        isAgentPausedProvider = {
-            resolveKeepaliveAgentPaused(
-                primaryState = session.state.value,
-                primaryAgentPaused = session.isAgentPaused.value,
-                companionState = companionSessionManager.effectiveConnectionState(),
-                companionsAllPaused = companionSessionManager.areAllConnectedSessionsPaused(),
-            )
-        },
+        isAgentPausedProvider = { isEffectiveAgentPaused() },
         isOnlineProvider = { networkMonitor.isOnline.value },
         autoReconnectStateProvider = {
             resolveEffectiveAutoReconnectState(
@@ -4788,20 +4781,39 @@ class ViewerHost(
             companionSessionManager.hasReconnectingOrConnectingSessions()
     }
 
+    fun isEffectiveAgentPaused(
+        primaryState: ConnectionState = session.state.value,
+        primaryAgentPaused: Boolean = session.isAgentPaused.value,
+        companionState: ConnectionState = companionSessionManager.effectiveConnectionState(),
+        companionsAllPaused: Boolean = companionSessionManager.areAllConnectedSessionsPaused(),
+    ): Boolean = resolveKeepaliveAgentPaused(
+        primaryState = primaryState,
+        primaryAgentPaused = primaryAgentPaused,
+        companionState = companionState,
+        companionsAllPaused = companionsAllPaused,
+    )
+
     internal fun syncPowerWifiLock(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
-        agentPaused: Boolean = session.isAgentPaused.value,
+        primaryAgentPaused: Boolean = session.isAgentPaused.value,
         voiceContinuityActive: Boolean = session.voice.voiceContinuityActive.value,
         loginInProgress: Boolean = loginUi.value is LoginUi.Working,
         autoReconnectActive: Boolean = isAutoReconnectActive(),
         companionState: ConnectionState = companionSessionManager.effectiveConnectionState(),
+        companionsAllPaused: Boolean = companionSessionManager.areAllConnectedSessionsPaused(),
     ) {
         val sessionActive = isEffectiveSessionActive(
             connectionState = state,
             loginInProgress = loginInProgress,
             autoReconnectActive = autoReconnectActive,
             companionState = companionState,
+        )
+        val effectiveAgentPaused = isEffectiveAgentPaused(
+            primaryState = state,
+            primaryAgentPaused = primaryAgentPaused,
+            companionState = companionState,
+            companionsAllPaused = companionsAllPaused,
         )
         val reconnectActive = state == ConnectionState.CONNECTING ||
             state == ConnectionState.RECONNECTING ||
@@ -4812,7 +4824,7 @@ class ViewerHost(
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
-            agentPaused = agentPaused,
+            agentPaused = effectiveAgentPaused,
             voiceContinuityActive = voiceContinuityActive,
             reconnectActive = reconnectActive,
         )
