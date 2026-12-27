@@ -1015,7 +1015,7 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 46.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .border(resolveEditorialControlBorderWidth(resolved), if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_editorial"),
             ) {
@@ -2365,7 +2365,7 @@ private fun SkinCheckboxIndicatorContent(
                     .size(20.dp)
                     .clip(boxShape)
                     .background(if (checked) resolved.controlTrackOn else Color.Transparent)
-                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
+                    .border(resolveEditorialControlBorderWidth(resolved), if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
                     .testTag("skin_checkbox_editorial"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2892,7 +2892,7 @@ private fun SkinRadioIndicatorContent(
                     .size(20.dp)
                     .clip(ringShape)
                     .border(
-                        width = if (selected) 1.5.dp else 1.dp,
+                        width = resolveEditorialRadioBorderWidth(resolved, selected = selected),
                         color = if (selected) resolved.controlTrackOn else resolved.controlBorder,
                         shape = ringShape,
                     )
@@ -3811,6 +3811,10 @@ internal data class HairlineSliderTrackColors(
 )
 
 internal fun resolveBrutalistControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
+
+internal fun resolveEditorialControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
+
+internal fun resolveEditorialRadioBorderWidth(resolved: ResolvedLook, selected: Boolean): Dp = if (selected) resolved.controlBorderWidth.coerceAtLeast(1.5.dp) else resolved.controlBorderWidth
 
 internal fun resolveSegmentedBlockCornerRadius(resolved: ResolvedLook): Dp = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) 4.dp else 0.dp
 
