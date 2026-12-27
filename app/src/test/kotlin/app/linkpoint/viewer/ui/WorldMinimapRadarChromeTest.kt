@@ -1,0 +1,337 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import android.view.View
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.RadarCrosshairStyle
+import app.linkpoint.viewer.theme.RadarPerimeterStyle
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import android.graphics.Canvas as AndroidCanvas
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class WorldMinimapRadarChromeTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun captureViewBitmap(view: View): Bitmap {
+        lateinit var bitmap: Bitmap
+        composeRule.runOnUiThread {
+            val w = view.width.coerceAtLeast(1)
+            val h = view.height.coerceAtLeast(1)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = AndroidCanvas(bmp)
+            view.draw(canvas)
+            bitmap = bmp
+        }
+        return bitmap
+    }
+
+    @Test
+    fun all21NavChromePacksResolveMinimapTokensThroughLookResolver() {
+        val palette = Palettes.ALL.first()
+        val seenChromes = mutableSetOf<NavChrome>()
+        for (pack in LayoutPacks.ALL) {
+            seenChromes += pack.navChrome
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val expectedProfile = LookResolver.radarChromeProfileFor(pack.navChrome)
+            val tokens = resolveMinimapRadarChromeTokens(
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+                extra = extra,
+            )
+
+            assertEquals(expectedProfile, tokens.radarProfile)
+            assertEquals(pack.navChrome, tokens.navChrome)
+
+            if (expectedProfile.perimeterStyle == RadarPerimeterStyle.STARGATE_CHEVRONS) {
+                assertNotNull("Expected Stargate tick colors for ${pack.key}", tokens.stargateTickColors)
+            } else {
+                assertNull("Unexpected Stargate tick colors for ${pack.key}", tokens.stargateTickColors)
+            }
+
+            if (expectedProfile.crosshairStyle == RadarCrosshairStyle.STARGATE_RETICLE) {
+                assertNotNull("Expected Stargate reticle colors for ${pack.key}", tokens.stargateReticleColors)
+            } else {
+                assertNull("Unexpected Stargate reticle colors for ${pack.key}", tokens.stargateReticleColors)
+            }
+
+            if (expectedProfile.perimeterStyle == RadarPerimeterStyle.CYBERPUNK_CHAMFER) {
+                assertNotNull("Expected Cyberpunk radar colors for ${pack.key}", tokens.cyberpunkRadarColors)
+            } else {
+                assertNull("Unexpected Cyberpunk radar colors for ${pack.key}", tokens.cyberpunkRadarColors)
+            }
+
+            if (expectedProfile.perimeterStyle == RadarPerimeterStyle.ART_DECO_PERIMETER) {
+                assertNotNull("Expected Art Deco radar colors for ${pack.key}", tokens.artDecoRadarColors)
+            } else {
+                assertNull("Unexpected Art Deco radar colors for ${pack.key}", tokens.artDecoRadarColors)
+            }
+
+            if (expectedProfile.perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE) {
+                assertNotNull("Expected Pip-Boy tokens for ${pack.key}", tokens.pipBoyTokens)
+            } else {
+                assertNull("Unexpected Pip-Boy tokens for ${pack.key}", tokens.pipBoyTokens)
+            }
+        }
+        assertEquals(NavChrome.entries.toSet(), seenChromes)
+    }
+
+    @Test
+    fun stargateMinimapChevronsAndReticleMeetWcagAaContrastAcrossAllPalettesAndHighContrast() {
+        for (highContrast in listOf(false, true)) {
+            val minRatio = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+                val tokens = resolveMinimapRadarChromeTokens(
+                    navChrome = NavChrome.STARGATE_COMMAND,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+
+                val tickColors = requireNotNull(tokens.stargateTickColors)
+                assertEquals(
+                    "Stargate chevron halo must be opaque for ${palette.key} (highContrast=$highContrast)",
+                    1f,
+                    tickColors.halo.alpha,
+                    0.0001f,
+                )
+                val primaryTickRatio = ColorContrast.contrastRatio(tickColors.primaryTick, tickColors.halo)
+                val secondaryTickRatio = ColorContrast.contrastRatio(tickColors.secondaryTick, tickColors.halo)
+                assertTrue(
+                    "Primary chevron contrast $primaryTickRatio < $minRatio for ${palette.key} (highContrast=$highContrast)",
+                    primaryTickRatio >= minRatio,
+                )
+                assertTrue(
+                    "Secondary chevron contrast $secondaryTickRatio < $minRatio for ${palette.key} (highContrast=$highContrast)",
+                    secondaryTickRatio >= minRatio,
+                )
+
+                val reticleColors = requireNotNull(tokens.stargateReticleColors)
+                assertEquals(
+                    "Stargate reticle halo must be opaque for ${palette.key} (highContrast=$highContrast)",
+                    1f,
+                    reticleColors.halo.alpha,
+                    0.0001f,
+                )
+                val reticleRatio = ColorContrast.contrastRatio(reticleColors.stroke, reticleColors.halo)
+                assertTrue(
+                    "Stargate reticle contrast $reticleRatio < $minRatio for ${palette.key} (highContrast=$highContrast)",
+                    reticleRatio >= minRatio,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun minimapPerimeterRadiusKeepsTicksInsideCanvasBoundsAtStandardAndCompactSizes() {
+        val canvasSizesDp = listOf(160f, 140f, 96f)
+        val densities = listOf(1f, 1.5f, 2f, 2.625f, 3f)
+        for (sizeDp in canvasSizesDp) {
+            for (density in densities) {
+                val sizePx = sizeDp * density
+                val halfSpan = sizePx * 0.5f
+                val radius = minimapPerimeterRadiusPx(sizePx, sizePx, density)
+                assertTrue("Expected positive perimeter radius for ${sizeDp}dp @ ${density}x", radius > 0f)
+
+                val stargateOuterReach = radius + 4f + (3.2f + 2f * density) * 0.5f
+                assertTrue(
+                    "Stargate chevron reach $stargateOuterReach must stay within halfSpan $halfSpan (${sizeDp}dp @ ${density}x)",
+                    stargateOuterReach < halfSpan,
+                )
+
+                val artDecoOuterReach = radius + 5f
+                assertTrue(
+                    "Art Deco tick reach $artDecoOuterReach must stay within halfSpan $halfSpan (${sizeDp}dp @ ${density}x)",
+                    artDecoOuterReach < halfSpan,
+                )
+
+                val cyberpunkOuterReach = radius + 4f
+                assertTrue(
+                    "Cyberpunk tick reach $cyberpunkOuterReach must stay within halfSpan $halfSpan (${sizeDp}dp @ ${density}x)",
+                    cyberpunkOuterReach < halfSpan,
+                )
+
+                val orbitalOuterReach = radius + 3f + 0.625f
+                assertTrue(
+                    "Orbital dual ring reach $orbitalOuterReach must stay within halfSpan $halfSpan (${sizeDp}dp @ ${density}x)",
+                    orbitalOuterReach < halfSpan,
+                )
+            }
+        }
+        assertEquals(0f, minimapPerimeterRadiusPx(0f, 140f, 2f), 0.0001f)
+    }
+
+    @Test
+    fun stargateMinimapPreservesZeroRecompositionDrawPhaseContract() {
+        val probe = MinimapPerfProbe()
+        val agentPosFlow = MutableStateFlow<Vec3?>(Vec3(128.0f, 128.0f, 25.0f))
+        val cameraYawFlow = MutableStateFlow(0f)
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
+            val selfPosState = remember(agentPosState) {
+                derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
+            }
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.byKey("midnight"), layout = LayoutPacks.STARGATE) {
+                CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true, rotateWithCamera = true),
+                        selfPosState = selfPosState,
+                        selfId = null,
+                        cameraYawRadState = cameraYawState,
+                        nearbyAvatars = emptyList(),
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        onTapWalk = { _, _ -> },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("minimap_canvas").assertIsDisplayed()
+        val view = checkNotNull(hostView)
+        val initialBmp = captureViewBitmap(view)
+        initialBmp.recycle()
+
+        val initialOverlayCompositions = probe.overlayCompositions
+        val initialHeaderCompositions = probe.headerCompositions
+        val initialMenuCompositions = probe.menuCompositions
+        val initialBottomChipsCompositions = probe.bottomChipsCompositions
+        val initialRadarDraws = probe.radarCanvasDraws
+        assertTrue("Stargate minimap canvas must draw on mount", initialRadarDraws >= 1)
+
+        for (i in 1..30) {
+            val subMeterOffset = ((i % 20) - 10) * 0.02f
+            composeRule.runOnUiThread {
+                cameraYawFlow.value = i * 0.12f
+                agentPosFlow.value = Vec3(128.0f + subMeterOffset, 128.0f - subMeterOffset, 25.0f)
+            }
+            composeRule.waitForIdle()
+            val frameBmp = captureViewBitmap(view)
+            frameBmp.recycle()
+        }
+
+        assertEquals(
+            "Stargate minimap overlay must not recompose during live yaw/sub-meter updates",
+            0,
+            probe.overlayCompositions - initialOverlayCompositions,
+        )
+        assertEquals(
+            "Stargate minimap header must not recompose during live yaw/sub-meter updates",
+            0,
+            probe.headerCompositions - initialHeaderCompositions,
+        )
+        assertEquals(
+            "Stargate minimap menu must not recompose during live yaw/sub-meter updates",
+            0,
+            probe.menuCompositions - initialMenuCompositions,
+        )
+        assertEquals(
+            "Stargate minimap bottom chips must not recompose during live yaw/sub-meter updates",
+            0,
+            probe.bottomChipsCompositions - initialBottomChipsCompositions,
+        )
+        assertTrue(
+            "Stargate minimap canvas must redraw during live yaw/sub-meter updates",
+            probe.radarCanvasDraws > initialRadarDraws,
+        )
+    }
+
+    @Test
+    fun worldMinimapRendersAcrossLayoutPacksInStandardAndCompactModes() {
+        val packs = listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.METRO,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.WIN95,
+            LayoutPacks.DEFAULT,
+        )
+        var activePack by mutableStateOf(packs.first())
+        var compactMode by mutableStateOf(false)
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val selfPosState = remember { mutableStateOf(Vec3(128f, 128f, 25f)) }
+            val cameraYawState = remember { mutableStateOf(0f) }
+            LinkpointTheme(palette = Palettes.byKey("midnight"), layout = activePack) {
+                WorldMinimapOverlay(
+                    state = MiniMapState(visible = true, showChatRings = true),
+                    selfPosState = selfPosState,
+                    selfId = null,
+                    cameraYawRadState = cameraYawState,
+                    nearbyAvatars = emptyList(),
+                    rlvaCanShowMinimap = true,
+                    rlvaCanShowLocation = true,
+                    compact = compactMode,
+                    onTapWalk = { _, _ -> },
+                    onLongPressTeleport = { _, _ -> },
+                    onCycleZoom = {},
+                    onToggleRotate = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val view = checkNotNull(hostView)
+        for (pack in packs) {
+            for (compact in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    activePack = pack
+                    compactMode = compact
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("minimap_canvas").assertIsDisplayed()
+                val bmp = captureViewBitmap(view)
+                assertTrue("Expected non-empty rendered bitmap for ${pack.key} (compact=$compact)", bmp.width > 0 && bmp.height > 0)
+                bmp.recycle()
+            }
+        }
+    }
+}

@@ -150,7 +150,13 @@ class MobileNetworkHandoverAndDisconnectUiTest {
                 rootDir,
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
             ).readText()
-        val loginSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+        ).joinToString("\n") { File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
 
         // ViewerHost wires monitor, recovery manager, reconnect-aware ViewerService retention/stop on DISCONNECTED, and login cancel.
         assertTrue(hostSrc.contains("networkMonitor = networkMonitor"))

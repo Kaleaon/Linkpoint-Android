@@ -723,7 +723,7 @@ class GlesPipelineHygieneTest {
     @Test
     fun rendererContextRecoveryPerViewCameraAndStateHygieneContractsAreWired() {
         val rendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val envSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val envSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTerrainAndWeatherPasses.kt")
         val postSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt")
         val texSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
 

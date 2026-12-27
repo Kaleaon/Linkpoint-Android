@@ -1301,7 +1301,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         gradle_idx, gradle_step = gradle_steps[0]
         self.assertEqual(gradle_step.get("id"), required_test_step_id)
         gradle_run = str(gradle_step.get("run") or "")
-        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+        self.assertNotIn("-Plinkpoint.ccachePath=", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         self.assertLess(restore_idx, gradle_idx)
@@ -1370,6 +1370,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-data:compileDebugKotlin",
             ":media-audio:compileDebugKotlin",
             ":viewer-host:compileDebugKotlin",
+            ":app:compileFilamentMaterials",
             ":app:compileDebugKotlin",
             ":app:compileDebugUnitTestKotlin",
             ":app:mergeDexBenchmark",
@@ -2751,6 +2752,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "CCACHE_MAXSIZE=2G",
             "CCACHE_COMPRESS=1",
             "CCACHE_NOHASHDIR=1",
+            "CCACHE_COMPILERCHECK=content",
             "CCACHE_BASEDIR=",
             "CCACHE_PATH=",
         ):
@@ -3241,7 +3243,7 @@ fi
                     for idx, s in enumerate(steps)
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 ]
-                expected_gradle_steps = 2 if job_id == "app-macrobenchmark" else 1
+                expected_gradle_steps = 2 if job_id in {"app-build", "app-macrobenchmark"} else 1
                 self.assertEqual(len(gradle_steps), expected_gradle_steps)
                 if job_id == "app-macrobenchmark":
                     self.assertEqual(
@@ -3252,7 +3254,7 @@ fi
                     self.assertNotIn("if", gradle_steps[1][1])
                 for gradle_idx, gradle_step in gradle_steps:
                     gradle_run = str(gradle_step.get("run") or "")
-                    self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+                    self.assertNotIn("-Plinkpoint.ccachePath=", gradle_run)
                     self.assertIn("--dependency-verification=strict", gradle_run)
                     if job_id == "import-build-compile":
                         self.assertIn("-Plinkpoint.debugAbis=x86_64", gradle_run)
@@ -3315,7 +3317,7 @@ fi
         self.assertIn(":app:assembleDebug", sync_gradle_run)
         self.assertIn(":app:assembleRelease", sync_gradle_run)
         self.assertIn("-Plinkpoint.debugAbis=x86_64", sync_gradle_run)
-        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", sync_gradle_run)
+        self.assertNotIn("-Plinkpoint.ccachePath=", sync_gradle_run)
         expected_sync_config_paths = [
             "${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache",
             "${{ runner.temp }}/sync-verify-staging/import-build/build-logic/build",
@@ -3448,7 +3450,8 @@ fi
                     for s in steps
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 ]
-                self.assertTrue(any("-Plinkpoint.ccachePath=$(command -v ccache)" in r for r in gradle_runs))
+                self.assertTrue(len(gradle_runs) >= 1)
+                self.assertTrue(all("-Plinkpoint.ccachePath=" not in r for r in gradle_runs))
                 ccache_saves = [
                     s for s in steps
                     if isinstance(s, dict)
@@ -4584,6 +4587,38 @@ fi
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="workflow_dispatch", ref="refs/heads/main"))
+
+    def test_app_build_guards_arm64_instrumentation_and_benchmark_task_graphs_dry_run(
+        self,
+    ) -> None:
+        app_build_steps = self._jobs["app-build"]["steps"]
+        dry_run_steps = [
+            step
+            for step in app_build_steps
+            if isinstance(step, dict)
+            and "--dry-run" in str(step.get("run") or "")
+            and "arm64-v8a" in str(step.get("run") or "")
+        ]
+        self.assertEqual(
+            len(dry_run_steps),
+            1,
+            "Expected app-build to include a dedicated ARM64 instrumentation/benchmark --dry-run guard step",
+        )
+        run_script = str(dry_run_steps[0]["run"])
+        for expected in (
+            "--init-script tools/ci/gradle-cache-retention.init.gradle.kts",
+            ":app:assembleDebug",
+            ":app:assembleDebugAndroidTest",
+            "-Plinkpoint.debugAbis=arm64-v8a",
+            ":app:assembleBenchmark",
+            ":macrobenchmark:assembleBenchmark",
+            "-Plinkpoint.benchmarkAbis=arm64-v8a",
+            "--dependency-verification=strict",
+            "--no-configuration-cache",
+            "--dry-run",
+        ):
+            self.assertIn(expected, run_script)
+        self.assertNotIn("-Plinkpoint.ccachePath=", run_script)
 
     def test_macrobenchmark_ratchet_and_guardrails_visibility_wiring(self) -> None:
         guardrails_steps = self._jobs["repo-guardrails"]["steps"]

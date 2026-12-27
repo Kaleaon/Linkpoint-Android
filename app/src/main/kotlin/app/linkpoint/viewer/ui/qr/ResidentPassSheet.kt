@@ -35,7 +35,7 @@ import app.linkpoint.viewer.ui.buildAgentProfileUri
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -235,7 +235,7 @@ fun ResidentPassSheet(
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     ) {
                         REQUEST_LINDEN_PRESET_AMOUNTS.forEach { preset ->
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = LocaleFormatters.formatLinden(preset),
                                 checked = !useCustomAmount && selectedPresetAmount == preset,
                                 onClick = {
@@ -245,7 +245,7 @@ fun ResidentPassSheet(
                                 modifier = Modifier.testTag("resident_pass_amount_$preset"),
                             )
                         }
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.qr_pay_amount_custom),
                             checked = useCustomAmount,
                             onClick = { useCustomAmount = true },
