@@ -1812,45 +1812,86 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
-    private fun failPendingSitRequest() {
+    private fun sitResponseTargetsPendingRequestLocked(
+        responseTargetId: UUID,
+        pendingRequest: PendingSitRequest,
+    ): Boolean {
+        if (responseTargetId == pendingRequest.targetId) return true
         with(session) {
-            synchronized(sitStateLock) {
-                pendingSitRequest = null
-                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
-                if (!stillSeatedOnObject) {
-                    if (pendingSitTarget == PendingSitTarget.OBJECT) {
-                        pendingSitTarget = null
-                        pendingSitUntilMs = 0L
-                        pendingObjectSit = null
-                    }
-                    _sitCamera.value = null
-                }
+            val responseRoot = resolveLinksetRootLocalIdLocked(responseTargetId)
+            val pendingRoot = resolveLinksetRootLocalIdLocked(pendingRequest.targetId)
+            if (responseRoot != null && pendingRoot != null) {
+                return responseRoot == pendingRoot
             }
-            _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
+            return pendingRequest.rlvaForced && pendingRoot == null
+        }
+    }
+
+    private fun activePendingSitRequestForResponseLocked(
+        responseTargetId: UUID,
+        now: Long,
+    ): PendingSitRequest? {
+        with(session) {
+            val req = pendingSitRequest ?: return null
+            if (req.awaitingAutoPilotArrival) return null
+            if (now >= req.deadlineMs) {
+                pendingSitRequest = null
+                return null
+            }
+            if (responseTargetId == Messages.NULL_UUID) {
+                return req
+            }
+            return req.takeIf { sitResponseTargetsPendingRequestLocked(responseTargetId, it) }
+        }
+    }
+
+    private fun clearPendingSitForFailureLocked() {
+        with(session) {
+            pendingSitRequest = null
+            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+            val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
+            if (!stillSeatedOnObject) {
+                if (pendingSitTarget == PendingSitTarget.OBJECT) {
+                    pendingSitTarget = null
+                    pendingSitUntilMs = 0L
+                    pendingObjectSit = null
+                }
+                _sitCamera.value = null
+            }
         }
     }
 
     fun onAvatarSitResponse(m: Incoming.AvatarSitResponse) {
         with(session) {
             if (m.targetId == Messages.NULL_UUID) {
-                failPendingSitRequest()
+                val shouldFail = synchronized(sitStateLock) {
+                    val now = monotonicClock()
+                    if (activePendingSitRequestForResponseLocked(m.targetId, now) == null) {
+                        return@synchronized false
+                    }
+                    clearPendingSitForFailureLocked()
+                    true
+                }
+                if (shouldFail) {
+                    _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
+                }
                 return
             }
             if (m.autoPilot) {
-                val targetPos = resolveSitTargetWorldPosition(m.targetId, m.sitPosition)
-                if (targetPos == null) {
-                    failPendingSitRequest()
-                    return
-                }
                 var emitUnsitNotice = false
-                var failReRequestCap = false
+                var emitUnableToSitNotice = false
                 synchronized(sitStateLock) {
                     val now = monotonicClock()
-                    val priorRequest = pendingSitRequest
-                    val priorOffset = priorRequest?.offset ?: Vec3.ZERO
-                    val isRlvaForced = priorRequest?.rlvaForced == true
-                    val priorReRequestCount = priorRequest?.reRequestCount ?: 0
+                    val priorRequest = activePendingSitRequestForResponseLocked(m.targetId, now) ?: return@synchronized
+                    val targetPos = resolveSitTargetWorldPosition(m.targetId, m.sitPosition)
+                    if (targetPos == null) {
+                        clearPendingSitForFailureLocked()
+                        emitUnableToSitNotice = true
+                        return@synchronized
+                    }
+                    val priorOffset = priorRequest.offset
+                    val isRlvaForced = priorRequest.rlvaForced
+                    val priorReRequestCount = priorRequest.reRequestCount
                     val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
                     val needsStandUp = _isSeated.value || parented
                     if (needsStandUp) {
@@ -1860,8 +1901,8 @@ internal class ViewerSessionInventoryRlvaHandler(
                             return@synchronized
                         }
                         if (priorReRequestCount >= MAX_SIT_AUTOPILOT_RE_REQUESTS) {
-                            pendingSitRequest = null
-                            failReRequestCap = true
+                            clearPendingSitForFailureLocked()
+                            emitUnableToSitNotice = true
                             return@synchronized
                         }
                         val triggeredStandTeleport = standUpInternal()
@@ -1897,12 +1938,12 @@ internal class ViewerSessionInventoryRlvaHandler(
                 }
                 if (emitUnsitNotice) {
                     _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
-                } else if (failReRequestCap) {
-                    failPendingSitRequest()
+                } else if (emitUnableToSitNotice) {
+                    _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
                 }
                 return
             }
-            confirmSit(m)
+            confirmSitInternal(m, requireActivePendingRequest = true)
         }
     }
 
@@ -1932,9 +1973,20 @@ internal class ViewerSessionInventoryRlvaHandler(
     }
 
     fun confirmSit(response: Incoming.AvatarSitResponse) {
+        confirmSitInternal(response, requireActivePendingRequest = false)
+    }
+
+    private fun confirmSitInternal(
+        response: Incoming.AvatarSitResponse,
+        requireActivePendingRequest: Boolean,
+    ) {
         with(session) {
             val c = circuit ?: return
-            synchronized(sitStateLock) {
+            val confirmed = synchronized(sitStateLock) {
+                val now = monotonicClock()
+                if (requireActivePendingRequest && activePendingSitRequestForResponseLocked(response.targetId, now) == null) {
+                    return@synchronized false
+                }
                 val self = scene.findByFullId(agentId)
                 recordPreSitOriginLocked(self)
                 pendingSitRequest = null
@@ -1972,7 +2024,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                     staged = shouldStage,
                 )
                 pendingSitTarget = PendingSitTarget.OBJECT
-                pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
+                pendingSitUntilMs = now + sitTransitionGraceMs
                 _isGroundSitting.value = false
                 clearFlightState(clearPending = true)
                 clearMovementAndSprintState()
@@ -1983,7 +2035,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                 if (!shouldStage) {
                     _sitCamera.value = candidateSitCamera
                 }
+                true
             }
+            if (!confirmed) return
             c.send(Messages.agentSit(agentId, sessionId))
             syncSimulatorAlwaysRun()
             sendAgentUpdate()

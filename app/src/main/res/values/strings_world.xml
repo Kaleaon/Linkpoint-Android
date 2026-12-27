@@ -482,8 +482,13 @@
     <string name="hud_layout_edit_2d_banner_title">Editing 2D HUD Layout</string>
     <string name="hud_layout_edit_2d_button">Edit 2D HUD Layout</string>
     <string name="hud_layout_edit_2d_handle_cd">%1$s drag handle at grid column %2$d, row %3$d</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">Cannot move %1$s further down</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">Cannot move %1$s further left</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">Cannot move %1$s further right</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">Cannot move %1$s further up</string>
     <string name="hud_layout_edit_2d_nudge_down">Move %1$s down one grid cell</string>
     <string name="hud_layout_edit_2d_nudge_left">Move %1$s left one grid cell</string>
+    <string name="hud_layout_edit_2d_nudge_moved">Moved %1$s to grid column %2$d, row %3$d</string>
     <string name="hud_layout_edit_2d_nudge_right">Move %1$s right one grid cell</string>
     <string name="hud_layout_edit_2d_nudge_up">Move %1$s up one grid cell</string>
     <string name="hud_layout_edit_2d_reset_button">Reset %1$s Positions</string>
@@ -4628,6 +4633,10 @@
     <string name="world_quick_prefs_audio_section">Audio &amp; Chimes</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI Chimes</string>
     <string name="world_quick_prefs_audio_world">World</string>
+    <string name="world_quick_prefs_avatar_group_titles">Group Titles</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Briefly</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Off</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">On</string>
     <string name="world_quick_prefs_avatar_nameplates">Avatar Nameplates</string>
     <string name="world_quick_prefs_ban_lines_collision">On Collision</string>
     <string name="world_quick_prefs_ban_lines_hide">Hide</string>

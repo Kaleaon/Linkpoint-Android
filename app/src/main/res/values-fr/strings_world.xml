@@ -489,8 +489,13 @@
     <string name="hud_layout_edit_2d_banner_title">Modification du HUD 2D</string>
     <string name="hud_layout_edit_2d_button">Modifier la disposition du HUD 2D</string>
     <string name="hud_layout_edit_2d_handle_cd">Poignée de déplacement de %1$s à la colonne %2$d, ligne %3$d de la grille</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">Impossible de déplacer %1$s plus bas</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">Impossible de déplacer %1$s plus à gauche</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">Impossible de déplacer %1$s plus à droite</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">Impossible de déplacer %1$s plus haut</string>
     <string name="hud_layout_edit_2d_nudge_down">Déplacer %1$s d\'une case vers le bas</string>
     <string name="hud_layout_edit_2d_nudge_left">Déplacer %1$s d\'une case vers la gauche</string>
+    <string name="hud_layout_edit_2d_nudge_moved">%1$s déplacé vers la colonne %2$d, ligne %3$d de la grille</string>
     <string name="hud_layout_edit_2d_nudge_right">Déplacer %1$s d\'une case vers la droite</string>
     <string name="hud_layout_edit_2d_nudge_up">Déplacer %1$s d\'une case vers le haut</string>
     <string name="hud_layout_edit_2d_reset_button">Réinitialiser les positions (%1$s)</string>
@@ -4729,6 +4734,10 @@
     <string name="world_quick_prefs_audio_section">Audio et signaux</string>
     <string name="world_quick_prefs_audio_ui_chimes">Carillons de l\'interface</string>
     <string name="world_quick_prefs_audio_world">Monde</string>
+    <string name="world_quick_prefs_avatar_group_titles">Titres de groupe</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Brièvement</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Désactivé</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">Activé</string>
     <string name="world_quick_prefs_avatar_nameplates">Plaques de nom d\'avatar</string>
     <string name="world_quick_prefs_ban_lines_collision">À la collision</string>
     <string name="world_quick_prefs_ban_lines_hide">Masquer</string>
