@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalView
@@ -65,6 +66,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 class PspXmbShellAccessibilityRobolectricTest {
@@ -1092,8 +1094,13 @@ class PspXmbShellAccessibilityRobolectricTest {
     private fun renderNodeToBitmap(
         rootView: View,
         tag: String,
+    ): Bitmap = renderMatcherToBitmap(rootView, hasTestTag(tag))
+
+    private fun renderMatcherToBitmap(
+        rootView: View,
+        matcher: SemanticsMatcher,
     ): Bitmap {
-        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val bounds = composeRule.onNode(matcher).fetchSemanticsNode().boundsInRoot
         val fullBitmap = Bitmap.createBitmap(
             rootView.width.coerceAtLeast(1),
             rootView.height.coerceAtLeast(1),
@@ -1109,6 +1116,13 @@ class PspXmbShellAccessibilityRobolectricTest {
         val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
         fullBitmap.recycle()
         return cropped
+    }
+
+    private fun rgbColorDistance(a: Color, b: Color): Float {
+        val dr = a.red - b.red
+        val dg = a.green - b.green
+        val db = a.blue - b.blue
+        return sqrt(dr * dr + dg * dg + db * db)
     }
 
     private fun assertBackdropVisibilityForLayout(
@@ -1245,6 +1259,88 @@ class PspXmbShellAccessibilityRobolectricTest {
                 onCyclePaneMode = {},
                 onSelectPaneMode = {},
             )
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun opaqueOverflowGuttersInPivotStripAndCrossbarBlendWithSurfaceContainerLowWithoutSurfaceSeam() {
+        RuntimeEnvironment.setQualifiers("w320dp-h720dp")
+        RuntimeEnvironment.setFontScale(1.5f)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val divergingPalettes = listOf("retro_os", "metro_zune").map { key ->
+            requireNotNull(Palettes.ALL.find { it.key == key }) { "Missing canonical palette $key" }
+        }
+        var activePalette by mutableStateOf(divergingPalettes.first())
+        var capturedView: View? = null
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.PSP_XMB,
+                glassEffectsEnabled = false,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(Modifier.width(320.dp).height(720.dp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Region",
+                                balance = "L$ 0",
+                                isWide = false,
+                                viewportWidthDp = 320.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+
+        val rootView = requireNotNull(capturedView)
+        for (palette in divergingPalettes) {
+            composeRule.runOnUiThread {
+                activePalette = palette
+            }
+            composeRule.waitForIdle()
+
+            val scheme = buildLinkpointColorScheme(palette = palette, layout = LayoutPacks.PSP_XMB)
+            assertTrue(
+                "Precondition: ${palette.key} must have distinct surface and surfaceContainerLow",
+                rgbColorDistance(scheme.surface, scheme.surfaceContainerLow) > 0.05f,
+            )
+
+            for (barTag in listOf("shell_psp_xmb_pivot_strip", "shell_psp_xmb_crossbar")) {
+                val gutterMatcher = hasTestTag("adaptive_nav_overflow_end") and hasAnyAncestor(hasTestTag(barTag))
+                val _ = composeRule.onNode(gutterMatcher).assertIsDisplayed()
+                val gutterBitmap = renderMatcherToBitmap(rootView, gutterMatcher)
+                try {
+                    // Sample the opaque outer end of the horizontal gradient above the centered 16dp chevron.
+                    val sampleX = (gutterBitmap.width * 0.85f).roundToInt().coerceIn(0, gutterBitmap.width - 1)
+                    val sampleY = (gutterBitmap.height * 0.15f).roundToInt().coerceIn(0, gutterBitmap.height - 1)
+                    val sampledColor = Color(gutterBitmap.getPixel(sampleX, sampleY))
+                    val distToContainerLow = rgbColorDistance(sampledColor, scheme.surfaceContainerLow)
+                    val distToSurface = rgbColorDistance(sampledColor, scheme.surface)
+                    assertTrue(
+                        "${palette.key} $barTag end overflow fade pixel ($sampledColor) must blend with " +
+                            "surfaceContainerLow (${scheme.surfaceContainerLow}, dist=$distToContainerLow) " +
+                            "rather than surface (${scheme.surface}, dist=$distToSurface)",
+                        distToContainerLow <= 0.04f && distToContainerLow < distToSurface,
+                    )
+                } finally {
+                    gutterBitmap.recycle()
+                }
+            }
         }
     }
 }

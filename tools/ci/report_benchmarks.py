@@ -26,11 +26,18 @@ from typing import Any
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
-from strict_json import HEX_COMMIT_SHA_RE as _HEX_SHA_RE, is_valid_commit_sha, load_json_strict
+from strict_json import (
+    HEX_COMMIT_SHA_RE as _HEX_SHA_RE,
+    RUN_ID_RE as _RUN_ID_RE,
+    is_valid_commit_sha,
+    is_valid_run_id,
+    load_json_strict,
+    parse_refresh_workflow_defaults,
+    validate_threshold_workflow_alignment,
+)
 
 GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
-_RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
 DEFAULT_HARD_THRESHOLD_PCT = 100.0
@@ -53,6 +60,35 @@ DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "percent": 0.5,
 }
 SCHEMA_VERSION = 1
+EXECUTION_MODE_HEADLESS_JVM_PROTOCOL = "headless-jvm-protocol"
+EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING = "android-device-frame-timing"
+_CANONICAL_WORKLOADS_PATH = os.path.join(_CI_DIR, "canonical_workloads.json")
+_MACROBENCHMARK_TIER_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("sparsebaseline", "sparse-baseline"),
+    ("densepbr", "dense-pbr"),
+    ("crowdedavatars", "crowded-avatars"),
+    ("teleportchurn", "teleport-churn"),
+)
+
+
+def _load_canonical_manifest_version() -> int:
+    try:
+        with open(_CANONICAL_WORKLOADS_PATH, encoding="utf-8") as fh:
+            data = json.load(fh)
+        version = data.get("schemaVersion")
+        if isinstance(version, int) and not isinstance(version, bool) and version >= 1:
+            return version
+    except (OSError, json.JSONDecodeError, AttributeError):
+        pass
+    return SCHEMA_VERSION
+
+
+def _infer_macrobenchmark_tier_id(test_name: str) -> str | None:
+    lowered = str(test_name or "").lower()
+    for token, tier_id in _MACROBENCHMARK_TIER_PATTERNS:
+        if token in lowered:
+            return tier_id
+    return None
 
 STATUS_OK = "OK"
 STATUS_IMPROVED = "IMPROVED"
@@ -137,10 +173,6 @@ def _is_ci_environment() -> bool:
         os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
         or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
     )
-
-
-def is_valid_run_id(run_id: Any) -> bool:
-    return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
 
 
 def is_valid_sha256_hex(value: Any) -> bool:
@@ -267,20 +299,24 @@ def _aggregate_opensim_workload_samples(
         bucket = grouped[key]
         values: list[float] = bucket["values"]
         commit = bucket["commit"] or _default_env_commit()
+        case_payload: dict[str, Any] = {
+            "suite": bucket["suite"],
+            "metric": bucket["metric"],
+            "unit": bucket["unit"],
+            "direction": bucket["direction"],
+            "sampleCount": len(values),
+            "median": _percentile(values, 50.0),
+            "p05": _percentile(values, 5.0),
+            "p95": _percentile(values, 95.0),
+            "min": min(values),
+            "max": max(values),
+            "manifestVersion": bucket.get("manifestVersion", _load_canonical_manifest_version()),
+            "tierId": bucket.get("tierId") or bucket["suite"],
+            "executionMode": bucket.get("executionMode") or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+        }
         cases.append(
             _normalize_case(
-                {
-                    "suite": bucket["suite"],
-                    "metric": bucket["metric"],
-                    "unit": bucket["unit"],
-                    "direction": bucket["direction"],
-                    "sampleCount": len(values),
-                    "median": _percentile(values, 50.0),
-                    "p05": _percentile(values, 5.0),
-                    "p95": _percentile(values, 95.0),
-                    "min": min(values),
-                    "max": max(values),
-                },
+                case_payload,
                 fallback_suite=bucket["suite"],
                 fallback_commit=commit,
             )
@@ -403,6 +439,12 @@ def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[st
     }
     if p05 is not None:
         normalized["p05"] = p05
+    if isinstance(raw.get("manifestVersion"), int) and not isinstance(raw.get("manifestVersion"), bool):
+        normalized["manifestVersion"] = int(raw["manifestVersion"])
+    if isinstance(raw.get("tierId"), str) and raw["tierId"].strip():
+        normalized["tierId"] = raw["tierId"].strip()
+    if isinstance(raw.get("executionMode"), str) and raw["executionMode"].strip():
+        normalized["executionMode"] = raw["executionMode"].strip()
     return normalized
 
 
@@ -481,6 +523,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
         "ref": os.environ.get("GITHUB_REF_NAME", "unknown") or "unknown",
         "timestampUtc": "",
     }
+    manifest_version = _load_canonical_manifest_version()
     records: list[dict[str, Any]] = []
 
     for idx, entry in enumerate(raw_benchmarks):
@@ -566,7 +609,8 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                 p95_val = _percentile(runs, 95.0) if runs else max_val
                 sample_count = len(runs) if runs else fallback_samples
                 full_metric = f"{test_name}.{metric_name}"
-                records.append({
+                tier_id = _infer_macrobenchmark_tier_id(test_name)
+                timing_record: dict[str, Any] = {
                     "key": f"{suite}::{full_metric}",
                     "suite": suite,
                     "metric": full_metric,
@@ -578,7 +622,12 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                     "min": min_val,
                     "max": max_val,
                     "commit": dict(commit_meta),
-                })
+                    "manifestVersion": manifest_version,
+                    "executionMode": EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
+                }
+                if tier_id is not None:
+                    timing_record["tierId"] = tier_id
+                records.append(timing_record)
 
         sampled_map = entry.get("sampledMetrics")
         if isinstance(sampled_map, dict):
@@ -611,6 +660,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         f"{suite}::{test_name}.{metric_name}.{pct_key}",
                     )
                     full_metric = f"{test_name}.{metric_name}.{pct_key}"
+                    tier_id = _infer_macrobenchmark_tier_id(test_name)
                     record: dict[str, Any] = {
                         "key": f"{suite}::{full_metric}",
                         "suite": suite,
@@ -623,7 +673,11 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         "min": min_val,
                         "max": max_val,
                         "commit": dict(commit_meta),
+                        "manifestVersion": manifest_version,
+                        "executionMode": EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
                     }
+                    if tier_id is not None:
+                        record["tierId"] = tier_id
                     if timing_mode is not None:
                         record["timingMode"] = timing_mode
                     if timing_source is not None:
@@ -670,6 +724,14 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                 extracted.append(_normalize_case(payload))
             elif _is_opensim_workload_report(payload):
                 is_opensim = True
+                raw_manifest_ver = payload.get("manifestVersion")
+                report_manifest_ver = (
+                    int(raw_manifest_ver)
+                    if isinstance(raw_manifest_ver, int) and not isinstance(raw_manifest_ver, bool) and raw_manifest_ver >= 1
+                    else _load_canonical_manifest_version()
+                )
+                report_tier_id = str(payload.get("tierId") or payload.get("profile") or "").strip()
+                report_exec_mode = str(payload.get("executionMode") or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL).strip()
                 for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
                     key = f"{profile}::{metric_name}"
                     bucket = opensim_grouped.get(key)
@@ -681,6 +743,9 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                             "direction": direction,
                             "values": [val],
                             "commit": commit,
+                            "manifestVersion": report_manifest_ver,
+                            "tierId": report_tier_id or profile,
+                            "executionMode": report_exec_mode or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
                         }
                     else:
                         bucket["values"].append(val)
@@ -1917,78 +1982,6 @@ def validate_baseline_document(
     return data
 
 
-_WORKFLOW_INPUT_DEFAULT_RE = re.compile(r"^\s+default:\s*['\"]?([^'\"\s#]+)['\"]?\s*(?:#.*)?$")
-_WORKFLOW_ENV_FALLBACK_RE = re.compile(
-    r"^\s+([A-Z0-9_]+):\s*\$\{\{\s*inputs\.([a-z0-9_]+)\s*\|\|\s*['\"]([^'\"]+)['\"]\s*\}\}\s*(?:#.*)?$"
-)
-
-
-def parse_refresh_workflow_defaults(
-    workflow_path: str,
-    *,
-    job_names: tuple[str, ...] = (
-        "refresh-baseline",
-        "refresh-macrobenchmark-baseline",
-    ),
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Extract workflow_dispatch input defaults and refresh job env fallbacks using stdlib only."""
-    if not os.path.isfile(workflow_path):
-        raise FileNotFoundError(f"Refresh workflow file not found: {workflow_path}")
-    with open(workflow_path, encoding="utf-8") as fh:
-        lines = fh.readlines()
-
-    input_defaults: dict[str, str] = {}
-    env_fallbacks: dict[str, str] = {}
-
-    in_workflow_dispatch = False
-    in_inputs = False
-    current_input: str | None = None
-
-    in_jobs = False
-    in_target_job = False
-
-    for raw_line in lines:
-        line = raw_line.rstrip("\r\n")
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        indent = len(line) - len(line.lstrip(" "))
-
-        if indent == 0:
-            in_workflow_dispatch = False
-            in_inputs = False
-            current_input = None
-            in_jobs = stripped == "jobs:"
-            in_target_job = False
-            continue
-
-        if not in_jobs:
-            if indent == 2:
-                in_workflow_dispatch = stripped == "workflow_dispatch:"
-                in_inputs = False
-                current_input = None
-            elif in_workflow_dispatch and indent == 4:
-                in_inputs = stripped == "inputs:"
-                current_input = None
-            elif in_inputs and indent == 6 and stripped.endswith(":"):
-                current_input = stripped[:-1].strip()
-            elif in_inputs and current_input and indent == 8:
-                match = _WORKFLOW_INPUT_DEFAULT_RE.match(line)
-                if match:
-                    input_defaults[current_input] = match.group(1)
-        else:
-            if indent == 2 and stripped.endswith(":"):
-                job_name = stripped[:-1].strip()
-                in_target_job = job_name in job_names
-            elif in_target_job:
-                match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
-                if match:
-                    env_name, _input_name, fallback_val = match.groups()
-                    env_fallbacks[env_name] = fallback_val
-
-    return input_defaults, env_fallbacks
-
-
 def validate_baseline_workflow_alignment(
     baseline_doc: dict[str, Any],
     workflow_path: str,
@@ -1996,10 +1989,6 @@ def validate_baseline_workflow_alignment(
     baseline_source: str = "<baseline>",
 ) -> None:
     """Verify baseline defaults match a baseline-refresh workflow's input defaults and env fallbacks."""
-    defaults = baseline_doc.get("defaults")
-    if not isinstance(defaults, dict):
-        raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
-
     is_opensim_baseline = "opensim" in os.path.basename(baseline_source).lower()
     if is_opensim_baseline:
         job_names: tuple[str, ...] = ("refresh-opensim-baseline",)
@@ -2029,62 +2018,15 @@ def validate_baseline_workflow_alignment(
             ("minSamples", "min_samples", "MIN_SAMPLES", int),
         )
 
-    input_defaults, env_fallbacks = parse_refresh_workflow_defaults(
+    validate_threshold_workflow_alignment(
+        baseline_doc,
         workflow_path,
-        job_names=job_names,
+        baseline_source=baseline_source,
+        job_id=job_names,
+        expected_mappings=required_mappings,
+        optional_mappings=optional_mappings,
+        job_label=job_label,
     )
-    expected_mappings = list(required_mappings)
-    for mapping in optional_mappings:
-        _, input_key, env_key, _ = mapping
-        if input_key in input_defaults or env_key in env_fallbacks:
-            expected_mappings.append(mapping)
-
-    mismatches: list[str] = []
-    for baseline_key, input_key, env_key, caster in expected_mappings:
-        if baseline_key not in defaults:
-            mismatches.append(f"{baseline_source} defaults.{baseline_key} is missing")
-            continue
-        baseline_val = caster(defaults[baseline_key])
-
-        raw_input_val = input_defaults.get(input_key)
-        if raw_input_val is None:
-            mismatches.append(f"{workflow_path} workflow_dispatch.inputs.{input_key}.default is missing")
-        else:
-            try:
-                parsed_input_val = caster(raw_input_val)
-            except ValueError:
-                mismatches.append(
-                    f"{workflow_path} workflow_dispatch.inputs.{input_key}.default={raw_input_val!r} is not a valid {caster.__name__}"
-                )
-            else:
-                if parsed_input_val != baseline_val:
-                    mismatches.append(
-                        f"defaults.{baseline_key}={baseline_val} != "
-                        f"workflow_dispatch.inputs.{input_key}.default={parsed_input_val}"
-                    )
-
-        raw_env_val = env_fallbacks.get(env_key)
-        if raw_env_val is None:
-            mismatches.append(f"{workflow_path} {job_label} env.{env_key} fallback is missing")
-        else:
-            try:
-                parsed_env_val = caster(raw_env_val)
-            except ValueError:
-                mismatches.append(
-                    f"{workflow_path} {job_label} env.{env_key} fallback={raw_env_val!r} is not a valid {caster.__name__}"
-                )
-            else:
-                if parsed_env_val != baseline_val:
-                    mismatches.append(
-                        f"defaults.{baseline_key}={baseline_val} != "
-                        f"{job_label} env.{env_key} fallback={parsed_env_val}"
-                    )
-
-    if mismatches:
-        raise ValueError(
-            f"Baseline defaults in {baseline_source!r} drifted from {workflow_path!r}: "
-            + "; ".join(mismatches)
-        )
 
 
 def load_baseline(

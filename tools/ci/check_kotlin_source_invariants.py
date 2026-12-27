@@ -34,7 +34,8 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
   9. Scaffold(...) calls under app/src/main/kotlin/ missing an explicit
      contentWindowInsets argument (preventing default systemBars-only insets
      from clipping display cutouts and desktop caption bars).
- 10. Legacy .collectAsState(...) calls under app/src/main/kotlin/ outside the
+ 10. Legacy .collectAsState(...) calls under app/src/main/kotlin/,
+     app/src/test/kotlin/, and app/src/androidTest/kotlin/ outside the
      shrinking allowlist in tools/ci/collect_as_state_allowlist.txt, exceeding
      an allowlisted file's site budget, or leaving stale zero-count allowlist
      entries behind.
@@ -100,6 +101,21 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
+from kotlin_lexing_helpers import (  # noqa: E402
+    COMPOSABLE_FUN_HEADER_RE as _COMPOSABLE_FUN_HEADER_RE,
+    KOTLIN_TOKEN_RE,
+    PACKAGE_DECL_RE as _PACKAGE_DECL_RE,
+    extract_class_body_after as _extract_class_body_after,
+    find_top_level_colon as _find_top_level_colon,
+    is_package_level_wildcard,
+    load_compose_stability_config,
+    mask_kotlin_strings_and_comments_fast,
+    skip_balanced_braces as _skip_balanced_braces,
+    skip_balanced_parens as _skip_balanced_parens,
+    split_top_level_commas as _split_top_level_commas,
+    strip_class_body_noise,
+    strip_top_level_default_value as _strip_top_level_default_value,
+)
 from ui_semantic_token_invariants import (  # noqa: E402
     THEME_KOTLIN_REL_PATH,
     UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
@@ -152,11 +168,16 @@ from ui_semantic_token_invariants import (  # noqa: E402
     find_zero_content_padding_violations,
     is_live_hud_overlay_file,
     load_ui_token_exemption_manifest,
-    mask_kotlin_strings_and_comments_fast,
     strip_kotlin_comments_preserving_strings,
 )
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
+TEST_KOTLIN_REL_PATH = Path("app/src/test/kotlin")
+ANDROID_TEST_KOTLIN_REL_PATH = Path("app/src/androidTest/kotlin")
+APP_TEST_KOTLIN_REL_PATHS = (
+    TEST_KOTLIN_REL_PATH,
+    ANDROID_TEST_KOTLIN_REL_PATH,
+)
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
 VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
 VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
@@ -224,14 +245,6 @@ ALLOWED_RAW_CONTROLS_FILES = frozenset(
     {
         "components/ThemedControls.kt",
     }
-)
-
-_KOTLIN_TOKEN_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|'(?:\\.|[^'\\])*'"
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
 )
 
 _RAW_DIALOG_IMPORT_RE = re.compile(r"^\s*import\s+androidx\.compose\.ui\.window\.Dialog\b")
@@ -411,7 +424,6 @@ _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\
 # or WORLD_HUD_DRAWER instead of being added here.
 CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset()
 
-_PACKAGE_DECL_RE = re.compile(r"^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)", re.MULTILINE)
 _IMPORT_DECL_RE = re.compile(
     r"^\s*import\s+([A-Za-z_][A-Za-z0-9_.]*(?:\.\*)?)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?",
     re.MULTILINE,
@@ -428,10 +440,6 @@ _WORLD_CLASS_DECL_RE = re.compile(
     r"^(?:public\s+)?(?:(?:open|abstract|final)\s+)?class\s+([A-Z][A-Za-z0-9_]*)\b",
     re.MULTILINE,
 )
-_COMPANION_OBJECT_RE = re.compile(r"\bcompanion\s+object\b")
-_FUN_KEYWORD_RE = re.compile(r"\bfun\b")
-_INIT_BLOCK_RE = re.compile(r"\binit\s*\{")
-_ACCESSOR_BLOCK_RE = re.compile(r"\b(?:get|set)\s*\([^)]*\)\s*\{")
 _MUTABLE_OR_ARRAY_MEMBER_RE = re.compile(
     r"\b(?:"
     r"var\s+"
@@ -444,51 +452,12 @@ _MUTABLE_OR_ARRAY_MEMBER_RE = re.compile(
     r"|MutableStateFlow|MutableSharedFlow"
     r")\b"
 )
-_COMPOSABLE_FUN_HEADER_RE = re.compile(
-    r"@Composable\b"
-    r"(?:(?![{};,]).|\n){0,400}?"
-    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?[A-Za-z_][A-Za-z0-9_]*\s*\("
-)
 _TYPE_IDENT_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b")
 _FQN_TYPE_RE = re.compile(r"\b([a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*)\b")
 
 def mask_kotlin_strings_and_comments(source: str) -> str:
     """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
     return mask_kotlin_strings_and_comments_fast(source)
-
-
-def _skip_balanced_parens(masked: str, open_idx: int) -> int:
-    """Return index immediately after the matching ')' for masked[open_idx] == '(', or -1."""
-    depth = 0
-    i = open_idx
-    n = len(masked)
-    while i < n:
-        ch = masked[i]
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        i += 1
-    return -1
-
-
-def _skip_balanced_braces(masked: str, open_idx: int) -> int:
-    """Return index immediately after the matching '}' for masked[open_idx] == '{', or -1."""
-    depth = 0
-    i = open_idx
-    n = len(masked)
-    while i < n:
-        ch = masked[i]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        i += 1
-    return -1
 
 
 def find_raw_compose_dialog_violations(source: str, rel_path: str) -> list[str]:
@@ -650,7 +619,7 @@ def mask_kotlin_comments(source: str) -> str:
             return token
         return "".join("\n" if ch == "\n" else " " for ch in token)
 
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
+    return KOTLIN_TOKEN_RE.sub(_replace, source)
 
 
 def find_raw_enum_label_or_routine_copy_violations(source: str, rel_path: str) -> list[str]:
@@ -813,7 +782,7 @@ def find_collect_as_state_violations(
     repo_rel_path: str,
     allowlist: Mapping[str, int] | None = None,
 ) -> tuple[list[str], int]:
-    """Find forbidden or over-budget .collectAsState(...) calls in a production Kotlin file.
+    """Find forbidden or over-budget .collectAsState(...) calls in a production or test Kotlin file.
 
     Returns (violations, observed_call_count).
     """
@@ -829,7 +798,7 @@ def find_collect_as_state_violations(
         for match in matches:
             line = source.count("\n", 0, match.start()) + 1
             violations.append(
-                f"{repo_rel_path}:{line}: production Kotlin code must use "
+                f"{repo_rel_path}:{line}: Kotlin code must use "
                 f"collectAsStateWithLifecycle() instead of collectAsState()"
             )
         return violations, count
@@ -1033,159 +1002,6 @@ def find_creative_studio_sheet_spec_usage_violations(
     return violations
 
 
-def load_compose_stability_config(config_path: Path) -> list[tuple[int, str]]:
-    """Parse compose_stability.conf into [(line_no, entry), ...] ignoring comments and blanks."""
-    entries: list[tuple[int, str]] = []
-    for line_no, raw_line in enumerate(
-        config_path.read_text(encoding="utf-8").splitlines(), start=1
-    ):
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("//"):
-            continue
-        entries.append((line_no, stripped))
-    return entries
-
-
-def is_package_level_wildcard(entry: str) -> bool:
-    """Return True if a compose_stability.conf entry is a forbidden package-level wildcard.
-
-    Type-level nested wildcards (e.g. ``app.linkpoint.core.model.AppearanceSyncState.*``)
-    are allowed because the segment before ``.*`` starts with an uppercase type identifier.
-    """
-    if "*" not in entry:
-        return False
-    if "**" in entry or not entry.endswith(".*"):
-        return True
-    prefix = entry[:-2]
-    last_segment = prefix.rsplit(".", 1)[-1] if "." in prefix else prefix
-    return not last_segment or not last_segment[0].isupper()
-
-
-def _extract_class_body_after(masked: str, start_idx: int) -> str:
-    """Extract the optional `{ ... }` class body immediately following a class header."""
-    n = len(masked)
-    pos = start_idx
-    while pos < n:
-        ch = masked[pos]
-        if ch == "{":
-            end_idx = _skip_balanced_braces(masked, pos)
-            return masked[pos + 1 : end_idx - 1] if end_idx > pos else masked[pos + 1 :]
-        if ch == "\n":
-            lookahead = pos + 1
-            while lookahead < n and masked[lookahead] in " \t\r\n":
-                lookahead += 1
-            if lookahead >= n:
-                return ""
-            if masked[lookahead] != "{":
-                line_end = masked.find("\n", lookahead)
-                next_line = masked[lookahead : n if line_end < 0 else line_end]
-                if re.match(
-                    r"^(?:public|internal|private|data|sealed|enum|value|open|abstract|class|interface|object|fun|val|var|typealias|@)\b",
-                    next_line,
-                ):
-                    return ""
-        pos += 1
-    return ""
-
-
-def _strip_companion_objects_and_method_bodies(body: str) -> str:
-    """Strip companion object blocks and method/init/accessor block bodies from a masked class body.
-
-    Preserves member property declarations and nested class headers/properties so mutability
-    checks inspect stored state rather than local variables or companion helper collections.
-    """
-    out: list[str] = []
-    i = 0
-    n = len(body)
-    while i < n:
-        prev_is_ident = i > 0 and (body[i - 1].isalnum() or body[i - 1] == "_")
-        if not prev_is_ident:
-            comp_match = _COMPANION_OBJECT_RE.match(body, i)
-            if comp_match is not None:
-                pos = comp_match.end()
-                while pos < n and body[pos] not in "{;\n":
-                    pos += 1
-                while pos < n and body[pos] in " \t\r\n":
-                    pos += 1
-                if pos < n and body[pos] == "{":
-                    end_idx = _skip_balanced_braces(body, pos)
-                    i = end_idx if end_idx > pos else n
-                    out.append(" ")
-                    continue
-
-            init_match = _INIT_BLOCK_RE.match(body, i)
-            if init_match is not None:
-                brace_idx = init_match.end() - 1
-                end_idx = _skip_balanced_braces(body, brace_idx)
-                i = end_idx if end_idx > brace_idx else n
-                out.append(" ")
-                continue
-
-            accessor_match = _ACCESSOR_BLOCK_RE.match(body, i)
-            if accessor_match is not None:
-                brace_idx = accessor_match.end() - 1
-                end_idx = _skip_balanced_braces(body, brace_idx)
-                i = end_idx if end_idx > brace_idx else n
-                out.append(" ")
-                continue
-
-            fun_match = _FUN_KEYWORD_RE.match(body, i)
-            if fun_match is not None:
-                pos = fun_match.end()
-                # Skip optional type parameters, receiver/name, and parameter list up to '('
-                angle = 0
-                while pos < n:
-                    ch = body[pos]
-                    if ch == "<":
-                        angle += 1
-                    elif ch == ">":
-                        angle = max(0, angle - 1)
-                    elif ch == "(" and angle == 0:
-                        close_paren = _skip_balanced_parens(body, pos)
-                        pos = close_paren if close_paren > pos else n
-                        break
-                    elif ch in "{;\n" and angle == 0:
-                        break
-                    pos += 1
-                # Scan return type / where clause until '{' or '=' or next declaration
-                scan = pos
-                while scan < n:
-                    ch = body[scan]
-                    if ch == "{":
-                        end_idx = _skip_balanced_braces(body, scan)
-                        out.append(body[i:scan])
-                        out.append(" ")
-                        i = end_idx if end_idx > scan else n
-                        break
-                    if ch == "=" or ch == ";":
-                        out.append(body[i])
-                        i += 1
-                        break
-                    if ch == "\n":
-                        look = scan + 1
-                        while look < n and body[look] in " \t\r\n":
-                            look += 1
-                        if look < n and body[look] != "{":
-                            line_end = body.find("\n", look)
-                            next_line = body[look : n if line_end < 0 else line_end]
-                            if re.match(
-                                r"^(?:public|internal|private|protected|override|open|abstract|final|data|sealed|enum|value|class|interface|object|companion|fun|val|var|typealias|@|})\b",
-                                next_line,
-                            ):
-                                out.append(body[i])
-                                i += 1
-                                break
-                    scan += 1
-                else:
-                    out.append(body[i])
-                    i += 1
-                continue
-
-        out.append(body[i])
-        i += 1
-    return "".join(out)
-
-
 def collect_module_model_classes(
     module_dir: Path,
     module_rel_path: Path,
@@ -1221,7 +1037,7 @@ def collect_module_model_classes(
             close_paren = _skip_balanced_parens(masked, open_paren)
             params = masked[open_paren + 1 : close_paren - 1] if close_paren > open_paren else ""
             raw_body = _extract_class_body_after(masked, close_paren) if close_paren > 0 else ""
-            body = _strip_companion_objects_and_method_bodies(raw_body)
+            body = strip_class_body_noise(raw_body, strip_fun_declarations=False)
             if (
                 _MUTABLE_OR_ARRAY_MEMBER_RE.search(params) is not None
                 or _MUTABLE_OR_ARRAY_MEMBER_RE.search(body) is not None
@@ -1236,7 +1052,7 @@ def collect_module_model_classes(
             seen_model_types.add(fqn)
             header_slice = masked[match.end() : match.end() + 400].split("{", 1)[0]
             raw_body = _extract_class_body_after(masked, match.end())
-            body = _strip_companion_objects_and_method_bodies(raw_body)
+            body = strip_class_body_noise(raw_body, strip_fun_declarations=False)
             if (
                 _MUTABLE_OR_ARRAY_MEMBER_RE.search(header_slice) is not None
                 or _MUTABLE_OR_ARRAY_MEMBER_RE.search(body) is not None
@@ -1252,7 +1068,7 @@ def collect_module_model_classes(
             if fqn in seen_model_types:
                 continue
             raw_body = _extract_class_body_after(masked, match.end())
-            body = _strip_companion_objects_and_method_bodies(raw_body)
+            body = strip_class_body_noise(raw_body, strip_fun_declarations=False)
             header_slice = masked[match.end() : match.end() + 400]
             if (
                 _MUTABLE_OR_ARRAY_MEMBER_RE.search(header_slice.split("{", 1)[0]) is not None
@@ -1286,86 +1102,6 @@ def collect_world_model_classes(
     Backward-compatible wrapper around ``collect_library_model_classes()``.
     """
     return collect_library_model_classes(world_dir, source_rel_path)
-
-
-def _split_top_level_commas(text: str) -> list[tuple[int, str]]:
-    """Split text on top-level commas, returning (start_offset, segment) pairs."""
-    segments: list[tuple[int, str]] = []
-    paren = brace = bracket = angle = 0
-    seg_start = 0
-    for idx, ch in enumerate(text):
-        if ch == "(":
-            paren += 1
-        elif ch == ")":
-            paren = max(0, paren - 1)
-        elif ch == "{":
-            brace += 1
-        elif ch == "}":
-            brace = max(0, brace - 1)
-        elif ch == "[":
-            bracket += 1
-        elif ch == "]":
-            bracket = max(0, bracket - 1)
-        elif ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == "," and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
-            segments.append((seg_start, text[seg_start:idx]))
-            seg_start = idx + 1
-    if seg_start < len(text):
-        segments.append((seg_start, text[seg_start:]))
-    return segments
-
-
-def _strip_top_level_default_value(param_decl: str) -> str:
-    """Strip any top-level `= defaultExpr` from a Kotlin parameter declaration."""
-    paren = brace = bracket = angle = 0
-    for idx, ch in enumerate(param_decl):
-        if ch == "(":
-            paren += 1
-        elif ch == ")":
-            paren = max(0, paren - 1)
-        elif ch == "{":
-            brace += 1
-        elif ch == "}":
-            brace = max(0, brace - 1)
-        elif ch == "[":
-            bracket += 1
-        elif ch == "]":
-            bracket = max(0, bracket - 1)
-        elif ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == "=" and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
-            return param_decl[:idx]
-    return param_decl
-
-
-def _find_top_level_colon(param_decl: str) -> int:
-    """Find the first top-level ':' separating a parameter name from its type."""
-    paren = brace = bracket = angle = 0
-    for idx, ch in enumerate(param_decl):
-        if ch == "(":
-            paren += 1
-        elif ch == ")":
-            paren = max(0, paren - 1)
-        elif ch == "{":
-            brace += 1
-        elif ch == "}":
-            brace = max(0, brace - 1)
-        elif ch == "[":
-            bracket += 1
-        elif ch == "]":
-            bracket = max(0, bracket - 1)
-        elif ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == ":" and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
-            return idx
-    return -1
 
 
 def _is_function_type(type_expr: str) -> bool:
@@ -1998,17 +1734,17 @@ _FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS: tuple[tuple[str, str, str], ...] =
         "drawDistanceMeters",
     ),
     (
-        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt",
         "gizmoController.updateFrame",
         "farPlane",
     ),
     (
-        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncObjects.kt",
         "predictivePreloadCoordinator.scheduleAsync",
         "drawDistanceMeters",
     ),
     (
-        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncObjects.kt",
         "predictivePreloadCoordinator.run",
         "drawDistanceMeters",
     ),
@@ -2303,6 +2039,25 @@ def check_repo(
         violations.extend(find_scaffold_insets_violations(source, rel_repo))
         violations.extend(find_themed_bottom_sheet_archetype_violations(source, rel_repo))
         violations.extend(find_parameterless_hud_overlay_surface_violations(source, rel_repo))
+        collect_violations, collect_count = find_collect_as_state_violations(
+            source, rel_repo, effective_allowlist
+        )
+        violations.extend(collect_violations)
+        if collect_count > 0:
+            observed_collect_as_state_counts[rel_repo] = collect_count
+
+    test_dirs = [
+        repo_root / rel_path
+        for rel_path in APP_TEST_KOTLIN_REL_PATHS
+        if (repo_root / rel_path).is_dir()
+    ]
+    test_files = sorted(
+        (p for d in test_dirs for p in d.rglob("*.kt") if p.is_file()),
+        key=lambda p: p.relative_to(repo_root).as_posix(),
+    )
+    for kt_file in test_files:
+        rel_repo = kt_file.relative_to(repo_root).as_posix()
+        source = kt_file.read_text(encoding="utf-8")
         collect_violations, collect_count = find_collect_as_state_violations(
             source, rel_repo, effective_allowlist
         )

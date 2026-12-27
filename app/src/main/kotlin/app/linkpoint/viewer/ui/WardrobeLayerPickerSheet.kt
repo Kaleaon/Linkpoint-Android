@@ -55,8 +55,8 @@ import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -264,7 +264,7 @@ fun WardrobeLayerPickerSheet(
                     contentPadding = PaddingValues(vertical = 2.dp),
                 ) {
                     item(key = "slot_all") {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.bom_wardrobe_all_slots),
                             selected = selectedSlot == null && selectedCategory == LayerManagerCategory.ALL,
                             onClick = {
@@ -275,7 +275,7 @@ fun WardrobeLayerPickerSheet(
                         )
                     }
                     items(BomLayerManagerLogic.displaySlotOrder(), key = { "slot_${it.name}" }) { slot ->
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(slot.labelRes()),
                             selected = selectedSlot == slot,
                             onClick = {
