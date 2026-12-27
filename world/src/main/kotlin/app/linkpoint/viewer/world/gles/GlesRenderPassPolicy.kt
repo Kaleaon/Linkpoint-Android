@@ -451,6 +451,57 @@ fun shouldDrawGlesGodRays(
     godRaysStrength > GLES_GOD_RAYS_MIN_STRENGTH
 
 /**
+ * Pure-Kotlin gate deciding whether OpenGL ES 3.0 depth-occluded god rays may allocate/sample
+ * the half-resolution depth snapshot (`refractDepthTex`) for the active frame.
+ */
+internal fun shouldUseGlesGodRaysDepthOcclusion(
+    isEs3: Boolean,
+    fboBroken: Boolean,
+    depthTexUnsupported: Boolean,
+    allowOffscreenPostProcessing: Boolean,
+    pictureInPictureMode: Boolean,
+    drawGodRays: Boolean,
+    deviceTier: DeviceTier,
+    batterySaverEnabled: Boolean,
+    conserveBudget: Boolean,
+    allowOptionalPostFx: Boolean = true,
+    gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
+): Boolean = shouldUseGlesParticleSoftDepthFade(
+    isEs3 = isEs3,
+    fboBroken = fboBroken,
+    depthTexUnsupported = depthTexUnsupported,
+    allowOffscreenPostProcessing = allowOffscreenPostProcessing,
+    pictureInPictureMode = pictureInPictureMode,
+    hasActiveParticles = drawGodRays,
+    deviceTier = deviceTier,
+    batterySaverEnabled = batterySaverEnabled,
+    conserveBudget = conserveBudget,
+    allowOptionalPostFx = allowOptionalPostFx,
+    gpuOverloaded = gpuOverloaded,
+    thermalThrottling = thermalThrottling,
+)
+
+/**
+ * Pure-Kotlin plan deciding whether ES 3.0 god rays should reuse an already-captured depth
+ * snapshot (`refractDepthTex` from water refraction or soft particles), blit depth-only once, or
+ * fall back to `uUseSceneDepth = 0`.
+ */
+internal fun resolveGlesGodRaysDepthPlan(
+    isEs3: Boolean,
+    allowDepthOcclusion: Boolean,
+    drawGodRays: Boolean,
+    depthSnapshotCapturedThisFrame: Boolean,
+    refractDepthTexReady: Boolean,
+): GlesParticleDepthPlan = resolveGlesParticleDepthPlan(
+    isEs3 = isEs3,
+    allowSoftDepthFade = allowDepthOcclusion,
+    hasActiveParticles = drawGodRays,
+    waterDepthCapturedThisFrame = depthSnapshotCapturedThisFrame,
+    refractDepthTexReady = refractDepthTexReady,
+)
+
+/**
  * Pure-Kotlin gate deciding whether OpenGL ES 3.0 4-array PBR terrain shading (`terrainEs3FragmentShader`)
  * may be used. Disabled on ES 2.0, software renderers, and [DeviceTier.CONSTRAINED] hardware GPUs so
  * constrained devices use the lightweight diffuse non-MRT terrain path matching Filament's `terrain_low`.
