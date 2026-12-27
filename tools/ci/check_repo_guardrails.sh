@@ -709,7 +709,7 @@ THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"
 PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
-OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-0}"
+OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"
 
 JVM_BENCHMARK_STRICT="$JVM_BENCHMARK_STRICT" \
 EMULATOR_MACROBENCHMARK_STRICT="$EMULATOR_MACROBENCHMARK_STRICT" \
@@ -944,11 +944,8 @@ run_tool("verify_thermal_stability_report.py", physical_thermal_args)
 opensim_latency_args = [
     "--validate-latency-baseline", "tools/ci/opensim_live_latency_baseline.json",
     "--check-refresh-workflow", ".github/workflows/opensim-live-latency-baseline-refresh.yml",
+    "--require-run-provenance",
 ]
-if os.environ.get("OPENSIM_LIVE_LATENCY_STRICT") == "1" or baseline_has_calibrated_metadata(
-    "tools/ci/opensim_live_latency_baseline.json", "commit_provenance"
-):
-    opensim_latency_args.append("--require-run-provenance")
 run_tool("report_junit.py", opensim_latency_args)
 PY
 
@@ -3441,6 +3438,15 @@ gradlew_invocations = lambda do |script|
   unfolded.lines.map(&:strip).select { |line| line.match?(/(?:^|&&|\|\||;)\s*\.\/gradlew\b/) }
 end
 
+gradle_properties_path = File.join(repo_root, "gradle.properties")
+isolated_projects_enabled = File.exist?(gradle_properties_path) &&
+  File.read(gradle_properties_path, encoding: "UTF-8")
+      .lines
+      .reject { |line| line.lstrip.start_with?("#", "!") }
+      .any? { |line| line.strip.match?(/\Aorg\.gradle\.unsafe\.isolated-projects\s*=\s*true\z/) }
+isolated_projects_false_re = /(?:^|[\s'"])-Dorg\.gradle\.unsafe\.isolated-projects=false(?=$|[\s'"|;&])/
+no_config_cache_re = /(?:^|[\s'"])--no-configuration-cache(?=$|[\s'"|;&])/
+
 compute_job = refresh_jobs["compute-refresh"]
 if !compute_job.is_a?(Hash) || !compute_job["steps"].is_a?(Array)
   errors << "refresh-verification-metadata.yml: missing compute-refresh job steps"
@@ -3517,6 +3523,9 @@ else
   write_cmds.each do |cmd|
     unless cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/)
       errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass --no-configuration-cache"
+    end
+    if isolated_projects_enabled && !cmd.match?(isolated_projects_false_re)
+      errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache"
     end
     unless cmd.match?(/(?:^|\s)--no-build-cache(?:\s|$)/)
       errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass --no-build-cache"
@@ -3906,6 +3915,9 @@ workflow_paths.each do |file_path|
         unless cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/)
           errors << "#{loc}: Gradle Managed Device invocation must pass --no-configuration-cache"
         end
+        if isolated_projects_enabled && !cmd.match?(isolated_projects_false_re)
+          errors << "#{loc}: Gradle Managed Device invocation must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache"
+        end
       end
     end
 
@@ -3931,6 +3943,57 @@ workflow_paths.each do |file_path|
       run_script = step["run"].to_s
       if run_script.include?("snapshot_config_cache") || run_script.include?("save_config_cache=")
         errors << "#{loc}: Gradle Managed Device job must not snapshot .gradle/configuration-cache"
+      end
+    end
+  end
+end
+
+# 8b-ip. When gradle.properties enables org.gradle.unsafe.isolated-projects=true, every
+#        ./gradlew invocation or gradle/actions/* step in .github/workflows/* that passes
+#        --no-configuration-cache must pair it with -Dorg.gradle.unsafe.isolated-projects=false.
+if isolated_projects_enabled
+  workflow_paths.each do |file_path|
+    rel_path = file_path.delete_prefix("#{repo_root}/")
+    doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+    next unless doc.is_a?(Hash) && doc["jobs"].is_a?(Hash)
+
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      job["steps"].each_with_index do |step, idx|
+        next unless step.is_a?(Hash)
+
+        step_label = step["name"] || "step ##{idx + 1}"
+        loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+        run_script = step["run"].to_s
+        if run_script.include?("./gradlew")
+          uncommented = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+          unfolded = uncommented.gsub(/\\\r?\n\s*/, " ")
+          unfolded.lines.map(&:strip).each do |line|
+            next if line.empty? || !line.include?("./gradlew")
+            next unless line.match?(no_config_cache_re)
+            next if line.match?(isolated_projects_false_re)
+
+            array_vars = line.scan(/\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}/).flatten
+            handled_by_array = array_vars.any? do |var|
+              run_script.match?(/\b#{Regexp.escape(var)}\+=\([^)]*-Dorg\.gradle\.unsafe\.isolated-projects=false/)
+            end
+            next if handled_by_array
+
+            errors << "#{loc}: Gradle invocation passes --no-configuration-cache without -Dorg.gradle.unsafe.isolated-projects=false while gradle.properties enables org.gradle.unsafe.isolated-projects=true"
+          end
+        end
+
+        uses = step["uses"].to_s.strip
+        if uses.start_with?("gradle/actions/")
+          with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+          with_cfg.each do |arg_key, raw_val|
+            val = raw_val.to_s
+            if val.match?(no_config_cache_re) && !val.match?(isolated_projects_false_re)
+              errors << "#{loc}: Gradle action #{uses} (#{arg_key}) passes --no-configuration-cache without -Dorg.gradle.unsafe.isolated-projects=false while gradle.properties enables org.gradle.unsafe.isolated-projects=true"
+            end
+          end
+        end
       end
     end
   end
@@ -4512,6 +4575,9 @@ unless ruleset_only
               end
               unless build_scripts.include?("--no-configuration-cache")
                 errors << "physical-device-lab.yml (job #{job_id_s}): build job must invoke Gradle with --no-configuration-cache"
+              end
+              if isolated_projects_enabled && !build_scripts.match?(isolated_projects_false_re)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must invoke Gradle with -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache"
               end
               apk_uploads = job_steps.select { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@") }
               if apk_uploads.empty?

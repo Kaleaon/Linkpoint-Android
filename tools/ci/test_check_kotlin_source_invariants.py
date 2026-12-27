@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
@@ -53,6 +54,7 @@ from check_kotlin_source_invariants import (
     load_raw_material_icons_allowlist,
     mask_kotlin_strings_and_comments,
     raw_material_icons_allowlist_shard_name,
+    should_enable_strict_manifest_checks,
 )
 
 
@@ -3455,6 +3457,50 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 any("wear/src/test/kotlin/app/linkpoint/wear/WearSampleTest.kt" in v and "collectAsState" in v for v in test_violations),
                 msg=f"Expected collectAsState violation for wear test, got: {test_violations}",
             )
+
+    def test_strict_manifest_checks_resolves_live_viewer_theme_and_skips_synthetic_tmp(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import (
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            VIEWER_THEME_KOTLIN_REL_PATH,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        self.assertTrue(should_enable_strict_manifest_checks(repo_root))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            self.assertFalse(should_enable_strict_manifest_checks(tmp_root))
+
+            (tmp_root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            manifest_src = (repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH).read_text(
+                encoding="utf-8"
+            )
+            manifest_dst = tmp_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+            manifest_dst.parent.mkdir(parents=True, exist_ok=True)
+            manifest_dst.write_text(manifest_src, encoding="utf-8")
+
+            with mock.patch(
+                "check_kotlin_source_invariants.check_ui_semantic_token_invariants",
+                return_value=[],
+            ) as mocked_check:
+                check_repo(tmp_root)
+                mocked_check.assert_called_once()
+                self.assertFalse(mocked_check.call_args.kwargs["strict_manifest_checks"])
+
+            look_resolver = tmp_root / VIEWER_THEME_KOTLIN_REL_PATH / "LookResolver.kt"
+            look_resolver.parent.mkdir(parents=True, exist_ok=True)
+            look_resolver.write_text("package app.linkpoint.viewer.theme\n", encoding="utf-8")
+            self.assertTrue(should_enable_strict_manifest_checks(tmp_root))
+
+            with mock.patch(
+                "check_kotlin_source_invariants.check_ui_semantic_token_invariants",
+                return_value=[],
+            ) as mocked_check:
+                check_repo(tmp_root)
+                mocked_check.assert_called_once()
+                self.assertTrue(mocked_check.call_args.kwargs["strict_manifest_checks"])
 
 
 if __name__ == "__main__":
