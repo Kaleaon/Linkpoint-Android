@@ -1205,13 +1205,20 @@
     <string name="commerce_grid_search_activated_tag">تم تفعيل اللقب لـ %1$s</string>
     <string name="commerce_grid_search_apply_filters">تطبيق الفلاتر</string>
     <string name="commerce_grid_search_badge_auction">مزاد</string>
+    <string name="commerce_grid_search_badge_auto_renew">تجديد تلقائي</string>
     <string name="commerce_grid_search_badge_for_sale">للبيع</string>
+    <string name="commerce_grid_search_badge_live_now">مباشر الآن</string>
     <string name="commerce_grid_search_badge_member">عضو</string>
     <string name="commerce_grid_search_badge_offered">تم الإرسال</string>
+    <string name="commerce_grid_search_badge_starting_soon">يبدأ قريباً</string>
+    <string name="commerce_grid_search_badge_today">اليوم</string>
+    <string name="commerce_grid_search_badge_tomorrow">غداً</string>
     <string name="commerce_grid_search_cancel">إلغاء</string>
     <string name="commerce_grid_search_category_any">أي فئة</string>
     <string name="commerce_grid_search_category_chip">الفئة: %1$s</string>
+    <string name="commerce_grid_search_classified_created">أُنشئ في %1$s</string>
     <string name="commerce_grid_search_classified_details_unavailable">تفاصيل الإعلان المبوّب غير متوفرة</string>
+    <string name="commerce_grid_search_classified_expires">ينتهي في %1$s</string>
     <string name="commerce_grid_search_clear">مسح البحث</string>
     <string name="commerce_grid_search_clear_action">مسح</string>
     <string name="commerce_grid_search_confirm_join_l">تأكيد الانضمام (⁦L$%1$s⁩)</string>
@@ -1253,6 +1260,7 @@
     <string name="commerce_grid_search_land_type">نوع الأرض</string>
     <string name="commerce_grid_search_land_type_estate">ملكية خاصة</string>
     <string name="commerce_grid_search_land_type_mainland">البر الرئيسي</string>
+    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">رسوم الإدراج: %1$s</string>
     <string name="commerce_grid_search_loading">جارٍ التحميل</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
@@ -2056,6 +2064,7 @@
     <string name="core_notice_rlva_environment_restricted">قيود RLVa نشطة: لا يمكن تغيير إعدادات البيئة</string>
     <string name="core_notice_rlva_flying_restricted">قيود RLVa نشطة: الطيران معطّل</string>
     <string name="core_notice_rlva_ground_sitting_restricted">الجلوس على الأرض محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_im_restricted">قيود RLVa نشطة: الرسائل الفورية محظورة</string>
     <string name="core_notice_rlva_outfit_restricted">تغيير الأزياء محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">قيود RLVa نشطة: الدردشة العامة محظورة</string>
     <string name="core_notice_rlva_remove_wearable_restricted">إزالة %1$s محظورة بقيود RLVa.</string>
@@ -3747,6 +3756,7 @@
     <string name="hud_layout_edit_2d_reset_undo">تمت إعادة تعيين مواضع HUD ثنائية الأبعاد (%1$s) إلى الافتراضيات</string>
     <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
     <string name="hud_layout_global_scale_summary">ينطبق على جميع تراكبات HUD المرتداة إلى جانب أي تكبير أو تصغير فردي بالقرص.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">تتوقف المواضع المخصصة المحفوظة للوضع العمودي مؤقتاً أثناء تفعيل وضع اليد الواحدة وتُستعاد عند إيقافه.</string>
     <string name="hud_layout_one_handed_label">قوس الإبهام بيد واحدة</string>
     <string name="hud_layout_one_handed_left">الإبهام الأيسر</string>
     <string name="hud_layout_one_handed_off">إيقاف</string>
@@ -6844,6 +6854,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] خطأ: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— تم الدخول إلى %1$s —</string>
     <string name="region_debug_console_empty_hint">اختر أمرًا سريعًا أعلاه أو أدخل أمر المحاكي أدناه.</string>
+    <string name="region_debug_console_error_badge">خطأ</string>
     <string name="region_debug_console_error_capability_unavailable">لا يعلن المحاكي عن SimConsoleAsync أو SimConsole.</string>
     <string name="region_debug_console_error_http">فشلت %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">غير متصل بمحاكي.</string>
@@ -7636,6 +7647,11 @@
     <string name="settings_compact_density_summary_off">التباعد الافتراضي للتخطيط — فعّله للحصول على هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات</string>
     <string name="settings_compact_density_summary_on">مفعّل — هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات مع الحفاظ على أهداف لمس بحجم 48dp</string>
     <string name="settings_compact_density_title">وضع الكثافة المدمجة</string>
+    <string name="settings_compact_groups_pin_summary_off">الاحتفاظ بالشريط السفلي المضغوط الافتراضي المكون من 6 عناصر.</string>
+    <string name="settings_compact_groups_pin_summary_on">تحل المجموعات محل %1$s في الشريط السفلي المضغوط المكون من 6 عناصر.</string>
+    <string name="settings_compact_groups_pin_title">تثبيت المجموعات في الشريط السفلي المضغوط</string>
+    <string name="settings_compact_groups_slot_label">الخانة التي تستبدلها المجموعات في الشريط المضغوط</string>
+    <string name="settings_compact_groups_slot_replace">استبدال %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">هناك اتصال مسقط يبقى مُسجلاً حتى تُوقع مُجدداً</string>
     <string name="settings_connection_auto_reconnect_summary_on">نشط، إذا تَسْقطُ الإتّصالَ أَو تَتغيّرُ الشبكاتَ، Linkpoint يَعُودُ في موقعِكَ الأخيرِ تلقائياً</string>
     <string name="settings_connection_auto_reconnect_title">إعادة الاتصال التلقائي بعد تغيير الشبكة</string>
@@ -8840,6 +8856,38 @@
     <string name="settings_music_beat_haptics_summary_off">متوقف — لن تؤدي تدفقات موسيقى القطعة إلى تشغيل اهتزازات الإيقاع</string>
     <string name="settings_music_beat_haptics_summary_on">مفعّل — تنبض ضربات الباص المباشرة لموسيقى القطعة على الهاتف أو ذراع التحكم أثناء وجود التطبيق في المقدمة</string>
     <string name="settings_music_beat_haptics_title">اهتزاز تفاعلي مع إيقاع الموسيقى</string>
+    <string name="settings_nav_layout_announce_hidden">تم إخفاء %1$s من التنقل</string>
+    <string name="settings_nav_layout_announce_moved">تم نقل %1$s إلى الموضع %2$d</string>
+    <string name="settings_nav_layout_announce_preset">تم تطبيق إعداد تخطيط التنقل المسبق %1$s</string>
+    <string name="settings_nav_layout_announce_shown">تم إظهار %1$s في التنقل</string>
+    <string name="settings_nav_layout_announce_swap_cancelled">تم إلغاء التبديل لـ %1$s</string>
+    <string name="settings_nav_layout_announce_swap_started">اختر وجهة أخرى للتبديل مع %1$s</string>
+    <string name="settings_nav_layout_announce_swapped">تم تبديل %1$s و%2$s</string>
+    <string name="settings_nav_layout_description">أعد ترتيب وجهات التنقل أو بدّلها أو أخفها. يظل العالم ثلاثي الأبعاد والمزيد (الإعدادات) قابلين للوصول دائماً للاسترداد.</string>
+    <string name="settings_nav_layout_destinations_title">الوجهات</string>
+    <string name="settings_nav_layout_hide_cd">إخفاء %1$s</string>
+    <string name="settings_nav_layout_move_down_cd">نقل %1$s لأسفل</string>
+    <string name="settings_nav_layout_move_up_cd">نقل %1$s لأعلى</string>
+    <string name="settings_nav_layout_panel_subtitle">%1$d من %2$d مرئي · %3$s</string>
+    <string name="settings_nav_layout_panel_title">تخطيط التنقل</string>
+    <string name="settings_nav_layout_preset_builder">المُنشئ</string>
+    <string name="settings_nav_layout_preset_custom">مخصص</string>
+    <string name="settings_nav_layout_preset_default">افتراضي</string>
+    <string name="settings_nav_layout_preset_explorer">المستكشف</string>
+    <string name="settings_nav_layout_preset_social">اجتماعي</string>
+    <string name="settings_nav_layout_presets_title">إعدادات سير العمل المسبقة</string>
+    <string name="settings_nav_layout_protected_cd">يبقى %1$s مرئياً للاسترداد</string>
+    <string name="settings_nav_layout_reset_action">إعادة التعيين إلى الافتراضي</string>
+    <string name="settings_nav_layout_reset_undo">تمت إعادة تعيين تخطيط التنقل إلى الإعدادات الافتراضية</string>
+    <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_show_cd">إظهار %1$s</string>
+    <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_hidden">مخفي</string>
+    <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
+    <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
+    <string name="settings_nav_layout_swap_cancel_cd">إلغاء التبديل لـ %1$s</string>
+    <string name="settings_nav_layout_swap_complete_cd">تبديل %1$s مع %2$s</string>
+    <string name="settings_nav_layout_swap_start_cd">تبديل %1$s مع وجهة أخرى</string>
     <string name="settings_notification_channel_shortcut">إعدادات قناة Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">بـاء - أطر الإخطار</string>
     <string name="settings_notifications_allow_button">السماح بالإشعارات</string>
@@ -9421,6 +9469,7 @@
     <string name="settings_search_keywords_lovense">لمسي بلوتوث الشدة نبض الشبكة المحلية</string>
     <string name="settings_search_keywords_lsl_preprocessor">بناء سكربت معالج مسبق تضمين قوائم كسولة محسن</string>
     <string name="settings_search_keywords_maturity">التصنيف العمري عام متوسط بالغ الحساب الانتقال العمر</string>
+    <string name="settings_search_keywords_navigation_layout">التنقل علامات التبويب الشريط إعادة ترتيب تبديل إخفاء تخطيط إعداد مسبق مضغوط جانبي</string>
     <string name="settings_search_keywords_notifications">الإشعارات التنبيهات الرسائل المجموعة الصوت الفقاعات الرادار القنوات</string>
     <string name="settings_search_keywords_security">الأمان البصمة القياسات الحيوية الدفع فتح القفل الحساب</string>
     <string name="settings_search_placeholder">ابحث في الإعدادات (مثل التصنيف، الإشعارات، RLVa)</string>
@@ -10888,6 +10937,7 @@
     <string name="shell_undo_action">تراجع</string>
     <string name="shell_update_available_body">أنت تستخدم الإصدار v%1$s. يتم تنزيل الإصدار الجديد من إصدارات GitHub للمشروع وتثبيته فوق الحالي مع الحفاظ على إعداداتك.</string>
     <string name="shell_update_available_title">آخر المستجدات</string>
+    <string name="shell_update_cancel_download">إلغاء التنزيل</string>
     <string name="shell_update_check_for_updates">التحقق من المستجدات</string>
     <string name="shell_update_checking">التحقق من المستجدات…</string>
     <string name="shell_update_dismiss">الانصراف</string>
@@ -10938,7 +10988,6 @@
     <string name="shell_update_open_settings">المبادىء المفتوحة</string>
     <string name="shell_update_permission_body">التحديث مُحمّل، لكن (أندرويد) يحتاج موافقتك قبل أن يُمكن لـ(لينك بوينت) تركيبه، فتحات، تشغيل \"الوصول من هذا المصدر\" لـ(لينك بوينت)، ثمّ عُد إلى هُنا ونُقرّر (إنستال).</string>
     <string name="shell_update_permission_title">السماح لـ (Linkpoint) بتركيب تحديثات</string>
-    <string name="shell_update_please_wait">رجاءً إنتظر</string>
     <string name="shell_update_ready_body">اكتمل تنزيل التحديث واجتاز التحقق. انقر على تثبيت لفتح مثبت Android.</string>
     <string name="shell_update_ready_title">التحديث جاهز</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s جاهزة للتركيب.</string>
@@ -12325,6 +12374,7 @@
     <string name="social_rlva_log_status_applied">مُطبّق</string>
     <string name="social_rlva_log_status_blocked_policy">محظور بالسياسة</string>
     <string name="social_rlva_log_status_rejected_owner">مالك مرفوض</string>
+    <string name="social_rlva_log_status_unsupported">غير مدعوم</string>
     <string name="social_rlva_log_trust_owner">الوثوق بالمالك</string>
     <string name="social_rlva_object_fallback">كائن</string>
     <string name="social_rlva_owner_public_furniture">المالك: كائن عام · مسموح بواسطة وضع الأثاث الآمن</string>
@@ -12764,7 +12814,12 @@
     <string name="split_detail_object_sat_notice">الجلوس على \"%1$s\"</string>
     <string name="split_detail_object_sit_failed">تعذر الجلوس على \"%1$s\"</string>
     <string name="split_detail_object_take_failed">تعذر أخذ \"%1$s\"</string>
+    <string name="split_detail_object_take_requested_notice">تم طلب أخذ \"%1$s\" إلى المخزون</string>
     <string name="split_detail_object_taken_notice">تم أخذ \"%1$s\" إلى المخزون</string>
+    <string name="split_detail_object_task_inventory_empty">لا توجد محتويات في هذا الكائن.</string>
+    <string name="split_detail_object_task_inventory_loading">جارٍ تحميل محتويات الكائن…</string>
+    <string name="split_detail_object_task_inventory_refresh">تحديث</string>
+    <string name="split_detail_object_task_inventory_title">مخزون الكائن</string>
     <string name="split_detail_object_touch_failed">تعذر لمس \"%1$s\"</string>
     <string name="split_detail_object_touched_notice">تم لمس \"%1$s\"</string>
     <string name="split_detail_object_unmute_failed">تعذر إلغاء كتم \"%1$s\"</string>
@@ -12846,6 +12901,7 @@
     <string name="tab_chat">الدردشة</string>
     <string name="tab_chat_compact">دردشة</string>
     <string name="tab_friends">الأصدقاء</string>
+    <string name="tab_groups">المجموعات</string>
     <string name="tab_inventory">المخزون</string>
     <string name="tab_inventory_rail">المخزون</string>
     <string name="tab_map">الخريطة</string>
@@ -13197,6 +13253,10 @@
     <string name="transactions_receipt_copy">نسخ الإيصال</string>
     <string name="transactions_receipt_counterparty">الطرف المقابل: %1$s</string>
     <string name="transactions_receipt_details">التفاصيل: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">الرصيد بعد المعاملة</string>
+    <string name="transactions_receipt_label_details">التفاصيل</string>
+    <string name="transactions_receipt_label_status">الحالة</string>
+    <string name="transactions_receipt_label_timestamp">الطابع الزمني</string>
     <string name="transactions_receipt_status">الحالة: %1$s</string>
     <string name="transactions_receipt_timestamp">الطابع الزمني: %1$s</string>
     <string name="transactions_receipt_title">إيصال المعاملة</string>
@@ -14615,10 +14675,20 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">تقدير إرشادي فقط؛ قيمة GetObjectCost من المحاكي هي المعتمدة عند الاتصال.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">الأوزان الإرشادية — التنزيل: %1$s · الفيزياء: %2$s · الخادم: %3$s</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">المطابقة مع البناء المحلي المطابق</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">ربط هذا الملف المستورد بالبناء الحالي \"%1$s\" في هذه المنطقة بدلاً من إنشاء نسخة جديدة.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">سعة الكائنات غير كافية: تحتاج الخطة إلى %1$d، والمتبقي في القطعة %2$d.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">لا تسمح هذه القطعة بإنشاء كائنات هنا.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">أعد الاتصال بالمنطقة قبل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">لا تحتوي خطة الاستوديو هذه على أي كائنات للإنشاء.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
+        <item quantity="zero">أكّد تحديث %1$d كائن حي في العالم قبل المتابعة.</item>
+        <item quantity="one">أكّد تحديث كائن حي واحد (%1$d) في العالم قبل المتابعة.</item>
+        <item quantity="two">أكّد تحديث كائنين حيين (%1$d) في العالم قبل المتابعة.</item>
+        <item quantity="few">أكّد تحديث %1$d كائنات حية في العالم قبل المتابعة.</item>
+        <item quantity="many">أكّد تحديث %1$d كائنًا حيًا في العالم قبل المتابعة.</item>
+        <item quantity="other">أكّد تحديث %1$d كائن حي في العالم قبل المتابعة.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">امتداد المجموعة المرتبطة (%1$.1f م) يتجاوز الحد الأقصى المسموح به (%2$.0f م).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">عدد الكائنات في المجموعة المرتبطة (%1$d) يتجاوز الحد الأقصى المسموح به (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">بانتظار تحديد موقعك في المنطقة قبل الإنشاء.</string>
@@ -14743,6 +14813,8 @@
         <item quantity="many">تم إلغاء تتبع %1$d كائنًا مُزالًا من بيان المزامنة.</item>
         <item quantity="other">تم إلغاء تتبع %1$d كائن مُزال من بيان المزامنة.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle">الموافقة على التحديثات المباشرة في الموقع</string>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">أكّد تعديل الكائنات الحية الموجودة على هذه القطعة قبل البدء.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">الكتابة فوق التعديلات البعيدة</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">تخطي التعارضات</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -14759,6 +14831,7 @@
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
     <string name="world_build_rez_studio_plan_error_too_large">يتجاوز ملف خطة الاستوديو الحد الأقصى البالغ %1$d ميغابايت.</string>
+    <string name="world_build_rez_studio_plan_external_import_isolated_notice">تقوم ملفات .pfs المستوردة افتراضيًا بإنشاء نسخة جديدة حتى لا يتم استبدال الأبنية الحية الموجودة.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">حظرت جلسة العارض إنشاء الكائن \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
         <item quantity="zero">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات الأصول المدمجة المشار إليها المفقودة (%1$d). أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
@@ -14823,6 +14896,7 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">أرشيف مشروع الاستوديو ‎.pfs غير صالح أو غير قابل للقراءة.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">بيانات JSON لخطة الاستوديو .pfs غير صالحة.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">أحد مدخلات الخامات المحلية يفتقد معرف UUID صالحًا في localTextureId.</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">تحتوي خطة الاستوديو على %1$d كائن، مما يتجاوز الحد الأقصى المسموح به وهو %2$d.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="zero">فهرس الكائن الجذر %1$d خارج النطاق لعدم وجود كائنات (%2$d).</item>
         <item quantity="one">فهرس الكائن الجذر %1$d خارج النطاق لكائن واحد (%2$d).</item>
@@ -14883,12 +14957,22 @@
         <item quantity="other">تمت إزالة %1$d كائن من هذه الخطة منذ آخر مزامنة.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">إنشاء الخطة</string>
+    <string name="world_build_rez_studio_plan_section_external_import">هوية المشروع المستورد</string>
     <string name="world_build_rez_studio_plan_section_plan">الخطة المحددة</string>
     <string name="world_build_rez_studio_plan_section_preflight">فحص القطعة</string>
     <string name="world_build_rez_studio_plan_section_removed_prims">الكائنات المُزالة</string>
     <string name="world_build_rez_studio_plan_section_textures">الأنسجة المحلية</string>
+    <string name="world_build_rez_studio_plan_section_update_in_place">تحديثات الكائنات الحية</string>
     <string name="world_build_rez_studio_plan_subtitle">بث خطة .pfs محلية مباشرة إلى هذه القطعة</string>
     <string name="world_build_rez_studio_plan_title">إنشاء خطة الاستوديو هنا</string>
+    <plurals name="world_build_rez_studio_plan_update_in_place_count">
+        <item quantity="zero">سيتم تحديث %1$d كائن حي في العالم في مكانه.</item>
+        <item quantity="one">سيتم تحديث كائن حي واحد (%1$d) في العالم في مكانه.</item>
+        <item quantity="two">سيتم تحديث كائنين حيين (%1$d) في العالم في مكانهما.</item>
+        <item quantity="few">سيتم تحديث %1$d كائنات حية في العالم في مكانها.</item>
+        <item quantity="many">سيتم تحديث %1$d كائنًا حيًا في العالم في مكانه.</item>
+        <item quantity="other">سيتم تحديث %1$d كائن حي في العالم في مكانه.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">رفع الأنسجة المحلية المشار إليها</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">ترقية الأنسجة المحلية إلى أصول الشبكة قبل الإنشاء؛ وإلا تُزال معرفات UUID المحلية الاصطناعية.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
@@ -15042,6 +15126,7 @@
     <string name="world_build_studio_custom_uuid">UUID مخصص</string>
     <string name="world_build_studio_delink">فك الربط</string>
     <string name="world_build_studio_description">الوصف</string>
+    <string name="world_build_studio_discard_body">لديك تغييرات غير محفوظة على الكائن. هل تريد تجاهلها وإغلاق الاستوديو؟</string>
     <string name="world_build_studio_edit">تحرير</string>
     <string name="world_build_studio_edit_linked">تعديل الأجزاء المرتبطة</string>
     <string name="world_build_studio_edit_permissions">أذون الإصدار</string>
@@ -15935,6 +16020,7 @@
     <string name="world_eep_editor_confirm_region_body">أشرف على بيئة EEP لمنطقة \"%1$s\"؟ جميع المقيمين في هذه المنطقة سيرون هذا التغيير على الفور.</string>
     <string name="world_eep_editor_confirm_region_title">تطبيق على المنطقة؟</string>
     <string name="world_eep_editor_default_asset_name">بيئة Linkpoint</string>
+    <string name="world_eep_editor_discard_body">لديك تغييرات غير محفوظة على البيئة. هل تريد تجاهلها وإغلاق الاستوديو؟</string>
     <string name="world_eep_editor_eep_environment_studio">استوديو بيئة EEP</string>
     <string name="world_eep_editor_fixed_sky_water">سماء ثابتة + ماء</string>
     <string name="world_eep_editor_load_from_inventory">تحميل من المخزون</string>
@@ -17816,6 +17902,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">الجسم</string>
     <string name="world_poser_capture_mode_face">الوجه</string>
+    <string name="world_poser_capture_model_missing">نموذج الوضعية (pose_landmarker.task) غير متوفر. نزّله أو وفّره محليًا لتفعيل التقاط وضعية الجسم؛ يظل التحريك اليدوي للعظام متاحًا.</string>
     <string name="world_poser_capture_no_face">لم يتم اكتشاف تعبير وجه. جرب إضاءة أفضل وواجه الكاميرا مباشرة.</string>
     <string name="world_poser_capture_no_pose">لم يتم اكتشاف وضعية جسم واضحة. جرّب إضاءة أفضل أو منظوراً أوضح للشخص.</string>
     <string name="world_poser_capture_paused_low_memory">تم إيقاف التقاط الكاميرا المباشرة مؤقتًا بسبب انخفاض ذاكرة الجهاز.</string>
@@ -18385,6 +18472,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d إطار/ث)%3$s</string>
     <string name="world_stats_simple_loading">جارٍ تحميل تفاصيل المشهد…</string>
     <string name="world_stats_simple_shadows_suffix">" · الظلال مفعّلة"</string>
+    <string name="world_studio_discard_edits_title">تجاهل التعديلات غير المحفوظة؟</string>
+    <string name="world_studio_unsaved_edits">تعديلات غير محفوظة</string>
     <string name="world_target_picker_close_cd">إغلاق منتقي الأهداف</string>
     <string name="world_target_picker_empty_all">لا توجد أفاتارات أو كائنات قريبة ضمن %1$s.</string>
     <string name="world_target_picker_empty_avatars">لا توجد أفاتارات قريبة ضمن %1$s.</string>

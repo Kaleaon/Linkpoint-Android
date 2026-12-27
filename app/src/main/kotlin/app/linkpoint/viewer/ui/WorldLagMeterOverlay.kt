@@ -181,8 +181,24 @@ internal fun WorldLagMeterOverlay(
     } else {
         (density.listSpacing.value * clampedScale).dp
     }
-    val outerHeightModifier = if (maxHeight != Dp.Unspecified) {
-        Modifier.heightIn(max = maxHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+    val topStripHeight = look.toolPanelChrome.topStripHeight
+    val minSingleLineHeaderHeight = lagMeterCollapsedHeaderContentHeight(
+        navChrome = layout.navChrome,
+        clampedScale = clampedScale,
+        compactBudget = isCompactBudget,
+    )
+    val contentMaxHeight = if (maxHeight != Dp.Unspecified) {
+        (maxHeight - topStripHeight).coerceAtLeast(minSingleLineHeaderHeight)
+    } else {
+        Dp.Unspecified
+    }
+    val outerHeightModifier = if (contentMaxHeight != Dp.Unspecified) {
+        val capModifier = Modifier.heightIn(max = contentMaxHeight)
+        if (!isExpanded) {
+            capModifier.verticalScroll(rememberScrollState())
+        } else {
+            capModifier
+        }
     } else {
         Modifier
     }

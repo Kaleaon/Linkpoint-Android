@@ -1093,13 +1093,20 @@
     <string name="commerce_grid_search_activated_tag">Gruppentag für %1$s aktiviert</string>
     <string name="commerce_grid_search_apply_filters">Filter anwenden</string>
     <string name="commerce_grid_search_badge_auction">Auktion</string>
+    <string name="commerce_grid_search_badge_auto_renew">Automatisch verlängern</string>
     <string name="commerce_grid_search_badge_for_sale">Zum Verkauf</string>
+    <string name="commerce_grid_search_badge_live_now">Jetzt live</string>
     <string name="commerce_grid_search_badge_member">Mitglied</string>
     <string name="commerce_grid_search_badge_offered">Angeboten</string>
+    <string name="commerce_grid_search_badge_starting_soon">Beginnt bald</string>
+    <string name="commerce_grid_search_badge_today">Heute</string>
+    <string name="commerce_grid_search_badge_tomorrow">Morgen</string>
     <string name="commerce_grid_search_cancel">Abbrechen</string>
     <string name="commerce_grid_search_category_any">Beliebig</string>
     <string name="commerce_grid_search_category_chip">Kategorie: %1$s</string>
+    <string name="commerce_grid_search_classified_created">Erstellt %1$s</string>
     <string name="commerce_grid_search_classified_details_unavailable">Kleinanzeigendetails nicht verfügbar</string>
+    <string name="commerce_grid_search_classified_expires">Läuft ab %1$s</string>
     <string name="commerce_grid_search_clear">Suche löschen</string>
     <string name="commerce_grid_search_clear_action">Löschen</string>
     <string name="commerce_grid_search_confirm_join_l">Bestätigen Sie den Beitritt (L$%1$s)</string>
@@ -1141,6 +1148,7 @@
     <string name="commerce_grid_search_land_type">Landtyp</string>
     <string name="commerce_grid_search_land_type_estate">Privatregion</string>
     <string name="commerce_grid_search_land_type_mainland">Festland</string>
+    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">Anzeigengebühr: %1$s</string>
     <string name="commerce_grid_search_loading">Lädt</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
@@ -1844,6 +1852,7 @@
     <string name="core_notice_rlva_environment_restricted">RLVa-Einschränkung aktiv: Umgebungseinstellungen können nicht geändert werden</string>
     <string name="core_notice_rlva_flying_restricted">RLVa-Einschränkung aktiv: Fliegen ist deaktiviert</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Das Sitzen auf dem Boden ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_im_restricted">RLVa-Einschränkung aktiv: Sofortnachrichten sind blockiert</string>
     <string name="core_notice_rlva_outfit_restricted">Das Wechseln von Outfits ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa-Einschränkung aktiv: Öffentlicher Chat ist blockiert</string>
     <string name="core_notice_rlva_remove_wearable_restricted">Das Entfernen von %1$s ist durch RLVa-Einschränkungen blockiert.</string>
@@ -3427,6 +3436,7 @@
     <string name="hud_layout_edit_2d_reset_undo">2D-HUD-Positionen (%1$s) auf Standard zurückgesetzt</string>
     <string name="hud_layout_global_scale_label">Globale HUD-Skalierung</string>
     <string name="hud_layout_global_scale_summary">Gilt für alle getragenen HUD-Overlays zusätzlich zur individuellen Pinch-Skalierung je HUD.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">Gespeicherte benutzerdefinierte Hochformat-Positionen sind im Einhandmodus pausiert und werden beim Ausschalten wiederhergestellt.</string>
     <string name="hud_layout_one_handed_label">Einhand-Daumenbogen</string>
     <string name="hud_layout_one_handed_left">Linker Daumen</string>
     <string name="hud_layout_one_handed_off">Aus</string>
@@ -6104,6 +6114,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] FEHLER: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Betreten: %1$s —</string>
     <string name="region_debug_console_empty_hint">Wähle oben einen Schnellbefehl oder gib unten einen Simulatorbefehl ein.</string>
+    <string name="region_debug_console_error_badge">FEHLER</string>
     <string name="region_debug_console_error_capability_unavailable">Der Simulator stellt weder SimConsoleAsync noch SimConsole bereit.</string>
     <string name="region_debug_console_error_http">%1$s fehlgeschlagen (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Nicht mit einem Simulator verbunden.</string>
@@ -6804,6 +6815,11 @@
     <string name="settings_compact_density_summary_off">Standardabstände des Layouts — aktivieren für kompaktere Ränder und Listenabstände in allen Layouts</string>
     <string name="settings_compact_density_summary_on">Aktiviert — kompaktere Ränder und Listenabstände in allen Layouts bei 48dp-Mindesttippflächen</string>
     <string name="settings_compact_density_title">Kompakte Dichte</string>
+    <string name="settings_compact_groups_pin_summary_off">Standardmäßige kompakte untere Leiste mit 6 Einträgen beibehalten.</string>
+    <string name="settings_compact_groups_pin_summary_on">Gruppen ersetzt %1$s in der kompakten unteren Leiste mit 6 Einträgen.</string>
+    <string name="settings_compact_groups_pin_title">Gruppen in kompakter unterer Leiste anheften</string>
+    <string name="settings_compact_groups_slot_label">Platz in der kompakten Leiste für Gruppen</string>
+    <string name="settings_compact_groups_slot_replace">%1$s ersetzen</string>
     <string name="settings_connection_auto_reconnect_summary_off">Ausgeschaltet – Eine abgebrochene Verbindung bleibt ausgeloggt, bis Sie sich erneut anmelden</string>
     <string name="settings_connection_auto_reconnect_summary_on">Aktiv – wenn die Verbindung abfällt oder Sie das Netzwerk wechseln, meldet sich Linkpoint automatisch an Ihrem letzten Standort an</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconnect nach Netzwerkwechsel</string>
@@ -7920,6 +7936,38 @@
     <string name="settings_music_beat_haptics_summary_off">Aus — Parzellen-Musikstreams lösen keine rhythmischen Vibrationen aus</string>
     <string name="settings_music_beat_haptics_summary_on">Aktiviert — Bassimpulse von Live-Parzellenmusik pulsieren im Vordergrund auf Smartphone oder Gamepad</string>
     <string name="settings_music_beat_haptics_title">Rhythmus-Haptik für Musik</string>
+    <string name="settings_nav_layout_announce_hidden">%1$s aus der Navigation ausgeblendet</string>
+    <string name="settings_nav_layout_announce_moved">%1$s an Position %2$d verschoben</string>
+    <string name="settings_nav_layout_announce_preset">Navigationslayout-Voreinstellung %1$s angewendet</string>
+    <string name="settings_nav_layout_announce_shown">%1$s in der Navigation eingeblendet</string>
+    <string name="settings_nav_layout_announce_swap_cancelled">Tausch für %1$s abgebrochen</string>
+    <string name="settings_nav_layout_announce_swap_started">Wähle ein anderes Ziel zum Tauschen mit %1$s</string>
+    <string name="settings_nav_layout_announce_swapped">%1$s und %2$s getauscht</string>
+    <string name="settings_nav_layout_description">Navigationsziele neu anordnen, tauschen oder ausblenden. 3D-Welt und Mehr (Einstellungen) bleiben zur Wiederherstellung erreichbar.</string>
+    <string name="settings_nav_layout_destinations_title">Ziele</string>
+    <string name="settings_nav_layout_hide_cd">%1$s ausblenden</string>
+    <string name="settings_nav_layout_move_down_cd">%1$s nach unten verschieben</string>
+    <string name="settings_nav_layout_move_up_cd">%1$s nach oben verschieben</string>
+    <string name="settings_nav_layout_panel_subtitle">%1$d von %2$d sichtbar · %3$s</string>
+    <string name="settings_nav_layout_panel_title">Navigationslayout</string>
+    <string name="settings_nav_layout_preset_builder">Erbauer</string>
+    <string name="settings_nav_layout_preset_custom">Benutzerdefiniert</string>
+    <string name="settings_nav_layout_preset_default">Standard</string>
+    <string name="settings_nav_layout_preset_explorer">Entdecker</string>
+    <string name="settings_nav_layout_preset_social">Sozial</string>
+    <string name="settings_nav_layout_presets_title">Workflow-Voreinstellungen</string>
+    <string name="settings_nav_layout_protected_cd">%1$s bleibt zur Wiederherstellung sichtbar</string>
+    <string name="settings_nav_layout_reset_action">Auf Standard zurücksetzen</string>
+    <string name="settings_nav_layout_reset_undo">Navigationslayout auf Standard zurückgesetzt</string>
+    <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_show_cd">%1$s einblenden</string>
+    <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_hidden">Ausgeblendet</string>
+    <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
+    <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
+    <string name="settings_nav_layout_swap_cancel_cd">Tausch für %1$s abbrechen</string>
+    <string name="settings_nav_layout_swap_complete_cd">%1$s mit %2$s tauschen</string>
+    <string name="settings_nav_layout_swap_start_cd">%1$s mit einem anderen Ziel tauschen</string>
     <string name="settings_notification_channel_shortcut">Android-Kanaleinstellungen (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Einstellungen für Mitteilungen</string>
     <string name="settings_notifications_allow_button">Benachrichtigungen zulassen</string>
@@ -8437,6 +8485,7 @@
     <string name="settings_search_keywords_lovense">haptik spielzeug bluetooth intensität impuls lokalnetz</string>
     <string name="settings_search_keywords_lsl_preprocessor">bauen skript präprozessor einbinden optimierer listen</string>
     <string name="settings_search_keywords_maturity">altersfreigabe bewertung allgemein moderat erwachsene konto teleport alter</string>
+    <string name="settings_search_keywords_navigation_layout">navigation nav tabs leiste sortieren tauschen ausblenden layout voreinstellung kompakt seitenleiste</string>
     <string name="settings_search_keywords_notifications">benachrichtigungen hinweise nachrichten gruppe sprache blasen ton radar kanäle</string>
     <string name="settings_search_keywords_security">sicherheit biometrie fingerabdruck zahlung entsperren konto</string>
     <string name="settings_search_placeholder">Einstellungen suchen (z. B. Altersstufe, Benachrichtigungen, RLVa)</string>
@@ -9756,6 +9805,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Rückgängig</string>
     <string name="shell_update_available_body">Sie sind auf v%1$s. Der neue Build wird von den GitHub-Versionen des Projekts heruntergeladen und installiert - Ihre Einstellungen bleiben erhalten.</string>
     <string name="shell_update_available_title">Update verfügbar</string>
+    <string name="shell_update_cancel_download">Download abbrechen</string>
     <string name="shell_update_check_for_updates">Überprüfen Sie auf Updates</string>
     <string name="shell_update_checking">Nach Updates suchen…</string>
     <string name="shell_update_dismiss">Entlassung</string>
@@ -9794,7 +9844,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Offene Einstellungen</string>
     <string name="shell_update_permission_body">Das Update wird heruntergeladen, aber Android benötigt Ihr OK, bevor Linkpoint es installieren kann. Öffnen Sie die Einstellungen, schalten Sie \"Aus dieser Quelle zulassen\" für Linkpoint ein, kommen Sie dann hierher zurück und tippen Sie auf Installieren.</string>
     <string name="shell_update_permission_title">Ermöglichen Sie Linkpoint die Installation von Updates</string>
-    <string name="shell_update_please_wait">Bitte warten Sie</string>
     <string name="shell_update_ready_body">Das Update wurde heruntergeladen und überprüft. Tippe auf Installieren, um das Android-Installationsprogramm zu öffnen.</string>
     <string name="shell_update_ready_title">Update bereit</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s ist bereit zur Installation.</string>
@@ -11017,6 +11066,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_log_status_applied">Angewendet</string>
     <string name="social_rlva_log_status_blocked_policy">Durch Richtlinie blockiert</string>
     <string name="social_rlva_log_status_rejected_owner">Besitzer abgelehnt</string>
+    <string name="social_rlva_log_status_unsupported">Nicht unterstützt</string>
     <string name="social_rlva_log_trust_owner">Besitzer vertrauen</string>
     <string name="social_rlva_object_fallback">Objekt</string>
     <string name="social_rlva_owner_public_furniture">Besitzer: Öffentliches Objekt · Durch Möbel-Sicher erlaubt</string>
@@ -11436,7 +11486,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sitzt auf „%1$s“</string>
     <string name="split_detail_object_sit_failed">Konnte nicht auf „%1$s“ sitzen</string>
     <string name="split_detail_object_take_failed">„%1$s“ konnte nicht genommen werden</string>
+    <string name="split_detail_object_take_requested_notice">Anfrage gesendet, \"%1$s\" ins Inventar aufzunehmen</string>
     <string name="split_detail_object_taken_notice">„%1$s“ ins Inventar genommen</string>
+    <string name="split_detail_object_task_inventory_empty">Keine Inhalte in diesem Objekt.</string>
+    <string name="split_detail_object_task_inventory_loading">Objektinhalte werden geladen…</string>
+    <string name="split_detail_object_task_inventory_refresh">Aktualisieren</string>
+    <string name="split_detail_object_task_inventory_title">Objektinventar</string>
     <string name="split_detail_object_touch_failed">„%1$s“ konnte nicht berührt werden</string>
     <string name="split_detail_object_touched_notice">„%1$s“ berührt</string>
     <string name="split_detail_object_unmute_failed">Stummschaltung für „%1$s“ konnte nicht aufgehoben werden</string>
@@ -11514,6 +11569,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Freunde</string>
+    <string name="tab_groups">Gruppen</string>
     <string name="tab_inventory">Inventar</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Karte</string>
@@ -11845,6 +11901,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="transactions_receipt_copy">Beleg kopieren</string>
     <string name="transactions_receipt_counterparty">Gegenpartei: %1$s</string>
     <string name="transactions_receipt_details">Einzelheiten: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">Kontostand danach</string>
+    <string name="transactions_receipt_label_details">Einzelheiten</string>
+    <string name="transactions_receipt_label_status">Zustand</string>
+    <string name="transactions_receipt_label_timestamp">Zeitstempel</string>
     <string name="transactions_receipt_status">Zustand: %1$s</string>
     <string name="transactions_receipt_timestamp">Zeitstempel: %1$s</string>
     <string name="transactions_receipt_title">Transaktionsbeleg</string>
@@ -12983,10 +13043,16 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Geschätzter Land Impact (Hinweis): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Nur unverbindliche Schätzung; bei Verbindung ist GetObjectCost des Simulators maßgeblich.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Hinweis-Gewichte — Download: %1$s · Physik: %2$s · Server: %3$s</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Mit passendem lokalem Bau abgleichen</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Diese importierte Datei an den bestehenden Bau \"%1$s\" in dieser Region binden, statt eine neue Kopie zu rezzen.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Nicht genügend Prim-Kapazität: Plan benötigt %1$d, Parzelle hat %2$d frei.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">Diese Parzelle erlaubt dir nicht, hier Objekte zu erstellen.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Verbinde dich erneut mit einer Region, bevor du einen Studio-Plan rezzt.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Dieser Studio-Plan enthält keine Prims zum Rezzen.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
+        <item quantity="one">Bestätige die Aktualisierung von %1$d Live-Prim in der Welt, bevor du fortfährst.</item>
+        <item quantity="other">Bestätige die Aktualisierung von %1$d Live-Prims in der Welt, bevor du fortfährst.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">Die Spannweite des Linksets (%1$.1f m) überschreitet das zulässige Maximum (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Die Prim-Anzahl des Linksets (%1$d) überschreitet das zulässige Maximum (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Warte vor dem Rezzen auf deine Position in der Region.</string>
@@ -13055,6 +13121,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d entferntes Prim aus dem Synchronisationsmanifest entfernt.</item>
         <item quantity="other">%1$d entfernte Prims aus dem Synchronisationsmanifest entfernt.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle">Direkte Live-Aktualisierungen genehmigen</string>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">Bestätige vor dem Start das Ändern der vorhandenen Live-Prims auf dieser Parzelle.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Remote überschreiben</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Konflikte überspringen</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -13067,6 +13135,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_empty_hint">Wähle eine gespeicherte PrimForge-Studio-Datei (.pfs), um Parzellenberechtigungen und Upload-Gebühren zu prüfen.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>
+    <string name="world_build_rez_studio_plan_external_import_isolated_notice">Importierte .pfs-Dateien rezzen standardmäßig eine neue Kopie, damit bestehende Live-Bauten nicht überschrieben werden.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
     <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
         <item quantity="one">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierter eingebetteter Asset-Datensatz fehlt. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</item>
@@ -13107,6 +13176,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Ungültiges oder unlesbares .pfs-Studio-Projektarchiv.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Ungültiges JSON im .pfs-Studio-Plan.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Einem lokalen Textureintrag fehlt eine gültige localTextureId-UUID.</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Der Studio-Plan enthält %1$d Prims und überschreitet das zulässige Limit von %2$d Prims.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">Der Root-Prim-Index %1$d liegt außerhalb des gültigen Bereichs für %2$d Prim.</item>
         <item quantity="other">Der Root-Prim-Index %1$d liegt außerhalb des gültigen Bereichs für %2$d Prims.</item>
@@ -13147,12 +13217,18 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d Prims wurden seit der letzten Synchronisation aus diesem Plan entfernt.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Plan rezzen</string>
+    <string name="world_build_rez_studio_plan_section_external_import">Importierte Projektidentität</string>
     <string name="world_build_rez_studio_plan_section_plan">Ausgewählter Plan</string>
     <string name="world_build_rez_studio_plan_section_preflight">Parzellen-Vorprüfung</string>
     <string name="world_build_rez_studio_plan_section_removed_prims">Entfernte Prims</string>
     <string name="world_build_rez_studio_plan_section_textures">Lokale Texturen</string>
+    <string name="world_build_rez_studio_plan_section_update_in_place">Live-Objektaktualisierungen</string>
     <string name="world_build_rez_studio_plan_subtitle">Lokalen .pfs-Plan direkt auf diese Parzelle streamen</string>
     <string name="world_build_rez_studio_plan_title">Studio-Plan hier rezzen</string>
+    <plurals name="world_build_rez_studio_plan_update_in_place_count">
+        <item quantity="one">%1$d Live-Prim in der Welt wird direkt aktualisiert.</item>
+        <item quantity="other">%1$d Live-Prims in der Welt werden direkt aktualisiert.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Referenzierte lokale Texturen hochladen</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Lokale Texturen vor dem Rezzen als Grid-Assets hochladen; sonst werden synthetische lokale UUIDs entfernt.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
@@ -13278,6 +13354,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_custom_uuid">Eigene UUID</string>
     <string name="world_build_studio_delink">Trennen</string>
     <string name="world_build_studio_description">Beschreibung</string>
+    <string name="world_build_studio_discard_body">Du hast ungespeicherte Objektänderungen. Verwerfen und das Studio schließen?</string>
     <string name="world_build_studio_edit">Bearbeiten</string>
     <string name="world_build_studio_edit_linked">Verknüpfte Teile bearbeiten</string>
     <string name="world_build_studio_edit_permissions">Berechtigungen bearbeiten</string>
@@ -14099,6 +14176,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_eep_editor_confirm_region_body">Überschreiben Sie die EEP-Umgebung für die Region \"%1$s\"? Alle Bewohner dieser Region werden diese Änderung sofort sehen.</string>
     <string name="world_eep_editor_confirm_region_title">Bewerben Sie sich für die Region?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint-Umgebung</string>
+    <string name="world_eep_editor_discard_body">Du hast ungespeicherte Umgebungsänderungen. Verwerfen und das Studio schließen?</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Umgebungsstudio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Wasser</string>
     <string name="world_eep_editor_load_from_inventory">Aus Inventar laden</string>
@@ -15772,6 +15850,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_poser_capture_mode_body">Körper</string>
     <string name="world_poser_capture_mode_face">Gesicht</string>
+    <string name="world_poser_capture_model_missing">Das Posenmodell (pose_landmarker.task) fehlt. Lade es lokal herunter oder stelle es bereit, um die Körperposenerfassung zu aktivieren; manuelles Knochenposieren bleibt verfügbar.</string>
     <string name="world_poser_capture_no_face">Kein Gesichtsausdruck erkannt. Versuche besseres Licht und blicke direkt in die Kamera.</string>
     <string name="world_poser_capture_no_pose">Keine eindeutige Körperpose erkannt. Versuche besseres Licht oder eine vollständigere Ansicht der Person.</string>
     <string name="world_poser_capture_paused_low_memory">Live-Kameraaufnahme wegen geringem Gerätespeicher pausiert.</string>
@@ -16297,6 +16376,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_stats_simple_fps_summary">%1$s (%2$d BpS)%3$s</string>
     <string name="world_stats_simple_loading">Szenendetails werden geladen…</string>
     <string name="world_stats_simple_shadows_suffix">" · Schatten an"</string>
+    <string name="world_studio_discard_edits_title">Ungespeicherte Änderungen verwerfen?</string>
+    <string name="world_studio_unsaved_edits">Ungespeicherte Änderungen</string>
     <string name="world_target_picker_close_cd">Zielauswahl schließen</string>
     <string name="world_target_picker_empty_all">Keine Avatare oder Objekte im Umkreis von %1$s.</string>
     <string name="world_target_picker_empty_avatars">Keine Avatare im Umkreis von %1$s.</string>

@@ -1065,13 +1065,20 @@
     <string name="commerce_grid_search_activated_tag">%1$s의 태그를 활성화했습니다</string>
     <string name="commerce_grid_search_apply_filters">필터 적용</string>
     <string name="commerce_grid_search_badge_auction">경매</string>
+    <string name="commerce_grid_search_badge_auto_renew">자동 갱신</string>
     <string name="commerce_grid_search_badge_for_sale">판매 중</string>
+    <string name="commerce_grid_search_badge_live_now">진행 중</string>
     <string name="commerce_grid_search_badge_member">회원</string>
     <string name="commerce_grid_search_badge_offered">요청됨</string>
+    <string name="commerce_grid_search_badge_starting_soon">곧 시작</string>
+    <string name="commerce_grid_search_badge_today">오늘</string>
+    <string name="commerce_grid_search_badge_tomorrow">내일</string>
     <string name="commerce_grid_search_cancel">취소</string>
     <string name="commerce_grid_search_category_any">전체</string>
     <string name="commerce_grid_search_category_chip">카테고리: %1$s</string>
+    <string name="commerce_grid_search_classified_created">생성일 %1$s</string>
     <string name="commerce_grid_search_classified_details_unavailable">분류 광고 세부 정보를 불러올 수 없습니다</string>
+    <string name="commerce_grid_search_classified_expires">만료일 %1$s</string>
     <string name="commerce_grid_search_clear">검색 지우기</string>
     <string name="commerce_grid_search_clear_action">지우기</string>
     <string name="commerce_grid_search_confirm_join_l">로그인 (L$%1$s)</string>
@@ -1113,6 +1120,7 @@
     <string name="commerce_grid_search_land_type">토지 유형</string>
     <string name="commerce_grid_search_land_type_estate">에스테이트</string>
     <string name="commerce_grid_search_land_type_mainland">메인랜드</string>
+    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">등록 수수료: %1$s</string>
     <string name="commerce_grid_search_loading">로딩 중</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
@@ -1791,6 +1799,7 @@
     <string name="core_notice_rlva_environment_restricted">RLVa 제한 활성화됨: 환경 설정을 변경할 수 없습니다</string>
     <string name="core_notice_rlva_flying_restricted">RLVa 제한 활성화됨: 비행이 비활성화되었습니다</string>
     <string name="core_notice_rlva_ground_sitting_restricted">바닥에 앉기가 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_im_restricted">RLVa 제한 활성화됨: 인스턴트 메시지가 차단되었습니다</string>
     <string name="core_notice_rlva_outfit_restricted">의상 변경이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 제한 활성화됨: 공개 채팅이 차단되었습니다</string>
     <string name="core_notice_rlva_remove_wearable_restricted">%1$s 제거가 RLVa 제한으로 차단되었습니다.</string>
@@ -3347,6 +3356,7 @@
     <string name="hud_layout_edit_2d_reset_undo">%1$s 2D HUD 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_global_scale_label">전체 HUD 배율</string>
     <string name="hud_layout_global_scale_summary">개별 HUD 핀치 확대/축소와 함께 착용 중인 모든 HUD 오버레이에 적용됩니다.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">한 손 모드가 활성화된 동안 저장된 세로 사용자 지정 위치는 일시 중지되며, 끄면 복원됩니다.</string>
     <string name="hud_layout_one_handed_label">한 손 엄지 아크</string>
     <string name="hud_layout_one_handed_left">왼손 엄지</string>
     <string name="hud_layout_one_handed_off">끄기</string>
@@ -5919,6 +5929,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] 오류: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— %1$s 입장 —</string>
     <string name="region_debug_console_empty_hint">위에서 빠른 명령을 선택하거나 아래에 시뮬레이터 명령을 입력하세요.</string>
+    <string name="region_debug_console_error_badge">오류</string>
     <string name="region_debug_console_error_capability_unavailable">시뮬레이터가 SimConsoleAsync 또는 SimConsole을 지원하지 않습니다.</string>
     <string name="region_debug_console_error_http">%1$s 실패(HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">시뮬레이터에 연결되어 있지 않습니다.</string>
@@ -6596,6 +6607,11 @@
     <string name="settings_compact_density_summary_off">레이아웃 기본 간격 — 켜면 모든 레이아웃에서 여백과 목록 간격이 더 좁아집니다</string>
     <string name="settings_compact_density_summary_on">사용 중 — 48dp 터치 영역을 유지하면서 모든 레이아웃의 여백과 목록 간격을 좁힙니다</string>
     <string name="settings_compact_density_title">컴팩트 밀도 모드</string>
+    <string name="settings_compact_groups_pin_summary_off">기본 6개 항목 컴팩트 하단 바를 유지합니다.</string>
+    <string name="settings_compact_groups_pin_summary_on">6개 항목의 컴팩트 하단 바에서 %1$s 대신 그룹을 표시합니다.</string>
+    <string name="settings_compact_groups_pin_title">컴팩트 하단 바에 그룹 고정</string>
+    <string name="settings_compact_groups_slot_label">그룹으로 교체할 컴팩트 바 슬롯</string>
+    <string name="settings_compact_groups_slot_replace">%1$s 교체</string>
     <string name="settings_connection_auto_reconnect_summary_off">떨어져 - 다시 로그인 할 때까지 떨어졌다 연결 유지</string>
     <string name="settings_connection_auto_reconnect_summary_on">Active - 연결 방울 또는 네트워크를 전환하면 Linkpoint는 마지막 위치에 다시 로그인합니다.</string>
     <string name="settings_connection_auto_reconnect_title">네트워크 변경 후 자동 연결</string>
@@ -7690,6 +7706,38 @@
     <string name="settings_music_beat_haptics_summary_off">꺼짐 — 구획 음악 스트림이 리듬 진동을 발생시키지 않습니다</string>
     <string name="settings_music_beat_haptics_summary_on">켜짐 — 포그라운드에서 재생 중인 구획 음악의 저음 비트에 맞춰 진동합니다</string>
     <string name="settings_music_beat_haptics_title">비트 반응형 음악 햅틱</string>
+    <string name="settings_nav_layout_announce_hidden">탐색에서 %1$s 숨김</string>
+    <string name="settings_nav_layout_announce_moved">%1$s을(를) %2$d번 위치로 이동함</string>
+    <string name="settings_nav_layout_announce_preset">%1$s 탐색 레이아웃 프리셋 적용됨</string>
+    <string name="settings_nav_layout_announce_shown">탐색에 %1$s 표시함</string>
+    <string name="settings_nav_layout_announce_swap_cancelled">%1$s 위치 바꾸기 취소됨</string>
+    <string name="settings_nav_layout_announce_swap_started">%1$s과(와) 위치를 바꿀 다른 항목을 선택하세요</string>
+    <string name="settings_nav_layout_announce_swapped">%1$s과(와) %2$s의 위치를 바꿈</string>
+    <string name="settings_nav_layout_description">탐색 항목의 순서를 변경하거나 위치를 바꾸고 숨길 수 있습니다. 3D 월드와 더 보기(설정)는 복구를 위해 항상 접근할 수 있습니다.</string>
+    <string name="settings_nav_layout_destinations_title">탐색 항목</string>
+    <string name="settings_nav_layout_hide_cd">%1$s 숨기기</string>
+    <string name="settings_nav_layout_move_down_cd">%1$s 아래로 이동</string>
+    <string name="settings_nav_layout_move_up_cd">%1$s 위로 이동</string>
+    <string name="settings_nav_layout_panel_subtitle">%2$d개 중 %1$d개 표시 · %3$s</string>
+    <string name="settings_nav_layout_panel_title">탐색 레이아웃</string>
+    <string name="settings_nav_layout_preset_builder">빌더</string>
+    <string name="settings_nav_layout_preset_custom">사용자 지정</string>
+    <string name="settings_nav_layout_preset_default">기본값</string>
+    <string name="settings_nav_layout_preset_explorer">탐험가</string>
+    <string name="settings_nav_layout_preset_social">소셜</string>
+    <string name="settings_nav_layout_presets_title">작업 프리셋</string>
+    <string name="settings_nav_layout_protected_cd">%1$s은(는) 복구를 위해 항상 표시됩니다</string>
+    <string name="settings_nav_layout_reset_action">기본값으로 재설정</string>
+    <string name="settings_nav_layout_reset_undo">탐색 레이아웃을 기본값으로 재설정했습니다</string>
+    <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_show_cd">%1$s 표시</string>
+    <string name="settings_nav_layout_status_compact_bar">컴팩트 바 및 레일</string>
+    <string name="settings_nav_layout_status_hidden">숨김</string>
+    <string name="settings_nav_layout_status_protected">필수 · 항상 접근 가능</string>
+    <string name="settings_nav_layout_status_rail_only">와이드 레일 및 오버플로</string>
+    <string name="settings_nav_layout_swap_cancel_cd">%1$s 위치 바꾸기 취소</string>
+    <string name="settings_nav_layout_swap_complete_cd">%1$s과(와) %2$s 위치 바꾸기</string>
+    <string name="settings_nav_layout_swap_start_cd">%1$s을(를) 다른 항목과 위치 바꾸기</string>
     <string name="settings_notification_channel_shortcut">Android 채널 설정 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">알림 설정</string>
     <string name="settings_notifications_allow_button">알림 허용</string>
@@ -8191,6 +8239,7 @@
     <string name="settings_search_keywords_lovense">햅틱 토이 블루투스 강도 펄스 로컬 네트워크</string>
     <string name="settings_search_keywords_lsl_preprocessor">빌드 스크립트 전처리기 포함 지연 리스트 최적화기</string>
     <string name="settings_search_keywords_maturity">성인 등급 일반 보통 성인 계정 텔레포트 연령</string>
+    <string name="settings_search_keywords_navigation_layout">탐색 내비게이션 탭 바 순서 변경 위치 바꾸기 숨기기 레이아웃 프리셋 컴팩트 레일</string>
     <string name="settings_search_keywords_notifications">알림 메시지 그룹 음성 말풍선 소리 레이더 채널</string>
     <string name="settings_search_keywords_security">보안 생체인증 지문 결제 잠금 해제 계정</string>
     <string name="settings_search_placeholder">설정 검색(예: 등급, 알림, RLVa)</string>
@@ -9473,6 +9522,7 @@
     <string name="shell_undo_action">실행 취소</string>
     <string name="shell_update_available_body">v%1$s에 있습니다. 프로젝트의 GitHub 릴리스에서 새로운 빌드 다운로드를 시작하고이 작업을 통해 설치됩니다. 설정이 유지됩니다.</string>
     <string name="shell_update_available_title">업데이트 가능</string>
+    <string name="shell_update_cancel_download">다운로드 취소</string>
     <string name="shell_update_check_for_updates">자주 묻는 질문</string>
     <string name="shell_update_checking">업데이트에 대한 확인 …</string>
     <string name="shell_update_dismiss">닫기</string>
@@ -9508,7 +9558,6 @@
     <string name="shell_update_open_settings">설정 열기</string>
     <string name="shell_update_permission_body">업데이트가 다운로드되었지만 Linkpoint를 설치하려면 Android의 승인이 필요합니다. 설정을 열어 Linkpoint의 \"이 출처 허용\"을 켠 다음 여기로 돌아와 설치를 탭하세요.</string>
     <string name="shell_update_permission_title">Linkpoint를 사용하여 업데이트를 설치하십시오.</string>
-    <string name="shell_update_please_wait">자주 묻는 질문</string>
     <string name="shell_update_ready_body">업데이트 다운로드 및 검증이 완료되었습니다. 설치를 탭하여 Android 설치 프로그램을 여세요.</string>
     <string name="shell_update_ready_title">업데이트 준비 완료</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s는 설치 준비가되어 있습니다.</string>
@@ -10690,6 +10739,7 @@
     <string name="social_rlva_log_status_applied">적용됨</string>
     <string name="social_rlva_log_status_blocked_policy">정책으로 차단됨</string>
     <string name="social_rlva_log_status_rejected_owner">거부된 소유자</string>
+    <string name="social_rlva_log_status_unsupported">지원되지 않음</string>
     <string name="social_rlva_log_trust_owner">소유자 신뢰</string>
     <string name="social_rlva_object_fallback">개체</string>
     <string name="social_rlva_owner_public_furniture">소유자: 공개 오브젝트 · 가구 안전 정책으로 허용됨</string>
@@ -11104,7 +11154,12 @@
     <string name="split_detail_object_sat_notice">“%1$s”에 앉았습니다</string>
     <string name="split_detail_object_sit_failed">“%1$s”에 앉지 못했습니다</string>
     <string name="split_detail_object_take_failed">“%1$s”을(를) 가져오지 못했습니다</string>
+    <string name="split_detail_object_take_requested_notice">\"%1$s\"을(를) 인벤토리로 가져오기 요청함</string>
     <string name="split_detail_object_taken_notice">“%1$s”을(를) 인벤토리로 가져왔습니다</string>
+    <string name="split_detail_object_task_inventory_empty">이 오브젝트에 콘텐츠가 없습니다.</string>
+    <string name="split_detail_object_task_inventory_loading">오브젝트 콘텐츠 불러오는 중…</string>
+    <string name="split_detail_object_task_inventory_refresh">새로고침</string>
+    <string name="split_detail_object_task_inventory_title">오브젝트 인벤토리</string>
     <string name="split_detail_object_touch_failed">“%1$s”을(를) 터치하지 못했습니다</string>
     <string name="split_detail_object_touched_notice">“%1$s”을(를) 터치했습니다</string>
     <string name="split_detail_object_unmute_failed">“%1$s” 음소거를 해제하지 못했습니다</string>
@@ -11181,6 +11236,7 @@
     <string name="tab_chat">채팅</string>
     <string name="tab_chat_compact">채팅</string>
     <string name="tab_friends">친구</string>
+    <string name="tab_groups">그룹</string>
     <string name="tab_inventory">인벤토리</string>
     <string name="tab_inventory_rail">보관함</string>
     <string name="tab_map">지도</string>
@@ -11507,6 +11563,10 @@
     <string name="transactions_receipt_copy">영수증 복사</string>
     <string name="transactions_receipt_counterparty">상대방: %1$s</string>
     <string name="transactions_receipt_details">세부 정보: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">거래 후 잔액</string>
+    <string name="transactions_receipt_label_details">상세</string>
+    <string name="transactions_receipt_label_status">상태</string>
+    <string name="transactions_receipt_label_timestamp">타임스탬프</string>
     <string name="transactions_receipt_status">상태: %1$s</string>
     <string name="transactions_receipt_timestamp">타임스탬프: %1$s</string>
     <string name="transactions_receipt_title">거래 영수증</string>
@@ -12575,10 +12635,15 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">추정 랜드 임팩트(참고): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">참고 가중치 — 다운로드: %1$s · 물리: %2$s · 서버: %3$s</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">일치하는 로컬 빌드와 동기화</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">새 복사본을 레즈하는 대신 이 가져온 파일을 이 리전의 기존 빌드 \"%1$s\"에 연결합니다.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">프림 용량이 부족합니다: 플랜에 %1$d개가 필요하지만 구획에 %2$d개 남아 있습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">이 구획에서는 오브젝트를 생성할 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">스튜디오 플랜을 레즈하기 전에 리전에 다시 연결하세요.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">이 스튜디오 플랜에는 레즈할 프림이 없습니다.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
+        <item quantity="other">계속하기 전에 인월드 라이브 프림 %1$d개의 업데이트를 승인하세요.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">링크셋 거리(%1$.1f m)가 허용된 최대치(%2$.0f m)를 초과했습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">링크셋 프림 수(%1$d)가 허용된 최대치(%2$d)를 초과했습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">레즈하기 전에 지역 내 현재 위치를 기다리는 중입니다.</string>
@@ -12633,6 +12698,8 @@
     <plurals name="world_build_rez_studio_plan_completed_untracked">
         <item quantity="other">제거된 프림 %1$d개를 동기화 매니페스트에서 추적 해제했습니다.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle">라이브 제자리 업데이트 승인</string>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">시작하기 전에 이 구획의 기존 라이브 프림 수정을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">원격 덮어쓰기</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">충돌 건너뛰기</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -12644,6 +12711,7 @@
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
+    <string name="world_build_rez_studio_plan_external_import_isolated_notice">가져온 .pfs 파일은 기존 라이브 빌드를 덮어쓰지 않도록 기본적으로 새 복사본으로 레즈됩니다.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">프림 \"%1$s\" 레즈가 뷰어 세션에 의해 차단되었습니다.</string>
     <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
         <item quantity="other">업로드나 프림 생성 전에 레즈가 중단되었습니다. 참조된 번들 자산 데이터 %1$d개가 없습니다. 자산을 포함해 플랜을 다시 내보내거나 번들 자산 업로드를 끄세요.</item>
@@ -12678,6 +12746,7 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs 스튜디오 프로젝트 아카이브가 잘못되었거나 읽을 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">잘못된 .pfs 스튜디오 플랜 JSON입니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">로컬 텍스처 항목에 유효한 localTextureId UUID가 없습니다.</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">스튜디오 플랜에 프림 %1$d개가 포함되어 허용된 최대 한도(%2$d개)를 초과합니다.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">루트 프림 인덱스 %1$d이(가) %2$d개 프림 범위를 벗어났습니다.</item>
     </plurals>
@@ -12713,12 +12782,17 @@
         <item quantity="other">마지막 동기화 이후 이 계획에서 프림 %1$d개가 제거되었습니다.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
+    <string name="world_build_rez_studio_plan_section_external_import">가져온 프로젝트 ID</string>
     <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>
     <string name="world_build_rez_studio_plan_section_preflight">구획 사전 점검</string>
     <string name="world_build_rez_studio_plan_section_removed_prims">제거된 프림</string>
     <string name="world_build_rez_studio_plan_section_textures">로컬 텍스처</string>
+    <string name="world_build_rez_studio_plan_section_update_in_place">라이브 오브젝트 업데이트</string>
     <string name="world_build_rez_studio_plan_subtitle">로컬 .pfs 플랜을 이 구획으로 직접 스트리밍</string>
     <string name="world_build_rez_studio_plan_title">여기에 스튜디오 플랜 레즈</string>
+    <plurals name="world_build_rez_studio_plan_update_in_place_count">
+        <item quantity="other">인월드 라이브 프림 %1$d개가 제자리에서 업데이트됩니다.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">참조된 로컬 텍스처 업로드</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">레즈 전에 로컬 텍스처를 그리드 에셋으로 승격합니다. 끄면 합성 로컬 UUID가 제거됩니다.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
@@ -12837,6 +12911,7 @@
     <string name="world_build_studio_custom_uuid">관례 UUID</string>
     <string name="world_build_studio_delink">팟캐스트</string>
     <string name="world_build_studio_description">의 특징</string>
+    <string name="world_build_studio_discard_body">저장되지 않은 오브젝트 변경 사항이 있습니다. 변경 사항을 버리고 스튜디오를 닫으시겠습니까?</string>
     <string name="world_build_studio_edit">편집</string>
     <string name="world_build_studio_edit_linked">링크된 파트 편집</string>
     <string name="world_build_studio_edit_permissions">편집 권한</string>
@@ -13640,6 +13715,7 @@
     <string name="world_eep_editor_confirm_region_body">지역 \"%1$s\"의 EEP 환경을 덮어? 이 지역의 모든 거주자는 즉시이 변경 사항을 볼 수 있습니다.</string>
     <string name="world_eep_editor_confirm_region_title">지역에 적용?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 환경</string>
+    <string name="world_eep_editor_discard_body">저장되지 않은 환경 변경 사항이 있습니다. 변경 사항을 버리고 스튜디오를 닫으시겠습니까?</string>
     <string name="world_eep_editor_eep_environment_studio">EEP 환경 스튜디오</string>
     <string name="world_eep_editor_fixed_sky_water">고정 스카이 + 물</string>
     <string name="world_eep_editor_load_from_inventory">인벤토리에서 불러오기</string>
@@ -15261,6 +15337,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">신체</string>
     <string name="world_poser_capture_mode_face">얼굴</string>
+    <string name="world_poser_capture_model_missing">포즈 모델(pose_landmarker.task)이 없습니다. 전신 포즈 캡처를 사용하려면 기기에 다운로드하거나 배치하세요. 수동 본 포징은 계속 사용할 수 있습니다.</string>
     <string name="world_poser_capture_no_face">얼굴 표정이 감지되지 않았습니다. 조명을 밝게 하고 카메라를 정면으로 보세요.</string>
     <string name="world_poser_capture_no_pose">명확한 신체 포즈가 감지되지 않았습니다. 조명을 밝게 하거나 대상이 더 잘 보이게 조정해 보세요.</string>
     <string name="world_poser_capture_paused_low_memory">기기 메모리 부족으로 인해 라이브 카메라 캡처가 일시 중지되었습니다.</string>
@@ -15775,6 +15852,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d 프레임/초)%3$s</string>
     <string name="world_stats_simple_loading">장면 세부 정보 불러오는 중…</string>
     <string name="world_stats_simple_shadows_suffix">" · 그림자 켜짐"</string>
+    <string name="world_studio_discard_edits_title">저장되지 않은 변경 사항을 버리시겠습니까?</string>
+    <string name="world_studio_unsaved_edits">저장되지 않은 변경 사항</string>
     <string name="world_target_picker_close_cd">대상 선택기 닫기</string>
     <string name="world_target_picker_empty_all">%1$s 이내에 주변 아바타나 오브젝트가 없습니다.</string>
     <string name="world_target_picker_empty_avatars">%1$s 이내에 주변 아바타가 없습니다.</string>

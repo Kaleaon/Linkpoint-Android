@@ -33,15 +33,18 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import kotlin.math.ceil
 
 /**
@@ -380,6 +383,85 @@ internal fun resolveLcarsElbowOverhang(
 
 internal const val LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP = 6
 internal const val LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION = 0.32f
+internal const val LCARS_ELBOW_LABEL_MAX_FONT_SCALE = 1.35f
+internal const val LCARS_ELBOW_LABEL_MIN_EFFECTIVE_FONT_SIZE_SP = 9f
+
+/**
+ * Pure helper resolving the [LcarsElbowHeader] decorative spine label [TextStyle] for the current
+ * [fontScale]. Keeps tracking constant in dp by dividing [baseLetterSpacing] by the clamped
+ * [fontScale] and caps effective glyph scaling at [maxFontScale] so the spine does not crowd
+ * adjacent header content at large accessibility font scales.
+ */
+internal fun resolveLcarsElbowLabelStyle(
+    baseStyle: TextStyle,
+    baseLetterSpacing: TextUnit,
+    fontScale: Float,
+    maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
+): TextStyle {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeMaxFontScale = if (maxFontScale.isFinite()) maxFontScale.coerceAtLeast(1f) else 1f
+    val glyphScaleFactor = if (safeFontScale > safeMaxFontScale) {
+        safeMaxFontScale / safeFontScale
+    } else {
+        1f
+    }
+    val adjustedFontSize = if (baseStyle.fontSize.isSp && glyphScaleFactor < 1f) {
+        baseStyle.fontSize * glyphScaleFactor
+    } else {
+        baseStyle.fontSize
+    }
+    val adjustedLineHeight = if (baseStyle.lineHeight.isSp && glyphScaleFactor < 1f) {
+        baseStyle.lineHeight * glyphScaleFactor
+    } else {
+        baseStyle.lineHeight
+    }
+    val adjustedLetterSpacing = if (baseLetterSpacing.isSp && safeFontScale > 1f) {
+        baseLetterSpacing * (1f / safeFontScale)
+    } else {
+        baseLetterSpacing
+    }
+    return baseStyle.copy(
+        fontWeight = FontWeight.Bold,
+        fontSize = adjustedFontSize,
+        lineHeight = adjustedLineHeight,
+        letterSpacing = adjustedLetterSpacing,
+    )
+}
+
+/**
+ * Pure helper shrinking [style] proportionally when [measuredWidth] exceeds [availableWidth],
+ * stopping at a legible effective font-size floor ([minEffectiveFontSizeSp] divided by the
+ * clamped [fontScale]) so abnormally long custom labels fall back cleanly to ellipsis.
+ */
+internal fun fitLcarsElbowLabelStyle(
+    style: TextStyle,
+    measuredWidth: Dp,
+    availableWidth: Dp,
+    fontScale: Float,
+    minEffectiveFontSizeSp: Float = LCARS_ELBOW_LABEL_MIN_EFFECTIVE_FONT_SIZE_SP,
+): TextStyle {
+    if (!style.fontSize.isSp || measuredWidth <= availableWidth || measuredWidth <= 0.dp || availableWidth <= 0.dp) {
+        return style
+    }
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeMinEffective = if (minEffectiveFontSizeSp.isFinite()) minEffectiveFontSizeSp.coerceAtLeast(1f) else 1f
+    val minFontSizeSp = safeMinEffective / safeFontScale
+    val currentFontSizeSp = style.fontSize.value
+    if (currentFontSizeSp <= minFontSizeSp) {
+        return style
+    }
+    val rawRatio = (availableWidth.value / measuredWidth.value).coerceIn(0f, 1f)
+    val targetFontSizeSp = (currentFontSizeSp * rawRatio).coerceIn(minFontSizeSp, currentFontSizeSp)
+    val appliedScale = targetFontSizeSp / currentFontSizeSp
+    if (appliedScale >= 1f) {
+        return style
+    }
+    return style.copy(
+        fontSize = style.fontSize * appliedScale,
+        lineHeight = if (style.lineHeight.isSp) style.lineHeight * appliedScale else style.lineHeight,
+        letterSpacing = if (style.letterSpacing.isSp) style.letterSpacing * appliedScale else style.letterSpacing,
+    )
+}
 
 /**
  * Pure helper resolving effective [LcarsElbowHeader] vertical spine width so a non-blank
@@ -438,16 +520,18 @@ fun LcarsElbowHeader(
     headerContent: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
+    val effectiveFontScale = currentEffectiveFontScale()
     val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val elbowLabelStyle = MaterialTheme.typography.labelSmall.copy(
-        fontWeight = FontWeight.Bold,
-        letterSpacing = LocalLinkpointLook.current.lcars.labelLetterSpacing,
+    val boundedLabelStyle = resolveLcarsElbowLabelStyle(
+        baseStyle = MaterialTheme.typography.labelSmall,
+        baseLetterSpacing = LocalLinkpointLook.current.lcars.labelLetterSpacing,
+        fontScale = effectiveFontScale,
     )
     val textMeasurer = rememberTextMeasurer()
     val measuredLabelWidthDp = if (!elbowLabel.isNullOrBlank()) {
         val measuredPx = textMeasurer.measure(
             text = elbowLabel,
-            style = elbowLabelStyle,
+            style = boundedLabelStyle,
             maxLines = 1,
             softWrap = false,
         ).size.width
@@ -461,6 +545,39 @@ fun LcarsElbowHeader(
         measuredLabelWidth = measuredLabelWidthDp,
         maxContainerWidth = containerWidthDp,
     )
+    val elbowLabelStyle = if (!elbowLabel.isNullOrBlank()) {
+        val availableLabelWidthDp = (effectiveSpineWidth - (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2).dp)
+            .coerceAtLeast(0.dp)
+        val fitted = fitLcarsElbowLabelStyle(
+            style = boundedLabelStyle,
+            measuredWidth = measuredLabelWidthDp,
+            availableWidth = availableLabelWidthDp,
+            fontScale = effectiveFontScale,
+        )
+        if (fitted != boundedLabelStyle && availableLabelWidthDp > 0.dp) {
+            val remeasuredPx = textMeasurer.measure(
+                text = elbowLabel,
+                style = fitted,
+                maxLines = 1,
+                softWrap = false,
+            ).size.width
+            val remeasuredWidthDp = ceil(remeasuredPx / density.density).dp + 2.dp
+            if (remeasuredWidthDp > availableLabelWidthDp) {
+                fitLcarsElbowLabelStyle(
+                    style = fitted,
+                    measuredWidth = remeasuredWidthDp,
+                    availableWidth = availableLabelWidthDp,
+                    fontScale = effectiveFontScale,
+                )
+            } else {
+                fitted
+            }
+        } else {
+            fitted
+        }
+    } else {
+        boundedLabelStyle
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()

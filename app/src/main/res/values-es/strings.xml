@@ -1121,13 +1121,20 @@
     <string name="commerce_grid_search_activated_tag">Etiqueta activada para %1$s</string>
     <string name="commerce_grid_search_apply_filters">Aplicar filtros</string>
     <string name="commerce_grid_search_badge_auction">Subasta</string>
+    <string name="commerce_grid_search_badge_auto_renew">Renovación automática</string>
     <string name="commerce_grid_search_badge_for_sale">En venta</string>
+    <string name="commerce_grid_search_badge_live_now">En vivo ahora</string>
     <string name="commerce_grid_search_badge_member">Miembro</string>
     <string name="commerce_grid_search_badge_offered">Ofrecido</string>
+    <string name="commerce_grid_search_badge_starting_soon">Comienza pronto</string>
+    <string name="commerce_grid_search_badge_today">Hoy</string>
+    <string name="commerce_grid_search_badge_tomorrow">Mañana</string>
     <string name="commerce_grid_search_cancel">Cancelar</string>
     <string name="commerce_grid_search_category_any">Cualquiera</string>
     <string name="commerce_grid_search_category_chip">Categoría: %1$s</string>
+    <string name="commerce_grid_search_classified_created">Creado %1$s</string>
     <string name="commerce_grid_search_classified_details_unavailable">Detalles del clasificado no disponibles</string>
+    <string name="commerce_grid_search_classified_expires">Vence %1$s</string>
     <string name="commerce_grid_search_clear">Borrar búsqueda</string>
     <string name="commerce_grid_search_clear_action">Borrar</string>
     <string name="commerce_grid_search_confirm_join_l">Confirme la unión (L$%1$s)</string>
@@ -1169,6 +1176,7 @@
     <string name="commerce_grid_search_land_type">Tipo de terreno</string>
     <string name="commerce_grid_search_land_type_estate">Región privada</string>
     <string name="commerce_grid_search_land_type_mainland">Continente</string>
+    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">Tarifa de publicación: %1$s</string>
     <string name="commerce_grid_search_loading">Cargando</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
@@ -1897,6 +1905,7 @@
     <string name="core_notice_rlva_environment_restricted">Restricción de RLVa activa: no se pueden cambiar los ajustes de entorno</string>
     <string name="core_notice_rlva_flying_restricted">Restricción de RLVa activa: volar está desactivado</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sentarse en el suelo está bloqueado por restricciones de RLVa.</string>
+    <string name="core_notice_rlva_im_restricted">Restricción de RLVa activa: los mensajes instantáneos están bloqueados</string>
     <string name="core_notice_rlva_outfit_restricted">Cambiar de atuendo está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restricción de RLVa activa: el chat público está bloqueado</string>
     <string name="core_notice_rlva_remove_wearable_restricted">Quitar %1$s está bloqueado por restricciones de RLVa.</string>
@@ -3507,6 +3516,7 @@
     <string name="hud_layout_edit_2d_reset_undo">Posiciones del HUD 2D (%1$s) restablecidas a valores predeterminados</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Se aplica a todas las superposiciones HUD puestas junto con cualquier escala por pellizco individual.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">Las posiciones personalizadas guardadas en vertical quedan en pausa mientras el modo a una mano esté activo y se restauran al desactivarlo.</string>
     <string name="hud_layout_one_handed_label">Arco de pulgar con una mano</string>
     <string name="hud_layout_one_handed_left">Pulgar izquierdo</string>
     <string name="hud_layout_one_handed_off">Desactivado</string>
@@ -6289,6 +6299,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERROR: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Entraste en %1$s —</string>
     <string name="region_debug_console_empty_hint">Selecciona un comando rápido arriba o introduce un comando del simulador abajo.</string>
+    <string name="region_debug_console_error_badge">ERROR</string>
     <string name="region_debug_console_error_capability_unavailable">El simulador no anuncia SimConsoleAsync ni SimConsole.</string>
     <string name="region_debug_console_error_http">Error de %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">No conectado a un simulador.</string>
@@ -7012,6 +7023,11 @@
     <string name="settings_compact_density_summary_off">Espaciado predeterminado del diseño — actívalo para márgenes y listas más compactos en todos los diseños</string>
     <string name="settings_compact_density_summary_on">Activado — márgenes y espaciado de listas más compactos en todos los diseños manteniendo áreas táctiles de 48dp</string>
     <string name="settings_compact_density_title">Modo de densidad compacta</string>
+    <string name="settings_compact_groups_pin_summary_off">Mantener la barra inferior compacta predeterminada de 6 elementos.</string>
+    <string name="settings_compact_groups_pin_summary_on">Grupos reemplaza a %1$s en la barra inferior compacta de 6 elementos.</string>
+    <string name="settings_compact_groups_pin_title">Fijar Grupos en la barra inferior compacta</string>
+    <string name="settings_compact_groups_slot_label">Ranura de la barra compacta para reemplazar por Grupos</string>
+    <string name="settings_compact_groups_slot_replace">Reemplazar %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Desactivado — una conexión perdida permanece desconectada hasta que vuelvas a iniciar sesión</string>
     <string name="settings_connection_auto_reconnect_summary_on">Activo — si la conexión cae o cambia las redes, Linkpoint vuelve a conectarse en su última ubicación automáticamente</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconectar después del cambio de red</string>
@@ -8150,6 +8166,38 @@
     <string name="settings_music_beat_haptics_summary_off">Desactivada — la música de la parcela no activará vibraciones rítmicas</string>
     <string name="settings_music_beat_haptics_summary_on">Activada — los graves de la música en directo pulsan en el teléfono o mando en primer plano</string>
     <string name="settings_music_beat_haptics_title">Háptica reactiva al ritmo musical</string>
+    <string name="settings_nav_layout_announce_hidden">Se ocultó %1$s de la navegación</string>
+    <string name="settings_nav_layout_announce_moved">Se movió %1$s a la posición %2$d</string>
+    <string name="settings_nav_layout_announce_preset">Se aplicó el ajuste preestablecido de diseño de navegación %1$s</string>
+    <string name="settings_nav_layout_announce_shown">Se mostró %1$s en la navegación</string>
+    <string name="settings_nav_layout_announce_swap_cancelled">Se canceló el intercambio de %1$s</string>
+    <string name="settings_nav_layout_announce_swap_started">Selecciona otro destino para intercambiar con %1$s</string>
+    <string name="settings_nav_layout_announce_swapped">Se intercambiaron %1$s y %2$s</string>
+    <string name="settings_nav_layout_description">Reordena, intercambia u oculta destinos de navegación. Mundo 3D y Más (Ajustes) permanecen accesibles para recuperación.</string>
+    <string name="settings_nav_layout_destinations_title">Destinos</string>
+    <string name="settings_nav_layout_hide_cd">Ocultar %1$s</string>
+    <string name="settings_nav_layout_move_down_cd">Mover %1$s hacia abajo</string>
+    <string name="settings_nav_layout_move_up_cd">Mover %1$s hacia arriba</string>
+    <string name="settings_nav_layout_panel_subtitle">%1$d de %2$d visibles · %3$s</string>
+    <string name="settings_nav_layout_panel_title">Diseño de navegación</string>
+    <string name="settings_nav_layout_preset_builder">Constructor</string>
+    <string name="settings_nav_layout_preset_custom">Personalizado</string>
+    <string name="settings_nav_layout_preset_default">Predeterminado</string>
+    <string name="settings_nav_layout_preset_explorer">Explorador</string>
+    <string name="settings_nav_layout_preset_social">Social</string>
+    <string name="settings_nav_layout_presets_title">Preajustes de flujo de trabajo</string>
+    <string name="settings_nav_layout_protected_cd">%1$s permanece visible para recuperación</string>
+    <string name="settings_nav_layout_reset_action">Restablecer a predeterminado</string>
+    <string name="settings_nav_layout_reset_undo">Diseño de navegación restablecido a los valores predeterminados</string>
+    <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
+    <string name="settings_nav_layout_status_compact_bar">Barra compacta y riel</string>
+    <string name="settings_nav_layout_status_hidden">Oculto</string>
+    <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>
+    <string name="settings_nav_layout_status_rail_only">Riel ancho y desbordamiento</string>
+    <string name="settings_nav_layout_swap_cancel_cd">Cancelar intercambio de %1$s</string>
+    <string name="settings_nav_layout_swap_complete_cd">Intercambiar %1$s con %2$s</string>
+    <string name="settings_nav_layout_swap_start_cd">Intercambiar %1$s con otro destino</string>
     <string name="settings_notification_channel_shortcut">Ajustes del canal de Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Ajustes de notificación</string>
     <string name="settings_notifications_allow_button">Permitir notificaciones</string>
@@ -8683,6 +8731,7 @@
     <string name="settings_search_keywords_lovense">háptico juguete bluetooth intensidad pulso remoto red local</string>
     <string name="settings_search_keywords_lsl_preprocessor">construcción script preprocesador incluir listas perezosas optimizador</string>
     <string name="settings_search_keywords_maturity">madurez clasificación general moderado adulto cuenta teletransporte edad</string>
+    <string name="settings_search_keywords_navigation_layout">navegación pestañas barra reordenar intercambiar ocultar diseño preajuste compacto riel</string>
     <string name="settings_search_keywords_notifications">notificaciones alertas mensajes grupo voz burbujas sonido radar canales</string>
     <string name="settings_search_keywords_security">seguridad biométrico huella pago desbloquear cuenta</string>
     <string name="settings_search_placeholder">Buscar ajustes (p. ej., Madurez, Notificaciones, RLVa)</string>
@@ -10039,6 +10088,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Deshacer</string>
     <string name="shell_update_available_body">Usted está en v%1$s. Las nuevas descargas de construcción de las versiones de GitHub del proyecto e instala sobre éste: sus ajustes se mantienen.</string>
     <string name="shell_update_available_title">Actualización disponible</string>
+    <string name="shell_update_cancel_download">Cancelar descarga</string>
     <string name="shell_update_check_for_updates">Comprobación de actualizaciones</string>
     <string name="shell_update_checking">Comprobando actualizaciones…</string>
     <string name="shell_update_dismiss">Sueldo</string>
@@ -10080,7 +10130,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Configuración abierta</string>
     <string name="shell_update_permission_body">La actualización se descarga, pero Android necesita su OK antes de que Linkpoint pueda instalarlo. Abra Ajustes, encienda \"Permitir de esta fuente\" para Linkpoint, luego vuelva aquí y toque Install.</string>
     <string name="shell_update_permission_title">Permitir Linkpoint para instalar actualizaciones</string>
-    <string name="shell_update_please_wait">Por favor, espere.</string>
     <string name="shell_update_ready_body">La actualización terminó de descargarse y pasó la verificación. Toca Instalar para abrir el instalador de Android.</string>
     <string name="shell_update_ready_title">Actualización lista</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s está listo para instalar.</string>
@@ -11344,6 +11393,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_log_status_applied">Aplicado</string>
     <string name="social_rlva_log_status_blocked_policy">Bloqueado por política</string>
     <string name="social_rlva_log_status_rejected_owner">Propietario rechazado</string>
+    <string name="social_rlva_log_status_unsupported">No compatible</string>
     <string name="social_rlva_log_trust_owner">Confiar en propietario</string>
     <string name="social_rlva_object_fallback">Objeto</string>
     <string name="social_rlva_owner_public_furniture">Propietario: Objeto público · Permitido por Muebles seguros</string>
@@ -11768,7 +11818,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sentándose en «%1$s»</string>
     <string name="split_detail_object_sit_failed">No se pudo sentar en «%1$s»</string>
     <string name="split_detail_object_take_failed">No se pudo tomar «%1$s»</string>
+    <string name="split_detail_object_take_requested_notice">Se solicitó tomar \"%1$s\" al inventario</string>
     <string name="split_detail_object_taken_notice">Tomado «%1$s» al inventario</string>
+    <string name="split_detail_object_task_inventory_empty">No hay contenido en este objeto.</string>
+    <string name="split_detail_object_task_inventory_loading">Cargando contenido del objeto…</string>
+    <string name="split_detail_object_task_inventory_refresh">Actualizar</string>
+    <string name="split_detail_object_task_inventory_title">Inventario del objeto</string>
     <string name="split_detail_object_touch_failed">No se pudo tocar «%1$s»</string>
     <string name="split_detail_object_touched_notice">Tocado «%1$s»</string>
     <string name="split_detail_object_unmute_failed">No se pudo dejar de silenciar «%1$s»</string>
@@ -11847,6 +11902,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amigos</string>
+    <string name="tab_groups">Grupos</string>
     <string name="tab_inventory">Inventario</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Mapa</string>
@@ -12183,6 +12239,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="transactions_receipt_copy">Copiar recibo</string>
     <string name="transactions_receipt_counterparty">Contraparte: %1$s</string>
     <string name="transactions_receipt_details">Detalles: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">Saldo posterior</string>
+    <string name="transactions_receipt_label_details">Detalles</string>
+    <string name="transactions_receipt_label_status">Estado</string>
+    <string name="transactions_receipt_label_timestamp">Marca de tiempo</string>
     <string name="transactions_receipt_status">Estado: %1$s</string>
     <string name="transactions_receipt_timestamp">Marca de tiempo: %1$s</string>
     <string name="transactions_receipt_title">Recibo de transacción</string>
@@ -13391,10 +13451,17 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Impacto en terreno est. (orientativo): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Solo estimación orientativa; GetObjectCost del simulador es oficial al conectarse.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Pesos orientativos — Descarga: %1$s · Física: %2$s · Servidor: %3$s</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Conciliar con la construcción local coincidente</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Vincular este archivo importado a la construcción existente \"%1$s\" en esta región en lugar de crear una copia nueva.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Capacidad de prims insuficiente: el plan necesita %1$d, la parcela tiene %2$d disponibles.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">Esta parcela no te permite crear objetos aquí.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconéctate a una región antes de crear un plan de estudio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plan de estudio no contiene prims para crear.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
+        <item quantity="one">Confirma la actualización de %1$d prim activo en el mundo antes de continuar.</item>
+        <item quantity="other">Confirma la actualización de %1$d prims activos en el mundo antes de continuar.</item>
+        <item quantity="many">Confirma la actualización de %1$d prims activos en el mundo antes de continuar.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">La distancia del conjunto enlazado (%1$.1f m) supera el máximo permitido (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">El número de prims del conjunto enlazado (%1$d) supera el máximo permitido (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Esperando tu posición en la región antes de materializar.</string>
@@ -13477,6 +13544,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Se dejaron de rastrear %1$d prims quitados del manifiesto de sincronización.</item>
         <item quantity="other">Se dejaron de rastrear %1$d prims quitados del manifiesto de sincronización.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle">Aprobar actualizaciones directas en vivo</string>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">Confirma la modificación de los prims activos existentes en esta parcela antes de comenzar.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Sobrescribir remoto</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Omitir conflictos</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -13490,6 +13559,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_empty_hint">Selecciona un archivo PrimForge Studio (.pfs) guardado para revisar los permisos de la parcela y las tarifas de subida.</string>
     <string name="world_build_rez_studio_plan_error_open_file">No se pudo abrir el archivo seleccionado.</string>
     <string name="world_build_rez_studio_plan_error_too_large">El archivo de plan de estudio supera el límite de %1$d MB.</string>
+    <string name="world_build_rez_studio_plan_external_import_isolated_notice">Los archivos .pfs importados crean una copia nueva de forma predeterminada para no sobrescribir construcciones activas.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">La sesión del visor bloqueó la creación del prim \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
         <item quantity="one">La creación se detuvo antes de cualquier subida o prim: falta %1$d archivo de datos de un recurso incluido referenciado. Vuelve a exportar el plan con sus recursos o desactiva la subida de recursos incluidos.</item>
@@ -13536,6 +13606,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archivo de proyecto de estudio .pfs no válido o ilegible.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON no válido en el plan de estudio .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A una entrada de textura local le falta un UUID localTextureId válido.</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">El plan de estudio contiene %1$d prims y supera el límite máximo permitido de %2$d prims.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">El índice de prim raíz %1$d está fuera de rango para %2$d prim.</item>
         <item quantity="many">El índice de prim raíz %1$d está fuera de rango para %2$d prims.</item>
@@ -13581,12 +13652,19 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Se quitaron %1$d prims de este plan desde la última sincronización.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Crear plan</string>
+    <string name="world_build_rez_studio_plan_section_external_import">Identidad del proyecto importado</string>
     <string name="world_build_rez_studio_plan_section_plan">Plan seleccionado</string>
     <string name="world_build_rez_studio_plan_section_preflight">Comprobación de parcela</string>
     <string name="world_build_rez_studio_plan_section_removed_prims">Prims quitados</string>
     <string name="world_build_rez_studio_plan_section_textures">Texturas locales</string>
+    <string name="world_build_rez_studio_plan_section_update_in_place">Actualizaciones de objetos en vivo</string>
     <string name="world_build_rez_studio_plan_subtitle">Transmite un plan .pfs local directamente a esta parcela</string>
     <string name="world_build_rez_studio_plan_title">Crear plan de estudio aquí</string>
+    <plurals name="world_build_rez_studio_plan_update_in_place_count">
+        <item quantity="one">%1$d prim activo en el mundo se actualizará en su sitio.</item>
+        <item quantity="other">%1$d prims activos en el mundo se actualizarán en su sitio.</item>
+        <item quantity="many">%1$d prims activos en el mundo se actualizarán en su sitio.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Subir texturas locales referenciadas</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promueve las texturas locales a recursos del grid antes de crear; de lo contrario, se eliminan los UUID locales sintéticos.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
@@ -13719,6 +13797,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_custom_uuid">UUID personalizado</string>
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_description">Descripción</string>
+    <string name="world_build_studio_discard_body">Tienes cambios sin guardar en el objeto. ¿Descartarlos y cerrar el estudio?</string>
     <string name="world_build_studio_edit">Editar</string>
     <string name="world_build_studio_edit_linked">Editar partes enlazadas</string>
     <string name="world_build_studio_edit_permissions">Editar permisos</string>
@@ -14558,6 +14637,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_eep_editor_confirm_region_body">Sobreescribir el entorno EEP para la región \"%1$s\"? Todos los residentes en esta región verán inmediatamente este cambio.</string>
     <string name="world_eep_editor_confirm_region_title">¿Aplicar a la Región?</string>
     <string name="world_eep_editor_default_asset_name">Entorno de Linkpoint</string>
+    <string name="world_eep_editor_discard_body">Tienes cambios sin guardar en el entorno. ¿Descartarlos y cerrar el estudio?</string>
     <string name="world_eep_editor_eep_environment_studio">Estudio de entorno EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Cielo fijo + Agua</string>
     <string name="world_eep_editor_load_from_inventory">Cargar desde inventario</string>
@@ -16283,6 +16363,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_poser_capture_mode_body">Cuerpo</string>
     <string name="world_poser_capture_mode_face">Rostro</string>
+    <string name="world_poser_capture_model_missing">Falta el modelo de pose (pose_landmarker.task). Descárgalo o instálalo localmente para activar la captura de pose corporal; el posado manual de huesos sigue disponible.</string>
     <string name="world_poser_capture_no_face">No se detectó ninguna expresión facial. Prueba con mejor luz y mira a la cámara.</string>
     <string name="world_poser_capture_no_pose">No se detectó una pose corporal clara. Prueba con mejor iluminación o una vista más completa del sujeto.</string>
     <string name="world_poser_capture_paused_low_memory">Captura de cámara en vivo pausada por poca memoria del dispositivo.</string>
@@ -16819,6 +16900,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_stats_simple_fps_summary">%1$s (%2$d f/s)%3$s</string>
     <string name="world_stats_simple_loading">Cargando detalles de la escena…</string>
     <string name="world_stats_simple_shadows_suffix">" · Sombras activas"</string>
+    <string name="world_studio_discard_edits_title">¿Descartar cambios sin guardar?</string>
+    <string name="world_studio_unsaved_edits">Cambios sin guardar</string>
     <string name="world_target_picker_close_cd">Cerrar selector de objetivos</string>
     <string name="world_target_picker_empty_all">No hay avatares ni objetos cercanos a menos de %1$s.</string>
     <string name="world_target_picker_empty_avatars">No hay avatares cercanos a menos de %1$s.</string>

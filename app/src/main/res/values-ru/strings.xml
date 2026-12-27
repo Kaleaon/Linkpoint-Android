@@ -1149,13 +1149,20 @@
     <string name="commerce_grid_search_activated_tag">Тег группы активирован: %1$s</string>
     <string name="commerce_grid_search_apply_filters">Применить фильтры</string>
     <string name="commerce_grid_search_badge_auction">Аукцион</string>
+    <string name="commerce_grid_search_badge_auto_renew">Автопродление</string>
     <string name="commerce_grid_search_badge_for_sale">Продаётся</string>
+    <string name="commerce_grid_search_badge_live_now">Идёт сейчас</string>
     <string name="commerce_grid_search_badge_member">Участник</string>
     <string name="commerce_grid_search_badge_offered">Отправлено</string>
+    <string name="commerce_grid_search_badge_starting_soon">Скоро начнётся</string>
+    <string name="commerce_grid_search_badge_today">Сегодня</string>
+    <string name="commerce_grid_search_badge_tomorrow">Завтра</string>
     <string name="commerce_grid_search_cancel">Отмена</string>
     <string name="commerce_grid_search_category_any">Любая</string>
     <string name="commerce_grid_search_category_chip">Категория: %1$s</string>
+    <string name="commerce_grid_search_classified_created">Создано %1$s</string>
     <string name="commerce_grid_search_classified_details_unavailable">Сведения об объявлении недоступны</string>
+    <string name="commerce_grid_search_classified_expires">Истекает %1$s</string>
     <string name="commerce_grid_search_clear">Очистить поиск</string>
     <string name="commerce_grid_search_clear_action">Очистить</string>
     <string name="commerce_grid_search_confirm_join_l">Подтвердить вступление (L$%1$s)</string>
@@ -1197,6 +1204,7 @@
     <string name="commerce_grid_search_land_type">Тип земли</string>
     <string name="commerce_grid_search_land_type_estate">Частный регион</string>
     <string name="commerce_grid_search_land_type_mainland">Материк</string>
+    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">Плата за размещение: %1$s</string>
     <string name="commerce_grid_search_loading">Загрузка</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
@@ -1950,6 +1958,7 @@
     <string name="core_notice_rlva_environment_restricted">Активно ограничение RLVa: нельзя изменить настройки окружения</string>
     <string name="core_notice_rlva_flying_restricted">Активно ограничение RLVa: полёт отключён</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Посадка на землю заблокирована ограничениями RLVa.</string>
+    <string name="core_notice_rlva_im_restricted">Активно ограничение RLVa: личные сообщения заблокированы</string>
     <string name="core_notice_rlva_outfit_restricted">Смена наряда заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Активно ограничение RLVa: общий чат заблокирован</string>
     <string name="core_notice_rlva_remove_wearable_restricted">Снятие «%1$s» заблокировано ограничениями RLVa.</string>
@@ -3587,6 +3596,7 @@
     <string name="hud_layout_edit_2d_reset_undo">Позиции 2D HUD (%1$s) сброшены к значениям по умолчанию</string>
     <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
     <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">Сохранённые пользовательские позиции в портретном режиме приостановлены, пока включён режим одной руки, и восстановятся после его выключения.</string>
     <string name="hud_layout_one_handed_label">Дуга для одной руки</string>
     <string name="hud_layout_one_handed_left">Левый палец</string>
     <string name="hud_layout_one_handed_off">Выкл</string>
@@ -6474,6 +6484,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ОШИБКА: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Вход в %1$s —</string>
     <string name="region_debug_console_empty_hint">Выберите быструю команду выше или введите команду симулятора ниже.</string>
+    <string name="region_debug_console_error_badge">ОШИБКА</string>
     <string name="region_debug_console_error_capability_unavailable">Симулятор не поддерживает SimConsoleAsync или SimConsole.</string>
     <string name="region_debug_console_error_http">Ошибка %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Нет подключения к симулятору.</string>
@@ -7220,6 +7231,11 @@
     <string name="settings_compact_density_summary_off">Стандартные отступы макета — включите для более плотных полей и интервалов списков во всех макетах</string>
     <string name="settings_compact_density_summary_on">Включено — более плотные поля и интервалы списков во всех макетах при сохранении зон касания 48dp</string>
     <string name="settings_compact_density_title">Компактная плотность</string>
+    <string name="settings_compact_groups_pin_summary_off">Сохранить стандартную компактную нижнюю панель из 6 элементов.</string>
+    <string name="settings_compact_groups_pin_summary_on">Группы заменяют «%1$s» на компактной нижней панели из 6 элементов.</string>
+    <string name="settings_compact_groups_pin_title">Закрепить Группы на компактной нижней панели</string>
+    <string name="settings_compact_groups_slot_label">Слот компактной панели для замены на Группы</string>
+    <string name="settings_compact_groups_slot_replace">Заменить %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Выкл. — при обрыве связи сессия завершится до ручного входа</string>
     <string name="settings_connection_auto_reconnect_summary_on">Вкл. — при обрыве связи или смене сети Linkpoint автоматически войдёт в последнюю локацию</string>
     <string name="settings_connection_auto_reconnect_title">Автопереподключение при смене сети</string>
@@ -8380,6 +8396,38 @@
     <string name="settings_music_beat_haptics_summary_off">Выключено — музыкальный поток участка не вызывает ритмичную вибрацию</string>
     <string name="settings_music_beat_haptics_summary_on">Включено — басовые импульсы музыки участка ощущаются на телефоне или геймпаде в активном окне</string>
     <string name="settings_music_beat_haptics_title">Тактильный отклик в ритм музыки</string>
+    <string name="settings_nav_layout_announce_hidden">Раздел %1$s скрыт из навигации</string>
+    <string name="settings_nav_layout_announce_moved">Раздел %1$s перемещён на позицию %2$d</string>
+    <string name="settings_nav_layout_announce_preset">Применён пресет макета навигации «%1$s»</string>
+    <string name="settings_nav_layout_announce_shown">Раздел %1$s показан в навигации</string>
+    <string name="settings_nav_layout_announce_swap_cancelled">Обмен для %1$s отменён</string>
+    <string name="settings_nav_layout_announce_swap_started">Выберите другой раздел для обмена с %1$s</string>
+    <string name="settings_nav_layout_announce_swapped">%1$s и %2$s поменялись местами</string>
+    <string name="settings_nav_layout_description">Изменяйте порядок, меняйте местами или скрывайте разделы навигации. 3D-мир и Ещё (Настройки) всегда остаются доступными для восстановления.</string>
+    <string name="settings_nav_layout_destinations_title">Разделы</string>
+    <string name="settings_nav_layout_hide_cd">Скрыть %1$s</string>
+    <string name="settings_nav_layout_move_down_cd">Переместить %1$s вниз</string>
+    <string name="settings_nav_layout_move_up_cd">Переместить %1$s вверх</string>
+    <string name="settings_nav_layout_panel_subtitle">Видимо %1$d из %2$d · %3$s</string>
+    <string name="settings_nav_layout_panel_title">Макет навигации</string>
+    <string name="settings_nav_layout_preset_builder">Строитель</string>
+    <string name="settings_nav_layout_preset_custom">Пользовательский</string>
+    <string name="settings_nav_layout_preset_default">По умолчанию</string>
+    <string name="settings_nav_layout_preset_explorer">Исследователь</string>
+    <string name="settings_nav_layout_preset_social">Общение</string>
+    <string name="settings_nav_layout_presets_title">Рабочие пресеты</string>
+    <string name="settings_nav_layout_protected_cd">%1$s остаётся видимым для восстановления</string>
+    <string name="settings_nav_layout_reset_action">Сбросить по умолчанию</string>
+    <string name="settings_nav_layout_reset_undo">Макет навигации сброшен к значениям по умолчанию</string>
+    <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_show_cd">Показать %1$s</string>
+    <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
+    <string name="settings_nav_layout_status_hidden">Скрыто</string>
+    <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
+    <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
+    <string name="settings_nav_layout_swap_cancel_cd">Отменить обмен для %1$s</string>
+    <string name="settings_nav_layout_swap_complete_cd">Поменять %1$s местами с %2$s</string>
+    <string name="settings_nav_layout_swap_start_cd">Поменять %1$s местами с другим разделом</string>
     <string name="settings_notification_channel_shortcut">Настройки канала Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Настройки уведомлений</string>
     <string name="settings_notifications_allow_button">Разрешить уведомления</string>
@@ -8929,6 +8977,7 @@
     <string name="settings_search_keywords_lovense">тактильный игрушка блютуз интенсивность импульс локальная сеть</string>
     <string name="settings_search_keywords_lsl_preprocessor">строительство скрипт препроцессор включение ленивые списки оптимизатор</string>
     <string name="settings_search_keywords_maturity">возрастной рейтинг общий умеренный взрослый аккаунт телепорт возраст</string>
+    <string name="settings_search_keywords_navigation_layout">навигация вкладки панель порядок обмен скрыть макет пресет компактный боковая панель</string>
     <string name="settings_search_keywords_notifications">уведомления оповещения сообщения группа голос пузыри звук радар каналы</string>
     <string name="settings_search_keywords_security">безопасность биометрия отпечаток оплата разблокировка аккаунт</string>
     <string name="settings_search_placeholder">Поиск настроек (напр., Рейтинг, Уведомления, RLVa)</string>
@@ -10322,6 +10371,7 @@
     <string name="shell_undo_action">Отменить</string>
     <string name="shell_update_available_body">У вас установлена v%1$s. Новая сборка загружается из релизов проекта на GitHub и устанавливается поверх текущей — все настройки сохранятся.</string>
     <string name="shell_update_available_title">Доступно обновление</string>
+    <string name="shell_update_cancel_download">Отменить загрузку</string>
     <string name="shell_update_check_for_updates">Проверить обновления</string>
     <string name="shell_update_checking">Проверка обновлений…</string>
     <string name="shell_update_dismiss">Закрыть</string>
@@ -10366,7 +10416,6 @@
     <string name="shell_update_open_settings">Открыть настройки</string>
     <string name="shell_update_permission_body">Обновление загружено, но Android требует вашего разрешения на установку. Откройте Настройки, включите «Разрешить установку из этого источника» для Linkpoint, затем вернитесь и нажмите «Установить».</string>
     <string name="shell_update_permission_title">Разрешите Linkpoint устанавливать обновления</string>
-    <string name="shell_update_please_wait">Пожалуйста, подождите</string>
     <string name="shell_update_ready_body">Обновление загружено и прошло проверку. Нажмите «Установить», чтобы открыть установщик Android.</string>
     <string name="shell_update_ready_title">Обновление готово</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s готов к установке.</string>
@@ -11671,6 +11720,7 @@
     <string name="social_rlva_log_status_applied">Применено</string>
     <string name="social_rlva_log_status_blocked_policy">Блокировано политикой</string>
     <string name="social_rlva_log_status_rejected_owner">Владелец отклонён</string>
+    <string name="social_rlva_log_status_unsupported">Не поддерживается</string>
     <string name="social_rlva_log_trust_owner">Доверять владельцу</string>
     <string name="social_rlva_object_fallback">Объект</string>
     <string name="social_rlva_owner_public_furniture">Владелец: Публичный объект · Разрешено профилем Мебель</string>
@@ -12100,7 +12150,12 @@
     <string name="split_detail_object_sat_notice">Посадка на «%1$s»</string>
     <string name="split_detail_object_sit_failed">Не удалось сесть на «%1$s»</string>
     <string name="split_detail_object_take_failed">Не удалось забрать «%1$s»</string>
+    <string name="split_detail_object_take_requested_notice">Отправлен запрос на перенос «%1$s» в инвентарь</string>
     <string name="split_detail_object_taken_notice">«%1$s» взято в инвентарь</string>
+    <string name="split_detail_object_task_inventory_empty">В этом объекте нет содержимого.</string>
+    <string name="split_detail_object_task_inventory_loading">Загрузка содержимого объекта…</string>
+    <string name="split_detail_object_task_inventory_refresh">Обновить</string>
+    <string name="split_detail_object_task_inventory_title">Инвентарь объекта</string>
     <string name="split_detail_object_touch_failed">Не удалось коснуться «%1$s»</string>
     <string name="split_detail_object_touched_notice">Касание «%1$s»</string>
     <string name="split_detail_object_unmute_failed">Не удалось снять заглушение с «%1$s»</string>
@@ -12180,6 +12235,7 @@
     <string name="tab_chat">Чат</string>
     <string name="tab_chat_compact">Чат</string>
     <string name="tab_friends">Друзья</string>
+    <string name="tab_groups">Группы</string>
     <string name="tab_inventory">Инвентарь</string>
     <string name="tab_inventory_rail">Инв.</string>
     <string name="tab_map">Карта</string>
@@ -12521,6 +12577,10 @@
     <string name="transactions_receipt_copy">Копировать квитанцию</string>
     <string name="transactions_receipt_counterparty">Контрагент: %1$s</string>
     <string name="transactions_receipt_details">Детали: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">Баланс после</string>
+    <string name="transactions_receipt_label_details">Детали</string>
+    <string name="transactions_receipt_label_status">Статус</string>
+    <string name="transactions_receipt_label_timestamp">Метка времени</string>
     <string name="transactions_receipt_status">Статус: %1$s</string>
     <string name="transactions_receipt_timestamp">Метка времени: %1$s</string>
     <string name="transactions_receipt_title">Квитанция транзакции</string>
@@ -13799,10 +13859,18 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">Оценка Land Impact (справочно): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Только справочная оценка; при подключении официальным значением является GetObjectCost симулятора.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Справочные веса — Загрузка: %1$s · Физика: %2$s · Сервер: %3$s</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Синхронизировать с найденной локальной постройкой</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Привязать этот импортированный файл к существующей постройке \"%1$s\" в этом регионе вместо создания новой копии.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Недостаточно примов на участке: нужно %1$d, свободно %2$d.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">На этом участке запрещено создавать объекты.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
+        <item quantity="one">Подтвердите обновление %1$d существующего прима в мире перед продолжением.</item>
+        <item quantity="few">Подтвердите обновление %1$d существующих примов в мире перед продолжением.</item>
+        <item quantity="many">Подтвердите обновление %1$d существующих примов в мире перед продолжением.</item>
+        <item quantity="other">Подтвердите обновление %1$d существующих примов в мире перед продолжением.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">Размах набора (%1$.1f м) превышает допустимый максимум (%2$.0f м).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Количество примов в наборе (%1$d) превышает допустимый максимум (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Ожидание вашей позиции в регионе перед созданием объекта.</string>
@@ -13899,6 +13967,8 @@
         <item quantity="many">Из манифеста синхронизации исключено %1$d убранных примов.</item>
         <item quantity="other">Из манифеста синхронизации исключено %1$d убранного прима.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle">Подтвердить обновление объектов на месте</string>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">Подтвердите изменение существующих примов на этом участке перед запуском.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Перезаписать удалённые</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Пропустить конфликты</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -13913,6 +13983,7 @@
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
+    <string name="world_build_rez_studio_plan_external_import_isolated_notice">Импортированные файлы .pfs по умолчанию создают новую копию, чтобы не перезаписывать существующие постройки.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Создание прима «%1$s» было заблокировано сеансом клиента.</string>
     <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
         <item quantity="one">Создание остановлено до любой загрузки или прима: отсутствует %1$d файл данных встроенного ресурса. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
@@ -13965,6 +14036,7 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Недопустимый или нечитаемый архив проекта студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Некорректный JSON в плане студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">В записи локальной текстуры отсутствует корректный UUID localTextureId.</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">План студии содержит %1$d примов, что превышает максимально допустимый лимит в %2$d примов.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">Индекс корневого прима %1$d вне диапазона для %2$d прима.</item>
         <item quantity="few">Индекс корневого прима %1$d вне диапазона для %2$d примов.</item>
@@ -14015,12 +14087,20 @@
         <item quantity="other">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
+    <string name="world_build_rez_studio_plan_section_external_import">Идентификатор импортированного проекта</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
     <string name="world_build_rez_studio_plan_section_preflight">Проверка участка</string>
     <string name="world_build_rez_studio_plan_section_removed_prims">Удалённые примы</string>
     <string name="world_build_rez_studio_plan_section_textures">Локальные текстуры</string>
+    <string name="world_build_rez_studio_plan_section_update_in_place">Обновление объектов в мире</string>
     <string name="world_build_rez_studio_plan_subtitle">Передача локального плана .pfs напрямую на этот участок</string>
     <string name="world_build_rez_studio_plan_title">Создать план студии здесь</string>
+    <plurals name="world_build_rez_studio_plan_update_in_place_count">
+        <item quantity="one">%1$d существующий прим в мире будет обновлён на месте.</item>
+        <item quantity="few">%1$d существующих прима в мире будут обновлены на месте.</item>
+        <item quantity="many">%1$d существующих примов в мире будут обновлены на месте.</item>
+        <item quantity="other">%1$d существующих примов в мире будут обновлены на месте.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Загрузить используемые локальные текстуры</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Преобразует локальные текстуры в ассеты сети перед созданием; иначе синтетические локальные UUID будут удалены.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
@@ -14160,6 +14240,7 @@
     <string name="world_build_studio_custom_uuid">Свой UUID</string>
     <string name="world_build_studio_delink">Разъединить</string>
     <string name="world_build_studio_description">Описание</string>
+    <string name="world_build_studio_discard_body">У вас есть несохранённые изменения объекта. Отменить их и закрыть студию?</string>
     <string name="world_build_studio_edit">Изменить</string>
     <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_edit_permissions">Изменить права</string>
@@ -15017,6 +15098,7 @@
     <string name="world_eep_editor_confirm_region_body">Перезаписать окружение EEP для региона «%1$s»? Все жители в этом регионе сразу увидят изменения.</string>
     <string name="world_eep_editor_confirm_region_title">Применить к региону?</string>
     <string name="world_eep_editor_default_asset_name">Окружение Linkpoint</string>
+    <string name="world_eep_editor_discard_body">У вас есть несохранённые изменения окружения. Отменить их и закрыть студию?</string>
     <string name="world_eep_editor_eep_environment_studio">Студия окружения EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Фиксированное небо + вода</string>
     <string name="world_eep_editor_load_from_inventory">Загрузить из инвентаря</string>
@@ -16794,6 +16876,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">Тело</string>
     <string name="world_poser_capture_mode_face">Лицо</string>
+    <string name="world_poser_capture_model_missing">Модель позы (pose_landmarker.task) отсутствует. Загрузите или разместите её локально, чтобы включить захват позы тела; ручная настройка костей остаётся доступной.</string>
     <string name="world_poser_capture_no_face">Мимика лица не распознана. Улучшите освещение и смотрите прямо в камеру.</string>
     <string name="world_poser_capture_no_pose">Чёткая поза тела не обнаружена. Попробуйте улучшить освещение или взять более полный ракурс.</string>
     <string name="world_poser_capture_paused_low_memory">Захват с камеры в реальном времени приостановлен из-за нехватки памяти устройства.</string>
@@ -17341,6 +17424,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d кадр/с)%3$s</string>
     <string name="world_stats_simple_loading">Загрузка деталей сцены…</string>
     <string name="world_stats_simple_shadows_suffix">" · Тени вкл."</string>
+    <string name="world_studio_discard_edits_title">Отменить несохранённые изменения?</string>
+    <string name="world_studio_unsaved_edits">Несохранённые изменения</string>
     <string name="world_target_picker_close_cd">Закрыть выбор цели</string>
     <string name="world_target_picker_empty_all">Поблизости нет аватаров или объектов в пределах %1$s.</string>
     <string name="world_target_picker_empty_avatars">Поблизости нет аватаров в пределах %1$s.</string>

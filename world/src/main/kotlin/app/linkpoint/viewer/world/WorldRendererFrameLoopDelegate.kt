@@ -32,6 +32,8 @@ internal class WorldRendererFrameLoopDelegate(
         val structuralVer: Long,
         val skyGgxEligible: Boolean,
         val executeSkyGgx: Boolean,
+        val projectorGoboAtlasActive: Boolean,
+        val executeProjectorGoboAtlas: Boolean,
         val projectorShadowActive: Boolean,
         val projectorShadowBound: List<SpotProjector>,
         val projectorShadowSlotSize: Int,
@@ -471,6 +473,11 @@ internal class WorldRendererFrameLoopDelegate(
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
+                val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(
+                    workStartNanos = workStartNs,
+                    primaryFrameEndNanos = externalSubmitEndNs,
+                    primarySwapPhaseNanos = frameSwapPhaseNs,
+                )
                 dispatchPostFrameVideoRecorder(
                     displayWidth = extW,
                     displayHeight = extH,
@@ -478,8 +485,6 @@ internal class WorldRendererFrameLoopDelegate(
                     frameTimeNanos = frameTimeNanos,
                 )
                 textureDestroyer.onFrameCompleted()
-                val totalWorkNanos = (System.nanoTime() - workStartNs).coerceAtLeast(0L)
-                val cpuWorkNanos = (totalWorkNanos - frameSwapPhaseNs).coerceAtLeast(0L)
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,
@@ -489,11 +494,12 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
+                    swapInterval = decision.vsyncInterval.coerceAtLeast(1),
                     gpuExecutionNanos = externalPacingGpuNanos,
                     swapWaitNanos = frameSwapPhaseNs,
                     telemetryGpuExecutionNanos = externalFreshGpuNanos,
                     freshGpuExecutionNanos = externalFreshGpuNanos,
-                    isSoftwareGlRenderer = !postProcessingSupported,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
@@ -521,7 +527,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
-                    isSoftwareGlRenderer = !postProcessingSupported,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,
@@ -556,7 +562,16 @@ internal class WorldRendererFrameLoopDelegate(
             } else if (!prepared.skyGgxEligible) {
                 applyReadyReflections(renderer = null)
             }
-            runProjectorGoboAtlasComposite(renderer)
+            if (prepared.projectorGoboAtlasActive) {
+                if (prepared.executeProjectorGoboAtlas) {
+                    runProjectorGoboAtlasComposite(renderer)
+                }
+            } else if (projectorGoboAtlasPass.isReady ||
+                materials.projectorGoboAtlas.hasCachedAtlas ||
+                materials.pendingProjectorGoboCompositeRequest != null
+            ) {
+                unbindAndReleaseProjectorGoboAtlas()
+            }
             val boundProjectors = prepared.projectorShadowBound
             if (prepared.projectorShadowActive) {
                 val targetSlotSize = prepared.projectorShadowSlotSize
@@ -625,6 +640,13 @@ internal class WorldRendererFrameLoopDelegate(
             powerPolicy.allowDynamicIblRebuilds &&
             reflections.hasPendingGpuPrefilterWork
         val skyGgxMissingTarget = reflections.reflections == null
+
+        // 1b. Pre-view pass: 2-slot projector gobo atlas blit (single-view pass in ProjectorGoboAtlasPass).
+        val projectorGoboAtlasActive = materials.hasDistinctDualProjectorGobos
+        val projectorGoboAtlasEligible = projectorGoboAtlasActive &&
+            materials.pendingProjectorGoboCompositeRequest != null
+        val projectorGoboAtlasMissingTarget = projectorGoboAtlasEligible &&
+            (!projectorGoboAtlasPass.isReady || !materials.projectorGoboAtlas.hasCachedAtlas)
 
         // 2. Pre-view pass: Projector shadow atlas (1 or 2 depth slots in ProjectorShadowPass).
         val boundProjectors = activeBoundProjectors
@@ -871,7 +893,7 @@ internal class WorldRendererFrameLoopDelegate(
                     moderateLoad = moderateLoad,
                 )
 
-            val particleSoftDepthAllowed = hasActiveParticlesThisFrame &&
+            val particleSoftDepthAllowed = (hasActiveParticlesThisFrame || environmentRenderer.isGodRaysActive) &&
                 postProcessingSupported &&
                 sceneDepthPass.hasViewportSize &&
                 shouldEnableParticleSoftDepthFade(
@@ -916,6 +938,8 @@ internal class WorldRendererFrameLoopDelegate(
                 projectorShadowEligible = projectorShadowEligible,
                 projectorShadowSlotCount = boundProjectors.size.coerceAtMost(ProjectorShadowPass.MAX_ATLAS_SLOTS),
                 projectorShadowMissingTarget = projectorShadowMissingTarget,
+                projectorGoboAtlasEligible = projectorGoboAtlasEligible,
+                projectorGoboAtlasMissingTarget = projectorGoboAtlasMissingTarget,
                 waterRefractionEligible = waterRefractionEligible,
                 waterRefractionMissingTarget = waterRefractionMissingTarget,
                 planarMirrorEligible = planarMirrorEligible,
@@ -931,6 +955,8 @@ internal class WorldRendererFrameLoopDelegate(
         )
 
         val executeSkyGgx = skyGgxEligible && plan.shouldExecute(OffscreenPassKind.SKY_GGX_PREFILTER)
+        val executeProjectorGoboAtlas = projectorGoboAtlasEligible &&
+            plan.shouldExecute(OffscreenPassKind.PROJECTOR_GOBO_ATLAS)
         val executeProjectorShadow = projectorShadowEligible && plan.shouldExecute(OffscreenPassKind.PROJECTOR_SHADOW)
         val redrawMonoRefraction = waterRefractionEligible && plan.shouldExecute(OffscreenPassKind.WATER_REFRACTION)
         val executeLocalProbe = localProbeEligible && plan.shouldExecute(OffscreenPassKind.LOCAL_PROBE)
@@ -946,6 +972,8 @@ internal class WorldRendererFrameLoopDelegate(
             structuralVer = structuralVer,
             skyGgxEligible = skyGgxEligible,
             executeSkyGgx = executeSkyGgx,
+            projectorGoboAtlasActive = projectorGoboAtlasActive,
+            executeProjectorGoboAtlas = executeProjectorGoboAtlas,
             projectorShadowActive = projectorShadowActive,
             projectorShadowBound = boundProjectors,
             projectorShadowSlotSize = targetSlotSize,
@@ -1060,11 +1088,13 @@ internal class WorldRendererFrameLoopDelegate(
                     redrawWaterPlanarReflection = redrawWaterPlanarReflection,
                     hasBoundParticleSceneDepthTexture = activeParticleSceneDepthTexture != null,
                     hasActiveParticles = hasActiveParticlesThisFrame,
+                    hasBoundGodRaysSceneDepthTexture = environmentRenderer.hasBoundGodRaysSceneDepth,
+                    hasActiveGodRays = environmentRenderer.isGodRaysActive,
                 )
             ) {
                 // Keep main-view depth unbound whenever RefractionPass redraws (preventing a
-                // depth read-write feedback loop) or when active particles need isolation during
-                // a redrawing probe, mirror, or water reflection pass.
+                // depth read-write feedback loop) or when consumers need isolation during a
+                // redrawing probe, mirror, or water reflection pass.
                 bindParticleSceneDepthMap(null)
             }
             WaterRefractionPassScope.renderMonoPasses(
@@ -1354,13 +1384,15 @@ internal class WorldRendererFrameLoopDelegate(
                             sceneDepthPass.isReady &&
                             sceneDepthPass.depthTexture != null &&
                             FilamentRenderPolicy.isParticleDepthPoseCompatible(sceneDepthLastPose, lastCameraPose),
+                        hasActiveGodRays = environmentRenderer.isGodRaysActive,
                     )
                     if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
                         releaseSceneDepthTarget()
                     }
                     if (particleDepthDecision.shouldRunSceneDepthPass) {
                         bindParticleSceneDepthMap(null)
-                        sceneDepthPass.render(renderer)
+                        bindGodRaysSceneDepthMap(null)
+                        renderSceneDepthPassWithDepthOnlyOverride(renderer)
                         sceneDepthTargetValid = sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
                         sceneDepthWasActive = true
                         sceneDepthLastPose = lastCameraPose
@@ -1378,6 +1410,7 @@ internal class WorldRendererFrameLoopDelegate(
                         sceneDepthTexture = sceneDepthPass.depthTexture,
                     )
                     bindParticleSceneDepthMap(nextParticleDepth)
+                    bindGodRaysSceneDepthMap(if (environmentRenderer.isGodRaysActive) nextParticleDepth else null)
                     if (arCoreSessionActive) {
                         arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)
                     }
@@ -1530,11 +1563,11 @@ internal class WorldRendererFrameLoopDelegate(
             val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.telemetrySnapshot()?.windowPacketLossRatio
             val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
             val thermalGov = framePacing.buildThermalGovernorTelemetry(displayPowerMonitor.telemetry.value.powerState)
-            val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
-                snap.trackedGpuMemoryMb
-            } else {
-                FramePacingTelemetry.bytesToMb(computeGpuMemoryBreakdown().textureBytes)
-            }
+            val fallbackMem = if (snap.trackedGpuMemoryMb > 0) null else computeGpuMemoryBreakdown()
+            val trackedGpuMb = if (fallbackMem == null) snap.trackedGpuMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.totalBytes)
+            val textureMb = if (fallbackMem == null) snap.textureMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.textureBytes)
+            val geometryMb = if (fallbackMem == null) snap.geometryMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.geometryBytes)
+            val shadowMb = if (fallbackMem == null) snap.shadowBufferMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.passBufferBytes)
             stats = stats.copy(
                 fps = frameCount,
                 vramUsedMb = trackedGpuMb,
@@ -1555,9 +1588,9 @@ internal class WorldRendererFrameLoopDelegate(
                 swapPhaseMs = snap.swapPhaseMs,
                 drawCalls = snap.drawCalls,
                 triangleCount = snap.triangleCount,
-                textureMemoryMb = snap.textureMemoryMb,
-                geometryMemoryMb = snap.geometryMemoryMb,
-                shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
+                textureMemoryMb = textureMb,
+                geometryMemoryMb = geometryMb,
+                shadowBufferMemoryMb = shadowMb,
                 trackedGpuMemoryMb = trackedGpuMb,
                 nativePssMb = snap.nativePssMb,
                 graphicsPssMb = snap.graphicsPssMb,
@@ -2241,6 +2274,8 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     }
                 }
+                val primarySwapPhaseNs = frameSwapPhaseNs
+                val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(workStartNs, System.nanoTime(), primarySwapPhaseNs)
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
                 val gpuFallenBehindBeforeMirror = renderer.hasGpuFallenBehind()
                 var secondaryMirrorSwapPhaseNs = 0L
@@ -2318,8 +2353,6 @@ internal class WorldRendererFrameLoopDelegate(
                     frameTimeNanos = frameTimeNanos,
                 )
                 textureDestroyer.onFrameCompleted()
-                val totalWorkNanos = (System.nanoTime() - workStartNs).coerceAtLeast(0L)
-                val cpuWorkNanos = (totalWorkNanos - frameSwapPhaseNs).coerceAtLeast(0L)
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,
@@ -2329,11 +2362,12 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = gpuFallenBehindNow,
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
+                    swapInterval = decision.vsyncInterval.coerceAtLeast(1),
                     gpuExecutionNanos = pacingGpuDurationNanos,
-                    swapWaitNanos = frameSwapPhaseNs,
+                    swapWaitNanos = primarySwapPhaseNs,
                     telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
                     freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
-                    isSoftwareGlRenderer = !postProcessingSupported,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
@@ -2364,7 +2398,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
-                    isSoftwareGlRenderer = !postProcessingSupported,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,
@@ -2442,16 +2476,9 @@ internal class WorldRendererFrameLoopDelegate(
         }
     }
 
-    private fun recordSkippedFrameTelemetry(
-        targetFps: Float,
-        skippedWorkNanos: Long,
-    ) {
+    private fun recordSkippedFrameTelemetry(targetFps: Float, skippedWorkNanos: Long) {
         with(host) {
-            PostFrameGovernorReconciliation.recordSkippedTelemetry(
-                frameTelemetry = frameTelemetry,
-                targetFps = targetFps,
-                workNanos = skippedWorkNanos,
-            )
+            PostFrameGovernorReconciliation.recordSkippedTelemetry(frameTelemetry, targetFps, skippedWorkNanos)
         }
     }
 }

@@ -1065,13 +1065,20 @@
     <string name="commerce_grid_search_activated_tag">已激活 %1$s 的群组头衔</string>
     <string name="commerce_grid_search_apply_filters">应用筛选</string>
     <string name="commerce_grid_search_badge_auction">拍卖</string>
+    <string name="commerce_grid_search_badge_auto_renew">自动续费</string>
     <string name="commerce_grid_search_badge_for_sale">出售中</string>
+    <string name="commerce_grid_search_badge_live_now">正在进行</string>
     <string name="commerce_grid_search_badge_member">成员</string>
     <string name="commerce_grid_search_badge_offered">已发送</string>
+    <string name="commerce_grid_search_badge_starting_soon">即将开始</string>
+    <string name="commerce_grid_search_badge_today">今天</string>
+    <string name="commerce_grid_search_badge_tomorrow">明天</string>
     <string name="commerce_grid_search_cancel">取消</string>
     <string name="commerce_grid_search_category_any">任意</string>
     <string name="commerce_grid_search_category_chip">分类：%1$s</string>
+    <string name="commerce_grid_search_classified_created">创建于 %1$s</string>
     <string name="commerce_grid_search_classified_details_unavailable">无法获取分类广告详情</string>
+    <string name="commerce_grid_search_classified_expires">到期于 %1$s</string>
     <string name="commerce_grid_search_clear">清除搜索</string>
     <string name="commerce_grid_search_clear_action">清除</string>
     <string name="commerce_grid_search_confirm_join_l">确认加入( %1$s 美元)</string>
@@ -1113,6 +1120,7 @@
     <string name="commerce_grid_search_land_type">土地类型</string>
     <string name="commerce_grid_search_land_type_estate">私人领地</string>
     <string name="commerce_grid_search_land_type_mainland">主大陆</string>
+    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">刊登费：%1$s</string>
     <string name="commerce_grid_search_loading">加载中</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
@@ -1791,6 +1799,7 @@
     <string name="core_notice_rlva_environment_restricted">RLVa 限制生效中：无法更改环境设置</string>
     <string name="core_notice_rlva_flying_restricted">RLVa 限制生效中：飞行已禁用</string>
     <string name="core_notice_rlva_ground_sitting_restricted">坐在地上已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_im_restricted">RLVa 限制生效中：即时消息已被阻止</string>
     <string name="core_notice_rlva_outfit_restricted">更换服装已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 限制生效中：公共聊天已被阻止</string>
     <string name="core_notice_rlva_remove_wearable_restricted">移除 %1$s 已被 RLVa 限制阻止。</string>
@@ -3347,6 +3356,7 @@
     <string name="hud_layout_edit_2d_reset_undo">已将%1$s 2D HUD 位置重置为默认值</string>
     <string name="hud_layout_global_scale_label">全局 HUD 缩放</string>
     <string name="hud_layout_global_scale_summary">应用于所有已穿戴的 HUD 叠加层，并与单个 HUD 的双指缩放叠加生效。</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">单手模式开启时，已保存的竖屏自定义位置将暂时停用，关闭后自动恢复。</string>
     <string name="hud_layout_one_handed_label">单手拇指弧</string>
     <string name="hud_layout_one_handed_left">左手拇指</string>
     <string name="hud_layout_one_handed_off">关闭</string>
@@ -5919,6 +5929,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] 错误：%2$s</string>
     <string name="region_debug_console_copy_region_divider">— 已进入 %1$s —</string>
     <string name="region_debug_console_empty_hint">在上方选择快捷命令，或在下方输入模拟器命令。</string>
+    <string name="region_debug_console_error_badge">错误</string>
     <string name="region_debug_console_error_capability_unavailable">模拟器未提供 SimConsoleAsync 或 SimConsole 功能。</string>
     <string name="region_debug_console_error_http">%1$s 失败（HTTP %2$d）。</string>
     <string name="region_debug_console_error_not_connected">未连接到模拟器。</string>
@@ -6596,6 +6607,11 @@
     <string name="settings_compact_density_summary_off">布局默认间距 — 开启后可在所有布局中使用更紧凑的边距和列表间距</string>
     <string name="settings_compact_density_summary_on">已开启 — 在保持 48dp 触控目标的同时，对所有布局应用更紧凑的边距和列表间距</string>
     <string name="settings_compact_density_title">紧凑密度模式</string>
+    <string name="settings_compact_groups_pin_summary_off">保持默认 6 项紧凑底部栏不变。</string>
+    <string name="settings_compact_groups_pin_summary_on">群组将替换 6 项紧凑底部栏中的“%1$s”。</string>
+    <string name="settings_compact_groups_pin_title">将群组固定到紧凑底部栏</string>
+    <string name="settings_compact_groups_slot_label">要替换为群组的紧凑栏槽位</string>
+    <string name="settings_compact_groups_slot_replace">替换%1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">关闭——一个中断的连接会一直被记录到再次注册为止</string>
     <string name="settings_connection_auto_reconnect_summary_on">活动 —— 如果连接下降或切换网络, Linkpoint 日志会自动返回您的最后一个位置</string>
     <string name="settings_connection_auto_reconnect_title">网络更改后自动重新连接</string>
@@ -7690,6 +7706,38 @@
     <string name="settings_music_beat_haptics_summary_off">关闭 — 地块音乐流不会触发节拍振动</string>
     <string name="settings_music_beat_haptics_summary_on">已开启 — 前台播放时，地块音乐的低音节拍将在手机或手柄上产生脉冲反馈</string>
     <string name="settings_music_beat_haptics_title">音乐节拍触觉反馈</string>
+    <string name="settings_nav_layout_announce_hidden">已从导航中隐藏%1$s</string>
+    <string name="settings_nav_layout_announce_moved">已将%1$s移至第%2$d位</string>
+    <string name="settings_nav_layout_announce_preset">已应用%1$s导航布局预设</string>
+    <string name="settings_nav_layout_announce_shown">已在导航中显示%1$s</string>
+    <string name="settings_nav_layout_announce_swap_cancelled">已取消%1$s的位置互换</string>
+    <string name="settings_nav_layout_announce_swap_started">请选择另一个导航项以与%1$s互换</string>
+    <string name="settings_nav_layout_announce_swapped">已互换%1$s和%2$s</string>
+    <string name="settings_nav_layout_description">重新排序、互换或隐藏导航目标。3D 世界和更多（设置）始终保持可访问以便恢复。</string>
+    <string name="settings_nav_layout_destinations_title">导航目标</string>
+    <string name="settings_nav_layout_hide_cd">隐藏%1$s</string>
+    <string name="settings_nav_layout_move_down_cd">下移%1$s</string>
+    <string name="settings_nav_layout_move_up_cd">上移%1$s</string>
+    <string name="settings_nav_layout_panel_subtitle">已显示 %1$d / %2$d · %3$s</string>
+    <string name="settings_nav_layout_panel_title">导航布局</string>
+    <string name="settings_nav_layout_preset_builder">建造者</string>
+    <string name="settings_nav_layout_preset_custom">自定义</string>
+    <string name="settings_nav_layout_preset_default">默认</string>
+    <string name="settings_nav_layout_preset_explorer">探索者</string>
+    <string name="settings_nav_layout_preset_social">社交</string>
+    <string name="settings_nav_layout_presets_title">工作流预设</string>
+    <string name="settings_nav_layout_protected_cd">%1$s始终保持可见以便恢复</string>
+    <string name="settings_nav_layout_reset_action">重置为默认</string>
+    <string name="settings_nav_layout_reset_undo">导航布局已重置为默认设置</string>
+    <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_show_cd">显示%1$s</string>
+    <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_hidden">已隐藏</string>
+    <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
+    <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
+    <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
+    <string name="settings_nav_layout_swap_complete_cd">将%1$s与%2$s互换</string>
+    <string name="settings_nav_layout_swap_start_cd">将%1$s与另一个导航项互换</string>
     <string name="settings_notification_channel_shortcut">Android 通知渠道设置（%1$s）</string>
     <string name="settings_notification_drawer_settings_cd">通知设置</string>
     <string name="settings_notifications_allow_button">允许通知</string>
@@ -8191,6 +8239,7 @@
     <string name="settings_search_keywords_lovense">触觉 玩具 蓝牙 强度 脉冲 局域网</string>
     <string name="settings_search_keywords_lsl_preprocessor">建造 脚本 预处理器 包含 惰性列表 优化器</string>
     <string name="settings_search_keywords_maturity">分级 成熟度 普通 适度 成人 账号 传送 年龄</string>
+    <string name="settings_search_keywords_navigation_layout">导航 标签栏 重新排序 互换 隐藏 布局 预设 紧凑 侧边栏</string>
     <string name="settings_search_keywords_notifications">通知 提醒 私信 群组 语音 气泡 声音 雷达 频道</string>
     <string name="settings_search_keywords_security">安全 生物识别 指纹 支付 解锁 账号</string>
     <string name="settings_search_placeholder">搜索设置（例如：分级、通知、RLVa）</string>
@@ -9473,6 +9522,7 @@
     <string name="shell_undo_action">撤销</string>
     <string name="shell_update_available_body">您正在使用 v%1$s。 从项目 GitHub 的版本中新建的下载, 并安装在这个版本上 —— 您的设置被保存 。</string>
     <string name="shell_update_available_title">更新可用</string>
+    <string name="shell_update_cancel_download">取消下载</string>
     <string name="shell_update_check_for_updates">检查更新</string>
     <string name="shell_update_checking">正在检查更新…</string>
     <string name="shell_update_dismiss">开除</string>
@@ -9508,7 +9558,6 @@
     <string name="shell_update_open_settings">打开设置</string>
     <string name="shell_update_permission_body">更新已下载，但 Android 需要您的确认才能安装 Linkpoint。请打开“设置”，为 Linkpoint 开启“允许来自此来源的应用”，然后返回此处点击“安装”。</string>
     <string name="shell_update_permission_title">允许 Linkpoint 安装更新</string>
-    <string name="shell_update_please_wait">请等一下</string>
     <string name="shell_update_ready_body">更新已下载完成并通过验证。点按“安装”以打开 Android 安装程序。</string>
     <string name="shell_update_ready_title">更新已就绪</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s准备安装.</string>
@@ -10690,6 +10739,7 @@
     <string name="social_rlva_log_status_applied">已应用</string>
     <string name="social_rlva_log_status_blocked_policy">已被策略阻止</string>
     <string name="social_rlva_log_status_rejected_owner">已拒绝所有者</string>
+    <string name="social_rlva_log_status_unsupported">不支持</string>
     <string name="social_rlva_log_trust_owner">信任所有者</string>
     <string name="social_rlva_object_fallback">对象</string>
     <string name="social_rlva_owner_public_furniture">所有者：公共对象 · 已由安全家具策略允许</string>
@@ -11104,7 +11154,12 @@
     <string name="split_detail_object_sat_notice">正在坐到“%1$s”上</string>
     <string name="split_detail_object_sit_failed">无法坐到“%1$s”上</string>
     <string name="split_detail_object_take_failed">无法收取“%1$s”</string>
+    <string name="split_detail_object_take_requested_notice">已请求将“%1$s”收入库存</string>
     <string name="split_detail_object_taken_notice">已将“%1$s”收到物品栏</string>
+    <string name="split_detail_object_task_inventory_empty">此对象中没有内容。</string>
+    <string name="split_detail_object_task_inventory_loading">正在加载对象内容…</string>
+    <string name="split_detail_object_task_inventory_refresh">刷新</string>
+    <string name="split_detail_object_task_inventory_title">对象库存</string>
     <string name="split_detail_object_touch_failed">无法触碰“%1$s”</string>
     <string name="split_detail_object_touched_notice">已触碰“%1$s”</string>
     <string name="split_detail_object_unmute_failed">无法取消静音“%1$s”</string>
@@ -11181,6 +11236,7 @@
     <string name="tab_chat">聊天</string>
     <string name="tab_chat_compact">聊天</string>
     <string name="tab_friends">好友</string>
+    <string name="tab_groups">群组</string>
     <string name="tab_inventory">物品栏</string>
     <string name="tab_inventory_rail">物品</string>
     <string name="tab_map">地图</string>
@@ -11507,6 +11563,10 @@
     <string name="transactions_receipt_copy">复制收据</string>
     <string name="transactions_receipt_counterparty">对方：%1$s</string>
     <string name="transactions_receipt_details">详情：%1$s</string>
+    <string name="transactions_receipt_label_balance_after">交易后余额</string>
+    <string name="transactions_receipt_label_details">明细</string>
+    <string name="transactions_receipt_label_status">状态</string>
+    <string name="transactions_receipt_label_timestamp">时间戳</string>
     <string name="transactions_receipt_status">状态：%1$s</string>
     <string name="transactions_receipt_timestamp">时间戳：%1$s</string>
     <string name="transactions_receipt_title">交易收据</string>
@@ -12575,10 +12635,15 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">估算土地影响（参考）：~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">仅供参考估算；联机后以模拟器 GetObjectCost 为准。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考权重 — 下载：%1$s · 物理：%2$s · 服务器：%3$s</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">与匹配的本地建筑同步</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">将此导入文件绑定到此区域的现有建筑“%1$s”，而不是创建新副本。</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">图元容量不足：方案需要 %1$d 个，地块剩余 %2$d 个。</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">此地块不允许你在此创建对象。</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">生成工作室方案前请先重新连接到区域。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">此工作室方案不包含可生成的图元。</string>
+    <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
+        <item quantity="other">继续前请确认更新世界中的 %1$d 个现有图元。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">链接组跨度（%1$.1f 米）超过允许上限（%2$.0f 米）。</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">链接组图元数量（%1$d）超过允许上限（%2$d）。</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">正在等待你在区域中的位置信息，然后才能生成对象。</string>
@@ -12633,6 +12698,8 @@
     <plurals name="world_build_rez_studio_plan_completed_untracked">
         <item quantity="other">已从同步清单中取消跟踪 %1$d 个已移除的图元。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle">批准原地更新现有对象</string>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">开始前请确认修改此地块上的现有实时图元。</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">覆盖远程更改</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">跳过冲突</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -12644,6 +12711,7 @@
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
     <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
+    <string name="world_build_rez_studio_plan_external_import_isolated_notice">导入的 .pfs 文件默认创建新副本，以免覆盖现有的实时建筑。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">查看器会话阻止了生成图元“%1$s”。</string>
     <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
         <item quantity="other">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</item>
@@ -12678,6 +12746,7 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">无效的 .pfs 工作室方案 JSON。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">本地纹理条目缺少有效的 localTextureId UUID。</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">工作室方案包含 %1$d 个图元，超出了允许的最大上限（%2$d 个图元）。</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">根图元索引 %1$d 超出了 %2$d 个图元的范围。</item>
     </plurals>
@@ -12713,12 +12782,17 @@
         <item quantity="other">自上次同步以来，已从此计划中移除 %1$d 个图元。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
+    <string name="world_build_rez_studio_plan_section_external_import">导入的项目标识</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>
     <string name="world_build_rez_studio_plan_section_preflight">地块预检</string>
     <string name="world_build_rez_studio_plan_section_removed_prims">已移除的图元</string>
     <string name="world_build_rez_studio_plan_section_textures">本地纹理</string>
+    <string name="world_build_rez_studio_plan_section_update_in_place">实时对象更新</string>
     <string name="world_build_rez_studio_plan_subtitle">将本地 .pfs 方案直接流式生成到此地块</string>
     <string name="world_build_rez_studio_plan_title">在此生成工作室方案</string>
+    <plurals name="world_build_rez_studio_plan_update_in_place_count">
+        <item quantity="other">世界中的 %1$d 个现有图元将被原地更新。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">上传引用的本地纹理</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">生成前将本地纹理提升为网格资产；否则将剥离合成的本地 UUID。</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
@@ -12837,6 +12911,7 @@
     <string name="world_build_studio_custom_uuid">自定义 UUID</string>
     <string name="world_build_studio_delink">脱钩</string>
     <string name="world_build_studio_description">说明</string>
+    <string name="world_build_studio_discard_body">您有未保存的对象更改。是否放弃更改并关闭工作室？</string>
     <string name="world_build_studio_edit">编辑</string>
     <string name="world_build_studio_edit_linked">编辑链接部件</string>
     <string name="world_build_studio_edit_permissions">编辑权限</string>
@@ -13640,6 +13715,7 @@
     <string name="world_eep_editor_confirm_region_body">覆盖“%1$s”地区的 EEP 环境 ? 这个地区的所有居民都会立即看到这个变化 。</string>
     <string name="world_eep_editor_confirm_region_title">申请到地区?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 环境</string>
+    <string name="world_eep_editor_discard_body">您有未保存的环境更改。是否放弃更改并关闭工作室？</string>
     <string name="world_eep_editor_eep_environment_studio">EEP 环境工作室</string>
     <string name="world_eep_editor_fixed_sky_water">固定天+水</string>
     <string name="world_eep_editor_load_from_inventory">从物品栏加载</string>
@@ -15261,6 +15337,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">身体</string>
     <string name="world_poser_capture_mode_face">面部</string>
+    <string name="world_poser_capture_model_missing">缺少姿态模型（pose_landmarker.task）。请先在本地下载或配置该模型以启用身体姿态捕捉；手动骨骼摆姿仍可正常使用。</string>
     <string name="world_poser_capture_no_face">未检测到面部表情。请改善光线并正对摄像头。</string>
     <string name="world_poser_capture_no_pose">未检测到清晰的人体姿势。请尝试更好的光线或更完整的拍摄视角。</string>
     <string name="world_poser_capture_paused_low_memory">设备内存不足，已暂停实时相机捕捉。</string>
@@ -15775,6 +15852,8 @@
     <string name="world_stats_simple_fps_summary">%1$s（%2$d 帧/秒）%3$s</string>
     <string name="world_stats_simple_loading">正在加载场景详情…</string>
     <string name="world_stats_simple_shadows_suffix">" · 阴影已开"</string>
+    <string name="world_studio_discard_edits_title">放弃未保存的编辑？</string>
+    <string name="world_studio_unsaved_edits">未保存的编辑</string>
     <string name="world_target_picker_close_cd">关闭目标选择器</string>
     <string name="world_target_picker_empty_all">%1$s 内没有附近的化身或物体。</string>
     <string name="world_target_picker_empty_avatars">%1$s 内没有附近的化身。</string>

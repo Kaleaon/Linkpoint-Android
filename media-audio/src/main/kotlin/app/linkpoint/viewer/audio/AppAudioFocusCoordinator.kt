@@ -1733,17 +1733,18 @@ class AppAudioFocusCoordinator constructor(
 
     private fun requestMediaFocusIfIdle(): MediaFocusState {
         val gen: Long
-        val uiChimeTokenToAbandon: Long?
+        var uiChimeTokenToAbandon: Long? = null
+        var migratedUiChimeGeneration: Long? = null
         synchronized(lock) {
             if (!anyMediaLaneRecoverableLocked()) return _mediaFocusState.value
             if (hasHigherThanMediaFocusLocked()) {
-                val state = higherThanMediaFocusStateLocked()
-                setActiveMediaLanesStateLocked(state)
+                setActiveMediaLanesStateLocked(higherThanMediaFocusStateLocked())
                 return _mediaFocusState.value
             }
             if (mediaFocusHeld) return _mediaFocusState.value
-            uiChimeTokenToAbandon = if (uiChimeExternalFocusHeld) uiChimeFocusRequestToken else null
             if (uiChimeExternalFocusHeld) {
+                uiChimeTokenToAbandon = uiChimeFocusRequestToken
+                migratedUiChimeGeneration = uiChimeFocusGeneration
                 uiChimeExternalFocusHeld = false
                 uiChimeFocusRequestToken = null
             }
@@ -1765,7 +1766,8 @@ class AppAudioFocusCoordinator constructor(
         val state = synchronized(lock) {
             if (gen != mediaFocusGeneration || !anyMediaLaneRecoverableLocked()) {
                 abandonBecauseSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                if (!mediaFocusHeld && (activeUiChimeLeaseCount > 0 || uiChimeExternalFocusHeld)) {
+                val migratedHere = migratedUiChimeGeneration != null && uiChimeFocusGeneration == migratedUiChimeGeneration
+                if (!mediaFocusHeld && !uiChimeExternalFocusHeld && activeUiChimeLeaseCount > 0 && (migratedHere || !anyMediaLaneRecoverableLocked())) {
                     preemptedUiChime = preemptUiChimeLocked()
                 }
                 _mediaFocusState.value
@@ -1774,8 +1776,7 @@ class AppAudioFocusCoordinator constructor(
                 mediaFocusHeld = false
                 mediaFocusRequestToken = null
                 externalMediaFocusState = MediaFocusState.GAINED
-                val higherState = higherThanMediaFocusStateLocked()
-                setActiveMediaLanesStateLocked(higherState)
+                setActiveMediaLanesStateLocked(higherThanMediaFocusStateLocked())
                 if (activeUiChimeLeaseCount > 0 || uiChimeExternalFocusHeld) {
                     preemptedUiChime = preemptUiChimeLocked()
                 }
@@ -1796,7 +1797,7 @@ class AppAudioFocusCoordinator constructor(
                 mediaFocusRequestToken = null
                 externalMediaFocusState = MediaFocusState.GAINED
                 setActiveMediaLanesStateLocked(MediaFocusState.PAUSED)
-                if (activeUiChimeLeaseCount > 0 || uiChimeExternalFocusHeld) {
+                if (activeUiChimeLeaseCount > 0 && !uiChimeExternalFocusHeld) {
                     preemptedUiChime = preemptUiChimeLocked()
                 }
                 _mediaFocusState.value
@@ -1809,11 +1810,8 @@ class AppAudioFocusCoordinator constructor(
         if (lateUiChimeTokenToAbandon != null) {
             val _ = runCatching { bridge.abandonUiChimeFocus(lateUiChimeTokenToAbandon) }
         }
-        val preempted = preemptedUiChime
-        if (preempted != null) {
-            if (preempted.token != null) {
-                val _ = runCatching { bridge.abandonUiChimeFocus(preempted.token) }
-            }
+        preemptedUiChime?.let { preempted ->
+            preempted.token?.let { token -> val _ = runCatching { bridge.abandonUiChimeFocus(token) } }
             syncNoisyReceiver()
             preempted.stopCallback?.invoke()
         }
