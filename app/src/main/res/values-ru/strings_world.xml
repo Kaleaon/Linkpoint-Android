@@ -3623,6 +3623,7 @@
     <string name="world_local_mesh_empty_body">Нажмите Добавить меш, чтобы бесплатно просмотреть файл .dae, .gltf или .glb локально.</string>
     <string name="world_local_mesh_empty_title">Локальные меши не загружены</string>
     <string name="world_local_mesh_entry_hint">Предпросмотр .dae, .gltf и .glb мешей локально на этом объекте за L$0.</string>
+    <string name="world_local_mesh_file_too_large">Файл меша превышает локальный лимит предпросмотра для этого устройства (%1$d МБ).</string>
     <string name="world_local_mesh_load_failed">Не удалось прочитать выбранный файл меша.</string>
     <string name="world_local_mesh_lod_assigned_status">Назначен LOD %1$s: %2$s</string>
     <string name="world_local_mesh_lod_high">Выс.</string>

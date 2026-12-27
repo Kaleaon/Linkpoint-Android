@@ -3212,6 +3212,7 @@
     <string name="world_local_mesh_empty_body">메쉬 추가를 탭하여 .dae, .gltf 또는 .glb 파일을 무료로 로컬 미리보기하세요.</string>
     <string name="world_local_mesh_empty_title">불러온 로컬 메쉬가 없습니다</string>
     <string name="world_local_mesh_entry_hint">이 오브젝트에서 .dae, .gltf 또는 .glb 메쉬를 L$0 비용으로 미리 봅니다.</string>
+    <string name="world_local_mesh_file_too_large">메시 파일이 이 기기의 로컬 미리보기 제한(%1$d MB)을 초과했습니다.</string>
     <string name="world_local_mesh_load_failed">선택한 메쉬 파일을 읽을 수 없습니다.</string>
     <string name="world_local_mesh_lod_assigned_status">%1$s LOD 지정됨: %2$s</string>
     <string name="world_local_mesh_lod_high">높음</string>

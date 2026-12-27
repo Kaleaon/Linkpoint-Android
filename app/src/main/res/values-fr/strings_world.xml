@@ -3486,6 +3486,7 @@
     <string name="world_local_mesh_empty_body">Appuyez sur Ajouter un maillage pour charger un fichier .dae, .gltf ou .glb en aperçu local gratuit.</string>
     <string name="world_local_mesh_empty_title">Aucun maillage local chargé</string>
     <string name="world_local_mesh_entry_hint">Prévisualisez des fichiers .dae, .gltf ou .glb localement sur cet objet à coût L$0.</string>
+    <string name="world_local_mesh_file_too_large">Le fichier de maillage dépasse la limite d\'aperçu local de %1$d Mo de cet appareil.</string>
     <string name="world_local_mesh_load_failed">Impossible de lire le fichier de maillage sélectionné.</string>
     <string name="world_local_mesh_lod_assigned_status">LOD %1$s assigné : %2$s</string>
     <string name="world_local_mesh_lod_high">Haut</string>

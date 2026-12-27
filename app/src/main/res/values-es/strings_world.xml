@@ -3486,6 +3486,7 @@
     <string name="world_local_mesh_empty_body">Toca Añadir malla para cargar un archivo .dae, .gltf o .glb para vista previa local gratuita.</string>
     <string name="world_local_mesh_empty_title">No hay mallas locales cargadas</string>
     <string name="world_local_mesh_entry_hint">Previsualiza mallas .dae, .gltf o .glb localmente en este objeto sin costo en L$.</string>
+    <string name="world_local_mesh_file_too_large">El archivo de malla supera el límite de vista previa local de %1$d MB de este dispositivo.</string>
     <string name="world_local_mesh_load_failed">No se pudo leer el archivo de malla seleccionado.</string>
     <string name="world_local_mesh_lod_assigned_status">LOD %1$s asignado: %2$s</string>
     <string name="world_local_mesh_lod_high">Alto</string>

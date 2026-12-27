@@ -3486,6 +3486,7 @@
     <string name="world_local_mesh_empty_body">Tocca Aggiungi mesh per caricare un file .dae, .gltf o .glb in anteprima locale gratuita.</string>
     <string name="world_local_mesh_empty_title">Nessuna mesh locale caricata</string>
     <string name="world_local_mesh_entry_hint">Anteprima locale gratuita di file .dae, .gltf o .glb su questo oggetto.</string>
+    <string name="world_local_mesh_file_too_large">Il file mesh supera il limite di anteprima locale di %1$d MB di questo dispositivo.</string>
     <string name="world_local_mesh_load_failed">Impossibile leggere il file mesh selezionato.</string>
     <string name="world_local_mesh_lod_assigned_status">LOD %1$s assegnato: %2$s</string>
     <string name="world_local_mesh_lod_high">Alto</string>

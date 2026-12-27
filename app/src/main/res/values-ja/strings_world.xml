@@ -3212,6 +3212,7 @@
     <string name="world_local_mesh_empty_body">メッシュ追加をタップして .dae、.gltf、.glb を無料でローカルプレビューできます。</string>
     <string name="world_local_mesh_empty_title">ローカルメッシュはありません</string>
     <string name="world_local_mesh_entry_hint">.dae、.gltf、.glb メッシュをこのオブジェクト上で L$0 でプレビューします。</string>
+    <string name="world_local_mesh_file_too_large">メッシュファイルがこのデバイスのローカルプレビュー上限（%1$d MB）を超えています。</string>
     <string name="world_local_mesh_load_failed">選択したメッシュファイルを読み込めませんでした。</string>
     <string name="world_local_mesh_lod_assigned_status">%1$s LOD を割り当てました: %2$s</string>
     <string name="world_local_mesh_lod_high">高</string>

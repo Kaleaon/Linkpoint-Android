@@ -3897,6 +3897,7 @@
     <string name="world_local_mesh_empty_body">اضغط إضافة شبكة لتحميل ملف .dae أو .gltf أو .glb للمعاينة المحلية المجانية.</string>
     <string name="world_local_mesh_empty_title">لا توجد شبكات محلية محمّلة</string>
     <string name="world_local_mesh_entry_hint">معاينة ملفات .dae أو .gltf أو .glb محلياً على هذا الكائن مجاناً.</string>
+    <string name="world_local_mesh_file_too_large">يتجاوز ملف الشبكة حد المعاينة المحلية لهذا الجهاز البالغ %1$d ميجابايت.</string>
     <string name="world_local_mesh_load_failed">تعذرت قراءة ملف الشبكة المحدد.</string>
     <string name="world_local_mesh_lod_assigned_status">تم تعيين مستوى %1$s: %2$s</string>
     <string name="world_local_mesh_lod_high">عالي</string>

@@ -735,6 +735,45 @@ class CompanionSessionManagerTest {
     }
 
     @Test
+    fun trimMemoryTrimsLocalMeshesOnRetainedCompanionSessions() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            maxCompanionSessionsProvider = { 2 },
+            deviceTierProvider = { DeviceTier.CONSTRAINED },
+            isAltActivelyViewed = { true },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val companionSession = requireNotNull(sessions[ariaScope])
+        val _ = companionSession.localMeshes.updateBudget(
+            maxEntries = app.linkpoint.core.scene.LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES,
+            maxTotalBytes = app.linkpoint.core.scene.LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+        )
+        val decoded = mapOf("high_lod" to app.linkpoint.core.scene.LlMesh.Decoded("high_lod", emptyList(), false))
+        val tris = mapOf(app.linkpoint.core.scene.MeshLodTier.HIGH to 1)
+        for (i in 1..4) {
+            val _ = companionSession.localMeshes.register(
+                displayName = "AltMesh$i",
+                sourceFileName = "alt$i.dae",
+                sourceBytes = ByteArray(32),
+                decodedLods = decoded,
+                lodTriangleCounts = tris,
+            )
+        }
+        assertEquals(4, companionSession.localMeshes.size)
+
+        manager.trimMemory(MemoryTrimTier.NORMAL)
+        assertEquals(2, companionSession.localMeshes.size)
+
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(0, companionSession.localMeshes.size)
+
+        manager.disconnectAll()
+    }
+
+    @Test
     fun reconnectCompanionRecoversAfterLoginFailureAndPreservesInbox() = runTest(UnconfinedTestDispatcher()) {
         val sessions = LinkedHashMap<String, ViewerSession>()
         var loginAttempts = 0

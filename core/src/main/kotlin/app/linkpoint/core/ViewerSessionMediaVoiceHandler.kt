@@ -66,7 +66,7 @@ internal class ViewerSessionMediaVoiceHandler(
      * Reconfigure live session tier defaults, inventory caps, chat caps, and bounded LRU caches
      * in place when runtime GPU probing reclassifies the device tier.
      */
-    fun applyDeviceTier(newTier: DeviceTier) {
+    fun applyDeviceTier(newTier: DeviceTier, syncLocalMeshBudget: Boolean = true) {
         with(session) {
             val defaults = DeviceTierDefaults.forTier(newTier)
             deviceTier = newTier
@@ -186,7 +186,7 @@ internal class ViewerSessionMediaVoiceHandler(
                 maxDiskEntries = localTextureBudget.maxDiskEntries,
                 maxDiskBytes = localTextureBudget.maxDiskBytes,
             )
-
+            if (syncLocalMeshBudget) syncLocalMeshBudgetForTier(newTier)
             taskInventoriesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
             _taskInventories.value = taskInventoriesBacking.toMap()
             taskInventoryStatesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)

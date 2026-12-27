@@ -322,7 +322,7 @@ class ViewerSession(
 
     internal fun resetRegionStateForTeleportTest() = mediaVoiceHandler.resetRegionStateForTeleportTest()
     internal fun putResolvedLandmarkForTest(id: UUID, landmark: ResolvedLandmark) = mediaVoiceHandler.putResolvedLandmarkForTest(id, landmark)
-    fun applyDeviceTier(newTier: DeviceTier) = mediaVoiceHandler.applyDeviceTier(newTier)
+    fun applyDeviceTier(newTier: DeviceTier, syncLocalMeshBudget: Boolean = true) = mediaVoiceHandler.applyDeviceTier(newTier, syncLocalMeshBudget)
     internal fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = mediaVoiceHandler.createCircuit(circuitScope, host, port)
     internal val ids = AtomicLong(1)
     internal val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
