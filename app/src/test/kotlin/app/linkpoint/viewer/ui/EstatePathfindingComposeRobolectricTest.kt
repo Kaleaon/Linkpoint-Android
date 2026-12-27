@@ -9,6 +9,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -814,5 +815,238 @@ class EstatePathfindingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("pathfinding_terrain_walk_c")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
         val _ = composeRule.onNodeWithTag("pathfinding_terrain_walk_d").assert(errorMatcher)
+    }
+
+    @Test
+    fun characterTakeAndReturnRequireConfirmationAndExecuteOnlyOnConfirm() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val statuses = mutableListOf<String>()
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = PathfindingState(
+                isAvailable = true,
+                canModifyNavMesh = true,
+                loaded = true,
+                navMeshStatus = NavMeshStatus(state = NavMeshStatusState.COMPLETE, version = 5),
+                characters = listOf(
+                    PathfindingCharacter(
+                        objectId = highCpuCharId,
+                        name = "Guard NPC",
+                        ownerId = ownerId,
+                        cpuTimeUs = 1850.0,
+                        isHorizontal = false,
+                        length = 1.8f,
+                        radius = 0.4f,
+                        location = Vec3(128f, 128f, 25f),
+                        localId = 202L,
+                    ),
+                ),
+            ),
+            knownNames = mapOf(ownerId to "Aria Vance"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstatePathfindingTabContent(
+                        host = app.host,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = { statuses += it },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("pathfinding_subview_characters").performClick()
+        composeRule.waitForIdle()
+
+        // Tapping Take opens confirmation dialog with character and owner names without executing.
+        val _ = composeRule.onNodeWithTag("pathfinding_character_take_$highCpuCharId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_take_confirm_btn").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_take_dismiss_btn").assertIsDisplayed()
+        val expectedTakeMessage = app.getString(
+            R.string.settings_estate_pathfinding_character_take_confirm_message,
+            "Guard NPC",
+            "Aria Vance",
+        )
+        val _ = composeRule.onNodeWithText(expectedTakeMessage).assertIsDisplayed()
+        assertTrue("Expected no take status before confirmation", statuses.isEmpty())
+
+        // Dismiss cancels cleanly without executing.
+        val _ = composeRule.onNodeWithTag("pathfinding_character_take_dismiss_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pathfinding_character_take_confirm_btn").assertDoesNotExist()
+        assertTrue("Expected no take status after dismiss", statuses.isEmpty())
+
+        // Confirm executes Take.
+        val _ = composeRule.onNodeWithTag("pathfinding_character_take_$highCpuCharId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_take_confirm_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pathfinding_character_take_confirm_btn").assertDoesNotExist()
+        assertEquals(
+            listOf(app.getString(R.string.settings_estate_pathfinding_character_taken, "Guard NPC")),
+            statuses,
+        )
+
+        statuses.clear()
+
+        // Tapping Return opens confirmation dialog without executing.
+        val _ = composeRule.onNodeWithTag("pathfinding_character_return_$highCpuCharId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_return_confirm_btn").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_return_dismiss_btn").assertIsDisplayed()
+        val expectedReturnMessage = app.getString(
+            R.string.settings_estate_pathfinding_character_return_confirm_message,
+            "Guard NPC",
+            "Aria Vance",
+        )
+        val _ = composeRule.onNodeWithText(expectedReturnMessage).assertIsDisplayed()
+        assertTrue("Expected no return status before confirmation", statuses.isEmpty())
+
+        // Dismiss cancels Return cleanly.
+        val _ = composeRule.onNodeWithTag("pathfinding_character_return_dismiss_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pathfinding_character_return_confirm_btn").assertDoesNotExist()
+        assertTrue("Expected no return status after dismiss", statuses.isEmpty())
+
+        // Confirm executes Return.
+        val _ = composeRule.onNodeWithTag("pathfinding_character_return_$highCpuCharId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_return_confirm_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pathfinding_character_return_confirm_btn").assertDoesNotExist()
+        assertEquals(
+            listOf(app.getString(R.string.settings_estate_pathfinding_character_returned, "Guard NPC")),
+            statuses,
+        )
+    }
+
+    @Test
+    fun rebakeRequiresConfirmationCancelsCleanlyOnDismissAndExecutesOnConfirm() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val statuses = mutableListOf<String>()
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = PathfindingState(
+                isAvailable = true,
+                canModifyNavMesh = true,
+                loaded = true,
+                navMeshStatus = NavMeshStatus(state = NavMeshStatusState.PENDING, version = 3),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstatePathfindingTabContent(
+                        host = app.host,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = { statuses += it },
+                    )
+                }
+            }
+        }
+
+        // Tapping Rebake opens ConfirmDestructiveDialog without starting rebake.
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_confirm_btn").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_dismiss_btn").assertIsDisplayed()
+        assertTrue("Expected no rebake status before confirmation", statuses.isEmpty())
+        assertFalse(app.host.session.pathfindingState.value.rebaking)
+
+        // Dismiss closes dialog and leaves Rebake button enabled.
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_dismiss_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pathfinding_rebake_confirm_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").assertIsEnabled()
+        assertTrue("Expected no rebake status after dismiss", statuses.isEmpty())
+
+        // Confirm invokes requestRebakeNavMesh and reports result.
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_confirm_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pathfinding_rebake_confirm_btn").assertDoesNotExist()
+        assertTrue("Expected rebake to report a status after confirmation", statuses.isNotEmpty())
+        assertFalse(app.host.session.pathfindingState.value.rebaking)
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").assertIsEnabled()
+    }
+
+    @Test
+    fun confirmingCharacterTakeAfterDisconnectReportsDisconnectedInsteadOfTaking() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val statuses = mutableListOf<String>()
+        var isConnected by mutableStateOf(true)
+        val state = PathfindingState(
+            isAvailable = true,
+            canModifyNavMesh = true,
+            loaded = true,
+            navMeshStatus = NavMeshStatus(state = NavMeshStatusState.COMPLETE),
+            characters = listOf(
+                PathfindingCharacter(
+                    objectId = highCpuCharId,
+                    name = "Guard NPC",
+                    ownerId = ownerId,
+                    cpuTimeUs = 1850.0,
+                    isHorizontal = false,
+                    length = 1.8f,
+                    radius = 0.4f,
+                    location = Vec3(128f, 128f, 25f),
+                    localId = 202L,
+                ),
+            ),
+        )
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = state,
+            knownNames = mapOf(ownerId to "Aria Vance"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstatePathfindingTabContent(
+                        host = app.host,
+                        isConnected = isConnected,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = { statuses += it },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("pathfinding_subview_characters").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_take_$highCpuCharId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_character_take_confirm_btn").assertIsDisplayed()
+
+        // Disconnect while dialog is open.
+        setSessionFields(
+            session = app.host.session,
+            connected = false,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = state,
+            knownNames = mapOf(ownerId to "Aria Vance"),
+        )
+        composeRule.runOnUiThread {
+            isConnected = false
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("pathfinding_character_take_confirm_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Disconnected"), statuses)
     }
 }

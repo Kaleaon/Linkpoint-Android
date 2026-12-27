@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -164,6 +166,8 @@ internal fun EstatePathfindingTabContent(
     var feedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var editingLinkset by remember { mutableStateOf<PathfindingLinkset?>(null) }
     var showTerrainWalkabilityDialog by remember { mutableStateOf(false) }
+    var showRebakeConfirmDialog by remember { mutableStateOf(false) }
+    var pendingCharacterAction by remember { mutableStateOf<PendingPathfindingCharacterAction?>(null) }
 
     LaunchedEffect(isConnected, isAvailable) {
         if (isConnected && isAvailable && !pathfindingState.loaded && !pathfindingState.loading) {
@@ -237,21 +241,7 @@ internal fun EstatePathfindingTabContent(
                     report(disconnectedMsg, isError = true)
                     return@PathfindingNavMeshStatusBanner
                 }
-                feedback = AsyncActionFeedback.Running(context.getString(R.string.settings_estate_pathfinding_rebaking_status))
-                val _ = scope.launch {
-                    val result = host.session.requestRebakeNavMesh()
-                    result.onSuccess {
-                        report(context.getString(R.string.settings_estate_pathfinding_rebake_started))
-                    }.onFailure { err ->
-                        report(
-                            err.formatLocalizedPathfindingError(
-                                context = context,
-                                fallbackResId = R.string.settings_estate_pathfinding_rebake_failed,
-                            ),
-                            isError = true,
-                        )
-                    }
-                }
+                showRebakeConfirmDialog = true
             },
         )
 
@@ -473,32 +463,18 @@ internal fun EstatePathfindingTabContent(
                                     }
                                 },
                                 onTake = {
-                                    val localId = resolvedLocalId ?: return@PathfindingCharacterCard
-                                    if (runConnectedSessionAction(host.session, disconnectedMsg, { report(it, isError = true) }) {
-                                            host.session.takeObject(localId)
-                                        }
-                                    ) {
-                                        report(
-                                            context.getString(
-                                                R.string.settings_estate_pathfinding_character_taken,
-                                                character.name.ifBlank { EstatePathfindingLogic.UNKNOWN_VALUE },
-                                            ),
-                                        )
-                                    }
+                                    if (resolvedLocalId == null) return@PathfindingCharacterCard
+                                    pendingCharacterAction = PendingPathfindingCharacterAction(
+                                        character = character,
+                                        action = PathfindingCharacterConfirmAction.TAKE,
+                                    )
                                 },
                                 onReturn = {
-                                    val localId = resolvedLocalId ?: return@PathfindingCharacterCard
-                                    if (runConnectedSessionAction(host.session, disconnectedMsg, { report(it, isError = true) }) {
-                                            host.session.returnObject(localId)
-                                        }
-                                    ) {
-                                        report(
-                                            context.getString(
-                                                R.string.settings_estate_pathfinding_character_returned,
-                                                character.name.ifBlank { EstatePathfindingLogic.UNKNOWN_VALUE },
-                                            ),
-                                        )
-                                    }
+                                    if (resolvedLocalId == null) return@PathfindingCharacterCard
+                                    pendingCharacterAction = PendingPathfindingCharacterAction(
+                                        character = character,
+                                        action = PathfindingCharacterConfirmAction.RETURN,
+                                    )
                                 },
                             )
                         }
@@ -596,6 +572,126 @@ internal fun EstatePathfindingTabContent(
                         )
                     }
                 }
+            },
+        )
+    }
+
+    if (showRebakeConfirmDialog) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_estate_pathfinding_rebake_confirm_title),
+            message = stringResource(R.string.settings_estate_pathfinding_rebake_confirm_message),
+            confirmLabel = stringResource(R.string.settings_estate_pathfinding_rebake_confirm_btn),
+            onConfirm = {
+                showRebakeConfirmDialog = false
+                if (!isConnected) {
+                    report(disconnectedMsg, isError = true)
+                    return@ConfirmDestructiveDialog
+                }
+                if (!canModifyNavMesh || pathfindingState.rebaking) {
+                    return@ConfirmDestructiveDialog
+                }
+                feedback = AsyncActionFeedback.Running(context.getString(R.string.settings_estate_pathfinding_rebaking_status))
+                val _ = scope.launch {
+                    var reported = false
+                    try {
+                        val result = host.session.requestRebakeNavMesh()
+                        result.onSuccess {
+                            reported = true
+                            report(context.getString(R.string.settings_estate_pathfinding_rebake_started))
+                        }.onFailure { err ->
+                            reported = true
+                            report(
+                                err.formatLocalizedPathfindingError(
+                                    context = context,
+                                    fallbackResId = R.string.settings_estate_pathfinding_rebake_failed,
+                                ),
+                                isError = true,
+                            )
+                        }
+                    } finally {
+                        if (!reported && feedback is AsyncActionFeedback.Running) {
+                            feedback = AsyncActionFeedback.Idle
+                        }
+                    }
+                }
+            },
+            onDismiss = { showRebakeConfirmDialog = false },
+            confirmTestTag = "pathfinding_rebake_confirm_btn",
+            dismissTestTag = "pathfinding_rebake_dismiss_btn",
+        )
+    }
+
+    pendingCharacterAction?.let { pending ->
+        val targetCharacter = pending.character
+        val characterName = targetCharacter.name.ifBlank { EstatePathfindingLogic.UNKNOWN_VALUE }
+        val ownerName = resolveOwnerName(targetCharacter.ownerId)
+        val isTake = pending.action == PathfindingCharacterConfirmAction.TAKE
+        ConfirmDestructiveDialog(
+            title = stringResource(
+                if (isTake) {
+                    R.string.settings_estate_pathfinding_character_take_confirm_title
+                } else {
+                    R.string.settings_estate_pathfinding_character_return_confirm_title
+                },
+            ),
+            message = stringResource(
+                if (isTake) {
+                    R.string.settings_estate_pathfinding_character_take_confirm_message
+                } else {
+                    R.string.settings_estate_pathfinding_character_return_confirm_message
+                },
+                characterName,
+                ownerName,
+            ),
+            confirmLabel = stringResource(
+                if (isTake) {
+                    R.string.settings_estate_pathfinding_character_take_confirm_btn
+                } else {
+                    R.string.settings_estate_pathfinding_character_return_confirm_btn
+                },
+            ),
+            onConfirm = {
+                pendingCharacterAction = null
+                if (!isConnected) {
+                    report(disconnectedMsg, isError = true)
+                    return@ConfirmDestructiveDialog
+                }
+                val currentCharacter = pathfindingState.characters.firstOrNull {
+                    it.objectId == targetCharacter.objectId
+                }
+                val localId = currentCharacter?.localId
+                    ?: host.session.scene.findByFullId(targetCharacter.objectId)?.localId
+                    ?: return@ConfirmDestructiveDialog
+                if (runConnectedSessionAction(host.session, disconnectedMsg, { report(it, isError = true) }) {
+                        if (isTake) {
+                            host.session.takeObject(localId)
+                        } else {
+                            host.session.returnObject(localId)
+                        }
+                    }
+                ) {
+                    report(
+                        context.getString(
+                            if (isTake) {
+                                R.string.settings_estate_pathfinding_character_taken
+                            } else {
+                                R.string.settings_estate_pathfinding_character_returned
+                            },
+                            characterName,
+                        ),
+                    )
+                }
+            },
+            onDismiss = { pendingCharacterAction = null },
+            confirmTestTag = if (isTake) {
+                "pathfinding_character_take_confirm_btn"
+            } else {
+                "pathfinding_character_return_confirm_btn"
+            },
+            dismissTestTag = if (isTake) {
+                "pathfinding_character_take_dismiss_btn"
+            } else {
+                "pathfinding_character_return_dismiss_btn"
             },
         )
     }
@@ -869,6 +965,9 @@ private fun PathfindingCharacterCard(
                     onClick = onTake,
                     enabled = isConnected && hasLocalId,
                     variant = ThemedButtonVariant.OUTLINED,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = cs.error,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("pathfinding_character_take_${character.objectId}"),
@@ -879,6 +978,9 @@ private fun PathfindingCharacterCard(
                     onClick = onReturn,
                     enabled = isConnected && hasLocalId,
                     variant = ThemedButtonVariant.OUTLINED,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = cs.error,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("pathfinding_character_return_${character.objectId}"),
@@ -1157,6 +1259,16 @@ private fun WalkabilityFieldsGrid(
         )
     }
 }
+
+private enum class PathfindingCharacterConfirmAction {
+    TAKE,
+    RETURN,
+}
+
+private data class PendingPathfindingCharacterAction(
+    val character: PathfindingCharacter,
+    val action: PathfindingCharacterConfirmAction,
+)
 
 private data class WalkabilityFieldSpec(
     val value: String,
