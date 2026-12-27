@@ -3395,6 +3395,69 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                     f"Missing ratcheted UI file: {key}",
                 )
 
+    def test_check_repo_scans_wear_main_and_test_kotlin_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            (root / UI_KOTLIN_REL_PATH / "CleanScreen.kt").write_text(
+                "package app.linkpoint.viewer.ui\nfun CleanScreen() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_main = root / "wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt"
+            wear_main.parent.mkdir(parents=True, exist_ok=True)
+            wear_main.write_text(
+                "package app.linkpoint.wear\nfun cleanWear() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_test = root / "wear/src/test/kotlin/app/linkpoint/wear/WearSampleTest.kt"
+            wear_test.parent.mkdir(parents=True, exist_ok=True)
+            wear_test.write_text(
+                "package app.linkpoint.wear\nfun cleanWearTest() = Unit\n",
+                encoding="utf-8",
+            )
+
+            violations, _, main_count = check_repo(root)
+            self.assertEqual(violations, [])
+            self.assertEqual(main_count, 2)
+
+            # Obsolete Build.VERSION_CODES and forbidden collectAsState in wear/src/main/kotlin fail.
+            wear_main.write_text(
+                "package app.linkpoint.wear\n"
+                "import android.os.Build\n"
+                "fun badWear(flow: Any) {\n"
+                "    val legacy = Build.VERSION_CODES.Q\n"
+                "    val state = flow.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            main_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any("wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt" in v and "Build.VERSION_CODES.Q" in v for v in main_violations),
+                msg=f"Expected Build.VERSION_CODES.Q violation for wear main, got: {main_violations}",
+            )
+            self.assertTrue(
+                any("wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt" in v and "collectAsState" in v for v in main_violations),
+                msg=f"Expected collectAsState violation for wear main, got: {main_violations}",
+            )
+
+            # Restore wear main and introduce forbidden collectAsState in wear/src/test/kotlin.
+            wear_main.write_text(
+                "package app.linkpoint.wear\nfun cleanWear() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_test.write_text(
+                "package app.linkpoint.wear\n"
+                "fun badWearTest(flow: Any) {\n"
+                "    val state = flow.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            test_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any("wear/src/test/kotlin/app/linkpoint/wear/WearSampleTest.kt" in v and "collectAsState" in v for v in test_violations),
+                msg=f"Expected collectAsState violation for wear test, got: {test_violations}",
+            )
+
     def test_strict_manifest_checks_resolves_live_viewer_theme_and_skips_synthetic_tmp(
         self,
     ) -> None:
