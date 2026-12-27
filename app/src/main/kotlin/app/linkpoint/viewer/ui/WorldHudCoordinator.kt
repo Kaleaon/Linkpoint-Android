@@ -23,6 +23,7 @@ import app.linkpoint.viewer.theme.clampMetadataLineHeight
 import app.linkpoint.viewer.theme.effectiveFontScale
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 
 internal val HUD_MIN_TOUCH_TARGET: Dp = 48.dp
 internal val HUD_SLOT_VERTICAL_GUTTER: Dp = 8.dp
@@ -487,6 +488,7 @@ internal fun computeNonCompactChatBarMinWidthDp(
     inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
     inlineChromeWidth: Dp = 0.dp,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+    layoutDensity: Float? = null,
 ): Dp {
     // Unspecified/NaN measurements must not poison the budget: NaN comparisons
     // are always false, so a NaN target or chrome width would pass coerceAtLeast
@@ -509,7 +511,27 @@ internal fun computeNonCompactChatBarMinWidthDp(
     val resolvedMinInput = (if (minInputWidth.isSpecified) minInputWidth else COMPACT_CHAT_BAR_MIN_INPUT_WIDTH)
         .coerceAtLeast(0.dp)
 
-    val buttonsWidth = (resolvedTarget * (resolvedButtonCount - 1)) + resolvedRangeWidth
+    // Compose rounds each child, gap and padding edge independently to actual pixels.
+    // Add them in pixels instead of comparing an idealized dp sum near the cutoff.
+    val safeDensity = layoutDensity?.takeIf { it.isFinite() && it > 0f }
+    if (safeDensity != null) {
+        // Keep the existing infinity sentinel and avoid Int overflow for unusually large widths.
+        fun px(value: Dp): Double = floor((value.value * safeDensity).toDouble() + 0.5)
+        val targetPixels = px(resolvedTarget)
+        val buttonPixels = if (resolvedButtonCount > 1) targetPixels * (resolvedButtonCount - 1) else 0.0
+        val requiredPixels = px(resolvedOuterPadding) * 2 +
+            buttonPixels + px(resolvedRangeWidth) +
+            px(resolvedItemSpacing) * resolvedButtonCount +
+            px(resolvedInputRowPadding) * 2 + px(resolvedInlineChrome) +
+            ceil(resolvedMinInput.value.toDouble() * safeDensity)
+        return (requiredPixels / safeDensity).toFloat().dp
+    }
+
+    val buttonsWidth = if (resolvedButtonCount > 1) {
+        (resolvedTarget * (resolvedButtonCount - 1)) + resolvedRangeWidth
+    } else {
+        resolvedRangeWidth
+    }
     val gapsWidth = resolvedItemSpacing * resolvedButtonCount
     return (resolvedOuterPadding * 2) +
         buttonsWidth +
@@ -517,6 +539,35 @@ internal fun computeNonCompactChatBarMinWidthDp(
         (resolvedInputRowPadding * 2) +
         resolvedInlineChrome +
         resolvedMinInput
+}
+
+/**
+ * Computes the remaining width available for the text input inside the non-compact single-row
+ * [WorldChatBar] layout for a given [availableWidth].
+ */
+internal fun computeNonCompactChatBarRemainingInputWidthDp(
+    availableWidth: Dp,
+    targetSize: Dp,
+    buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
+    rangeButtonWidth: Dp = targetSize,
+    outerHorizontalPadding: Dp = WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING,
+    itemSpacing: Dp = LookResolver.densityTokensFor(DensityProfile.STANDARD).microSpacing,
+    inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
+    inlineChromeWidth: Dp = 0.dp,
+    layoutDensity: Float? = null,
+): Dp {
+    val nonInputWidth = computeNonCompactChatBarMinWidthDp(
+        targetSize = targetSize,
+        buttonCount = buttonCount,
+        rangeButtonWidth = rangeButtonWidth,
+        outerHorizontalPadding = outerHorizontalPadding,
+        itemSpacing = itemSpacing,
+        inputRowHorizontalPadding = inputRowHorizontalPadding,
+        inlineChromeWidth = inlineChromeWidth,
+        minInputWidth = 0.dp,
+        layoutDensity = layoutDensity,
+    )
+    return (availableWidth - nonInputWidth).coerceAtLeast(0.dp)
 }
 
 /**
@@ -534,6 +585,7 @@ internal fun shouldUseCompactChatBarForWidthBudget(
     inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
     inlineChromeWidth: Dp = 0.dp,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+    layoutDensity: Float? = null,
 ): Boolean {
     // Unknown (unspecified/NaN) or non-positive width never forces compact:
     // the caller has not measured the container yet.
@@ -549,6 +601,7 @@ internal fun shouldUseCompactChatBarForWidthBudget(
             inputRowHorizontalPadding = inputRowHorizontalPadding,
             inlineChromeWidth = inlineChromeWidth,
             minInputWidth = minInputWidth,
+            layoutDensity = layoutDensity,
         ),
     )
     return availableWidth < requiredMinWidth
@@ -567,6 +620,7 @@ internal fun computeScaledChatBarCompactThresholdDp(
     fontScale: Float = 1f,
     buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+    layoutDensity: Float? = null,
 ): Dp {
     val safeFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(0.5f) ?: 1f
     val targetSize = computeScaledTouchTargetDp(scale = chatBarScale)
@@ -588,6 +642,7 @@ internal fun computeScaledChatBarCompactThresholdDp(
         inputRowHorizontalPadding = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
         inlineChromeWidth = channelBadgeChrome + commandPromptChrome + retroInputChrome + fontScaleSafetyBump,
         minInputWidth = minInputWidth,
+        layoutDensity = layoutDensity,
     )
     return maxOf(HUD_COMPACT_CHAT_BAR_MAX_WIDTH, budgetMinWidth)
 }

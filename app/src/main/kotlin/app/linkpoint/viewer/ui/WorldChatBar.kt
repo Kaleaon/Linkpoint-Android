@@ -2530,12 +2530,14 @@ fun WorldChatBar(
                                     ).size.width.toDp()
                                 }
                             }
-                            promptGlyphWidthDp + look.densityTokens.compactSpacing
+                            with(density) {
+                                (promptGlyphWidthDp.roundToPx() + look.densityTokens.compactSpacing.roundToPx()).toDp()
+                            }
                         } else {
                             0.dp
                         }
                         val retroInputWellChromeWidth = if (look.retroControlBevel.enabled) {
-                            WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH
+                            with(density) { ((WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH / 2).roundToPx() * 2).toDp() }
                         } else {
                             0.dp
                         }
@@ -2544,13 +2546,19 @@ fun WorldChatBar(
                             speechRecognitionAvailable = speechRecognitionAvailable,
                             showHistoryRecallTrigger = showHistoryRecallTrigger,
                         )
-                        val nonCompactRangeButtonWidth = maxOf(
-                            resolvedTargetSize,
-                            rangeTextWidthDp + (LocalLinkpointDensity.current.textButtonHorizontalPadding * 2) + 4.dp,
-                        )
-                        val nonCompactInlineChromeWidth = (channelTextWidthDp + 10.dp) +
-                            look.densityTokens.compactSpacing +
-                            extraInputChromeWidth
+                        val rangeHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
+                        val nonCompactRangeButtonWidth = with(density) {
+                            maxOf(
+                                resolvedTargetSize.roundToPx(),
+                                rangeTextWidthDp.roundToPx() + rangeHorizontalPadding.roundToPx() * 2 + 2.dp.roundToPx() * 2,
+                            ).toDp()
+                        }
+                        val nonCompactInlineChromeWidth = with(density) {
+                            (
+                                channelTextWidthDp.roundToPx() + 5.dp.roundToPx() * 2 +
+                                    look.densityTokens.compactSpacing.roundToPx() + extraInputChromeWidth.roundToPx()
+                                ).toDp()
+                        }
                         val effectiveCompactLayout = compactLayout || shouldUseCompactChatBarForWidthBudget(
                             availableWidth = maxWidth,
                             targetSize = resolvedTargetSize,
@@ -2560,6 +2568,7 @@ fun WorldChatBar(
                             itemSpacing = look.densityTokens.microSpacing,
                             inputRowHorizontalPadding = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
                             inlineChromeWidth = nonCompactInlineChromeWidth,
+                            layoutDensity = density.density,
                         )
                         if (effectiveCompactLayout) {
                             val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, rangeShortLabel, activeChannelLabel)
@@ -2578,6 +2587,7 @@ fun WorldChatBar(
                                 horizontalPadding = compactHorizontalPadding,
                                 itemSpacing = compactItemSpacing,
                                 extraInputChromeWidth = extraInputChromeWidth,
+                                layoutDensity = density.density,
                             )
                             val layoutMode = if (useTwoRowCompact) 2 else 1
                             if (lastChatBarLayoutMode != -1 && lastChatBarLayoutMode != layoutMode && inputFocused) {
@@ -2911,35 +2921,6 @@ fun WorldChatBar(
             )
         }
     }
-}
-
-internal val COMPACT_CHAT_BAR_MIN_INPUT_WIDTH: Dp = 160.dp
-
-/**
- * Returns `true` when compact [WorldChatBar] controls would squeeze the text input below
- * [minInputWidth] in a single horizontal row and must reflow into the two-row compact layout.
- */
-internal fun shouldUseTwoRowCompactChatBarLayout(
-    availableWidth: Dp,
-    targetSize: Dp,
-    stackedChipWidth: Dp,
-    horizontalPadding: Dp = 2.dp,
-    itemSpacing: Dp = 2.dp,
-    minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
-    extraInputChromeWidth: Dp = 0.dp,
-): Boolean {
-    if (availableWidth <= 0.dp) return false
-    val resolvedTarget = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-    val resolvedChipWidth = stackedChipWidth.coerceAtLeast(resolvedTarget)
-    val resolvedExtraChromeWidth = extraInputChromeWidth.coerceAtLeast(0.dp)
-    val remainingInputWidth = availableWidth -
-        (horizontalPadding * 2) -
-        (itemSpacing * 3) -
-        resolvedTarget -
-        resolvedChipWidth -
-        resolvedTarget -
-        resolvedExtraChromeWidth
-    return remainingInputWidth < minInputWidth
 }
 
 @Composable

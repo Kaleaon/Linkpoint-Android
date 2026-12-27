@@ -440,6 +440,10 @@ class HeightmapSnapshot(
     private val heights: FloatArray,
     private val have: BooleanArray,
 ) {
+    private val cachedOcclusionMinHeights: FloatArray? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        computeConservativeOcclusionMinHeights()
+    }
+
     /** Height at a region position, or null if that patch was not loaded when snapshotted. */
     fun at(x: Float, y: Float): Float? {
         val ix = x.toInt().coerceIn(0, Heightmap.SIZE - 1)
@@ -449,5 +453,64 @@ class HeightmapSnapshot(
         } else {
             null
         }
+    }
+
+    /**
+     * Returns a cached [OCCLUSION_GRID_DIM] x [OCCLUSION_GRID_DIM] array of strictly conservative
+     * minimum terrain cell heights (each lowered by [OCCLUSION_SAFETY_MARGIN_M]), with `Float.NaN`
+     * for cells in unloaded patches, or `null` when no terrain patches are loaded.
+     */
+    fun conservativeOcclusionMinHeights(): FloatArray? = cachedOcclusionMinHeights
+
+    private fun computeConservativeOcclusionMinHeights(): FloatArray? {
+        val gridDim = OCCLUSION_GRID_DIM
+        val cellMeters = Heightmap.SIZE / gridDim
+        val cellsPerPatch = 16 / cellMeters
+        val out = FloatArray(gridDim * gridDim) { Float.NaN }
+        var anyLoaded = false
+
+        for (gy in 0 until gridDim) {
+            val py = gy / cellsPerPatch
+            val y0 = gy * cellMeters
+            val y1 = minOf(Heightmap.SIZE - 1, y0 + cellMeters)
+            for (gx in 0 until gridDim) {
+                val px = gx / cellsPerPatch
+                if (!have[py * Heightmap.PATCHES_PER_EDGE + px]) continue
+                val x0 = gx * cellMeters
+                val x1 = minOf(Heightmap.SIZE - 1, x0 + cellMeters)
+                var minH = Float.POSITIVE_INFINITY
+                for (sy in y0..y1) {
+                    val spy = sy / 16
+                    val rowOff = sy * Heightmap.SIZE
+                    for (sx in x0..x1) {
+                        val spx = sx / 16
+                        if (!have[spy * Heightmap.PATCHES_PER_EDGE + spx]) continue
+                        val h = heights[rowOff + sx]
+                        if (h.isFinite() && h < minH) {
+                            minH = h
+                        }
+                    }
+                }
+                if (minH.isFinite()) {
+                    out[gy * gridDim + gx] = minH - OCCLUSION_SAFETY_MARGIN_M
+                    anyLoaded = true
+                }
+            }
+        }
+        return if (anyLoaded) out else null
+    }
+
+    companion object {
+        /** Coarse terrain occlusion grid resolution per region edge (32 x 32 = 8m x 8m cells). */
+        const val OCCLUSION_GRID_DIM: Int = 32
+
+        /** World-space size in meters of each coarse terrain occlusion cell. */
+        const val OCCLUSION_CELL_SIZE_M: Float = Heightmap.SIZE.toFloat() / OCCLUSION_GRID_DIM
+
+        /** Conservative downward safety margin (meters) so slopes never over-occlude resting objects. */
+        const val OCCLUSION_SAFETY_MARGIN_M: Float = 0.5f
+
+        /** Vertical skirt depth (meters) extending each terrain column downward to seal steep hills. */
+        const val OCCLUSION_SKIRT_DEPTH_M: Float = 64.0f
     }
 }

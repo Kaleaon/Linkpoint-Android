@@ -4905,6 +4905,10 @@
     <string name="world_quick_prefs_audio_section">Звук и сигналы</string>
     <string name="world_quick_prefs_audio_ui_chimes">Звуки интерфейса</string>
     <string name="world_quick_prefs_audio_world">Мир</string>
+    <string name="world_quick_prefs_avatar_group_titles">Титулы групп</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Кратко</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Выкл.</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">Вкл.</string>
     <string name="world_quick_prefs_avatar_nameplates">Имена над аватарами</string>
     <string name="world_quick_prefs_ban_lines_collision">При столкновении</string>
     <string name="world_quick_prefs_ban_lines_hide">Скрыть</string>

@@ -2,12 +2,43 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 
 internal val VOICE_CAPTIONS_DEFAULT_MAX_WIDTH: Dp = 420.dp
 internal val VOICE_CAPTIONS_INLINE_MIN_WIDTH: Dp = 220.dp
 internal val WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING: Dp = 6.dp
+internal val COMPACT_CHAT_BAR_MIN_INPUT_WIDTH: Dp = 160.dp
+
+/**
+ * Returns `true` when compact [WorldChatBar] controls would squeeze the text input below
+ * [minInputWidth] in a single horizontal row and must reflow into the two-row compact layout.
+ */
+internal fun shouldUseTwoRowCompactChatBarLayout(
+    availableWidth: Dp,
+    targetSize: Dp,
+    stackedChipWidth: Dp,
+    horizontalPadding: Dp = 2.dp,
+    itemSpacing: Dp = 2.dp,
+    minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+    extraInputChromeWidth: Dp = 0.dp,
+    layoutDensity: Float? = null,
+): Boolean {
+    if (!availableWidth.isSpecified || availableWidth <= 0.dp) return false
+    val requiredWidth = computeNonCompactChatBarMinWidthDp(
+        targetSize = targetSize,
+        buttonCount = 3,
+        rangeButtonWidth = stackedChipWidth,
+        outerHorizontalPadding = horizontalPadding,
+        itemSpacing = itemSpacing,
+        inputRowHorizontalPadding = 0.dp,
+        inlineChromeWidth = extraInputChromeWidth,
+        minInputWidth = minInputWidth,
+        layoutDensity = layoutDensity,
+    )
+    return availableWidth < requiredWidth
+}
 
 /**
  * Shared pure-Kotlin layout contract for default-slot [Hud2dClusterId.VOICE_CAPTIONS], consumed by
