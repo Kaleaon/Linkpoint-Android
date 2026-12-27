@@ -108,7 +108,6 @@ import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
 import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.ShadowPolicy
-import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -316,42 +315,16 @@ internal fun panelChromeStyle(
             resolved.panelSurface
         },
         glassEnabled = glassEnabled,
+        highContrast = resolved.highContrast,
     )
-    val border: BorderStroke? = when {
-        (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled) ||
-            look.card == CardStyle.GLOSS ||
-            resolved.toolPanelChrome.frameOwnsOuterBorder -> null
-
-        pack.navChrome == NavChrome.LIQUID_GLASS ||
-            pack.navChrome == NavChrome.BOTTOM_DOCK ||
-            look.card == CardStyle.FROSTED ||
-            look.card == CardStyle.SOFT ->
-            resolved.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
-
-        chromeProfile == ChromeProfile.TERMINAL_CRT -> resolved.borderStroke(
-            color = resolveTerminalCrtBorderColor(
-                accentColor = accentColor,
-                panelSurface = if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
-                chromeFloor = resolved.chromeFloor,
-            ),
-            width = pack.borderWidth.coerceAtLeast(1.dp),
-        )
-
-        look.card == CardStyle.CHAMFER -> resolved.borderStroke(
-            color = ColorContrast.ensureMinContrast(
-                accentColor,
-                if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
-                resolved.chromeFloor,
-            ),
-            width = if (resolved.highContrast) resolved.controlBorderWidth else 1.25.dp,
-        )
-
-        look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
-
-        look.card == CardStyle.BEVEL -> resolved.panelBorder
-
-        else -> resolved.panelBorder
-    }
+    val border: BorderStroke? = resolvePanelChromeBorder(
+        pack = pack,
+        resolved = resolved,
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        containerColor = containerColor,
+        glassEnabled = glassEnabled,
+    )
     val shadowPolicy = resolved.shadowPolicy
     val elevatedChrome = resolved.elevatedChrome
 
@@ -506,13 +479,13 @@ internal fun panelChromeStyle(
         pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
             headerFg,
             orbitalHeaderBg,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         else -> headerFg
@@ -521,13 +494,13 @@ internal fun panelChromeStyle(
         pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
             listOf(colorScheme.surfaceContainerHigh) + orbitalPanelEnvelope,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
             colorScheme.onSurface,
             colorScheme.surfaceContainerHigh,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         else -> Color.Unspecified
@@ -537,7 +510,7 @@ internal fun panelChromeStyle(
             colorScheme.secondary,
             colorScheme.surfaceContainerHighest,
             containerColor,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
@@ -549,7 +522,7 @@ internal fun panelChromeStyle(
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
             accentColor,
             resolved.viewportOverlaySurface.copy(alpha = 1f),
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         look.head == HeadStyle.TITLEBAR -> headerFg
@@ -558,10 +531,10 @@ internal fun panelChromeStyle(
             ColorContrast.ensureMinContrastAgainstAll(
                 accentColor,
                 orbitalHeaderEnvelope,
-                ColorContrast.WCAG_AA_TEXT,
+                resolved.textFloor,
             )
         } else {
-            ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, ColorContrast.WCAG_AA_TEXT)
+            ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, resolved.textFloor)
         }
 
         else -> colorScheme.onSurfaceVariant
@@ -1017,6 +990,7 @@ fun ThemedToolPanel(
         pack = pack,
         border = style.border,
         glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
     )
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
     val surfaceModifier = baseSurfaceModifier.rememberThemedChromeSurfaceDecoration(
@@ -1315,6 +1289,7 @@ fun ThemedToolPanel(
             pack = pack,
             fallbackContainerColor = resolvedLook.panelSurface,
             glassEnabled = glassEnabled,
+            highContrast = resolvedLook.highContrast,
         )
         val elevation = chromeElevationFor(
             shadowPolicy = style.shadowPolicy,
@@ -1327,6 +1302,7 @@ fun ThemedToolPanel(
         val isFrostedHost = resolveChromeSurfaceDecorationKind(
             pack = pack,
             glassEnabled = glassEnabled,
+            highContrast = resolvedLook.highContrast,
         ) == ChromeSurfaceDecorationKind.FROSTED
         ThemedSurface(
             modifier = surfaceModifier,

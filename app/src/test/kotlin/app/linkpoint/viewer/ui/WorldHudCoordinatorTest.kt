@@ -6056,6 +6056,268 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun resolveDirectionalNudgeClearsAllSevenObstacleScenariosWithCommitParity() {
+        data class ObstacleNudgeCase(
+            val name: String,
+            val viewportW: Float,
+            val viewportH: Float,
+            val targetCluster: Hud2dClusterId,
+            val dxCells: Int,
+            val dyCells: Int,
+            val clusters: List<WorldHudSlotLayout.Hud2dClusterLayoutSpec>,
+            val protectedTopEnd: HudRect?,
+            val fixedObstacles: List<HudRect> = emptyList(),
+            val expectSameAxis: Boolean = true,
+        )
+
+        fun cell(col: Int, row: Int) = Hud2dClusterPosition(col / 6f, row / 6f)
+
+        val portraitTopEnd = HudRect(left = 390f - 8f - 96f, top = 8f, right = 390f - 8f, bottom = 8f + 56f)
+        val portraitTopBanner = HudRect(left = 95f, top = 8f, right = 295f, bottom = 68f)
+        val landscapeTopEnd = HudRect(left = 844f - 8f - 96f, top = 8f, right = 844f - 8f, bottom = 8f + 56f)
+        val landscapeTopBanner = HudRect(left = 322f, top = 8f, right = 522f, bottom = 68f)
+        val tabletTopEnd = HudRect(left = 1280f - 8f - 112f, top = 8f, right = 1280f - 8f, bottom = 8f + 56f)
+
+        val cases = listOf(
+            // 1. Portrait phone: PERF_LAG nudged up across MINIMAP at (0,1).
+            ObstacleNudgeCase(
+                name = "portrait_perf_lag_up_across_minimap",
+                viewportW = 390f,
+                viewportH = 844f,
+                targetCluster = Hud2dClusterId.PERF_LAG,
+                dxCells = 0,
+                dyCells = -1,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 140f, 120f, cell(0, 1)),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 120f, 56f, cell(0, 2)),
+                ),
+                protectedTopEnd = portraitTopEnd,
+            ),
+            // 2. Portrait phone: PERF_LAG nudged up across CHAT_BAR at (2,1).
+            ObstacleNudgeCase(
+                name = "portrait_perf_lag_up_across_chat_bar",
+                viewportW = 390f,
+                viewportH = 844f,
+                targetCluster = Hud2dClusterId.PERF_LAG,
+                dxCells = 0,
+                dyCells = -1,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.CHAT_BAR, 240f, 56f, cell(2, 1)),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 120f, 56f, cell(2, 2)),
+                ),
+                protectedTopEnd = portraitTopEnd,
+            ),
+            // 3. Portrait phone: PERF_LAG nudged right across a top-center fixed banner.
+            ObstacleNudgeCase(
+                name = "portrait_perf_lag_right_across_top_banner",
+                viewportW = 390f,
+                viewportH = 844f,
+                targetCluster = Hud2dClusterId.PERF_LAG,
+                dxCells = 1,
+                dyCells = 0,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 80f, 48f, cell(0, 0)),
+                ),
+                protectedTopEnd = null,
+                fixedObstacles = listOf(portraitTopBanner),
+            ),
+            // 4. Portrait phone: MINIMAP nudged right from (3,0) against protectedTopEndBounds (half-plane fallback).
+            ObstacleNudgeCase(
+                name = "portrait_minimap_right_against_protected_top_end",
+                viewportW = 390f,
+                viewportH = 844f,
+                targetCluster = Hud2dClusterId.MINIMAP,
+                dxCells = 1,
+                dyCells = 0,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 140f, 110f, cell(3, 0)),
+                ),
+                protectedTopEnd = portraitTopEnd,
+                expectSameAxis = false,
+            ),
+            // 5. Landscape phone: PERF_LAG nudged right across MINIMAP sibling.
+            ObstacleNudgeCase(
+                name = "landscape_perf_lag_right_across_sibling",
+                viewportW = 844f,
+                viewportH = 390f,
+                targetCluster = Hud2dClusterId.PERF_LAG,
+                dxCells = 1,
+                dyCells = 0,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 140f, 110f, cell(2, 1)),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 120f, 56f, cell(0, 1)),
+                ),
+                protectedTopEnd = landscapeTopEnd,
+            ),
+            // 6. Landscape phone: TOP_ESSENTIALS nudged right across top-center fixed banner.
+            ObstacleNudgeCase(
+                name = "landscape_top_essentials_right_across_banner",
+                viewportW = 844f,
+                viewportH = 390f,
+                targetCluster = Hud2dClusterId.TOP_ESSENTIALS,
+                dxCells = 1,
+                dyCells = 0,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.TOP_ESSENTIALS, 150f, 48f, cell(1, 0)),
+                ),
+                protectedTopEnd = landscapeTopEnd,
+                fixedObstacles = listOf(landscapeTopBanner),
+            ),
+            // 7. Tablet: PERF_LAG nudged down across MINIMAP sibling with protected top-end controls present.
+            ObstacleNudgeCase(
+                name = "tablet_perf_lag_down_across_minimap",
+                viewportW = 1280f,
+                viewportH = 800f,
+                targetCluster = Hud2dClusterId.PERF_LAG,
+                dxCells = 0,
+                dyCells = 1,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 168f, 120f, cell(4, 2)),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 140f, 64f, cell(4, 1)),
+                ),
+                protectedTopEnd = tabletTopEnd,
+            ),
+        )
+
+        for (case in cases) {
+            val safeArea = WorldHudSlotLayout.compute2dSafeArea(case.viewportW, case.viewportH)
+            val initialSolved = WorldHudSlotLayout.solve2dClusterLayout(
+                viewportWidthDp = case.viewportW,
+                viewportHeightDp = case.viewportH,
+                clusters = case.clusters,
+                protectedTopEndBounds = case.protectedTopEnd,
+                fixedObstacles = case.fixedObstacles,
+            )
+            val targetSpec = case.clusters.first { it.clusterId == case.targetCluster }
+            val startPlacement = initialSolved.getValue(case.targetCluster)
+            val (startCol, startRow) = startPlacement.snappedPosition.cellIndices()
+
+            val context = WorldHudSlotLayout.Hud2dDragPreviewContext(
+                viewportWidthDp = case.viewportW,
+                viewportHeightDp = case.viewportH,
+                safeArea = safeArea,
+                clusters = case.clusters,
+                resolvedSiblingBounds = initialSolved.mapValues { (_, v) -> v.bounds },
+                protectedTopEndBounds = case.protectedTopEnd,
+                fixedObstacles = case.fixedObstacles,
+            )
+
+            val result = WorldHudSlotLayout.resolveDirectionalNudge(
+                clusterId = case.targetCluster,
+                currentSnappedPosition = startPlacement.snappedPosition,
+                dxCells = case.dxCells,
+                dyCells = case.dyCells,
+                clusterWidthDp = targetSpec.widthDp,
+                clusterHeightDp = targetSpec.heightDp,
+                context = context,
+            )
+
+            assertTrue("${case.name}: expected nudge to move", result.moved)
+            assertFalse("${case.name}: expected hitBlockedBoundary=false", result.hitBlockedBoundary)
+            val (endCol, endRow) = result.position.cellIndices()
+            val forwardDot = (endCol - startCol) * case.dxCells + (endRow - startRow) * case.dyCells
+            assertTrue(
+                "${case.name}: expected forward progress from ($startCol,$startRow) to ($endCol,$endRow)",
+                forwardDot > 0,
+            )
+            if (case.expectSameAxis) {
+                val perpDrift = kotlin.math.abs((endCol - startCol) * case.dyCells - (endRow - startRow) * case.dxCells)
+                assertEquals(
+                    "${case.name}: expected zero sideways drift when an on-axis open cell exists ($startCol,$startRow -> $endCol,$endRow)",
+                    0,
+                    perpDrift,
+                )
+            }
+
+            // Commit-to-recomposition parity: committing result.position settles at exact result.bounds with zero overlap.
+            val committedSpecs = case.clusters.map { spec ->
+                if (spec.clusterId == case.targetCluster) spec.copy(customPosition = result.position) else spec
+            }
+            val recomposed = WorldHudSlotLayout.solve2dClusterLayout(
+                viewportWidthDp = case.viewportW,
+                viewportHeightDp = case.viewportH,
+                clusters = committedSpecs,
+                protectedTopEndBounds = case.protectedTopEnd,
+                fixedObstacles = case.fixedObstacles,
+            )
+            val settled = recomposed.getValue(case.targetCluster)
+            assertEquals("${case.name}: recomposed left mismatch", result.bounds.left, settled.bounds.left, 0.5f)
+            assertEquals("${case.name}: recomposed top mismatch", result.bounds.top, settled.bounds.top, 0.5f)
+            assertEquals("${case.name}: recomposed right mismatch", result.bounds.right, settled.bounds.right, 0.5f)
+            assertEquals("${case.name}: recomposed bottom mismatch", result.bounds.bottom, settled.bounds.bottom, 0.5f)
+            case.protectedTopEnd?.let { topEnd ->
+                assertFalse("${case.name}: must not overlap protectedTopEnd", settled.bounds.overlaps(topEnd))
+            }
+            for (obstacle in case.fixedObstacles) {
+                assertFalse("${case.name}: must not overlap fixed obstacle", settled.bounds.overlaps(obstacle))
+            }
+            for ((siblingId, siblingPlacement) in recomposed) {
+                if (siblingId != case.targetCluster) {
+                    assertFalse(
+                        "${case.name}: must not overlap sibling $siblingId",
+                        settled.bounds.overlaps(siblingPlacement.bounds),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveDirectionalNudgeReportsBlockedBoundaryAtViewportEdgeAndWhenForwardHalfPlaneIsFull() {
+        val viewportW = 390f
+        val viewportH = 844f
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(viewportW, viewportH)
+        val contextAtEdge = WorldHudSlotLayout.Hud2dDragPreviewContext(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            safeArea = safeArea,
+            clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.PERF_LAG,
+                    widthDp = 120f,
+                    heightDp = 56f,
+                    customPosition = Hud2dClusterPosition(0f, 0.5f),
+                ),
+            ),
+            resolvedSiblingBounds = emptyMap(),
+        )
+
+        val edgeBlocked = WorldHudSlotLayout.resolveDirectionalNudge(
+            clusterId = Hud2dClusterId.PERF_LAG,
+            currentSnappedPosition = Hud2dClusterPosition(0f, 0.5f),
+            dxCells = -1,
+            dyCells = 0,
+            clusterWidthDp = 120f,
+            clusterHeightDp = 56f,
+            context = contextAtEdge,
+        )
+        assertFalse("Nudging left at column 0 must not move", edgeBlocked.moved)
+        assertTrue("Nudging left at column 0 must report hitBlockedBoundary=true", edgeBlocked.hitBlockedBoundary)
+        assertEquals(0 to 3, edgeBlocked.position.cellIndices())
+
+        // Obstacle wall covering the entire right half-plane blocks rightward nudge completely.
+        val rightWall = HudRect(
+            left = safeArea.left + safeArea.width * 0.4f,
+            top = safeArea.top,
+            right = safeArea.right,
+            bottom = safeArea.bottom,
+        )
+        val contextBlockedRight = contextAtEdge.copy(fixedObstacles = listOf(rightWall))
+        val wallBlocked = WorldHudSlotLayout.resolveDirectionalNudge(
+            clusterId = Hud2dClusterId.PERF_LAG,
+            currentSnappedPosition = Hud2dClusterPosition(0f, 0.5f),
+            dxCells = 1,
+            dyCells = 0,
+            clusterWidthDp = 120f,
+            clusterHeightDp = 56f,
+            context = contextBlockedRight,
+        )
+        assertFalse("Nudging right into full wall must not move", wallBlocked.moved)
+        assertTrue("Nudging right into full wall must report hitBlockedBoundary=true", wallBlocked.hitBlockedBoundary)
+        assertEquals(0 to 3, wallBlocked.position.cellIndices())
+    }
+
+    @Test
     fun computeVoiceCaptionsBottomLayoutClearsTwoRowCompactChatBarAcrossScalesAndDensities() {
         val scales = listOf(1.0f, 1.2f, 1.4f)
         val extraBottom = 10.dp

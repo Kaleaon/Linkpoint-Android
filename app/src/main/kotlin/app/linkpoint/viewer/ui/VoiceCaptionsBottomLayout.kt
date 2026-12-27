@@ -12,6 +12,36 @@ internal val WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING: Dp = 6.dp
 internal val COMPACT_CHAT_BAR_MIN_INPUT_WIDTH: Dp = 160.dp
 
 /**
+ * Returns true when a short landscape viewport (`0 < viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT`)
+ * has enough horizontal room to place the centered bottom chat bar (and optional [minCenterLaneWidthDp]
+ * such as active voice captions) inline between the left and right bottom clusters with at least
+ * [horizontalGutter] (`8.dp`) clearance on both sides.
+ */
+internal fun canPlaceBottomClustersInlineWithChatBar(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    chatBarVisible: Boolean,
+    chatBarWidthDp: Dp,
+    leftClusterWidthDp: Dp,
+    rightClusterWidthDp: Dp,
+    startEdgePaddingDp: Dp,
+    endEdgePaddingDp: Dp,
+    horizontalGutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+    minCenterLaneWidthDp: Dp = 0.dp,
+): Boolean {
+    if (!chatBarVisible) return false
+    if (viewportHeightDp <= 0.dp || viewportHeightDp >= HUD_SHORT_VIEWPORT_MAX_HEIGHT) return false
+    if (chatBarWidthDp <= 0.dp) return false
+    val requiredCenterWidth = maxOf(chatBarWidthDp, minCenterLaneWidthDp.coerceAtLeast(0.dp))
+    val chatLeft = ((viewportWidthDp - requiredCenterWidth) * 0.5f).coerceAtLeast(0.dp)
+    val chatRight = (chatLeft + requiredCenterWidth).coerceAtMost(viewportWidthDp)
+    val leftClusterRight = startEdgePaddingDp + leftClusterWidthDp
+    val rightClusterLeft = viewportWidthDp - endEdgePaddingDp - rightClusterWidthDp
+    return (chatLeft - leftClusterRight) >= horizontalGutter &&
+        (rightClusterLeft - chatRight) >= horizontalGutter
+}
+
+/**
  * Returns `true` when compact [WorldChatBar] controls would squeeze the text input below
  * [minInputWidth] in a single horizontal row and must reflow into the two-row compact layout.
  */
@@ -173,5 +203,35 @@ internal fun computeVoiceCaptionsBottomLayout(
         startPaddingDp = safeHorizPad,
         endPaddingDp = safeHorizPad,
         inlineBottomRow = inlineBottomRow,
+    )
+}
+
+internal fun computeDefaultVoiceCaptionsClusterBounds(
+    safeW: Float,
+    safeH: Float,
+    safeMinimapTop: Float,
+    padH: Float,
+    padBottom: Float,
+    clusterWidthDp: Float,
+    clusterHeightDp: Float,
+    voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout?,
+): HudRect {
+    val vcStartPad = voiceCaptionsBottomLayout?.startPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: (8f + padH)
+    val vcEndPad = voiceCaptionsBottomLayout?.endPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: (8f + padH)
+    val vcBottomPad = voiceCaptionsBottomLayout?.bottomPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
+        ?: (WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING.value + padBottom)
+    val vcMaxW = voiceCaptionsBottomLayout?.maxWidthDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
+    val availW = (safeW - vcStartPad - vcEndPad).coerceAtLeast(0f)
+    val availH = (safeH - safeMinimapTop - vcBottomPad).coerceAtLeast(0f)
+    val effectiveMaxW = if (vcMaxW != null) minOf(availW, vcMaxW) else availW
+    val effectiveW = clusterWidthDp.takeIf { it.isFinite() }?.coerceIn(0f, effectiveMaxW) ?: 0f
+    val effectiveH = clusterHeightDp.takeIf { it.isFinite() }?.coerceIn(0f, availH) ?: 0f
+    val left = vcStartPad + ((availW - effectiveW) * 0.5f)
+    val top = ((safeH - vcBottomPad).coerceAtLeast(safeMinimapTop) - effectiveH).coerceAtLeast(safeMinimapTop)
+    return HudRect(
+        left = left,
+        top = top,
+        right = (left + effectiveW).coerceAtMost(safeW),
+        bottom = (top + effectiveH).coerceAtMost(safeH),
     )
 }

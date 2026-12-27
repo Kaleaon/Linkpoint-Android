@@ -15,6 +15,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialUpdate
 import app.linkpoint.core.scene.SceneStore
@@ -1866,6 +1867,7 @@ internal class ViewerSessionProfileLandMapHandler(
         east: Float,
         north: Float,
         snapSelection: Boolean = false,
+        intent: ParcelPropertiesRequestIntent = ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY,
     ): Boolean {
         with(session) {
             val activeCircuit = circuit
@@ -1875,7 +1877,7 @@ internal class ViewerSessionProfileLandMapHandler(
                 Messages.parcelPropertiesRequest(
                     agentId = agentId,
                     sessionId = sessionId,
-                    sequenceId = parcelPropertiesRequestSeq.getAndIncrement(),
+                    sequenceId = parcelPropertiesState.allocateSequenceId(intent),
                     west = bounds.west,
                     south = bounds.south,
                     east = bounds.east,
@@ -1923,7 +1925,7 @@ internal class ViewerSessionProfileLandMapHandler(
                 Messages.parcelPropertiesRequest(
                     agentId = agentId,
                     sessionId = sessionId,
-                    sequenceId = parcelPropertiesRequestSeq.getAndIncrement(),
+                    sequenceId = parcelPropertiesState.allocateSequenceId(ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY),
                     west = bounds.west,
                     south = bounds.south,
                     east = bounds.east,
@@ -1975,7 +1977,7 @@ internal class ViewerSessionProfileLandMapHandler(
                 Messages.parcelPropertiesRequest(
                     agentId = agentId,
                     sessionId = sessionId,
-                    sequenceId = parcelPropertiesRequestSeq.getAndIncrement(),
+                    sequenceId = parcelPropertiesState.allocateSequenceId(ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY),
                     west = bounds.west,
                     south = bounds.south,
                     east = bounds.east,

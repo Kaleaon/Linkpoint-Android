@@ -2284,6 +2284,17 @@
     <string name="settings_outfits_appearance_syncing_outfit_folders">Synchroniser les dossiers de tenues…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">UUID de texture</string>
     <string name="settings_outfits_appearance_textures_section">Textures %1$s</string>
+    <string name="settings_outfits_appearance_tint_apply">Appliquer</string>
+    <string name="settings_outfits_appearance_tint_hex_invalid">Saisissez une couleur hexadécimale à 3 ou 6 chiffres (ex. #FF8800)</string>
+    <string name="settings_outfits_appearance_tint_hex_label">Couleur hexadécimale</string>
+    <string name="settings_outfits_appearance_tint_pick">Choisir une couleur</string>
+    <string name="settings_outfits_appearance_tint_picker_title">Teinte de couleur : %1$s</string>
+    <string name="settings_outfits_appearance_tint_reset">Réinitialiser</string>
+    <string name="settings_outfits_appearance_tint_reset_status">Teinte de couleur réinitialisée pour %1$s</string>
+    <string name="settings_outfits_appearance_tint_reset_undo">Teinte de couleur réinitialisée pour %1$s</string>
+    <string name="settings_outfits_appearance_tint_restored_status">Teinte de couleur restaurée pour %1$s</string>
+    <string name="settings_outfits_appearance_tint_section">Teinte de couleur</string>
+    <string name="settings_outfits_appearance_tint_swatch_cd">Choisir la teinte de couleur, actuellement %1$s</string>
     <string name="settings_outfits_appearance_undid_edit">Dernière modification de forme annulée</string>
     <string name="settings_outfits_appearance_undo">Annuler</string>
     <string name="settings_outfits_appearance_undo_available_state">Annuler disponible (%1$d)</string>

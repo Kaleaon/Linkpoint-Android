@@ -2,18 +2,31 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -23,9 +36,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.KotlinPackageSourceLookup
@@ -1194,6 +1211,288 @@ class BodyShapeStudioTest {
                 "Disposing focused inline numeric field must clear worldInput.textInputFocused",
                 host.worldInput.textInputFocused,
             )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun composeInlineNumericEntryCommitsValueOnTapOutsideBlurAndClearsWorldInputFocus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+        val selfId = host.session.selfId
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = baseline,
+                revision = 1L,
+            ),
+        )
+
+        fun settleComposeFrame() {
+            Snapshot.sendApplyNotifications()
+            ShadowLooper.idleMainLooper()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val focusManager = LocalFocusManager.current
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clickable { focusManager.clearFocus() }
+                                .testTag("shape_outside_non_text_target"),
+                        )
+                        BodyShapeStudioContent(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val valueChipTag = "shape_value_chip_${heightSpec.id}"
+            val numericFieldTag = "shape_numeric_input_${heightSpec.id}"
+            val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
+
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag(valueChipTag).performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            settleComposeFrame()
+
+            val numericField = composeRule.onNodeWithTag(numericFieldTag)
+            val _ = numericField.assertIsDisplayed()
+            assertTrue(host.worldInput.textInputFocused)
+
+            numericField.performTextReplacement("64")
+            settleComposeFrame()
+
+            val _ = composeRule.onNodeWithTag("shape_outside_non_text_target").performClick()
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val expectedByte = (0.64f * 255f).roundToInt().toByte()
+            assertEquals(
+                "Tap-outside blur must commit the edited numeric draft",
+                expectedByte,
+                host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT],
+            )
+            val _ = composeRule.onAllNodesWithTag(numericFieldTag).assertCountEquals(0)
+            assertFalse(
+                "Tap-outside blur to non-text UI must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+            val _ = composeRule.onNodeWithTag("shape_slider_search").assertIsNotFocused()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun composeInlineNumericEntryCommitsValueAndKeepsSearchFocusWhenTappingSearch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 100.toByte() }
+        val selfId = host.session.selfId
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = baseline,
+                revision = 1L,
+            ),
+        )
+
+        fun settleComposeFrame() {
+            Snapshot.sendApplyNotifications()
+            ShadowLooper.idleMainLooper()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val valueChipTag = "shape_value_chip_${heightSpec.id}"
+            val numericFieldTag = "shape_numeric_input_${heightSpec.id}"
+            val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
+
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag(valueChipTag).performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            settleComposeFrame()
+
+            val numericField = composeRule.onNodeWithTag(numericFieldTag)
+            val _ = numericField.assertIsDisplayed()
+            assertTrue(host.worldInput.textInputFocused)
+
+            numericField.performTextReplacement("82")
+            settleComposeFrame()
+
+            // Tap shape_slider_search while editing -> slider draft commits and search keeps focus.
+            val searchField = composeRule.onNodeWithTag("shape_slider_search")
+            val _ = searchField.performClick()
+            composeRule.mainClock.advanceTimeBy(200L)
+            settleComposeFrame()
+
+            val expectedByte = (0.82f * 255f).roundToInt().toByte()
+            assertEquals(
+                "Tapping shape_slider_search while editing must commit the slider draft",
+                expectedByte,
+                host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT],
+            )
+            val _ = composeRule.onAllNodesWithTag(numericFieldTag).assertCountEquals(0)
+            val _ = searchField.assertIsFocused()
+            assertTrue(
+                "worldInput.textInputFocused must remain true while shape_slider_search holds focus",
+                host.worldInput.textInputFocused,
+            )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun composeInlineNumericEntryEscapeDragAndResetReleaseFocusWithoutFocusingSearch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baselineByte = 100.toByte()
+        val baseline = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = baselineByte }
+        val selfId = host.session.selfId
+        host.appearanceDraft.reset(
+            selfId = selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId ?: UUID.randomUUID(),
+                visualParams = baseline,
+                revision = 1L,
+            ),
+        )
+
+        fun settleComposeFrame() {
+            Snapshot.sendApplyNotifications()
+            ShadowLooper.idleMainLooper()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val valueChipTag = "shape_value_chip_${heightSpec.id}"
+            val numericFieldTag = "shape_numeric_input_${heightSpec.id}"
+            val sliderTag = "shape_slider_${heightSpec.id}"
+            val resetTag = "shape_slider_reset_${heightSpec.id}"
+            val _ = composeRule.onNodeWithTag("shape_studio_list").performScrollToNode(hasTestTag(valueChipTag))
+
+            // 1. Escape key cancels without committing and releases focus without focusing search.
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag(valueChipTag).performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            settleComposeFrame()
+            val escapeField = composeRule.onNodeWithTag(numericFieldTag)
+            val _ = escapeField.assertIsDisplayed()
+            assertTrue(host.worldInput.textInputFocused)
+            escapeField.performTextReplacement("90")
+            settleComposeFrame()
+            val _ = escapeField.performKeyInput { pressKey(Key.Escape) }
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onAllNodesWithTag(numericFieldTag).assertCountEquals(0)
+            assertEquals(
+                "Escape must cancel inline numeric editing without committing draft",
+                baselineByte,
+                host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT],
+            )
+            assertFalse(
+                "Escape must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+            val _ = composeRule.onNodeWithTag("shape_slider_search").assertIsNotFocused()
+
+            // 2. Slider drag start closes inline numeric editing and releases focus without focusing search.
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag(valueChipTag).performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            settleComposeFrame()
+            val dragField = composeRule.onNodeWithTag(numericFieldTag)
+            val _ = dragField.assertIsDisplayed()
+            assertTrue(host.worldInput.textInputFocused)
+            dragField.performTextReplacement("12")
+            settleComposeFrame()
+            val _ = composeRule.onNodeWithTag(sliderTag).performTouchInput { swipeRight() }
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onAllNodesWithTag(numericFieldTag).assertCountEquals(0)
+            assertNotEquals(
+                "Slider drag must update value from baseline",
+                baselineByte,
+                host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT],
+            )
+            assertFalse(
+                "Slider drag start must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+            val _ = composeRule.onNodeWithTag("shape_slider_search").assertIsNotFocused()
+
+            // 3. Reset button closes inline numeric editing, restores baseline, and releases focus without focusing search.
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag(valueChipTag).performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
+            settleComposeFrame()
+            val resetField = composeRule.onNodeWithTag(numericFieldTag)
+            val _ = resetField.assertIsDisplayed()
+            assertTrue(host.worldInput.textInputFocused)
+            resetField.performTextReplacement("15")
+            settleComposeFrame()
+            val _ = composeRule.onNodeWithTag(resetTag).performClick()
+            settleComposeFrame()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onAllNodesWithTag(numericFieldTag).assertCountEquals(0)
+            assertEquals(
+                "Reset button must restore baseline parameter value",
+                baselineByte,
+                host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT],
+            )
+            assertFalse(
+                "Reset button must clear worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
+            )
+            val _ = composeRule.onNodeWithTag("shape_slider_search").assertIsNotFocused()
         } finally {
             composeRule.mainClock.autoAdvance = true
         }

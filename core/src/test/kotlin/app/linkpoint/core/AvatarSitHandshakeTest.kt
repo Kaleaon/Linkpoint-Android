@@ -2860,6 +2860,18 @@ class AvatarSitHandshakeTest {
                     session.setMovement(forward = 0, strafe = 0)
                     assertEquals(AutoPilotState.Idle, session.autoPilot.value)
                     assertFalse(session.hasPendingSitRequestForTest())
+
+                    // A late AvatarSitResponse arriving after cancellation must be ignored without restarting AutoPilot.
+                    session.onAvatarSitResponseForTest(walkResponse)
+                    assertEquals(
+                        "Late walk-to-sit response after setMovement cancellation must not restart AutoPilot",
+                        AutoPilotState.Idle,
+                        session.autoPilot.value,
+                    )
+                    assertFalse(
+                        "Late walk-to-sit response after setMovement cancellation must not recreate pendingSitRequest",
+                        session.hasPendingSitRequestForTest(),
+                    )
                 }
 
                 assertEquals("Cancelled walk-to-sit races must not send AgentSit", 0, grid.agentSitCount.get())
@@ -3260,9 +3272,9 @@ class AvatarSitHandshakeTest {
                 }
                 assertNull(grid.pendingSitTargetId)
 
-                // Simulate a stale AvatarSitResponse(autoPilot = false) while MockGrid.pendingSitTargetId == null.
+                // Simulate an unsolicited AgentSit while MockGrid.pendingSitTargetId == null.
                 // MockGrid must ignore AgentSit and not reparent the avatar back to localId 1.
-                session.onAvatarSitResponseForTest(
+                session.confirmSit(
                     Incoming.AvatarSitResponse(
                         targetId = UUID(0x1234, 2L),
                         autoPilot = false,
@@ -3278,6 +3290,338 @@ class AvatarSitHandshakeTest {
                 assertFalse(session.isSeated.value)
 
                 session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun delayedSitResponsesAfterCancellationPathsAreIgnoredWithoutAgentSitAutoPilotOrError() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val monoClock = java.util.concurrent.atomic.AtomicLong(10_000L)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Cancel Paths", "pw", deviceId = "sit-cancel-paths"),
+                )
+                val session = createTestViewerSession(
+                    http = http,
+                    scope = scope,
+                    monotonicClock = monoClock::get,
+                    silenceTimeoutMs = 3_600_000L,
+                )
+                val notices = mutableListOf<ViewerNotice>()
+                val noticeJob = scope.launch { session.notices.collect { notices += it } }
+                try {
+                    session.connect(login)
+                    val _ = session.scene.awaitObject(40L)
+                    val _ = session.scene.awaitObject(1L)
+                    val _ = session.agentPosition.awaitStateValue(what = "agent position initialized") { it }
+
+                    val benchId = UUID(0x1234, 1L)
+                    val missingTargetId = UUID(0x9999, 1L)
+                    // Suppress automatic UDP replies so we control when delayed AvatarSitResponse packets arrive.
+                    grid.sitResponseProvider = { _, _ -> null }
+
+                    val immediateResp = Incoming.AvatarSitResponse(
+                        targetId = benchId,
+                        autoPilot = false,
+                        sitPosition = Vec3(0f, 0f, 0.55f),
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                    val walkResp = immediateResp.copy(autoPilot = true)
+                    val missingWalkResp = walkResp.copy(targetId = missingTargetId)
+                    val nullResp = immediateResp.copy(targetId = Messages.NULL_UUID)
+
+                    fun assertDelayedResponsesIgnored(label: String, expectedAgentSitCount: Int) {
+                        val noticesBefore = notices.size
+                        assertFalse("$label: pendingSitRequest must be cleared", session.hasPendingSitRequestForTest())
+                        session.onAvatarSitResponseForTest(immediateResp)
+                        session.onAvatarSitResponseForTest(walkResp)
+                        session.onAvatarSitResponseForTest(missingWalkResp)
+                        session.onAvatarSitResponseForTest(nullResp)
+                        assertEquals("$label: delayed response must not send AgentSit", expectedAgentSitCount, grid.agentSitCount.get())
+                        assertEquals("$label: delayed response must not start AutoPilot", AutoPilotState.Idle, session.autoPilot.value)
+                        assertFalse("$label: delayed response must not recreate pendingSitRequest", session.hasPendingSitRequestForTest())
+                        assertEquals(
+                            "$label: delayed response must not emit error notices",
+                            noticesBefore,
+                            notices.size,
+                        )
+                    }
+
+                    // 1. Movement cancellation (setMovement)
+                    assertTrue(session.sitOn(benchId))
+                    session.setMovement(forward = 1, strafe = 0)
+                    session.setMovement(forward = 0, strafe = 0)
+                    assertDelayedResponsesIgnored("setMovement", expectedAgentSitCount = 0)
+
+                    // 2. Stand-up cancellation (standUpInternal)
+                    assertTrue(session.sitOn(benchId))
+                    assertTrue(session.standUp())
+                    assertDelayedResponsesIgnored("standUp", expectedAgentSitCount = 0)
+
+                    // 3. Ground-sit cancellation (beginGroundSitLatch)
+                    assertTrue(session.sitOn(benchId))
+                    assertTrue(session.sitOnGround())
+                    assertDelayedResponsesIgnored("sitOnGround", expectedAgentSitCount = 0)
+                    assertTrue(session.standUp())
+
+                    // 4. Teleport cancellation (sendTeleportRequest)
+                    assertTrue(session.sitOn(benchId))
+                    assertTrue(session.teleportLocal(130f, 130f, 25f))
+                    assertDelayedResponsesIgnored("teleportLocal", expectedAgentSitCount = 0)
+
+                    // 5. Timeout expiry via followOwnAvatar
+                    assertTrue(session.sitOn(benchId))
+                    monoClock.addAndGet(ViewerSession.SIT_REQUEST_TIMEOUT_MS + 1L)
+                    session.followOwnAvatar()
+                    assertDelayedResponsesIgnored("followOwnAvatar timeout", expectedAgentSitCount = 0)
+
+                    // 6. Deadline expiry even before followOwnAvatar runs
+                    assertTrue(session.sitOn(benchId))
+                    monoClock.addAndGet(ViewerSession.SIT_REQUEST_TIMEOUT_MS + 1L)
+                    assertTrue(session.hasPendingSitRequestForTest())
+                    session.onAvatarSitResponseForTest(immediateResp)
+                    assertFalse("expired request must be cleared on late response", session.hasPendingSitRequestForTest())
+                    assertEquals(0, grid.agentSitCount.get())
+                    assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+                    assertTrue("expired response must not emit error notices", notices.isEmpty())
+
+                    // 7. Expired request also ignores NULL_UUID without emitting UnableToSitOnObject
+                    assertTrue(session.sitOn(benchId))
+                    monoClock.addAndGet(ViewerSession.SIT_REQUEST_TIMEOUT_MS + 1L)
+                    session.onAvatarSitResponseForTest(nullResp)
+                    assertFalse(session.hasPendingSitRequestForTest())
+                    assertTrue("expired NULL_UUID must not emit UnableToSitOnObject", notices.isEmpty())
+
+                    session.logout()
+                } finally {
+                    noticeJob.cancel()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun delayedSitResponseForSupersededSeatIsIgnoredAndLeavesNewSeatPending() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Seat Switch", "pw", deviceId = "seat-switch"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val notices = mutableListOf<ViewerNotice>()
+                val noticeJob = scope.launch { session.notices.collect { notices += it } }
+                try {
+                    session.connect(login)
+                    val _ = session.scene.awaitObject(40L)
+                    val _ = session.scene.awaitObject(1L)
+                    val _ = session.agentPosition.awaitStateValue(what = "agent position initialized") { it }
+
+                    val seatAId = UUID(0x1234, 1L)
+                    val seatBId = UUID(0x1234, 2L)
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 202L,
+                            fullId = seatBId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            position = Vec3(135f, 128f, 25f),
+                            scale = Vec3(1f, 1f, 1f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    grid.sitResponseProvider = { _, _ -> null }
+
+                    // Request Seat A, then immediately switch to Seat B before Seat A responds.
+                    assertTrue(session.sitOn(seatAId))
+                    assertTrue(session.sitOn(seatBId))
+
+                    // Late responses for Seat A (both autoPilot = false and autoPilot = true) must be ignored.
+                    session.onAvatarSitResponseForTest(
+                        Incoming.AvatarSitResponse(
+                            targetId = seatAId,
+                            autoPilot = false,
+                            sitPosition = Vec3(0f, 0f, 0.55f),
+                            sitRotation = Quat.IDENTITY,
+                            cameraEyeOffset = Vec3.ZERO,
+                            cameraAtOffset = Vec3.ZERO,
+                            forceMouselook = false,
+                        ),
+                    )
+                    session.onAvatarSitResponseForTest(
+                        Incoming.AvatarSitResponse(
+                            targetId = seatAId,
+                            autoPilot = true,
+                            sitPosition = Vec3(0f, 0f, 0.55f),
+                            sitRotation = Quat.IDENTITY,
+                            cameraEyeOffset = Vec3.ZERO,
+                            cameraAtOffset = Vec3.ZERO,
+                            forceMouselook = false,
+                        ),
+                    )
+                    assertEquals("Mismatched Seat A response must not send AgentSit", 0, grid.agentSitCount.get())
+                    assertEquals("Mismatched Seat A response must not start AutoPilot", AutoPilotState.Idle, session.autoPilot.value)
+                    assertTrue("Seat B must remain pending after ignoring Seat A", session.hasPendingSitRequestForTest())
+                    assertTrue("Mismatched Seat A response must not emit notices", notices.isEmpty())
+
+                    // Now Seat B responds and must succeed normally.
+                    session.onAvatarSitResponseForTest(
+                        Incoming.AvatarSitResponse(
+                            targetId = seatBId,
+                            autoPilot = false,
+                            sitPosition = Vec3(0f, 0f, 0.55f),
+                            sitRotation = Quat.IDENTITY,
+                            cameraEyeOffset = Vec3.ZERO,
+                            cameraAtOffset = Vec3.ZERO,
+                            forceMouselook = false,
+                        ),
+                    )
+                    grid.awaitCondition(what = "Seat B AgentSit transmitted") { it.agentSitCount.get() == 1 }
+                    assertFalse(session.hasPendingSitRequestForTest())
+
+                    session.logout()
+                } finally {
+                    noticeJob.cancel()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun sitResponseMatchingSameLinksetRootSucceedsAndDuplicateWhileWalkingIsIgnored() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Linkset Sit", "pw", deviceId = "linkset-sit"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val notices = mutableListOf<ViewerNotice>()
+                val noticeJob = scope.launch { session.notices.collect { notices += it } }
+                try {
+                    session.connect(login)
+                    val _ = session.scene.awaitObject(40L)
+                    val _ = session.agentPosition.awaitStateValue(what = "agent position initialized") { it }
+
+                    val rootId = UUID(0x5555, 1L)
+                    val childAId = UUID(0x5555, 2L)
+                    val childBId = UUID(0x5555, 3L)
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 300L,
+                            fullId = rootId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            position = Vec3(145f, 128f, 25f),
+                            scale = Vec3(2f, 1f, 1f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 301L,
+                            fullId = childAId,
+                            parentId = 300L,
+                            pcode = PCode.PRIM,
+                            position = Vec3(-0.5f, 0f, 0.5f),
+                            scale = Vec3(0.5f, 0.5f, 0.5f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 302L,
+                            fullId = childBId,
+                            parentId = 300L,
+                            pcode = PCode.PRIM,
+                            position = Vec3(0.5f, 0f, 0.5f),
+                            scale = Vec3(0.5f, 0.5f, 0.5f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    grid.sitResponseProvider = { _, _ -> null }
+
+                    // 1. User sits on childAId, simulator answers with childBId in the same linkset (autoPilot = false).
+                    assertTrue(session.sitOn(childAId))
+                    session.onAvatarSitResponseForTest(
+                        Incoming.AvatarSitResponse(
+                            targetId = childBId,
+                            autoPilot = false,
+                            sitPosition = Vec3(0f, 0f, 0.5f),
+                            sitRotation = Quat.IDENTITY,
+                            cameraEyeOffset = Vec3.ZERO,
+                            cameraAtOffset = Vec3.ZERO,
+                            forceMouselook = false,
+                        ),
+                    )
+                    grid.awaitCondition(what = "Same-linkset child prim sit sends AgentSit") { it.agentSitCount.get() == 1 }
+                    assertFalse(session.hasPendingSitRequestForTest())
+
+                    // 2. User sits on childAId, simulator answers with rootId in the same linkset (autoPilot = true).
+                    assertTrue(session.sitOn(childAId))
+                    session.onAvatarSitResponseForTest(
+                        Incoming.AvatarSitResponse(
+                            targetId = rootId,
+                            autoPilot = true,
+                            sitPosition = Vec3(0f, 0f, 0.5f),
+                            sitRotation = Quat.IDENTITY,
+                            cameraEyeOffset = Vec3.ZERO,
+                            cameraAtOffset = Vec3.ZERO,
+                            forceMouselook = false,
+                        ),
+                    )
+                    assertTrue("Same-linkset walk-to-sit must start AutoPilot", session.autoPilot.value is AutoPilotState.WalkingTo)
+                    assertTrue(session.hasPendingSitRequestForTest())
+
+                    // 3. While awaitingAutoPilotArrival is true, duplicate or NULL_UUID responses must be ignored.
+                    session.onAvatarSitResponseForTest(
+                        Incoming.AvatarSitResponse(
+                            targetId = rootId,
+                            autoPilot = false,
+                            sitPosition = Vec3(0f, 0f, 0.5f),
+                            sitRotation = Quat.IDENTITY,
+                            cameraEyeOffset = Vec3.ZERO,
+                            cameraAtOffset = Vec3.ZERO,
+                            forceMouselook = false,
+                        ),
+                    )
+                    session.onAvatarSitResponseForTest(
+                        Incoming.AvatarSitResponse(
+                            targetId = Messages.NULL_UUID,
+                            autoPilot = false,
+                            sitPosition = Vec3.ZERO,
+                            sitRotation = Quat.IDENTITY,
+                            cameraEyeOffset = Vec3.ZERO,
+                            cameraAtOffset = Vec3.ZERO,
+                            forceMouselook = false,
+                        ),
+                    )
+                    assertEquals("Response while awaitingAutoPilotArrival must not send AgentSit", 1, grid.agentSitCount.get())
+                    assertTrue("Active walk-to-sit must stay running", session.autoPilot.value is AutoPilotState.WalkingTo)
+                    assertTrue("Active walk-to-sit must keep pendingSitRequest", session.hasPendingSitRequestForTest())
+                    assertTrue("NULL_UUID while awaitingAutoPilotArrival must not emit error notice", notices.isEmpty())
+
+                    session.logout()
+                } finally {
+                    noticeJob.cancel()
+                }
             } finally {
                 scope.cancel()
             }

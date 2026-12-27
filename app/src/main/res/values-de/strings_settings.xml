@@ -2230,6 +2230,17 @@
     <string name="settings_outfits_appearance_syncing_outfit_folders">Synchronisieren von Outfit-Ordnern…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">Textur UUID</string>
     <string name="settings_outfits_appearance_textures_section">%1$s Texturen</string>
+    <string name="settings_outfits_appearance_tint_apply">Anwenden</string>
+    <string name="settings_outfits_appearance_tint_hex_invalid">3- oder 6-stellige Hex-Farbe eingeben (z. B. #FF8800)</string>
+    <string name="settings_outfits_appearance_tint_hex_label">Hex-Farbe</string>
+    <string name="settings_outfits_appearance_tint_pick">Farbe wählen</string>
+    <string name="settings_outfits_appearance_tint_picker_title">Farbton für %1$s</string>
+    <string name="settings_outfits_appearance_tint_reset">Zurücksetzen</string>
+    <string name="settings_outfits_appearance_tint_reset_status">Farbton für %1$s zurückgesetzt</string>
+    <string name="settings_outfits_appearance_tint_reset_undo">Farbton für %1$s zurückgesetzt</string>
+    <string name="settings_outfits_appearance_tint_restored_status">Farbton für %1$s wiederhergestellt</string>
+    <string name="settings_outfits_appearance_tint_section">Farbton</string>
+    <string name="settings_outfits_appearance_tint_swatch_cd">Farbton wählen, aktuell %1$s</string>
     <string name="settings_outfits_appearance_undid_edit">Letzte Formänderung rückgängig gemacht</string>
     <string name="settings_outfits_appearance_undo">Rückgängig</string>
     <string name="settings_outfits_appearance_undo_available_state">Rückgängig verfügbar (%1$d)</string>

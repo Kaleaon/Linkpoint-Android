@@ -307,36 +307,6 @@ internal fun isDesktopHudViewport(
 ): Boolean = viewportWidthDp >= HUD_DESKTOP_MIN_WIDTH && viewportHeightDp >= HUD_SHORT_VIEWPORT_MAX_HEIGHT
 
 /**
- * Returns true when a short landscape viewport (`0 < viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT`)
- * has enough horizontal room to place the centered bottom chat bar (and optional [minCenterLaneWidthDp]
- * such as active voice captions) inline between the left and right bottom clusters with at least
- * [horizontalGutter] (`8.dp`) clearance on both sides.
- */
-internal fun canPlaceBottomClustersInlineWithChatBar(
-    viewportWidthDp: Dp,
-    viewportHeightDp: Dp,
-    chatBarVisible: Boolean,
-    chatBarWidthDp: Dp,
-    leftClusterWidthDp: Dp,
-    rightClusterWidthDp: Dp,
-    startEdgePaddingDp: Dp,
-    endEdgePaddingDp: Dp,
-    horizontalGutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
-    minCenterLaneWidthDp: Dp = 0.dp,
-): Boolean {
-    if (!chatBarVisible) return false
-    if (viewportHeightDp <= 0.dp || viewportHeightDp >= HUD_SHORT_VIEWPORT_MAX_HEIGHT) return false
-    if (chatBarWidthDp <= 0.dp) return false
-    val requiredCenterWidth = maxOf(chatBarWidthDp, minCenterLaneWidthDp.coerceAtLeast(0.dp))
-    val chatLeft = ((viewportWidthDp - requiredCenterWidth) * 0.5f).coerceAtLeast(0.dp)
-    val chatRight = (chatLeft + requiredCenterWidth).coerceAtMost(viewportWidthDp)
-    val leftClusterRight = startEdgePaddingDp + leftClusterWidthDp
-    val rightClusterLeft = viewportWidthDp - endEdgePaddingDp - rightClusterWidthDp
-    return (chatLeft - leftClusterRight) >= horizontalGutter &&
-        (rightClusterLeft - chatRight) >= horizontalGutter
-}
-
-/**
  * Resolved hinge-safe top and bottom overlay pane metrics for World HUD slots, computed once from
  * [WindowPostureState] via [resolveHingeSafeOverlayPane] and [computeHingeSplitGeometry].
  *
@@ -3684,26 +3654,16 @@ object WorldHudSlotLayout {
                 alignBottom = true,
             )
 
-            Hud2dClusterId.VOICE_CAPTIONS -> {
-                val vcStartPad = voiceCaptionsBottomLayout?.startPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: (8f + padH)
-                val vcEndPad = voiceCaptionsBottomLayout?.endPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: (8f + padH)
-                val vcBottomPad = voiceCaptionsBottomLayout?.bottomPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
-                    ?: (WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING.value + padBottom)
-                val vcMaxW = voiceCaptionsBottomLayout?.maxWidthDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
-                val availW = (safeW - vcStartPad - vcEndPad).coerceAtLeast(0f)
-                val availH = (safeH - safeMinimapTop - vcBottomPad).coerceAtLeast(0f)
-                val effectiveMaxW = if (vcMaxW != null) minOf(availW, vcMaxW) else availW
-                val effectiveW = clusterWidthDp.takeIf { it.isFinite() }?.coerceIn(0f, effectiveMaxW) ?: 0f
-                val effectiveH = clusterHeightDp.takeIf { it.isFinite() }?.coerceIn(0f, availH) ?: 0f
-                val left = vcStartPad + ((availW - effectiveW) * 0.5f)
-                val top = ((safeH - vcBottomPad).coerceAtLeast(safeMinimapTop) - effectiveH).coerceAtLeast(safeMinimapTop)
-                HudRect(
-                    left = left,
-                    top = top,
-                    right = (left + effectiveW).coerceAtMost(safeW),
-                    bottom = (top + effectiveH).coerceAtMost(safeH),
-                )
-            }
+            Hud2dClusterId.VOICE_CAPTIONS -> computeDefaultVoiceCaptionsClusterBounds(
+                safeW,
+                safeH,
+                safeMinimapTop,
+                padH,
+                padBottom,
+                clusterWidthDp,
+                clusterHeightDp,
+                voiceCaptionsBottomLayout,
+            )
 
             Hud2dClusterId.HOP_ITINERARY -> {
                 val safeHudTop = hudTopClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: safeMinimapTop
@@ -3899,6 +3859,16 @@ object WorldHudSlotLayout {
         val placement: Hud2dResolvedClusterPlacement,
         val wasDeflected: Boolean,
         val rawBounds: HudRect,
+    )
+
+    /**
+     * Structured outcome of a directional grid-ray nudge from [resolveDirectionalNudge].
+     */
+    data class Hud2dDirectionalNudgeResult(
+        val moved: Boolean,
+        val position: Hud2dClusterPosition,
+        val hitBlockedBoundary: Boolean,
+        val bounds: HudRect,
     )
 
     /**
@@ -4125,16 +4095,11 @@ object WorldHudSlotLayout {
             gutterDp = context.gutterDp,
         )
 
-        fun isBlocked(candidate: HudRect): Boolean {
-            if (context.protectedTopEndBounds?.overlaps(candidate) == true) return true
-            for (i in context.fixedObstacles.indices) {
-                if (context.fixedObstacles[i].overlaps(candidate)) return true
-            }
-            for ((siblingId, siblingBounds) in context.resolvedSiblingBounds) {
-                if (siblingId != clusterId && siblingBounds.overlaps(candidate)) return true
-            }
-            return false
-        }
+        fun isBlocked(candidate: HudRect): Boolean = isHud2dRectBlocked(
+            clusterId = clusterId,
+            candidate = candidate,
+            context = context,
+        )
 
         val effectiveW = rect.width
         val effectiveH = rect.height
@@ -4346,6 +4311,29 @@ object WorldHudSlotLayout {
             context = context,
         )
     }
+
+    /**
+     * Resolves a TalkBack or D-pad directional grid nudge by scanning cells strictly ahead along
+     * the requested axis on the 6x6 safe-area grid, verifying commit-to-recomposition parity, and
+     * falling back to the forward half-plane when the entire forward ray on the starting axis is blocked.
+     */
+    fun resolveDirectionalNudge(
+        clusterId: Hud2dClusterId,
+        currentSnappedPosition: Hud2dClusterPosition,
+        dxCells: Int,
+        dyCells: Int,
+        clusterWidthDp: Float,
+        clusterHeightDp: Float,
+        context: Hud2dDragPreviewContext,
+    ): Hud2dDirectionalNudgeResult = resolveHud2dDirectionalNudge(
+        clusterId = clusterId,
+        currentSnappedPosition = currentSnappedPosition,
+        dxCells = dxCells,
+        dyCells = dyCells,
+        clusterWidthDp = clusterWidthDp,
+        clusterHeightDp = clusterHeightDp,
+        context = context,
+    )
 }
 
 /**

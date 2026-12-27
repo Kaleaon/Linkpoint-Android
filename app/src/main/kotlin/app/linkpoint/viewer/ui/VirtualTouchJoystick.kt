@@ -102,6 +102,9 @@ object VirtualJoystickMath {
     const val DEFAULT_DEADZONE: Float = 0.18f
     const val DEFAULT_RUN_THRESHOLD: Float = 0.82f
 
+    /** Unit-direction component threshold (sin(22.5°)) separating 8-way cardinal and diagonal sectors. */
+    const val AXIS_DIRECTION_THRESHOLD: Float = 0.3827f
+
     /** Visual run-detent guide ring radius matching the physical run-detent trigger threshold. */
     fun runRingRadiusPx(
         maxRadiusPx: Float,
@@ -127,30 +130,31 @@ object VirtualJoystickMath {
         val normY = (-cy / maxRadiusPx).coerceIn(-1f, 1f)
         val mag = (clampedDist / maxRadiusPx).coerceIn(0f, 1f)
 
-        if (mag < deadzone) {
+        if (mag < deadzone || mag <= 0.001f) {
             return TouchJoystickState.NEUTRAL.copy(active = true) to (normX to normY)
         }
 
+        val dirX = normX / mag
+        val dirY = normY / mag
+        val effectiveMag = ((mag - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+
         val forwardDir = when {
-            normY >= deadzone -> 1
-            normY <= -deadzone -> -1
+            dirY >= AXIS_DIRECTION_THRESHOLD -> 1
+            dirY <= -AXIS_DIRECTION_THRESHOLD -> -1
             else -> 0
         }
-        val horizStrength = if (abs(normX) >= deadzone) {
-            val shaped = ((abs(normX) - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-            if (normX > 0f) -shaped else shaped // positive turn = left (CCW), negative = right (CW)
+        val horizStrength = if (abs(dirX) >= AXIS_DIRECTION_THRESHOLD) {
+            val horizRatio = ((abs(dirX) - AXIS_DIRECTION_THRESHOLD) / (1f - AXIS_DIRECTION_THRESHOLD)).coerceIn(0f, 1f)
+            val shaped = (effectiveMag * horizRatio).coerceIn(0f, 1f)
+            if (dirX > 0f) -shaped else shaped // positive turn = left (CCW), negative = right (CW)
         } else {
             0f
         }
 
         val strafeDir = if (horizontalMode == JoystickHorizontalMode.STRAFE) {
             when {
-                normX <= -deadzone -> 1
-
-                // strafe left
-                normX >= deadzone -> -1
-
-                // strafe right
+                dirX <= -AXIS_DIRECTION_THRESHOLD -> 1
+                dirX >= AXIS_DIRECTION_THRESHOLD -> -1
                 else -> 0
             }
         } else {
