@@ -214,6 +214,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBuildConflictResolution
+import app.linkpoint.core.scene.StudioBuildManifestProvenance
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanRezCoordinator
 import app.linkpoint.core.scene.StudioPlanRezOutcome
@@ -20068,8 +20069,8 @@ class ViewerHost(
             )
             val manifestProvenance = payload.manifestProvenanceToken
                 ?.takeIf { it.isNotBlank() }
-                ?.let { app.linkpoint.core.scene.StudioBuildManifestProvenance.VerifiedToken(it) }
-                ?: app.linkpoint.core.scene.StudioBuildManifestProvenance.UntrustedExternal
+                ?.let { StudioBuildManifestProvenance.VerifiedToken(it) }
+                ?: StudioBuildManifestProvenance.UntrustedExternal
             val preflight = coordinator.evaluatePreflight(project, provenance = manifestProvenance)
             if (!preflight.canRez) {
                 return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)

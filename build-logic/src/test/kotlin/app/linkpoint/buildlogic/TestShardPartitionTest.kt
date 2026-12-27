@@ -414,7 +414,7 @@ class TestShardPartitionTest {
             "Expected checked-in timing manifest at ${manifestFile.absolutePath}",
             manifestFile.isFile,
         )
-        val timings = parseTestShardTimingManifest(manifestFile.readText(Charsets.UTF_8))
+        val timings = parseTestShardTimingManifest(manifestFile.readBytes().toString(Charsets.UTF_8))
         assertTrue("Expected timing manifest to contain >= 500 entries, got ${timings.size}", timings.size >= 500)
 
         val appTestDir = resolveAppTestKotlinDir()
@@ -477,26 +477,26 @@ class TestShardPartitionTest {
     @Test
     fun configureTestShardingRegistersManifestInputAndModeProperty() {
         val project = projectWithGradleProperties(emptyMap())
+        val manifestJson =
+            """
+            {
+              "schemaVersion": 1,
+              "classTimingsSeconds": {
+                "app/linkpoint/viewer/AlphaTest": 5.0,
+                "app/linkpoint/viewer/BetaTest": 4.0,
+                "app/linkpoint/viewer/GammaTest": 3.0
+              }
+            }
+            """.trimIndent()
         val manifestFile = tempFolder.newFile("timings.json").apply {
-            writeText(
-                """
-                {
-                  "schemaVersion": 1,
-                  "classTimingsSeconds": {
-                    "app/linkpoint/viewer/AlphaTest": 5.0,
-                    "app/linkpoint/viewer/BetaTest": 4.0,
-                    "app/linkpoint/viewer/GammaTest": 3.0
-                  }
-                }
-                """.trimIndent(),
-            )
+            writeText(manifestJson)
         }
         val weightedTask = project.tasks.register("weightedTest", GradleTestTask::class.java).get()
         configureTestSharding(
             test = weightedTask,
             shard = TestShardConfig(index = 0, count = 3),
             timingManifestFile = manifestFile,
-            timingManifestContent = manifestFile.readText(Charsets.UTF_8),
+            timingManifestContent = manifestJson,
         )
         assertEquals("0/3", weightedTask.inputs.properties["linkpoint.testShard"])
         assertEquals("weighted-lpt", weightedTask.inputs.properties[TEST_SHARD_MODE_PROPERTY])
