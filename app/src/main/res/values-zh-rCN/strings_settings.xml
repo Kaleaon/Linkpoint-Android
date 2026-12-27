@@ -173,8 +173,12 @@
     <string name="debug_settings_error_invalid_translation_lang">请输入受支持的翻译语言代码，或留空。</string>
     <string name="debug_settings_error_non_finite_float">不允许使用 NaN 和 Infinity 值。</string>
     <string name="debug_settings_error_type_mismatch">该值与此偏好类型不匹配。</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d 个键</string>
-    <string name="debug_settings_key_count">%1$d 个键</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="other">%1$d / %2$d 个键</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="other">%1$d 个键</item>
+    </plurals>
     <string name="debug_settings_modified_badge">已修改</string>
     <string name="debug_settings_open_btn">调试设置</string>
     <string name="debug_settings_open_cd">打开可搜索的调试设置检查器</string>
@@ -2088,7 +2092,9 @@
     <string name="settings_nav_layout_hide_cd">隐藏%1$s</string>
     <string name="settings_nav_layout_move_down_cd">下移%1$s</string>
     <string name="settings_nav_layout_move_up_cd">上移%1$s</string>
-    <string name="settings_nav_layout_panel_subtitle">已显示 %1$d / %2$d · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="other">已显示 %1$d / %2$d · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">导航布局</string>
     <string name="settings_nav_layout_preset_builder">建造者</string>
     <string name="settings_nav_layout_preset_custom">自定义</string>
