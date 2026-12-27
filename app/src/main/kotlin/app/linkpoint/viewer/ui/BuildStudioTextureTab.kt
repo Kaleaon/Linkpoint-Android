@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +120,7 @@ internal fun BuildStudioTextureTab(
     offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
     onSceneVersionRefresh: (() -> Unit)? = null,
     swatchSession: BuildStudioMaterialSwatchSession = remember(backend) { BuildStudioMaterialSwatchSession() },
+    onFaceIndexChange: (Int) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -203,6 +205,7 @@ internal fun BuildStudioTextureTab(
     val te = remember(extendedFields.textureSnapshot) {
         extendedFields.textureSnapshot.toTextureEntry()
     }
+    val currentOnFaceIndexChange by rememberUpdatedState(onFaceIndexChange)
     var faceIdx by remember(
         liveObject.localId,
         initialFaceIndex,
@@ -210,6 +213,7 @@ internal fun BuildStudioTextureTab(
     LaunchedEffect(liveObject.localId, faceCount) {
         if (faceIdx >= faceCount) {
             faceIdx = -1
+            currentOnFaceIndexChange(-1)
         }
     }
     var textureMode by remember(liveObject.localId) { mutableStateOf(TextureEditMode.LEGACY) }
@@ -417,7 +421,10 @@ internal fun BuildStudioTextureTab(
     BuildStudioTargetFaceSelector(
         faceIdx = faceIdx,
         faceCount = faceCount,
-        onFaceSelect = { faceIdx = it },
+        onFaceSelect = { nextFace ->
+            faceIdx = nextFace
+            onFaceIndexChange(nextFace)
+        },
     )
 
     TextureModeToggle(
@@ -435,8 +442,10 @@ internal fun BuildStudioTextureTab(
             onPickFace = { onStartFaceDropper?.invoke() },
             onSaveCurrentFace = {
                 if (backend.isLiveSession &&
-                    (host?.liveBuildStudioSwatches() !== swatchSession ||
-                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                    (
+                        host?.liveBuildStudioSwatches() !== swatchSession ||
+                            BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
+                        )
                 ) {
                     onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
                     return@BuildStudioMaterialSwatchTray
@@ -479,8 +488,10 @@ internal fun BuildStudioTextureTab(
             },
             onApplySwatch = { swatch ->
                 if (backend.isLiveSession &&
-                    (host?.liveBuildStudioSwatches() !== swatchSession ||
-                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                    (
+                        host?.liveBuildStudioSwatches() !== swatchSession ||
+                            BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
+                        )
                 ) {
                     onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
                     return@BuildStudioMaterialSwatchTray

@@ -761,6 +761,13 @@ internal class OfflineBuildStudioState(
         selectedFaceIndex = ALL_FACES_INDEX
     }
 
+    fun selectFace(faceIndex: Int) {
+        val normalized = if (faceIndex < 0) ALL_FACES_INDEX else faceIndex
+        if (selectedFaceIndex != normalized) {
+            selectedFaceIndex = normalized
+        }
+    }
+
     fun toggleSelectPrim(localId: Long) {
         if (scene.get(localId) == null) return
         selectedLocalIds = if (localId in selectedLocalIds) {
