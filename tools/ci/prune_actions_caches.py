@@ -46,13 +46,18 @@ Prunes superseded caches so active repository cache usage stays well below the
      entries on ``refs/heads/main``: delete unconditionally (all workflows now
      use ``v4`` caches with co-packaged ``build-logic/build`` and task-signature
      hashes).
-6. Static ``ccache`` binary (``ccache-bin-*``) and Android GMD image/AVD
-   (``android-gmd-*``) caches:
-   - on ``refs/heads/main``, retain only the newest entry per prefix and delete
-     superseded entries (for example after ``ccache``, AGP, or system-image
-     revision bumps);
-   - on ``refs/pull/*/merge``, delete exact-key duplicates whenever a
-     ``refs/heads/main`` baseline exists for the same key.
+6. Shared tool caches (``android-sdk-linux-*``, ``filament-matc-linux-*``,
+   ``firestore-emulator-*``, ``ccache-bin-*``, and ``android-gmd-*``):
+   - for ``android-sdk-linux-*`` on ``refs/heads/main``, retain the newest
+     ``slim`` baseline and newest ``full`` (``-ndk-``) baseline separately and
+     delete superseded entries;
+   - for ``filament-matc-linux-*``, ``firestore-emulator-*``, ``ccache-bin-*``,
+     and ``android-gmd-*`` on ``refs/heads/main``, retain only the newest entry
+     per prefix and delete superseded entries (for example after ``Filament``,
+     ``Firestore``, ``ccache``, AGP, or system-image revision bumps);
+   - on any non-``main`` ref (including ``refs/pull/*/merge`` and feature
+     branches), delete all entries for these five prefixes unconditionally even
+     when a ``refs/heads/main`` baseline is absent.
 7. Scoped ``ccache-v2-*`` compiler caches
    (``ccache-v2-<os>-<scope>-ndk-<ndk_version>-<hash>``):
    - on ``refs/heads/main``, group valid entries by ``<os>-<scope>``, retain
@@ -119,6 +124,9 @@ SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
 
 OPENSIM_DIST_PREFIX = "opensim-dist-"
 OPENSIM_BIG_OAR_PREFIX = "opensim-big-oar-"
+ANDROID_SDK_PREFIX = "android-sdk-linux-"
+FILAMENT_MATC_PREFIX = "filament-matc-linux-"
+FIRESTORE_EMULATOR_PREFIX = "firestore-emulator-"
 CCACHE_BIN_PREFIX = "ccache-bin-"
 CCACHE_V2_PREFIX = "ccache-v2-"
 ANDROID_GMD_PREFIX = "android-gmd-"
@@ -307,6 +315,10 @@ def _extract_ccache_v2_scope(key: str) -> str | None:
     if len(ndk_parts) != 2 or not ndk_parts[0] or not ndk_parts[1]:
         return None
     return scope
+
+
+def _classify_android_sdk_variant(key: str) -> str:
+    return "full" if "-ndk-" in key else "slim"
 
 
 def _is_temurin_gradle_cache_key(key: str) -> bool:
@@ -499,23 +511,41 @@ def select_caches_to_delete(
         if scope_v3 is not None:
             mark(entry, f"pr-gradle-config-cache-v3:{scope_v3}")
 
-    # 6. Static ccache binary (ccache-bin-*) and Android GMD (android-gmd-*) caches:
-    #    retain only the newest main entry per prefix, and prune PR merge duplicates
-    #    when an exact-key main baseline exists.
+    # 6. Shared tool caches (android-sdk-linux-*, filament-matc-linux-*,
+    #    firestore-emulator-*, ccache-bin-*, and android-gmd-*):
+    #    - on main: retain newest slim & newest full android-sdk-linux-* separately
+    #      and newest entry per prefix for the other four tool caches;
+    #    - on any non-main ref: delete all entries unconditionally even when no
+    #      main baseline exists.
+    main_android_sdk_by_variant: dict[str, list[CacheEntry]] = {}
+    for entry in main_entries:
+        if entry.key.startswith(ANDROID_SDK_PREFIX):
+            variant = _classify_android_sdk_variant(entry.key)
+            main_android_sdk_by_variant.setdefault(variant, []).append(entry)
+
+    for variant, variant_entries in main_android_sdk_by_variant.items():
+        ordered_sdk = sorted(variant_entries, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_sdk[:-1]:
+            mark(entry, f"superseded-android-sdk:{variant}")
+
+    for entry in entries:
+        if entry.ref != main_ref and entry.key.startswith(ANDROID_SDK_PREFIX):
+            mark(entry, "non-main-android-sdk")
+
     for prefix, label in (
+        (FILAMENT_MATC_PREFIX, "filament-matc"),
+        (FIRESTORE_EMULATOR_PREFIX, "firestore-emulator"),
         (CCACHE_BIN_PREFIX, "ccache-bin"),
         (ANDROID_GMD_PREFIX, "android-gmd"),
     ):
         main_prefixed = [e for e in main_entries if e.key.startswith(prefix)]
-        if not main_prefixed:
-            continue
-        ordered_main = sorted(main_prefixed, key=lambda e: (e.created_at, e.cache_id))
-        for entry in ordered_main[:-1]:
-            mark(entry, f"superseded-{label}")
-        main_keys = {e.key for e in main_prefixed}
+        if main_prefixed:
+            ordered_main = sorted(main_prefixed, key=lambda e: (e.created_at, e.cache_id))
+            for entry in ordered_main[:-1]:
+                mark(entry, f"superseded-{label}")
         for entry in entries:
-            if entry.key in main_keys and PR_MERGE_REF_RE.match(entry.ref):
-                mark(entry, f"pr-duplicate-{label}")
+            if entry.ref != main_ref and entry.key.startswith(prefix):
+                mark(entry, f"non-main-{label}")
 
     # 7. Scoped ccache-v2-* compiler caches:
     #    group valid main entries by <os>-<scope>, retain only the newest entry per scope,

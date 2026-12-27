@@ -14,6 +14,7 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.McpRuntime
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey

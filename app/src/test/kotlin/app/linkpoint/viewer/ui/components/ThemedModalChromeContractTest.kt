@@ -1761,4 +1761,107 @@ class ThemedModalChromeContractTest {
             taskbarViolations.first().startsWith("DesktopCameraHud.kt DesktopCameraHudTaskbarToggle must use ThemedHudChip"),
         )
     }
+
+    @Test
+    fun bevelShadowPolicyOverlaysZeroMaterialDropShadowsWhilePreservingElevatedRoundedBevels() {
+        val typography = Typography()
+        val palette = Palettes.byKey("winamp_classic")
+
+        for (bevelPack in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            val cs = buildLinkpointColorScheme(palette, bevelPack)
+            val extra = buildLinkpointExtraColors(palette, bevelPack, cs)
+            val look = LookResolver.resolve(bevelPack, cs, extra, palette.effects, palette.desktopAdaptation)
+            val modal = modalChromeTokens(
+                pack = bevelPack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+            )
+
+            assertEquals("${bevelPack.key} must use ShadowPolicy.BEVEL", ShadowPolicy.BEVEL, modal.panelStyle.shadowPolicy)
+            assertFalse("${bevelPack.key} must not rely on flatOverlayChrome to zero bevel shadows", modal.panelStyle.flatOverlayChrome)
+
+            val dialogElevation = chromeElevationFor(
+                shadowPolicy = modal.panelStyle.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                isTransparentSurface = modal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
+            )
+            assertEquals(
+                "${bevelPack.key} ThemedDialog must resolve 0.dp tonal and 0.dp shadow elevation",
+                ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+                dialogElevation,
+            )
+
+            val sheetElevation = chromeElevationFor(
+                shadowPolicy = modal.panelStyle.shadowPolicy,
+                elevatedShadow = 10.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = modal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
+            )
+            assertEquals(
+                "${bevelPack.key} ThemedBottomSheet must resolve 0.dp tonal and 0.dp shadow elevation",
+                ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+                sheetElevation,
+            )
+
+            val panelAndHudElevation = chromeElevationFor(
+                shadowPolicy = modal.panelStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = false,
+                flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
+            )
+            assertEquals(
+                "${bevelPack.key} ThemedToolPanel / ThemedHudSurface must resolve 0.dp tonal and 0.dp shadow elevation",
+                ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+                panelAndHudElevation,
+            )
+
+            assertEquals(
+                "${bevelPack.key} legacy resolveDesktopCameraHudShadowElevation must resolve 0.dp",
+                0.dp,
+                resolveDesktopCameraHudShadowElevation(bevelPack.cameraHud, flatOverlayChrome = look.flatOverlayChrome),
+            )
+        }
+
+        // Rounded bevel pack SKEUOMORPH uses ShadowPolicy.ELEVATED and must preserve elevated shadows.
+        val skeuoPack = LayoutPacks.SKEUOMORPH
+        val skeuoCs = buildLinkpointColorScheme(palette, skeuoPack)
+        val skeuoExtra = buildLinkpointExtraColors(palette, skeuoPack, skeuoCs)
+        val skeuoLook = LookResolver.resolve(skeuoPack, skeuoCs, skeuoExtra, palette.effects, palette.desktopAdaptation)
+        val skeuoModal = modalChromeTokens(
+            pack = skeuoPack,
+            accentColor = skeuoCs.primary,
+            colorScheme = skeuoCs,
+            typography = typography,
+            extra = skeuoExtra,
+            resolvedLook = skeuoLook,
+        )
+        assertEquals("SKEUOMORPH must keep ShadowPolicy.ELEVATED", ShadowPolicy.ELEVATED, skeuoModal.panelStyle.shadowPolicy)
+        assertEquals(
+            "SKEUOMORPH ThemedDialog must preserve elevated tonal and shadow elevation",
+            ChromeElevation(tonal = 6.dp, shadow = 12.dp),
+            chromeElevationFor(
+                shadowPolicy = skeuoModal.panelStyle.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                isTransparentSurface = skeuoModal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = skeuoModal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = skeuoModal.panelStyle.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            "SKEUOMORPH legacy resolveDesktopCameraHudShadowElevation must preserve 6.dp",
+            6.dp,
+            resolveDesktopCameraHudShadowElevation(skeuoPack.cameraHud, flatOverlayChrome = skeuoLook.flatOverlayChrome),
+        )
+    }
 }

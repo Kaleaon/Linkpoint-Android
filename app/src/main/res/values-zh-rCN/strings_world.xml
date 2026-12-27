@@ -3258,6 +3258,7 @@
     <string name="world_local_mesh_empty_body">点击添加网格以免费本地预览 .dae、.gltf 或 .glb 文件。</string>
     <string name="world_local_mesh_empty_title">尚未加载本地网格</string>
     <string name="world_local_mesh_entry_hint">在此对象上以 L$0 零成本本地预览 .dae、.gltf 或 .glb 网格。</string>
+    <string name="world_local_mesh_file_too_large">网格文件超出此设备的 %1$d MB 本地预览上限。</string>
     <string name="world_local_mesh_load_failed">无法读取所选网格文件。</string>
     <string name="world_local_mesh_lod_assigned_status">已指定 %1$s LOD：%2$s</string>
     <string name="world_local_mesh_lod_high">高</string>
