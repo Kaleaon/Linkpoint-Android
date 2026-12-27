@@ -556,6 +556,7 @@ class MainActivity :
             ) {
                 return@wrapKeyInterceptingWindowCallback true
             }
+            // ui-audio-quiet: forwards Android window KeyEvent to WorldInputController for 3D movement
             if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
             if (
                 host.worldInput.tryConsumeGlobalAction(

@@ -531,6 +531,7 @@ fun ThemedModalDialog(
                 val renderSoftKeyBar = showSoftKeyBar &&
                     LocalKeypadMode.current.isKeypadActive &&
                     !imeVisible
+                // ui-audio-primitive: modal dialog primitive dispatches transition close audio via handleDismiss
                 val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
                     if (
                         softKeyRegistry?.dispatchComposeKeyEvent(
@@ -1034,6 +1035,7 @@ internal fun ThemedDialog(
                             },
                         )
                         .accessibleOverlayPane(paneTitleText)
+                        // ui-audio-primitive: alert dialog primitive dispatches transition close audio via handleDismiss
                         .onPreviewKeyEvent { keyEvent ->
                             if (
                                 softKeyRegistry?.dispatchComposeKeyEvent(

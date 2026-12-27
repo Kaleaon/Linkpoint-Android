@@ -721,6 +721,10 @@ fun ThemedHudSurface(
         highContrast = resolvedLook.highContrast,
     )
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
+    val currentModalTransitionCloseAudio by rememberUpdatedState(modalTransitionCloseAudio)
     val overlayAccessibilityModifier = Modifier
         .then(
             if (!paneTitle.isNullOrBlank()) {
@@ -740,6 +744,12 @@ fun ThemedHudSurface(
                             canDismiss = true,
                         )
                     ) {
+                        val emitModalCloseAudio = currentModalTransitionCloseAudio
+                        if (emitModalCloseAudio != null) {
+                            emitModalCloseAudio()
+                        } else {
+                            currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        }
                         currentOnDismissRequest?.invoke()
                         true
                     } else {

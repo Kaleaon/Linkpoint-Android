@@ -112,6 +112,8 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -119,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
@@ -2388,6 +2391,8 @@ fun WorldChatBar(
                             }
                             val inputFontFamily = if (look.isCommandPromptChrome) look.monoFontFamily else null
                             val chatInputInteractionSource = remember { MutableInteractionSource() }
+                            val performUiAudio = LocalUiAudioFeedback.current
+                            val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -2448,6 +2453,11 @@ fun WorldChatBar(
                                         .worldTextInputFocus(host.worldInput)
                                         .onPreviewKeyEvent { keyEvent ->
                                             if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
+                                                if (modalTransitionCloseAudio != null) {
+                                                    modalTransitionCloseAudio()
+                                                } else {
+                                                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                                                }
                                                 focusManager.clearFocus()
                                                 onDismissed()
                                                 true
