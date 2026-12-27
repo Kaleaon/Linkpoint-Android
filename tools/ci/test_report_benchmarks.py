@@ -6388,12 +6388,17 @@ jobs:
                 {"SampleBenchmarkTest": "core/src/benchmarkTest/kotlin/SampleBenchmarkTest.kt"},
             )
 
-        # Committed repo discovers all 3 native C++ benchmark suites.
+        # Committed repo discovers all 4 native C++ benchmark suites.
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         repo_native = report_benchmarks.discover_native_benchmark_suites(repo_root)
         self.assertEqual(
             set(repo_native.keys()),
-            {"NativeJ2kBenchmark", "NativeTexcompBenchmark", "NativeVorbisBenchmark"},
+            {
+                "NativeJ2kBenchmark",
+                "NativeOcclusionBenchmark",
+                "NativeTexcompBenchmark",
+                "NativeVorbisBenchmark",
+            },
         )
 
     def test_validate_benchmark_suite_sources_detects_missing_native_blackhole_and_writer(self) -> None:

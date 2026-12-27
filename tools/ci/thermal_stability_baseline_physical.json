@@ -6,6 +6,23 @@
     "deviceProfile": "panther-api34",
     "gpuMode": "hardware_vulkan_gles"
   },
+  "workloadContract": {
+    "manifest": "tools/ci/canonical_workloads.json",
+    "schemaVersion": 1,
+    "manifestSha256": "8ee7ae15d95e8eb29054640b915662b3ce56907430c174c9d153fccbba838b30",
+    "tierFingerprints": {
+      "teleport-churn": "bd1ed4609fa718591dc3b121e17a5fd7c14e21adf4dbd3ad8320bd35a0ceaf69",
+      "dense-pbr": "61646f096f4ea544a37a5277a40306313303261cb6c2e8bfe4005922410abf1f"
+    },
+    "pendingCalibration": {
+      "targetManifestSha256": "423871d1a026e429d9a3c64d1bdcd36a280fe6caee6b16a09fbe1040a75677d0",
+      "targetTierFingerprints": {
+        "teleport-churn": "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c",
+        "dense-pbr": "e7adb288ab33fd8094fc9a23bc3adfee577d6f0779d628d9d33a3c9596ca66fa"
+      },
+      "reason": "Pending measured physical-device thermal stability baseline recalibration after unifying AndroidLoopbackMultiRegionGrid on CanonicalLoopbackEngine with canonical teleport-churn and dense-pbr geometry, mixed textureDimensions, and periodic terse updates."
+    }
+  },
   "defaults": {
     "softThresholdPct": 15.0,
     "hardThresholdPct": 35.0,

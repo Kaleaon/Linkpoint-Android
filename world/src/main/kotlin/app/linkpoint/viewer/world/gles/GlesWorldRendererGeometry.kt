@@ -48,6 +48,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
     val attName = attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
     val isSelfAtt = attachRoot != null && ownerAv?.localId == selfLocalId
 
+    val retainWireframe = renderDebugFilter.showWireframe
     if (o.isAvatar) {
         val avatarState = avatarTracker.stateFor(o.localId)
         val pose = avatarState?.pose ?: AvatarRig.computePose(o.scale.z)
@@ -99,6 +100,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                                 isEs3 = isEs3,
                                 scratchPool = sharedPool.geometryScratchPool,
                                 supportsUintIndices = supportsUintIndices,
+                                retainWireframeIndices = retainWireframe,
                             )
                         }
                     val split = SplitAvatarBodyOwnership.assembleSplitBody(
@@ -119,6 +121,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                                 isEs3 = isEs3,
                                 scratchPool = sharedPool.geometryScratchPool,
                                 supportsUintIndices = supportsUintIndices,
+                                retainWireframeIndices = retainWireframe,
                             )
                         }
                     }
@@ -228,6 +231,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                                     isEs3 = isEs3,
                                     scratchPool = sharedPool.geometryScratchPool,
                                     supportsUintIndices = supportsUintIndices,
+                                    retainWireframeIndices = retainWireframe,
                                 )
                             }
                         val split = SplitAvatarBodyOwnership.assembleSplitBody(
@@ -258,6 +262,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                                     isEs3 = isEs3,
                                     scratchPool = sharedPool.geometryScratchPool,
                                     supportsUintIndices = supportsUintIndices,
+                                    retainWireframeIndices = retainWireframe,
                                 )
                             }
                             activeJoints = bufs.map { b ->
@@ -320,6 +325,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                     dynamicUsage = true,
                     isEs3 = isEs3,
                     supportsUintIndices = supportsUintIndices,
+                    retainWireframeIndices = retainWireframe,
                 )
             }
         if (bufs.isEmpty()) return null
@@ -561,6 +567,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                                         (comp.activeJointIndices.size - 1).coerceAtLeast(0),
                                         isEs3 = isEs3,
                                         supportsUintIndices = supportsUintIndices,
+                                        retainWireframeIndices = retainWireframe,
                                     )
                                 for (buf in uploaded) {
                                     builtBufs += buf
@@ -575,6 +582,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                                             dynamicUsage = true,
                                             isEs3 = isEs3,
                                             supportsUintIndices = supportsUintIndices,
+                                            retainWireframeIndices = retainWireframe,
                                         )
                                     if (uploaded != null) {
                                         builtBufs += uploaded
@@ -604,6 +612,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                                     dynamicUsage = true,
                                     isEs3 = isEs3,
                                     supportsUintIndices = supportsUintIndices,
+                                    retainWireframeIndices = retainWireframe,
                                 )
                             if (uploaded != null) {
                                 builtBufs += uploaded
@@ -792,6 +801,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                     isEs3 = isEs3,
                     scratchPool = sharedPool.geometryScratchPool,
                     supportsUintIndices = supportsUintIndices,
+                    retainWireframeIndices = retainWireframe,
                 )
             }
         sharedPool.consumeGeometryAfterGpuUpload(flexKey, keepCpuFacesForSkinning = false)
@@ -843,6 +853,7 @@ internal fun GlesWorldRenderer.uploadFromSharedOrBuild(
     supportsUintIndices: Boolean = glContext.supportsUintIndices,
     cpuFacesProvider: () -> List<MeshFace>?,
 ): List<GlesMeshBuffer>? {
+    val retainWireframe = renderDebugFilter.showWireframe
     val entry = sharedPool.getGeometry(sharedKey)
     if (entry != null) {
         val existingPacked = entry.currentGlesPacked()
@@ -859,6 +870,7 @@ internal fun GlesWorldRenderer.uploadFromSharedOrBuild(
                         it,
                         dynamicUsage = false,
                         isEs3 = isEs3,
+                        retainWireframeIndices = retainWireframe,
                     )
                 }
             sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
@@ -870,7 +882,14 @@ internal fun GlesWorldRenderer.uploadFromSharedOrBuild(
                     GlesGeometryBuilder.packStaticFaces(it, isEs3 = isEs3, supportsUintIndices = supportsUintIndices)
                 }
             sharedPool.attachGlesPacked(sharedKey, entry.faces, packed)
-            return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+            return packed.mapNotNull {
+                GlesGeometryBuilder.uploadPacked(
+                    it,
+                    dynamicUsage = false,
+                    isEs3 = isEs3,
+                    retainWireframeIndices = retainWireframe,
+                )
+            }
         }
         val uploaded =
             entry.faces.flatMap {
@@ -880,6 +899,7 @@ internal fun GlesWorldRenderer.uploadFromSharedOrBuild(
                     isEs3 = isEs3,
                     scratchPool = sharedPool.geometryScratchPool,
                     supportsUintIndices = supportsUintIndices,
+                    retainWireframeIndices = retainWireframe,
                 )
             }
         sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
@@ -892,7 +912,14 @@ internal fun GlesWorldRenderer.uploadFromSharedOrBuild(
                 GlesGeometryBuilder.packStaticFaces(it, isEs3 = isEs3, supportsUintIndices = supportsUintIndices)
             }
         sharedPool.putGeometry(sharedKey, faces, glesPacked = packed)
-        return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+        return packed.mapNotNull {
+            GlesGeometryBuilder.uploadPacked(
+                it,
+                dynamicUsage = false,
+                isEs3 = isEs3,
+                retainWireframeIndices = retainWireframe,
+            )
+        }
     }
     return faces.flatMap {
         GlesGeometryBuilder.uploadStaticFaces(
@@ -901,6 +928,7 @@ internal fun GlesWorldRenderer.uploadFromSharedOrBuild(
             isEs3 = isEs3,
             scratchPool = sharedPool.geometryScratchPool,
             supportsUintIndices = supportsUintIndices,
+            retainWireframeIndices = retainWireframe,
         )
     }
 }
@@ -936,6 +964,7 @@ internal fun GlesWorldRenderer.uploadRiggedShared(
     isEs3: Boolean,
     supportsUintIndices: Boolean = glContext.supportsUintIndices,
 ): List<GlesMeshBuffer> {
+    val retainWireframe = renderDebugFilter.showWireframe
     val key = SharedGeometryKey.RiggedMesh(assetId, lod, maxBoneIndex, maxBonesLimit)
     val entry = sharedPool.getGeometry(key)
     val existingPacked = entry?.currentGlesPacked()
@@ -952,6 +981,7 @@ internal fun GlesWorldRenderer.uploadRiggedShared(
                     it,
                     dynamicUsage = false,
                     isEs3 = isEs3,
+                    retainWireframeIndices = retainWireframe,
                 )
             }
         sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
@@ -968,7 +998,14 @@ internal fun GlesWorldRenderer.uploadRiggedShared(
                 )
             }
         sharedPool.attachGlesPacked(key, faces, packed)
-        return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+        return packed.mapNotNull {
+            GlesGeometryBuilder.uploadPacked(
+                it,
+                dynamicUsage = false,
+                isEs3 = isEs3,
+                retainWireframeIndices = retainWireframe,
+            )
+        }
     }
     val uploaded =
         faces.flatMap {
@@ -978,6 +1015,7 @@ internal fun GlesWorldRenderer.uploadRiggedShared(
                 isEs3 = isEs3,
                 scratchPool = sharedPool.geometryScratchPool,
                 supportsUintIndices = supportsUintIndices,
+                retainWireframeIndices = retainWireframe,
             )
         }
     sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)

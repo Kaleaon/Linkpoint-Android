@@ -436,7 +436,7 @@ internal class ViewerSessionGestureHandler(
         if (claimed.isEmpty()) return
         try {
             val loadedById = coroutineScope {
-                val semaphore = Semaphore(ViewerSession.GESTURE_FETCH_CONCURRENCY)
+                val semaphore = Semaphore(GESTURE_FETCH_CONCURRENCY)
                 claimed.map { req ->
                     async {
                         semaphore.withPermit {
@@ -539,7 +539,7 @@ internal class ViewerSessionGestureHandler(
         }
         if (validEntries.isEmpty()) return emptyList()
 
-        for (chunk in validEntries.chunked(ViewerSession.GESTURE_BATCH_SIZE)) {
+        for (chunk in validEntries.chunked(GESTURE_BATCH_SIZE)) {
             session.circuit!!.send(
                 Messages.activateGestures(session.agentId, session.sessionId, chunk.map { it.itemId to it.assetId }),
             )
@@ -673,7 +673,7 @@ internal class ViewerSessionGestureHandler(
                 val _ = deactivateIds.add(deactivateId)
             }
         }
-        for (chunk in deactivateIds.chunked(ViewerSession.GESTURE_BATCH_SIZE)) {
+        for (chunk in deactivateIds.chunked(GESTURE_BATCH_SIZE)) {
             session.circuit!!.send(Messages.deactivateGestures(session.agentId, session.sessionId, chunk))
         }
         val removedSet = buildSet(rawIds.size + deactivateIds.size) {
@@ -719,9 +719,23 @@ internal class ViewerSessionGestureHandler(
         )
     }
 
+    private fun emitRlvaGestureRestrictedNotice() {
+        val reason = "Gestures are restricted by RLVa"
+        val _ = session._notices.tryEmit(
+            ViewerNotice.Error(
+                text = reason,
+                typedReason = SessionNoticeReason.Generic(reason),
+            ),
+        )
+    }
+
     fun playGesture(gesture: ActiveGesture) {
         if (!session.areGesturesEnabled()) {
             emitGesturesDisabledNotice()
+            return
+        }
+        if (!session.rlva.canSendGesture()) {
+            emitRlvaGestureRestrictedNotice()
             return
         }
         session.requireConnected()
@@ -738,6 +752,10 @@ internal class ViewerSessionGestureHandler(
     fun playGestureItem(item: InventoryItem) {
         if (!session.areGesturesEnabled()) {
             emitGesturesDisabledNotice()
+            return
+        }
+        if (!session.rlva.canSendGesture()) {
+            emitRlvaGestureRestrictedNotice()
             return
         }
         session.requireConnected()
@@ -790,11 +808,15 @@ internal class ViewerSessionGestureHandler(
             return
         }
         if (session._state.value != ConnectionState.CONNECTED || session.circuit == null) return
+        if (!session.rlva.canSendGesture()) {
+            emitRlvaGestureRestrictedNotice()
+            return
+        }
         val maxWaitMs = (GestureEngine.MAX_WAIT_SECONDS * 1000f).toLong()
         val startedAnimations = LinkedHashSet<UUID>()
         try {
             for (step in gesture.steps) {
-                if (session._state.value != ConnectionState.CONNECTED) break
+                if (session._state.value != ConnectionState.CONNECTED || !session.rlva.canSendGesture()) break
                 when (step) {
                     is GestureStep.Animation -> {
                         val circuit = session.circuit ?: break
@@ -830,16 +852,43 @@ internal class ViewerSessionGestureHandler(
                     is GestureStep.Chat -> {
                         val circuit = session.circuit ?: break
                         val parsed = LocalChatCommandParser.parse(step.text)
-                        if (parsed != null && session.rlva.canSendChat(parsed.channel)) {
-                            circuit.send(
-                                Messages.chatFromViewer(
-                                    session.agentId,
-                                    session.sessionId,
-                                    parsed.message,
-                                    parsed.chatType,
-                                    parsed.channel,
-                                ),
-                            )
+                        if (parsed != null) {
+                            when (
+                                val decision = app.linkpoint.core.tools.RlvaChatFilter.evaluateOutgoing(
+                                    rlva = session.rlva,
+                                    text = parsed.message,
+                                    chatType = parsed.chatType,
+                                    channel = parsed.channel,
+                                )
+                            ) {
+                                is app.linkpoint.core.tools.RlvaOutgoingChatDecision.Send -> {
+                                    circuit.send(
+                                        Messages.chatFromViewer(
+                                            session.agentId,
+                                            session.sessionId,
+                                            decision.text,
+                                            decision.chatType,
+                                            decision.channel,
+                                        ),
+                                    )
+                                }
+
+                                is app.linkpoint.core.tools.RlvaOutgoingChatDecision.Redirect -> {
+                                    for (targetChannel in decision.channels) {
+                                        circuit.send(
+                                            Messages.chatFromViewer(
+                                                session.agentId,
+                                                session.sessionId,
+                                                decision.text,
+                                                decision.chatType,
+                                                targetChannel,
+                                            ),
+                                        )
+                                    }
+                                }
+
+                                is app.linkpoint.core.tools.RlvaOutgoingChatDecision.Block -> Unit
+                            }
                         }
                     }
 

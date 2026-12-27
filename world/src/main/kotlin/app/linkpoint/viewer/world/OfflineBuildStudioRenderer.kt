@@ -1526,6 +1526,7 @@ class OfflineBuildStudioSession(
 
     fun clearCaches() {
         pickingSupport.clearSculptFaceCache()
+        sharedPool.clear()
         gizmoController.reset()
     }
 
@@ -1533,6 +1534,22 @@ class OfflineBuildStudioSession(
         private const val DEFAULT_LOD_FACTOR = 2f
         const val MAX_STUDIO_PICK_DISTANCE_METERS = 160f
     }
+}
+
+/**
+ * Replaces the active Build Studio async asset resolution [Job] when a new resolution batch is
+ * launched, cancelling any superseded in-flight job while keeping the current job running when
+ * [nextJob] is `null`.
+ */
+internal fun replaceBuildStudioAssetResolutionJob(
+    previousJob: Job?,
+    nextJob: Job?,
+): Job? {
+    if (nextJob == null) return previousJob
+    if (previousJob !== nextJob) {
+        previousJob?.cancel()
+    }
+    return nextJob
 }
 
 /**
@@ -1812,6 +1829,7 @@ class OfflineBuildStudioRenderer(
             deferOptionalMaterials = true,
             targetApi = targetApi,
             deviceTier = deviceTier,
+            loadProfile = MaterialLoadProfile.STUDIO,
         )
         view?.apply {
             this.scene = this@OfflineBuildStudioRenderer.scene
@@ -2681,9 +2699,10 @@ class OfflineBuildStudioRenderer(
                 }
             },
         )
-        if (job != null) {
-            assetResolutionJob = job
-        }
+        assetResolutionJob = replaceBuildStudioAssetResolutionJob(
+            previousJob = assetResolutionJob,
+            nextJob = job,
+        )
     }
 
     private fun resolveOfflinePbr(obj: SimObject, faceIdx: Int): ResolvedPbr? {

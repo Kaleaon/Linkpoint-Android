@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderer.Companion.A11Y_SYNC_INTERVAL_NS
@@ -255,7 +254,10 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             flexDrawnIds.clear()
             texAnimDrawnIds.clear()
             cpuSkinRequiredIds.clear()
-            if (!wireframeForSync) {
+            preparedStaticCandidateCache.clear()
+            if (wireframeForSync) {
+                invalidateGeometryCachesMissingWireframeIndices()
+            } else {
                 evictWireframeIndexBuffers()
             }
         }
@@ -449,7 +451,9 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
 
                         else -> {
                             val uploadStartNs = System.nanoTime()
-                            val gpuFaces = flexPacked.map { Geometry.uploadPacked(engine, it) }
+                            val gpuFaces = flexPacked.map {
+                                Geometry.uploadPacked(engine, it, retainWireframeIndices = wireframeForSync)
+                            }
                             val elapsedNs = (System.nanoTime() - uploadStartNs).coerceAtLeast(0L)
                             remainingGeometryUploadBudgetNs = (remainingGeometryUploadBudgetNs - elapsedNs).coerceAtLeast(0L)
                             flexUploadsThisSync++
@@ -489,7 +493,10 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                         val sharedNeutralFaces = if (cachedNeutralFaces != null && cachedNeutralJoints != null) {
                             cachedNeutralFaces
                         } else {
-                            val builtNeutral = avatarRenderer.buildGpuSkinnedAvatarBodyFaces(neutralCompacted)
+                            val builtNeutral = avatarRenderer.buildGpuSkinnedAvatarBodyFaces(
+                                neutralCompacted,
+                                retainWireframeIndices = wireframeForSync,
+                            )
                             if (builtNeutral.isNotEmpty()) {
                                 riggedMeshCache[neutralCacheKey] = builtNeutral
                                 riggedCompactedActiveJoints[neutralCacheKey] = neutralCompacted.activeJointIndices
@@ -507,7 +514,11 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                     } else {
                         activeJoints = null
                         avatarMorphTargetBuffer = null
-                        avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
+                        avatarRenderer.buildAvatarBodyFaces(
+                            o.localId,
+                            o.scale.z,
+                            retainWireframeIndices = wireframeForSync,
+                        )
                     }
                     val ownsAvatarFaces = !useGpuAvatar
                     val boneCount = if (useGpuAvatar && activeJoints != null) activeJoints.size else 0

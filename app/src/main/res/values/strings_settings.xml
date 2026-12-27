@@ -682,6 +682,19 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Enabled — voice dictation in the 3D chat bar sends immediately when recognition finishes</string>
     <string name="settings_auto_send_dictated_chat_title">Auto-send dictated messages</string>
     <string name="settings_automation_default_rule_name">Auto Rule</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_summary">Apply Contact Set colors to 3D nameplates (blocked residents stay uncolored)</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_title">Contact Set Colors</string>
+    <string name="settings_avatar_nameplates_fade_label">Fade After</string>
+    <string name="settings_avatar_nameplates_group_titles_all">All</string>
+    <string name="settings_avatar_nameplates_group_titles_label">Group Titles</string>
+    <string name="settings_avatar_nameplates_group_titles_off">Off</string>
+    <string name="settings_avatar_nameplates_group_titles_own">Mine Only</string>
+    <string name="settings_avatar_nameplates_highlight_friends_summary">Tint friends\u2019 nameplates with a warm accent color</string>
+    <string name="settings_avatar_nameplates_highlight_friends_title">Highlight Friends</string>
+    <string name="settings_avatar_nameplates_panel_title">Avatar Nameplates</string>
+    <string name="settings_avatar_nameplates_show_own_summary">Display your own name and group title above your avatar</string>
+    <string name="settings_avatar_nameplates_show_own_title">Show My Nameplate</string>
+    <string name="settings_avatar_nameplates_visibility_label">Visibility Mode</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimized</string>
     <string name="settings_background_battery_opt_badge_restricted">Restricted</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Unrestricted</string>
@@ -821,6 +834,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">COLLADA Export Staging</string>
     <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">Gesture Soundboard</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
@@ -924,7 +938,19 @@
     <string name="settings_chat_behavior_subtitle_bubbles">Overhead bubbles</string>
     <string name="settings_chat_behavior_subtitle_default">Typing &amp; bubbles off</string>
     <string name="settings_chat_behavior_subtitle_dictation">Auto-send dictation</string>
+    <string name="settings_chat_behavior_subtitle_font_size">%1$s text</string>
+    <string name="settings_chat_behavior_subtitle_timestamps">Timestamps</string>
+    <string name="settings_chat_behavior_subtitle_timestamps_seconds">Timestamps (seconds)</string>
     <string name="settings_chat_behavior_subtitle_typing">Typing indicators</string>
+    <string name="settings_chat_display_preview_label">Live preview</string>
+    <string name="settings_chat_display_preview_message">Welcome to Linden Village! Meet by the fountain.</string>
+    <string name="settings_chat_display_preview_sender" translatable="false">Aria Vance</string>
+    <string name="settings_chat_display_section_title">Chat Display</string>
+    <string name="settings_chat_font_size_huge">Huge</string>
+    <string name="settings_chat_font_size_label">Chat font size</string>
+    <string name="settings_chat_font_size_large">Large</string>
+    <string name="settings_chat_font_size_medium">Medium</string>
+    <string name="settings_chat_font_size_small">Small</string>
     <string name="settings_chat_play_typing_animation_summary_off">Off — avatar keeps its current pose while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_summary_on">Enabled — play avatar typing animation while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_title">Play typing animation</string>
@@ -2260,7 +2286,7 @@
     <string name="settings_outfits_appearance_texture_uuid_label">Texture UUID</string>
     <string name="settings_outfits_appearance_textures_section">%1$s Textures</string>
     <string name="settings_outfits_appearance_tint_apply">Apply</string>
-    <string name="settings_outfits_appearance_tint_hex_hint">#FFFFFF</string>
+    <string name="settings_outfits_appearance_tint_hex_hint" translatable="false">#FFFFFF</string>
     <string name="settings_outfits_appearance_tint_hex_invalid">Enter a 3- or 6-digit hex color (e.g. #FF8800)</string>
     <string name="settings_outfits_appearance_tint_hex_label">Hex Color</string>
     <string name="settings_outfits_appearance_tint_pick">Pick Color</string>
@@ -2591,8 +2617,8 @@
     <string name="settings_proxy_host_label">Host</string>
     <string name="settings_proxy_http_enable_summary">Optional separate proxy for web and asset requests</string>
     <string name="settings_proxy_http_enable_title">Enable HTTP Proxy</string>
-    <string name="settings_proxy_http_host_placeholder">proxy.example.com</string>
-    <string name="settings_proxy_http_port_placeholder">8080</string>
+    <string name="settings_proxy_http_host_placeholder" translatable="false">proxy.example.com</string>
+    <string name="settings_proxy_http_port_placeholder" translatable="false">8080</string>
     <string name="settings_proxy_http_section">HTTP Proxy</string>
     <string name="settings_proxy_keystore_note">Encrypted with Android Keystore</string>
     <string name="settings_proxy_other_direct">Direct</string>
@@ -2607,8 +2633,8 @@
     <string name="settings_proxy_saved_banner">Proxy configuration saved &amp; applied</string>
     <string name="settings_proxy_socks5_enable_summary">Routes simulator UDP packets through a SOCKS5 relay</string>
     <string name="settings_proxy_socks5_enable_title">Enable SOCKS5 UDP Proxy</string>
-    <string name="settings_proxy_socks5_host_placeholder">proxy.campus.edu</string>
-    <string name="settings_proxy_socks5_port_placeholder">1080</string>
+    <string name="settings_proxy_socks5_host_placeholder" translatable="false">proxy.campus.edu</string>
+    <string name="settings_proxy_socks5_port_placeholder" translatable="false">1080</string>
     <string name="settings_proxy_socks5_section">SOCKS5 UDP Proxy</string>
     <string name="settings_proxy_status_badge_active">Active</string>
     <string name="settings_proxy_status_badge_direct">Direct</string>
@@ -2619,7 +2645,7 @@
     <string name="settings_proxy_subtitle">Routes login, assets, and simulator traffic</string>
     <string name="settings_proxy_test_action">Test Proxy</string>
     <string name="settings_proxy_test_running">Testing proxy connection…</string>
-    <string name="settings_proxy_test_success_latency">%1$s · %2$d ms</string>
+    <string name="settings_proxy_test_success_latency" translatable="false">%1$s · %2$d ms</string>
     <string name="settings_proxy_title">Proxy Settings</string>
     <string name="settings_proxy_username_label">Username</string>
     <string name="settings_reduce_motion">Reduce motion</string>
@@ -2656,6 +2682,7 @@
     <string name="settings_search_keywords_advanced">advanced rlva rlv restrained love restrictions owners commands</string>
     <string name="settings_search_keywords_appearance">appearance theme layout palette color colour crt dark light style</string>
     <string name="settings_search_keywords_audio_voice">audio volume mute voice spatial vivox sound music parcel media moap autoplay</string>
+    <string name="settings_search_keywords_avatar_nameplates">nameplates name tags group titles friends contact sets brief fade own avatar</string>
     <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults storage</string>
     <string name="settings_search_keywords_brand_header">linkpoint overview version channel palette layout app info</string>
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
@@ -2733,6 +2760,10 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Deep jewel tones paired with gold, silver, bronze &amp; platinum</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">High-contrast telemetry, phosphor &amp; neon dark themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_chat_timestamp_seconds_summary">Include seconds in message times for script debugging</string>
+    <string name="settings_show_chat_timestamp_seconds_title">Show seconds in timestamps</string>
+    <string name="settings_show_chat_timestamps_summary">Display message times in nearby, IM, group, and conference chat</string>
+    <string name="settings_show_chat_timestamps_title">Show chat timestamps</string>
     <string name="settings_show_huds_in_mouselook_summary">Keep worn HUD attachments visible and interactive during first-person Mouselook unless blocked by RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Show HUDs in mouselook</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>

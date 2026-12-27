@@ -573,6 +573,7 @@ internal fun RadarScope(
     onSelectAvatar: (UUID) -> Unit,
     modifier: Modifier = Modifier,
     tapToTeleportMode: Boolean = false,
+    compact: Boolean = false,
 ) {
     val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
     val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
@@ -686,6 +687,7 @@ internal fun RadarScope(
         onSelectAvatar = onSelectAvatar,
         onSelectObject = {},
         modifier = modifier,
+        compact = compact,
     )
 }
 

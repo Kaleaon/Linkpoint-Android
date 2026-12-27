@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
@@ -289,16 +290,22 @@ fun LinkpointApp(
                             posture = windowPosture,
                             desktopFloatersEnabled = loginDesktopFloatersEnabled,
                         )
+                        val currentLoginHostState = rememberUpdatedState(host)
+                        val loginBody = remember(host) {
+                            movableContentOf {
+                                LoginScreen(currentLoginHostState.value)
+                            }
+                        }
                         NonShellSoftKeyBarHost(isInPip = isInPip) {
                             LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
                                 if (loginSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
                                     DesktopOverlayModalContainer(
                                         paneTitle = stringResource(R.string.desktop_overlay_login_pane_title),
                                     ) {
-                                        LoginScreen(host)
+                                        loginBody()
                                     }
                                 } else {
-                                    LoginScreen(host)
+                                    loginBody()
                                 }
                             }
                         }
@@ -1612,13 +1619,15 @@ internal fun Main(
                     SideEffect { desktopTaskbarActive = shellHasDesktopTaskbar }
                     val miniMapStateNow by host.miniMapState.collectAsStateWithLifecycle()
                     val buildUndoRedoNow by host.buildUndoRedoAvailability.collectAsStateWithLifecycle()
-                    var desktopClockText by remember {
-                        mutableStateOf(formatDesktopClockTime())
+                    val desktopClockLocale = LocalConfiguration.current.locales.get(0)
+                        ?: LocaleFormatters.defaultLocale()
+                    var desktopClockText by remember(desktopClockLocale) {
+                        mutableStateOf(formatDesktopClockTime(locale = desktopClockLocale))
                     }
-                    LaunchedEffect(desktopModeEnabled) {
+                    LaunchedEffect(desktopModeEnabled, desktopClockLocale) {
                         if (!desktopModeEnabled) return@LaunchedEffect
                         while (true) {
-                            desktopClockText = formatDesktopClockTime()
+                            desktopClockText = formatDesktopClockTime(locale = desktopClockLocale)
                             delay(30_000L)
                         }
                     }
@@ -2291,31 +2300,34 @@ internal fun ShellBodyWithOverlayInsets(
                 content()
             }
             if (showParcelAudioBar) {
-                val uncoveredAudioBarSides = buildUncoveredTopHorizontalSides(
-                    startCovered = worldOverlayStart > 0.dp,
-                    topCovered = worldOverlayTop > 0.dp,
-                    endCovered = worldOverlayEnd > 0.dp,
-                )
+                val layout = LocalLinkpointLayout.current
+                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
+                val audioBarHorizontalMargin = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
+                    LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
+                } else {
+                    0.dp
+                }
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
+                    modifier = bookLeadingPaneOverlayHost(
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        bookAlignment = Alignment.TopStart,
+                        defaultAlignment = Alignment.TopStart,
+                        startOffsetDp = worldOverlayStart,
+                        verticalSafeAreaSide = if (worldOverlayTop <= 0.dp) WindowInsetsSides.Top else null,
+                        applySafeAreaPadding = true,
+                        endEdgeCovered = worldOverlayEnd > 0.dp,
+                        onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
+                    )
                         .fillMaxWidth()
-                        .onSizeChanged { parcelAudioOverlayBottomPx = it.height }
-                        .then(
-                            if (uncoveredAudioBarSides != null) {
-                                Modifier.safeAreaChromePadding(uncoveredAudioBarSides)
-                            } else {
-                                Modifier
-                            },
-                        )
                         .padding(
-                            start = worldOverlayStart,
                             top = worldOverlayTop,
-                            end = worldOverlayEnd,
-                        ),
+                            end = if (bookLeadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
+                        )
+                        .padding(horizontal = audioBarHorizontalMargin),
                 ) {
                     ParcelAudioBar(
                         host = host,
+                        floatingOverlay = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -2325,6 +2337,11 @@ internal fun ShellBodyWithOverlayInsets(
     }
     val nonWorldTopPadding = overlayInsets.calculateTopPadding()
     val nonWorldStartPadding = overlayInsets.calculateStartPadding(layoutDirection)
+    val nonWorldEndPadding = overlayInsets.calculateEndPadding(layoutDirection)
+    val nonWorldBottomPadding = overlayInsets.calculateBottomPadding()
+    val remainingNonWorldOverlayInsets = remember(nonWorldEndPadding, nonWorldBottomPadding) {
+        PaddingValues(end = nonWorldEndPadding, bottom = nonWorldBottomPadding)
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -2337,24 +2354,11 @@ internal fun ShellBodyWithOverlayInsets(
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            content()
+            CompositionLocalProvider(LocalShellOverlayInsets provides remainingNonWorldOverlayInsets) {
+                content()
+            }
         }
     }
-}
-
-private fun buildUncoveredTopHorizontalSides(
-    startCovered: Boolean,
-    topCovered: Boolean,
-    endCovered: Boolean,
-): WindowInsetsSides? {
-    var sides: WindowInsetsSides? = null
-    fun add(side: WindowInsetsSides) {
-        sides = sides?.plus(side) ?: side
-    }
-    if (!startCovered) add(WindowInsetsSides.Start)
-    if (!topCovered) add(WindowInsetsSides.Top)
-    if (!endCovered) add(WindowInsetsSides.End)
-    return sides
 }
 
 @Composable
@@ -3063,92 +3067,50 @@ internal fun LinkpointNavChromeShell(
         return
     }
     when (effectiveNavChrome) {
-        NavChrome.LCARS_SPLIT_FRAME -> {
-            LcarsSplitFrameShell(
-                state = effectiveState,
-                host = effectiveState.host,
-                content = content,
-            )
-        }
+        NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
+            state = effectiveState,
+            host = effectiveState.host,
+            content = content,
+        )
 
-        NavChrome.TOP_PIVOT -> {
-            MetroPivotShell(state = effectiveState, content = content)
-        }
+        NavChrome.TOP_PIVOT -> MetroPivotShell(state = effectiveState, content = content)
 
-        NavChrome.LEFT_RAIL -> {
-            RuleAndRailShell(state = effectiveState, content = content)
-        }
+        NavChrome.LEFT_RAIL -> RuleAndRailShell(state = effectiveState, content = content)
 
-        NavChrome.BOTTOM_TERMINAL -> {
-            TerminalWireframeShell(state = effectiveState, content = content)
-        }
+        NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(state = effectiveState, content = content)
 
-        NavChrome.BOTTOM_EDITORIAL -> {
-            PressEditorialShell(state = effectiveState, content = content)
-        }
+        NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(state = effectiveState, content = content)
 
-        NavChrome.BOTTOM_DOCK -> {
-            PolishedGlassShell(state = effectiveState, content = content)
-        }
+        NavChrome.BOTTOM_DOCK -> PolishedGlassShell(state = effectiveState, content = content)
 
-        NavChrome.ORBITAL_HUD -> {
-            OrbitalHudShell(state = effectiveState, content = content)
-        }
+        NavChrome.ORBITAL_HUD -> OrbitalHudShell(state = effectiveState, content = content)
 
-        NavChrome.COMPACT_DOCK -> {
-            CompactDockShell(state = effectiveState, content = content)
-        }
+        NavChrome.COMPACT_DOCK -> CompactDockShell(state = effectiveState, content = content)
 
-        NavChrome.PIP_BOY -> {
-            PipBoyConsoleShell(state = effectiveState, content = content)
-        }
+        NavChrome.PIP_BOY -> PipBoyConsoleShell(state = effectiveState, content = content)
 
-        NavChrome.STARGATE_COMMAND -> {
-            StargateCommandShell(state = effectiveState, content = content)
-        }
+        NavChrome.STARGATE_COMMAND -> StargateCommandShell(state = effectiveState, content = content)
 
-        NavChrome.LIQUID_GLASS -> {
-            LiquidGlassShell(state = effectiveState, content = content)
-        }
+        NavChrome.LIQUID_GLASS -> LiquidGlassShell(state = effectiveState, content = content)
 
-        NavChrome.M3_EXPRESSIVE -> {
-            M3ExpressiveShell(state = effectiveState, content = content)
-        }
+        NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(state = effectiveState, content = content)
 
-        NavChrome.WINAMP_CLASSIC -> {
-            WinampClassicShell(state = effectiveState, content = content)
-        }
+        NavChrome.WINAMP_CLASSIC -> WinampClassicShell(state = effectiveState, content = content)
 
-        NavChrome.WIN95_CLASSIC -> {
-            Win95ClassicShell(state = effectiveState, content = content)
-        }
+        NavChrome.WIN95_CLASSIC -> Win95ClassicShell(state = effectiveState, content = content)
 
-        NavChrome.FRUTIGER_AERO -> {
-            FrutigerAeroShell(state = effectiveState, content = content)
-        }
+        NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(state = effectiveState, content = content)
 
-        NavChrome.PSP_XMB -> {
-            PspXmbShell(state = effectiveState, content = content)
-        }
+        NavChrome.PSP_XMB -> PspXmbShell(state = effectiveState, content = content)
 
-        NavChrome.MAC_AQUA -> {
-            MacAquaShell(state = effectiveState, content = content)
-        }
+        NavChrome.MAC_AQUA -> MacAquaShell(state = effectiveState, content = content)
 
-        NavChrome.SWISS_GRID -> {
-            SwissGridShell(state = effectiveState, content = content)
-        }
+        NavChrome.SWISS_GRID -> SwissGridShell(state = effectiveState, content = content)
 
-        NavChrome.BRUTALIST -> {
-            BrutalistShell(state = effectiveState, content = content)
-        }
+        NavChrome.BRUTALIST -> BrutalistShell(state = effectiveState, content = content)
 
-        NavChrome.SKEUOMORPH -> {
-            SkeuomorphShell(state = effectiveState, content = content)
-        }
+        NavChrome.SKEUOMORPH -> SkeuomorphShell(state = effectiveState, content = content)
 
-        NavChrome.CYBERPUNK -> {
-            CyberpunkShell(state = effectiveState, content = content)
-        }
+        NavChrome.CYBERPUNK -> CyberpunkShell(state = effectiveState, content = content)
     }
 }

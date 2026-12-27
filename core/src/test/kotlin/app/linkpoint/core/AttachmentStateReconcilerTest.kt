@@ -3213,7 +3213,7 @@ class AttachmentStateReconcilerTest {
                         }
 
                         // Simulate a second teleport starting just as sim2's transition finalizes, blocking COF mutation.
-                        session.teleportProtocolStage = ViewerSession.TeleportProtocolStage.AWAITING_TELEPORT_START
+                        session.teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
                         sim2.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 2, attachments = listOf(keptItemId to 6)))
                         val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "sim2 transition finalized") { !it }
                         val _ = session.wornAttachmentIds.awaitState(what = "detached item pruned on sim2") {
@@ -3231,7 +3231,7 @@ class AttachmentStateReconcilerTest {
                             seedCapability = "https://sim.test/seed",
                             startCapabilities = true,
                         )
-                        session.teleportProtocolStage = ViewerSession.TeleportProtocolStage.IDLE
+                        session.teleportProtocolStage = TeleportProtocolStage.IDLE
                         val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap on sim3") { it["InventoryAPIv3"] != null }
                         assertTrue("Deferred COF removal must survive second beginRegionTransition", session.attachmentStateReconciler.hasPendingDeferredCofRemovals())
 

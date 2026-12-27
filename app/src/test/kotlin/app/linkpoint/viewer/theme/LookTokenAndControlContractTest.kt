@@ -984,6 +984,9 @@ class LookTokenAndControlContractTest {
         val callPattern = Regex("""(?<![A-Za-z0-9_.])(${forbiddenWidgets.joinToString("|")})\s*\(""")
         val allowedComponentWrapperFiles = setOf(
             "components${File.separator}ThemedControls.kt",
+            "components${File.separator}ThemedTextFields.kt",
+            "components${File.separator}ThemedSelectionControls.kt",
+            "components${File.separator}ThemedDialogsAndMenus.kt",
             "components${File.separator}SkinNativeControls.kt",
         )
 
@@ -1057,7 +1060,7 @@ class LookTokenAndControlContractTest {
         )
 
         val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
-        val allowedWrapperFile = "components${File.separator}ThemedControls.kt"
+        val allowedWrapperFile = "components${File.separator}ThemedSurfacesAndCards.kt"
         var allowedWrapperHitCount = 0
         val violations = mutableListOf<String>()
         uiDir.walkTopDown()
@@ -1808,7 +1811,7 @@ class LookTokenAndControlContractTest {
         }
 
         val themedControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt")
-        val buttonBody = themedControls.substringAfter("fun ThemedButton(").substringBefore("fun ThemedTextField(")
+        val buttonBody = themedControls.substringAfter("fun ThemedButton(").substringBefore("fun ThemedIconButton(")
         assertTrue("ThemedButton must apply bevel3DFrame", buttonBody.contains("bevel3DFrame("))
         assertTrue("ThemedButton must check WIN95_CLASSIC", buttonBody.contains("NavChrome.WIN95_CLASSIC"))
         assertTrue("ThemedButton must check WINAMP_CLASSIC", buttonBody.contains("NavChrome.WINAMP_CLASSIC"))
@@ -8136,31 +8139,67 @@ class LookTokenAndControlContractTest {
                 shapes.statusDotShape,
             )
 
-            if (pack.cornerProfile == CornerProfile.SHARP) {
-                assertEquals(
-                    "${pack.key} sharp pack statusDotShape must be RectangleShape",
-                    RectangleShape,
-                    shapes.statusDotShape,
-                )
-                assertNotEquals(
-                    "${pack.key} sharp pack avatarShape must not hardcode CircleShape",
-                    CircleShape,
-                    shapes.avatarShape,
-                )
-            } else {
-                assertEquals(
-                    "${pack.key} non-sharp pack statusDotShape must be CircleShape",
-                    CircleShape,
-                    shapes.statusDotShape,
-                )
-            }
+            when {
+                pack.look.card == CardStyle.CHAMFER -> {
+                    assertEquals(
+                        "${pack.key} chamfered pack statusDotShape must match badgeShape",
+                        resolved.badgeShape,
+                        shapes.statusDotShape,
+                    )
+                    assertTrue(
+                        "${pack.key} chamfered pack statusDotShape must be CutCornerShape",
+                        shapes.statusDotShape is CutCornerShape,
+                    )
+                    assertTrue(
+                        "${pack.key} chamfered pack avatarShape must be CutCornerShape",
+                        shapes.avatarShape is CutCornerShape,
+                    )
+                }
 
-            if (pack.look.card == CardStyle.CHAMFER) {
-                assertTrue(
-                    "${pack.key} chamfered pack avatarShape must be CutCornerShape",
-                    shapes.avatarShape is CutCornerShape,
-                )
+                pack.cornerProfile == CornerProfile.SHARP -> {
+                    assertEquals(
+                        "${pack.key} sharp pack statusDotShape must be RectangleShape",
+                        RectangleShape,
+                        shapes.statusDotShape,
+                    )
+                    assertNotEquals(
+                        "${pack.key} sharp pack avatarShape must not hardcode CircleShape",
+                        CircleShape,
+                        shapes.avatarShape,
+                    )
+                }
+
+                else -> {
+                    assertEquals(
+                        "${pack.key} non-sharp pack statusDotShape must be CircleShape",
+                        CircleShape,
+                        shapes.statusDotShape,
+                    )
+                }
             }
+        }
+
+        for (chamferPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
+            val chamferScheme = buildLinkpointColorScheme(samplePalette, chamferPack)
+            val chamferLook = LookResolver.resolve(
+                chamferPack,
+                chamferScheme,
+                buildLinkpointExtraColors(samplePalette, chamferPack, chamferScheme),
+            )
+            val chamferShapes = resolveImComposeResidentShapeTokens(chamferLook)
+            assertTrue(
+                "${chamferPack.key} avatarShape must be CutCornerShape",
+                chamferShapes.avatarShape is CutCornerShape,
+            )
+            assertEquals(
+                "${chamferPack.key} statusDotShape must match badgeShape",
+                chamferLook.badgeShape,
+                chamferShapes.statusDotShape,
+            )
+            assertTrue(
+                "${chamferPack.key} statusDotShape must be CutCornerShape",
+                chamferShapes.statusDotShape is CutCornerShape,
+            )
         }
 
         val ruleRailScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.RULE_RAIL)

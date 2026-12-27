@@ -117,7 +117,7 @@ private fun WorldRendererSceneSyncDelegate.retainReadyFlexGeometry(key: SharedGe
     }
 }
 
-private fun WorldRendererSceneSyncDelegate.snapshotHeightmapForFoliage(): HeightmapSnapshot? {
+internal fun WorldRendererSceneSyncDelegate.snapshotHeightmapForFoliage(): HeightmapSnapshot? {
     with(host) {
         val hm = session.heightmap
         val ver = hm.version
@@ -146,6 +146,7 @@ private fun WorldRendererSceneSyncDelegate.installReadyGeometry(ready: ReadyPack
             val _ = sharedPool.putGeometry(key, ready.cpuFaces, filamentPacked = ready.packedFaces)
         }
         val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
+        val retainWireframe = renderDebugFilter.showWireframe
         when (key) {
             is SharedGeometryKey.Prim -> {
                 if (ready.cpuFaces != null) {
@@ -153,26 +154,46 @@ private fun WorldRendererSceneSyncDelegate.installReadyGeometry(ready: ReadyPack
                 }
                 val cacheKey = PrimCacheKey(key.params, key.mirrorMask, key.detail, key.planarKey)
                 if (primCache[cacheKey] == null) {
-                    primCache[cacheKey] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
+                    primCache[cacheKey] = Geometry.uploadPacked(
+                        engine,
+                        ready.packedFaces,
+                        stagingPool,
+                        retainWireframeIndices = retainWireframe,
+                    )
                 }
             }
 
             is SharedGeometryKey.Foliage -> {
                 if (foliageCache[key] == null) {
-                    foliageCache[key] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
+                    foliageCache[key] = Geometry.uploadPacked(
+                        engine,
+                        ready.packedFaces,
+                        stagingPool,
+                        retainWireframeIndices = retainWireframe,
+                    )
                 }
             }
 
             is SharedGeometryKey.Sculpt -> {
                 if (sculptCache[key] == null) {
-                    sculptCache[key] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
+                    sculptCache[key] = Geometry.uploadPacked(
+                        engine,
+                        ready.packedFaces,
+                        stagingPool,
+                        retainWireframeIndices = retainWireframe,
+                    )
                 }
             }
 
             is SharedGeometryKey.Mesh -> {
                 val cacheKey = MeshCacheKey(key.assetId, key.lod, key.mirrorMask, key.planarKey)
                 if (meshCache[cacheKey] == null) {
-                    meshCache[cacheKey] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
+                    meshCache[cacheKey] = Geometry.uploadPacked(
+                        engine,
+                        ready.packedFaces,
+                        stagingPool,
+                        retainWireframeIndices = retainWireframe,
+                    )
                 }
             }
 
@@ -195,7 +216,12 @@ private fun WorldRendererSceneSyncDelegate.uploadFromSharedOrEnqueue(
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
                 val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
-                val uploaded = Geometry.uploadPacked(engine, existingPacked, stagingPool)
+                val uploaded = Geometry.uploadPacked(
+                    engine,
+                    existingPacked,
+                    stagingPool,
+                    retainWireframeIndices = renderDebugFilter.showWireframe,
+                )
                 val _ = sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
                 return uploaded
             }
@@ -262,7 +288,13 @@ internal fun WorldRendererSceneSyncDelegate.facesForInternalImpl(
     enqueueOnMiss: Boolean,
 ): List<GpuFace>? {
     with(host) {
-        if (o.isAvatar) return avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
+        if (o.isAvatar) {
+            return avatarRenderer.buildAvatarBodyFaces(
+                o.localId,
+                o.scale.z,
+                retainWireframeIndices = renderDebugFilter.showWireframe,
+            )
+        }
         val distSq = distance * distance
         if (PCode.isFoliage(o.pcode)) {
             val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)

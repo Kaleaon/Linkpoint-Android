@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +46,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -57,9 +62,12 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,6 +80,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 /**
  * Dynamic foldable posture transition tests verifying that [FoldableTwoPaneScaffold],
@@ -2840,5 +2850,333 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         for (token in primaryTokens) {
             assertSame(initialToken, token)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun tabletopPersistentRadarMapPane_stacksHeaderAt600dpAndUsesCompactRadarInHorizontalBothMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("tabletop_compact_primary"))
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        val titleBounds = composeRule.onNodeWithTag("persistent_pane_header_title").getUnclippedBoundsInRoot()
+        val modeChipBounds = composeRule.onNodeWithTag("persistent_pane_mode_chip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 600dp tabletop header to stack mode chips below title (titleBottom=${titleBounds.bottom}, chipTop=${modeChipBounds.top})",
+            modeChipBounds.top >= titleBounds.bottom - 2.dp,
+        )
+
+        val scopeBounds = composeRule.onNodeWithTag("radar_scope_frame").getUnclippedBoundsInRoot()
+        val readoutBounds = composeRule.onNodeWithTag("radar_nearest_readout").getUnclippedBoundsInRoot()
+        val leftInset = readoutBounds.left - scopeBounds.left
+        assertTrue(
+            "Expected compact RadarScope in horizontal BOTH mode to use compact readout inset (leftInset=$leftInset)",
+            leftInset <= 8.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun persistentRadarMapPane_gatesWideHeaderOnWidthAndFontScaleAndForwardsCompactRadarScope() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var fontScale by mutableFloatStateOf(1.0f)
+        var compactRadar by mutableStateOf(false)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .width(640.dp)
+                                .height(320.dp),
+                        ) {
+                            PersistentRadarMapPane(
+                                host = app.host,
+                                paneMode = PersistentSidePaneMode.BOTH,
+                                onCyclePaneMode = {},
+                                onSelectPaneMode = {},
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(280.dp)
+                                .height(220.dp)
+                                .testTag("direct_radar_scope_host"),
+                        ) {
+                            RadarScope(
+                                host = app.host,
+                                selectedAvatarId = null,
+                                onSelectAvatar = {},
+                                modifier = Modifier.fillMaxSize(),
+                                compact = compactRadar,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        // Above 600dp at 1.0x font scale: wide single-row header places mode chips beside the title.
+        val wideTitleBounds = composeRule.onNodeWithTag("persistent_pane_header_title").getUnclippedBoundsInRoot()
+        val wideChipBounds = composeRule.onNodeWithTag("persistent_pane_mode_chip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected >600dp header at 1.0x font scale to place mode chips beside title (titleRight=${wideTitleBounds.right}, chipLeft=${wideChipBounds.left})",
+            wideChipBounds.left >= wideTitleBounds.right - 2.dp,
+        )
+
+        // Compare non-compact vs compact inset on the direct ViewerHost RadarScope overload.
+        val directScopeBounds = composeRule.onAllNodesWithTag("radar_scope_frame")[1].getUnclippedBoundsInRoot()
+        val nonCompactReadoutBounds = composeRule.onAllNodesWithTag("radar_nearest_readout")[1].getUnclippedBoundsInRoot()
+        val nonCompactInset = nonCompactReadoutBounds.left - directScopeBounds.left
+
+        composeRule.runOnIdle {
+            fontScale = COMPACT_FONT_SCALE_BREAKPOINT
+            compactRadar = true
+        }
+        pumpFrames()
+
+        val scaledTitleBounds = composeRule.onNodeWithTag("persistent_pane_header_title").getUnclippedBoundsInRoot()
+        val scaledChipBounds = composeRule.onNodeWithTag("persistent_pane_mode_chip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected >600dp header at 1.5x font scale to stack mode chips below title (titleBottom=${scaledTitleBounds.bottom}, chipTop=${scaledChipBounds.top})",
+            scaledChipBounds.top >= scaledTitleBounds.bottom - 2.dp,
+        )
+
+        val compactReadoutBounds = composeRule.onAllNodesWithTag("radar_nearest_readout")[1].getUnclippedBoundsInRoot()
+        val compactInset = compactReadoutBounds.left - directScopeBounds.left
+        assertTrue(
+            "Expected RadarScope(compact = true) to reduce overlay inset compared to compact = false (nonCompact=$nonCompactInset, compact=$compactInset)",
+            compactInset < nonCompactInset,
+        )
+    }
+
+    private fun renderNodeToBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(
+            rootView.width.coerceAtLeast(1),
+            rootView.height.coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
+        fullBitmap.recycle()
+        return cropped
+    }
+
+    private fun assertHingeBackdropVisibility(
+        layout: LayoutPack,
+        splitMode: SplitCockpitMode,
+        posture: WindowPostureState,
+        expectBackdropVisible: Boolean,
+        glassEffectsEnabled: Boolean = true,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var capturedView: View? = null
+        var showWaveBackdrop by mutableStateOf(false)
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = layout,
+                    glassEffectsEnabled = glassEffectsEnabled,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        if (showWaveBackdrop) {
+                            XmbSilkWaveBackdrop(animate = false)
+                        }
+                        NonWorldSplitHost(
+                            host = app.host,
+                            destination = NavDestination.FRIENDS,
+                            splitMode = splitMode,
+                            posture = posture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 411f,
+                            containerHeightPx = 891f,
+                            paneMode = PersistentSidePaneMode.BOTH,
+                            onCyclePaneMode = {},
+                            onSelectPaneMode = {},
+                            sidePaneVisible = true,
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+
+        val rootView = requireNotNull(capturedView)
+        val withoutWaves = renderNodeToBitmap(rootView, "posture_hinge_spacer")
+        try {
+            composeRule.runOnUiThread {
+                showWaveBackdrop = true
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
+
+            val withWaves = renderNodeToBitmap(rootView, "posture_hinge_spacer")
+            try {
+                if (expectBackdropVisible) {
+                    assertFalse(
+                        "posture_hinge_spacer in $splitMode under ${layout.key} must transmit XmbSilkWaveBackdrop pixels",
+                        withoutWaves.sameAs(withWaves),
+                    )
+                } else {
+                    assertTrue(
+                        "posture_hinge_spacer in $splitMode under ${layout.key} must remain opaque",
+                        withoutWaves.sameAs(withWaves),
+                    )
+                }
+            } finally {
+                withWaves.recycle()
+            }
+        } finally {
+            withoutWaves.recycle()
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_tabletopHingeTransmitsXmbSilkWaveBackdropUnderPspXmb() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.PSP_XMB,
+            splitMode = SplitCockpitMode.TABLETOP,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = true,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_tabletopHingeFallsBackToOpaqueWhenGlassDisabledUnderPspXmb() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.PSP_XMB,
+            splitMode = SplitCockpitMode.TABLETOP,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = false,
+            glassEffectsEnabled = false,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_tabletopHingeRemainsOpaqueUnderDefaultPack() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.DEFAULT,
+            splitMode = SplitCockpitMode.TABLETOP,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = false,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_bookHingeTransmitsXmbSilkWaveBackdropUnderPspXmb() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.PSP_XMB,
+            splitMode = SplitCockpitMode.BOOK,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 195, top = 0, right = 216, bottom = 891),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = true,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_bookHingeFallsBackToOpaqueWhenGlassDisabledUnderPspXmb() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.PSP_XMB,
+            splitMode = SplitCockpitMode.BOOK,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 195, top = 0, right = 216, bottom = 891),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = false,
+            glassEffectsEnabled = false,
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_bookHingeRemainsOpaqueUnderDefaultPack() {
+        assertHingeBackdropVisibility(
+            layout = LayoutPacks.DEFAULT,
+            splitMode = SplitCockpitMode.BOOK,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 195, top = 0, right = 216, bottom = 891),
+                isSeparating = true,
+            ),
+            expectBackdropVisible = false,
+        )
     }
 }

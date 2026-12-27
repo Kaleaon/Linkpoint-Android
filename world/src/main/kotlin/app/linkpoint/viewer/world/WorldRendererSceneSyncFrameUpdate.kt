@@ -19,21 +19,21 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
-import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? {
-    if (!SoftwareOcclusionPolicy.isEnabled(host.deviceTier, filter)) return null
-    if (!occlusionViewProjValid) return null
-    return OcclusionCullingConfig(
-        enabled = true,
-        viewProj = occlusionViewProj,
-        pbrAlphaModeForFace = occlusionPbrAlphaResolver,
-    )
-}
+internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? = WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+    deviceTier = host.deviceTier,
+    filter = filter,
+    viewProjValid = occlusionViewProjValid,
+    viewProj = occlusionViewProj,
+    pbrAlphaModeForFace = occlusionPbrAlphaResolver,
+    textureHasAlpha = occlusionTextureHasAlphaResolver,
+    meshOccluderProxyBox = occlusionMeshProxyBoxResolver,
+    heightmapSnapshot = if (filter.showTerrain) snapshotHeightmapForFoliage() else null,
+)
 
 internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
     with(host) {

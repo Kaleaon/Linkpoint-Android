@@ -37,16 +37,16 @@ internal class ViewerHostDanceDeckController(
     private val sessionProvider: () -> ViewerSession,
     private val hapticsController: ViewerHostHapticsController,
     private val selfDisplayNameProvider: () -> String,
-) {
+) : DanceDeckFacade {
     private val stateLock = Any()
     private val deck = DanceDeckController()
     private val syncCoordinator = SyncedGroupDanceCoordinator()
 
     private val _danceDeckState = MutableStateFlow(deck.currentState())
-    val danceDeckState: StateFlow<DanceDeckState> = _danceDeckState.asStateFlow()
+    override val danceDeckState: StateFlow<DanceDeckState> = _danceDeckState.asStateFlow()
 
     private val _syncedGroupDanceState = MutableStateFlow(syncCoordinator.currentState())
-    val syncedGroupDanceState: StateFlow<SyncedGroupDanceState> = _syncedGroupDanceState.asStateFlow()
+    override val syncedGroupDanceState: StateFlow<SyncedGroupDanceState> = _syncedGroupDanceState.asStateFlow()
 
     @Volatile
     private var danceDeckBeatDemandActive: Boolean = false
@@ -116,7 +116,7 @@ internal class ViewerHostDanceDeckController(
     }
 
     /** Marks whether the Dance Deck tab is currently visible so live BPM detection activates while open. */
-    fun setDanceDeckVisible(visible: Boolean) {
+    override fun setDanceDeckVisible(visible: Boolean) {
         danceDeckVisible = visible
     }
 
@@ -125,7 +125,7 @@ internal class ViewerHostDanceDeckController(
         parcelBeatHub.onPlaybackInactive()
     }
 
-    fun addDance(item: InventoryItem) {
+    override fun addDance(item: InventoryItem) {
         val assetId = item.assetId ?: item.id
         val entry = DanceQueueItem(
             itemId = item.id,
@@ -136,27 +136,27 @@ internal class ViewerHostDanceDeckController(
         applyDeckTransition(transition)
     }
 
-    fun removeDance(assetId: UUID) {
+    override fun removeDance(assetId: UUID) {
         val transition = synchronized(stateLock) { deck.removeDance(assetId) }
         applyDeckTransition(transition)
     }
 
-    fun moveDance(fromIndex: Int, toIndex: Int) {
+    override fun moveDance(fromIndex: Int, toIndex: Int) {
         val transition = synchronized(stateLock) { deck.moveDance(fromIndex, toIndex) }
         applyDeckTransition(transition)
     }
 
-    fun setBarInterval(interval: DanceBarInterval) {
+    override fun setBarInterval(interval: DanceBarInterval) {
         val transition = synchronized(stateLock) { deck.setBarInterval(interval) }
         applyDeckTransition(transition)
     }
 
-    fun playDanceNow(assetId: UUID) {
+    override fun playDanceNow(assetId: UUID) {
         val transition = synchronized(stateLock) { deck.selectDanceNow(assetId) }
         applyDeckTransition(transition, broadcastIfHost = true)
     }
 
-    fun togglePlayback() {
+    override fun togglePlayback() {
         val transition = synchronized(stateLock) {
             val cur = deck.currentState()
             when {
@@ -175,17 +175,17 @@ internal class ViewerHostDanceDeckController(
         applyDeckTransition(transition, broadcastIfHost = playing)
     }
 
-    fun recordTapTempo() {
+    override fun recordTapTempo() {
         val snap = parcelBeatHub.recordTapTempo()
         refreshManualTicker(snap)
     }
 
-    fun clearManualTempo() {
+    override fun clearManualTempo() {
         val snap = parcelBeatHub.clearManualTempo()
         refreshManualTicker(snap)
     }
 
-    fun startSyncedGroupDance() {
+    override fun startSyncedGroupDance() {
         val session = sessionProvider()
         val selfId = session.selfId ?: Messages.NULL_UUID
         val parcelId = currentParcelScopeKey(session)
@@ -203,7 +203,7 @@ internal class ViewerHostDanceDeckController(
         applySyncEffect(effect)
     }
 
-    fun inviteNearbyToSyncedDance(peerId: UUID, peerName: String) {
+    override fun inviteNearbyToSyncedDance(peerId: UUID, peerName: String) {
         val session = sessionProvider()
         val selfId = session.selfId ?: Messages.NULL_UUID
         val effect = synchronized(stateLock) {
@@ -220,7 +220,7 @@ internal class ViewerHostDanceDeckController(
         applySyncEffect(effect)
     }
 
-    fun acceptSyncedDanceInvite() {
+    override fun acceptSyncedDanceInvite() {
         val session = sessionProvider()
         val selfId = session.selfId ?: Messages.NULL_UUID
         val effect = synchronized(stateLock) {
@@ -232,14 +232,14 @@ internal class ViewerHostDanceDeckController(
         applySyncEffect(effect)
     }
 
-    fun declineSyncedDanceInvite() {
+    override fun declineSyncedDanceInvite() {
         val effect = synchronized(stateLock) {
             syncCoordinator.declinePendingInvite()
         }
         applySyncEffect(effect)
     }
 
-    fun leaveSyncedGroupDance() {
+    override fun leaveSyncedGroupDance() {
         val session = sessionProvider()
         val selfId = session.selfId ?: Messages.NULL_UUID
         val effect = synchronized(stateLock) {

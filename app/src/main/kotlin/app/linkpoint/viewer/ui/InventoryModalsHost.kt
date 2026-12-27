@@ -341,7 +341,7 @@ private fun InventoryOrganizeDialogsHost(
                                 uiScope.launch {
                                     try {
                                         val _ = host.session.applySettingsAssetToGrid(assetId, parcelLocalId = targetParcelId)
-                                        host.setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
+                                        host.auroraWeather.setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
                                         outfitNotice = ctx.getString(
                                             R.string.social_info_notice_applied_settings_parcel,
                                             settingsItem.name,

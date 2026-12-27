@@ -9846,6 +9846,94 @@ class DraftPullRequestAuditTests(unittest.TestCase):
         self.assertIn("No open non-draft pull requests found.", summary)
         self.assertIn("### Draft Pull Requests", summary)
 
+    def test_refresh_credential_readiness_checklist_and_non_blocking_exit(self) -> None:
+        summary = audit.format_step_summary(
+            [],
+            dry_run=False,
+            branch_update_token_configured=False,
+            branch_update_token_source="unset",
+            stale_skipped_missing_token=42,
+            require_branch_update_token=False,
+            app_credential_status="unset",
+            branch_update_token_status="unset",
+            pr_automation_token_status="unset",
+        )
+        self.assertIn("### Refresh Credential Readiness", summary)
+        self.assertIn("| `PR_AUDIT_APP_ID` / `PR_AUDIT_APP_PRIVATE_KEY` | 1 (Recommended — GitHub App) | `unset` |", summary)
+        self.assertIn("| `BRANCH_UPDATE_TOKEN` | 2 (Fine-grained PAT fallback) | `unset` |", summary)
+        self.assertIn("| `PR_AUTOMATION_TOKEN` | 3 (Legacy PAT fallback) | `unset` |", summary)
+        self.assertIn("Eligible stale PRs skipped (`stale_skipped_missing_token`)**: **42**", summary)
+        self.assertIn("disabled (non-blocking; `PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false`)", summary)
+        self.assertIn("Onboarding checklist (`docs/AUTO-PUBLISH.md`)", summary)
+
+        active_summary = audit.format_step_summary(
+            [],
+            dry_run=False,
+            branch_update_token_configured=True,
+            branch_update_token_source="github-app",
+            stale_skipped_missing_token=0,
+            require_branch_update_token=True,
+            app_credential_status="configured",
+            branch_update_token_status="unset",
+            pr_automation_token_status="configured",
+        )
+        self.assertIn("| `PR_AUDIT_APP_ID` / `PR_AUDIT_APP_PRIVATE_KEY` | 1 (Recommended — GitHub App) | `active` |", active_summary)
+        self.assertIn("| `PR_AUTOMATION_TOKEN` | 3 (Legacy PAT fallback) | `configured` |", active_summary)
+        self.assertIn("enabled (`PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=true`)", active_summary)
+        self.assertNotIn("Onboarding checklist (`docs/AUTO-PUBLISH.md`)", active_summary)
+
+        # Verify main() exits 0 without refresh credentials when --require-branch-update-token is omitted
+        # and writes the structured readiness checklist with exact stale_skipped_missing_token count.
+        stale_pr = make_pr(
+            number=7001,
+            is_draft=False,
+            mergeable="MERGEABLE",
+            merge_state_status="BEHIND",
+            behind_by=25,
+            head_ref_name="dot/stale-refresh",
+            check_contexts=make_passing_checks(),
+        )
+        fake_client = RecordingClient()
+        fake_client.fetch_open_pull_requests = lambda **kwargs: [stale_pr]  # type: ignore[method-assign]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_file = Path(tmpdir) / "step-summary.md"
+            env = {
+                "GH_TOKEN": "gh-default-token",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            }
+            with (
+                mock.patch.dict(audit.os.environ, env, clear=True),
+                mock.patch.object(audit, "GitHubClient", return_value=fake_client),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                rc = audit.main(
+                    [
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--ruleset",
+                        str(REPO_ROOT / ".github/rulesets/main-protection.json"),
+                        "--repo-root",
+                        str(REPO_ROOT),
+                        "--dry-run",
+                        "--app-credential-status",
+                        "unset",
+                        "--branch-update-token-status",
+                        "unset",
+                        "--pr-automation-token-status",
+                        "unset",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            written = summary_file.read_text(encoding="utf-8")
+            self.assertIn("### Refresh Credential Readiness", written)
+            self.assertIn("Eligible stale PRs skipped (`stale_skipped_missing_token`)**: **1**", written)
+
+        wf_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
+        self.assertIn('--app-credential-status "${APP_CREDENTIAL_STATUS}"', wf_text)
+        self.assertIn('--branch-update-token-status "${BRANCH_UPDATE_TOKEN_SLOT_STATUS}"', wf_text)
+        self.assertIn('--pr-automation-token-status "${PR_AUTOMATION_TOKEN_SLOT_STATUS}"', wf_text)
+
 
 if __name__ == "__main__":
     unittest.main()

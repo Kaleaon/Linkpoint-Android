@@ -1,6 +1,6 @@
-"""Promoted zero-allowlist UI semantic token invariants for Python preflight.
+"""Promoted UI semantic token and responsive layout invariants for Python preflight.
 
-Enforces the static semantic token rules promoted from
+Enforces the static semantic token and responsive layout rules promoted from
 app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt
 using only the Python standard library and precompiled regular expressions.
 """
@@ -41,6 +41,7 @@ NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS = (
     WEAR_CONTRACT_MAIN_KOTLIN_REL_PATH,
 )
 UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifest.json")
+UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH = Path("tools/ci/ui_ratcheted_token_allowlists.json")
 
 _UI_PREFIX = UI_KOTLIN_REL_PATH.as_posix() + "/"
 _THEME_PREFIX = THEME_KOTLIN_REL_PATH.as_posix() + "/"
@@ -130,12 +131,15 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedDialog.kt",
             }
         ),
-        raw_dropdown_menu_exempt_files=frozenset({"components/ThemedControls.kt"}),
+        raw_dropdown_menu_exempt_files=frozenset({"components/ThemedDialogsAndMenus.kt"}),
         raw_material3_control_exempt_files=frozenset(
             {
                 "components/SkinNativeControls.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/ThemedControls.kt",
+                "components/ThemedDialogsAndMenus.kt",
+                "components/ThemedSelectionControls.kt",
+                "components/ThemedTextFields.kt",
                 "components/UndoSnackbar.kt",
             }
         ),
@@ -147,10 +151,12 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedControlStateTokens.kt",
                 "components/ThemedControls.kt",
                 "components/ThemedDialog.kt",
+                "components/ThemedSurfacesAndCards.kt",
+                "components/ThemedTextFields.kt",
                 "components/UndoSnackbar.kt",
             }
         ),
-        core_divider_wrapper_files=frozenset({"components/ThemedControls.kt"}),
+        core_divider_wrapper_files=frozenset({"components/ThemedSelectionControls.kt"}),
         raw_font_scale_allowed_files=frozenset(
             {
                 "VoiceUi.kt",
@@ -329,6 +335,111 @@ def load_ui_token_exemption_manifest(
         tracked_live_regression_budgets=budgets,
     )
     return manifest, errors
+
+
+@dataclass(frozen=True)
+class UiRatchetedTokenAllowlists:
+    schema_version: int
+    legacy_literal_padding_allowlist: Mapping[str, int]
+    legacy_literal_content_padding_allowlist: Mapping[str, int]
+    legacy_literal_spacer_allowlist: Mapping[str, int]
+    draw_round_rect_non_chamfer_allowlist: Mapping[str, int]
+    legacy_ad_hoc_max_width_breakpoint_allowlist: Mapping[str, int]
+    legacy_fixed_height_container_allowlist: Mapping[str, int]
+    legacy_ungated_multi_button_row_allowlist: Mapping[str, int]
+    inline_spacing_override_allowlist: Mapping[str, int]
+
+
+_RATCHETED_ALLOWLIST_MAP_KEYS = (
+    "legacy_literal_padding_allowlist",
+    "legacy_literal_content_padding_allowlist",
+    "legacy_literal_spacer_allowlist",
+    "draw_round_rect_non_chamfer_allowlist",
+    "legacy_ad_hoc_max_width_breakpoint_allowlist",
+    "legacy_fixed_height_container_allowlist",
+    "legacy_ungated_multi_button_row_allowlist",
+    "inline_spacing_override_allowlist",
+)
+
+
+def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
+    """Return empty ratcheted allowlists (strict zero-allowlist mode for synthetic tests)."""
+    return UiRatchetedTokenAllowlists(
+        schema_version=1,
+        legacy_literal_padding_allowlist={},
+        legacy_literal_content_padding_allowlist={},
+        legacy_literal_spacer_allowlist={},
+        draw_round_rect_non_chamfer_allowlist={},
+        legacy_ad_hoc_max_width_breakpoint_allowlist={},
+        legacy_fixed_height_container_allowlist={},
+        legacy_ungated_multi_button_row_allowlist={},
+        inline_spacing_override_allowlist={},
+    )
+
+
+def load_ui_ratcheted_token_allowlists(
+    allowlists_path: Path,
+) -> tuple[UiRatchetedTokenAllowlists, list[str]]:
+    """Parse and validate tools/ci/ui_ratcheted_token_allowlists.json."""
+    rel = UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()
+    errors: list[str] = []
+    if not allowlists_path.is_file():
+        return (
+            default_ui_ratcheted_token_allowlists(),
+            [f"{rel}:1: missing shared UI ratcheted token allowlists manifest"],
+        )
+    try:
+        raw = json.loads(allowlists_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return (
+            default_ui_ratcheted_token_allowlists(),
+            [f"{rel}:1: invalid JSON in UI ratcheted token allowlists manifest: {exc}"],
+        )
+
+    if not isinstance(raw, dict):
+        return (
+            default_ui_ratcheted_token_allowlists(),
+            [f"{rel}:1: ratcheted allowlists root must be a JSON object"],
+        )
+
+    schema_version = raw.get("schema_version")
+    if schema_version != 1:
+        errors.append(f"{rel}:1: expected schema_version == 1, got {schema_version!r}")
+
+    parsed_maps: dict[str, dict[str, int]] = {}
+    for key in _RATCHETED_ALLOWLIST_MAP_KEYS:
+        val = raw.get(key)
+        parsed: dict[str, int] = {}
+        if not isinstance(val, dict):
+            errors.append(f"{rel}:1: '{key}' must be a JSON object mapping relative paths to positive ints")
+        else:
+            for rel_path, count in val.items():
+                if (
+                    not isinstance(rel_path, str)
+                    or not rel_path.strip()
+                    or not isinstance(count, int)
+                    or isinstance(count, bool)
+                    or count <= 0
+                ):
+                    errors.append(f"{rel}:1: invalid '{key}' entry {rel_path!r}: {count!r}")
+                else:
+                    parsed[rel_path] = count
+        parsed_maps[key] = parsed
+
+    return (
+        UiRatchetedTokenAllowlists(
+            schema_version=schema_version if isinstance(schema_version, int) else 0,
+            legacy_literal_padding_allowlist=parsed_maps["legacy_literal_padding_allowlist"],
+            legacy_literal_content_padding_allowlist=parsed_maps["legacy_literal_content_padding_allowlist"],
+            legacy_literal_spacer_allowlist=parsed_maps["legacy_literal_spacer_allowlist"],
+            draw_round_rect_non_chamfer_allowlist=parsed_maps["draw_round_rect_non_chamfer_allowlist"],
+            legacy_ad_hoc_max_width_breakpoint_allowlist=parsed_maps["legacy_ad_hoc_max_width_breakpoint_allowlist"],
+            legacy_fixed_height_container_allowlist=parsed_maps["legacy_fixed_height_container_allowlist"],
+            legacy_ungated_multi_button_row_allowlist=parsed_maps["legacy_ungated_multi_button_row_allowlist"],
+            inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
+        ),
+        errors,
+    )
 
 
 # --- Fast Comment / String Stripping & Offset Utilities ---
@@ -689,6 +800,9 @@ _INLINE_LCARS_SHAPE_RE = re.compile(r"\bRoundedCornerShape\s*\(")
 _INLINE_LITERAL_LCARS_SHAPE_RE = re.compile(
     r"\bRoundedCornerShape\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
 )
+_PILL_999_DP_ARG_RE = re.compile(r"\b999(?:\.0+)?\.dp\b")
+_NON_ZERO_DP_LITERAL_RE = re.compile(r"\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b")
+_LCARS_CHROME_TOKENS_DECL_RE = re.compile(r"\bdata\s+class\s+LcarsChromeTokens\s*\(")
 _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(")
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -1600,7 +1714,7 @@ def find_non_zero_literal_elevation_assignment_violations(
     *,
     rel_ui: str = "",
 ) -> list[str]:
-    if rel_ui == "components/ThemedControls.kt":
+    if rel_ui in ("components/ThemedControls.kt", "components/ThemedSurfacesAndCards.kt"):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
     if "Elevation" not in masked:
@@ -1641,6 +1755,79 @@ def _has_arrow_outside_parens(masked_line: str, initial_paren_depth: int) -> boo
     return False
 
 
+def is_dedicated_lcars_ui_file(rel_ui: str) -> bool:
+    """Return True for UI files whose filename contains 'Lcars' (case-insensitive), excluding components/LcarsPrimitives.kt."""
+    if rel_ui == "components/LcarsPrimitives.kt":
+        return False
+    file_name = rel_ui.rsplit("/", 1)[-1]
+    return "lcars" in file_name.lower()
+
+
+def collect_non_comment_lines(source: str) -> list[tuple[int, str, str]]:
+    """Return list of (1-based line_no, raw_line, masked_line) for all non-comment code lines."""
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    collected: list[tuple[int, str, str]] = []
+    for idx, mline in enumerate(masked_lines):
+        raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+        trimmed_raw = raw_line.strip()
+        if trimmed_raw.startswith("//") or trimmed_raw.startswith("*") or trimmed_raw.startswith("/*"):
+            continue
+        if not mline.strip():
+            continue
+        collected.append((idx + 1, raw_line, mline))
+    return collected
+
+
+def extract_rounded_corner_shape_calls(source: str) -> list[tuple[int, str, str]]:
+    """Extract (1-based start_line, raw_opening_line, masked_args_text) for balanced RoundedCornerShape(...) calls."""
+    if not source or "RoundedCornerShape" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "RoundedCornerShape" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    calls: list[tuple[int, str, str]] = []
+    for match in _INLINE_LCARS_SHAPE_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx <= open_idx:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        raw_line = raw_lines[line_idx] if line_idx < len(raw_lines) else ""
+        args_text = masked[open_idx + 1 : close_idx]
+        calls.append((line_idx + 1, raw_line, args_text))
+    return calls
+
+
+def _lcars_chrome_tokens_declaration_lines(source: str) -> set[int]:
+    """Return 1-based line numbers belonging to `data class LcarsChromeTokens(...) { ... }`."""
+    if not source or "LcarsChromeTokens" not in source:
+        return set()
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    line_starts = _get_line_starts(source)
+    exempt_lines: set[int] = set()
+    for match in _LCARS_CHROME_TOKENS_DECL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx <= open_idx:
+            continue
+        end_idx = close_idx
+        cursor = close_idx + 1
+        n = len(masked)
+        while cursor < n and masked[cursor].isspace():
+            cursor += 1
+        if cursor < n and masked[cursor] == "{":
+            brace_close = _find_matching_delimiter(masked, cursor, "{", "}")
+            if brace_close > cursor:
+                end_idx = brace_close
+        start_line = _line_index_for_offset(line_starts, match.start()) + 1
+        end_line = _line_index_for_offset(line_starts, end_idx) + 1
+        exempt_lines.update(range(start_line, end_line + 1))
+    return exempt_lines
+
+
 def collect_lcars_branch_lines(
     source: str,
     context_header_re: re.Pattern[str] = _LCARS_CONTEXT_HEADER_RE,
@@ -1662,6 +1849,8 @@ def collect_lcars_branch_lines(
         raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
         trimmed_raw = raw_line.strip()
         if trimmed_raw.startswith("//") or trimmed_raw.startswith("*") or trimmed_raw.startswith("/*"):
+            continue
+        if _IMPORT_STATEMENT_RE.search(mline) is not None:
             continue
         is_header = context_header_re.search(mline) is not None
         trimmed_code = mline.strip()
@@ -2454,6 +2643,501 @@ def find_fixed_chunked_two_grid_violations(source: str, display_path: str) -> li
     return violations
 
 
+# --- Promoted Zero-Allowlist & Ratcheted Spacing / Responsive Layout Checks ---
+
+_LITERAL_CORNER_RADIUS_CALL_RE = re.compile(
+    r"\bCornerRadius\s*\([^)]*\b\d+(?:\.\d+)?\.dp\.toPx\s*\(\s*\)"
+)
+_DECLARATION_LINE_RE = re.compile(
+    r"^(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b"
+)
+_FIXED_WIDTH_DP_MODIFIER_RE = re.compile(r"\.width\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)")
+_FIXED_HEIGHT_DP_MODIFIER_RE = re.compile(r"\.height\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)")
+_AD_HOC_MAX_WIDTH_BREAKPOINT_RE = re.compile(r"\bmaxWidth\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)\.dp\b")
+
+_PADDING_CALL_START_RE = re.compile(r"\.padding\s*\(")
+_CONTENT_PADDING_CALL_START_RE = re.compile(r"\bcontentPadding\s*=\s*PaddingValues\s*\(")
+_SPACER_CALL_START_RE = re.compile(r"(?<![A-Za-z0-9_.])Spacer\s*\(")
+_DP_LITERAL_VALUE_RE = re.compile(r"(?<![A-Za-z0-9_.])(\d+(?:\.\d+)?)\.dp\b")
+_INLINE_LITERAL_PADDING_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-literal-padding:\s*\S+")
+_INLINE_LITERAL_CONTENT_PADDING_EXEMPTION_RE = re.compile(
+    r"//\s*guardrail-allow-literal-(?:content-)?padding:\s*\S+"
+)
+_INLINE_LITERAL_SPACER_EXEMPTION_RE = re.compile(
+    r"//\s*guardrail-allow-literal-(?:spacer|padding):\s*\S+"
+)
+_INLINE_SPACING_OVERRIDE_MARKER_RE = re.compile(
+    r"//\s*(guardrail-allow-(?:zero-padding|literal-spacing|literal-content-padding|literal-padding|literal-spacer))\b"
+)
+
+_DRAW_ROUND_RECT_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])drawRoundRect\s*\(")
+_CHAMFER_BRANCH_CONTEXT_RE = re.compile(
+    r"\b(?:HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)|CardStyle\.CHAMFER|isChamfered)\b"
+)
+
+_ROW_CALL_START_RE = re.compile(r"(?<![A-Za-z0-9_.])Row\s*(?:\(|(?=\{))")
+_HORIZONTAL_SCROLL_RE = re.compile(r"\bhorizontalScroll\b")
+_THEMED_BUTTON_CALL_RE = re.compile(r"\bThemedButton\s*\(")
+_NESTED_LAYOUT_CALL_START_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:Column|Row|ThemedFlowActionRow)\s*(?:\(|(?=\{))"
+)
+_TEXT_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])Text\s*\(")
+_MAX_LINES_ONE_RE = re.compile(r"\bmaxLines\s*=\s*1\b")
+_MULTI_BUTTON_ROW_WEIGHT_MODIFIER_RE = re.compile(r"\.weight\s*\(")
+_ELSE_BRANCH_BETWEEN_RE = re.compile(r"\}\s*else\b")
+_IF_BRANCH_START_RE = re.compile(r"\bif\s*\([^)]*\)\s*\{\s*$")
+_COMPACT_ROW_GATE_RE = re.compile(
+    r"\b(?:isCompactActionBarSpace|isCompact|isCompactPhone|compactWidth|fontScale\s*>=|currentEffectiveFontScale|effectiveFontScale)\b"
+)
+
+
+def _has_dp_literal_at_least(text: str, threshold_dp: float = 4.0) -> bool:
+    for match in _DP_LITERAL_VALUE_RE.finditer(text):
+        try:
+            if float(match.group(1)) >= threshold_dp:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _find_density_token_call_violations(
+    source: str,
+    display_path: str,
+    *,
+    call_start_re: re.Pattern[str],
+    exemption_re: re.Pattern[str],
+    label: str,
+) -> list[str]:
+    raw_lines = _get_raw_lines(source)
+    code_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
+    if len(code_lines) < len(raw_lines):
+        code_lines.extend("" for _ in range(len(raw_lines) - len(code_lines)))
+
+    violations: list[str] = []
+    num_lines = len(raw_lines)
+    for idx, raw_line in enumerate(raw_lines):
+        code_line = code_lines[idx]
+        for match in call_start_re.finditer(code_line):
+            arg_parts: list[str] = []
+            depth = 0
+            scan_idx = idx
+            char_idx = match.end() - 1
+            closed = False
+            while scan_idx < num_lines and not closed:
+                scan_code = code_lines[scan_idx]
+                scan_len = len(scan_code)
+                while char_idx < scan_len:
+                    ch = scan_code[char_idx]
+                    arg_parts.append(ch)
+                    if ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                        if depth == 0:
+                            closed = True
+                            break
+                    char_idx += 1
+                if not closed:
+                    arg_parts.append(" ")
+                    scan_idx += 1
+                    char_idx = 0
+            end_line_idx = scan_idx if scan_idx < num_lines else num_lines - 1
+            if _has_dp_literal_at_least("".join(arg_parts), 4.0):
+                check_start = idx - 1 if idx > 0 else idx
+                exempted = any(
+                    exemption_re.search(raw_lines[check_idx]) is not None
+                    for check_idx in range(check_start, end_line_idx + 1)
+                )
+                if not exempted:
+                    violations.append(f"{display_path}:{idx + 1}: {label}: {raw_line.strip()}")
+    return violations
+
+
+def find_literal_corner_radius_violations(source: str, display_path: str) -> list[str]:
+    """Zero-allowlist check: disallow literal CornerRadius(<n>.dp.toPx()) calls."""
+    if "CornerRadius" not in source:
+        return []
+    raw_lines = _get_raw_lines(source)
+    violations: list[str] = []
+    for idx, line in enumerate(raw_lines):
+        trimmed = line.strip()
+        if trimmed.startswith("//") or trimmed.startswith("*") or trimmed.startswith("/*"):
+            continue
+        if _DECLARATION_LINE_RE.search(trimmed) is not None:
+            continue
+        for _ in _LITERAL_CORNER_RADIUS_CALL_RE.finditer(line):
+            violations.append(
+                f"{display_path}:{idx + 1}: literal CornerRadius(<n>.dp.toPx()) call "
+                f"(derive Canvas corner radii from LocalLinkpointLayout.current corner tokens): {trimmed}"
+            )
+    return violations
+
+
+def find_fixed_width_container_violations(source: str, display_path: str) -> list[str]:
+    """Zero-allowlist check: disallow fixed .width(>= 100.dp) container modifiers."""
+    if ".width" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _FIXED_WIDTH_DP_MODIFIER_RE.finditer(code):
+        try:
+            width_dp = float(match.group(1))
+        except ValueError:
+            continue
+        if width_dp < 100.0:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        trimmed = raw_lines[line_idx].strip()
+        if not trimmed.startswith("//") and not trimmed.startswith("*"):
+            violations.append(
+                f"{display_path}:{line_idx + 1}: fixed .width(>=100.dp) container modifier "
+                f"(use .widthIn(...) or proportional sizing): {trimmed}"
+            )
+    return violations
+
+
+def find_literal_padding_violations(source: str, display_path: str) -> list[str]:
+    """Find unexempted literal >= 4.dp .padding(...) calls."""
+    if ".padding" not in source:
+        return []
+    return _find_density_token_call_violations(
+        source,
+        display_path,
+        call_start_re=_PADDING_CALL_START_RE,
+        exemption_re=_INLINE_LITERAL_PADDING_EXEMPTION_RE,
+        label="literal >= 4.dp .padding(...) call (use LocalLinkpointDensity.current tokens)",
+    )
+
+
+def find_literal_content_padding_violations(source: str, display_path: str) -> list[str]:
+    """Find unexempted literal >= 4.dp contentPadding = PaddingValues(...) calls."""
+    if "contentPadding" not in source:
+        return []
+    return _find_density_token_call_violations(
+        source,
+        display_path,
+        call_start_re=_CONTENT_PADDING_CALL_START_RE,
+        exemption_re=_INLINE_LITERAL_CONTENT_PADDING_EXEMPTION_RE,
+        label="literal >= 4.dp contentPadding = PaddingValues(...) call (use ResolvedDensityTokens contentPadding helpers)",
+    )
+
+
+def find_literal_spacer_violations(source: str, display_path: str) -> list[str]:
+    """Find unexempted literal >= 4.dp Spacer(...) calls."""
+    if "Spacer" not in source:
+        return []
+    return _find_density_token_call_violations(
+        source,
+        display_path,
+        call_start_re=_SPACER_CALL_START_RE,
+        exemption_re=_INLINE_LITERAL_SPACER_EXEMPTION_RE,
+        label="literal >= 4.dp Spacer(...) call (use LocalLinkpointDensity.current spacing tokens)",
+    )
+
+
+def find_unguarded_draw_round_rect_violations(source: str, display_path: str) -> list[str]:
+    """Find drawRoundRect(...) calls without CHAMFER handling in the preceding 35 lines."""
+    if "drawRoundRect" not in source:
+        return []
+    raw_lines = _get_raw_lines(source)
+    violations: list[str] = []
+    for idx, line in enumerate(raw_lines):
+        trimmed = line.strip()
+        if trimmed.startswith("//") or trimmed.startswith("*"):
+            continue
+        if _DRAW_ROUND_RECT_CALL_RE.search(line) is None:
+            continue
+        window_start = max(0, idx - 35)
+        has_chamfer = False
+        for lookback in range(window_start, idx + 1):
+            prev_trimmed = raw_lines[lookback].strip()
+            if prev_trimmed.startswith("//") or prev_trimmed.startswith("*"):
+                continue
+            if _CHAMFER_BRANCH_CONTEXT_RE.search(raw_lines[lookback]) is not None:
+                has_chamfer = True
+                break
+        if not has_chamfer:
+            violations.append(
+                f"{display_path}:{idx + 1}: unguarded drawRoundRect (missing CHAMFER handling): {trimmed}"
+            )
+    return violations
+
+
+def find_ad_hoc_max_width_breakpoint_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+) -> list[str]:
+    """Find ad-hoc maxWidth <op> <N>.dp breakpoint checks outside WindowPosture.kt."""
+    if rel_ui == "WindowPosture.kt" or "maxWidth" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _AD_HOC_MAX_WIDTH_BREAKPOINT_RE.finditer(code):
+        try:
+            threshold = float(match.group(1))
+        except ValueError:
+            continue
+        if threshold == 0.0:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        trimmed = raw_lines[line_idx].strip()
+        if not trimmed.startswith("//") and not trimmed.startswith("*"):
+            violations.append(
+                f"{display_path}:{line_idx + 1}: ad-hoc maxWidth breakpoint "
+                f"(use WindowPosture.kt helpers): {trimmed}"
+            )
+    return violations
+
+
+def find_fixed_height_container_violations(source: str, display_path: str) -> list[str]:
+    """Find fixed .height(>= 40.dp) container modifiers."""
+    if ".height" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _FIXED_HEIGHT_DP_MODIFIER_RE.finditer(code):
+        try:
+            height_dp = float(match.group(1))
+        except ValueError:
+            continue
+        if height_dp < 40.0:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        trimmed = raw_lines[line_idx].strip()
+        if not trimmed.startswith("//") and not trimmed.startswith("*"):
+            violations.append(
+                f"{display_path}:{line_idx + 1}: fixed .height(>=40.dp) container modifier "
+                f"(use .heightIn(min = ...) or .defaultMinSize(minHeight = ...)): {trimmed}"
+            )
+    return violations
+
+
+def _find_matching_delimiter(text: str, open_index: int, open_char: str, close_char: str) -> int:
+    depth = 0
+    for idx in range(open_index, len(text)):
+        ch = text[idx]
+        if ch == open_char:
+            depth += 1
+        elif ch == close_char:
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def find_ungated_multi_button_row_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+) -> tuple[list[str], list[str]]:
+    """Find ungated multi-button Row calls.
+
+    Returns (high_risk_violations, legacy_violations) where high_risk_violations
+    have maxLines = 1 or mixed weighted/unweighted buttons (zero tolerance).
+    """
+    if rel_ui == "components/AdaptiveActionBarPrimitives.kt":
+        return [], []
+    if "Row" not in source or "ThemedButton" not in source:
+        return [], []
+
+    clean = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    high_risk: list[str] = []
+    legacy: list[str] = []
+
+    search_pos = 0
+    clean_len = len(clean)
+    while True:
+        row_match = _ROW_CALL_START_RE.search(clean, search_pos)
+        if row_match is None:
+            break
+        pos = row_match.end() - 1
+        search_pos = row_match.end()
+        header = ""
+        if clean[pos] == "(":
+            end_paren = _find_matching_delimiter(clean, pos, "(", ")")
+            if end_paren == -1:
+                continue
+            header = clean[pos : end_paren + 1]
+            k = end_paren + 1
+            while k < clean_len and clean[k].isspace():
+                k += 1
+            brace_start = k if (k < clean_len and clean[k] == "{") else -1
+        else:
+            brace_start = pos
+
+        if brace_start == -1 or _HORIZONTAL_SCROLL_RE.search(header) is not None:
+            continue
+
+        brace_end = _find_matching_delimiter(clean, brace_start, "{", "}")
+        if brace_end == -1:
+            continue
+
+        body = clean[brace_start : brace_end + 1]
+        buttons: list[tuple[int, bool, bool, bool]] = []
+        btn_pos = 0
+        body_len = len(body)
+        while True:
+            btn_match = _THEMED_BUTTON_CALL_RE.search(body, btn_pos)
+            if btn_match is None:
+                break
+            bp = btn_match.end() - 1
+            btn_pos = btn_match.end()
+            be = _find_matching_delimiter(body, bp, "(", ")")
+            if be == -1:
+                continue
+            b_header = body[bp : be + 1]
+            bk = be + 1
+            while bk < body_len and body[bk].isspace():
+                bk += 1
+            if bk < body_len and body[bk] == "{":
+                bbe = _find_matching_delimiter(body, bk, "{", "}")
+                b_body = body[bk : bbe + 1] if bbe != -1 else ""
+            else:
+                b_body = ""
+
+            nested_in_layout = False
+            if btn_match.start() > 1:
+                prefix = body[1 : btn_match.start()]
+                l_search = 0
+                while True:
+                    layout_match = _NESTED_LAYOUT_CALL_START_RE.search(prefix, l_search)
+                    if layout_match is None:
+                        break
+                    l_search = layout_match.end()
+                    lp = layout_match.end()  # +1 offset into body, -1 for last char -> layout_match.end()
+                    if body[lp] == "(":
+                        le = _find_matching_delimiter(body, lp, "(", ")")
+                        if le != -1:
+                            lk = le + 1
+                            while lk < body_len and body[lk].isspace():
+                                lk += 1
+                            l_brace = lk if (lk < body_len and body[lk] == "{") else -1
+                        else:
+                            l_brace = -1
+                    else:
+                        l_brace = lp
+                    if l_brace != -1:
+                        lbe = _find_matching_delimiter(body, l_brace, "{", "}")
+                        if lbe != -1 and (l_brace + 1) <= btn_match.start() < lbe:
+                            nested_in_layout = True
+                            break
+            if not nested_in_layout:
+                has_text = _TEXT_CALL_RE.search(b_body) is not None
+                has_clamp = _MAX_LINES_ONE_RE.search(b_body) is not None
+                has_weight = _MULTI_BUTTON_ROW_WEIGHT_MODIFIER_RE.search(b_header) is not None
+                buttons.append((btn_match.start(), has_text, has_clamp, has_weight))
+
+        has_any_text = any(b[1] for b in buttons)
+        is_mutually_exclusive_if_else = False
+        if len(buttons) == 2:
+            between = body[buttons[0][0] : buttons[1][0]]
+            before_first = body[: buttons[0][0]].rstrip()
+            if (
+                _ELSE_BRANCH_BETWEEN_RE.search(between) is not None
+                and _IF_BRANCH_START_RE.search(before_first) is not None
+            ):
+                is_mutually_exclusive_if_else = True
+
+        if len(buttons) >= 2 and has_any_text and not is_mutually_exclusive_if_else:
+            line_idx = _line_index_for_offset(line_starts, row_match.start())
+            line_no = line_idx + 1
+            ctx_start = max(0, line_no - 35)
+            ctx = "\n".join(raw_lines[ctx_start : min(line_no, len(raw_lines))])
+            if _COMPACT_ROW_GATE_RE.search(ctx) is None:
+                is_clamped = any(b[2] for b in buttons)
+                any_weighted = any(b[3] for b in buttons)
+                all_weighted = all(b[3] for b in buttons)
+                is_mixed_weight = any_weighted and not all_weighted
+                snippet = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+                if is_clamped or is_mixed_weight:
+                    reasons = []
+                    if is_clamped:
+                        reasons.append("maxLines=1")
+                    if is_mixed_weight:
+                        reasons.append("mixed unweighted/weighted buttons")
+                    high_risk.append(
+                        f"{display_path}:{line_no}: high-risk un-gated multi-button Row "
+                        f"({' + '.join(reasons)}): {snippet}"
+                    )
+                else:
+                    legacy.append(
+                        f"{display_path}:{line_no}: un-gated multi-button Row "
+                        f"(use AdaptiveCardActionBar/AdaptiveContentActionRow/ThemedFlowActionRow): {snippet}"
+                    )
+    return high_risk, legacy
+
+
+def find_inline_spacing_override_markers(source: str, display_path: str) -> list[str]:
+    """Find inline spacing override guardrail comment markers."""
+    if "guardrail-allow-" not in source:
+        return []
+    raw_lines = _get_raw_lines(source)
+    hits: list[str] = []
+    for idx, line in enumerate(raw_lines):
+        for match in _INLINE_SPACING_OVERRIDE_MARKER_RE.finditer(line):
+            hits.append(
+                f"{display_path}:{idx + 1}: inline spacing override marker "
+                f"'{match.group(1)}' (prefer densityTokens instead of adding new overrides): {line.strip()}"
+            )
+    return hits
+
+
+def _evaluate_ratcheted_count_map(
+    observed_by_key: Mapping[str, list[str]],
+    allowlist: Mapping[str, int],
+    *,
+    allowlist_name: str,
+    label: str,
+    display_prefix_for_key,
+    strict_manifest_checks: bool,
+) -> list[str]:
+    """Enforce strict exact-count zero-slack ratcheting for a per-file allowlist."""
+    violations: list[str] = []
+    for key, hits in sorted(observed_by_key.items()):
+        if not hits:
+            continue
+        budget = allowlist.get(key)
+        if budget is None:
+            violations.extend(hits)
+        elif len(hits) > budget:
+            display = display_prefix_for_key(key)
+            violations.append(
+                f"{display}:1: {label} count exceeded {allowlist_name} budget "
+                f"({budget} -> {len(hits)}; fix new violations instead of raising allowlist)"
+            )
+            violations.extend(hits)
+
+    if strict_manifest_checks:
+        for key, budget in sorted(allowlist.items()):
+            actual = len(observed_by_key.get(key, ()))
+            display = display_prefix_for_key(key)
+            if actual == 0:
+                violations.append(
+                    f"{display}:1: stale {allowlist_name} entry "
+                    f"(0 remaining {label} sites, budget was {budget}; remove entry from "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
+            elif actual < budget:
+                violations.append(
+                    f"{display}:1: over-sized {allowlist_name} budget "
+                    f"(actual {actual} < budget {budget}; ratchet down in "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
+    return violations
+
+
 # --- Single-Pass Repo Orchestrator ---
 
 def check_ui_semantic_token_invariants(
@@ -2462,15 +3146,33 @@ def check_ui_semantic_token_invariants(
     manifest: UiTokenExemptionManifest,
     *,
     strict_manifest_checks: bool = True,
+    ratcheted_allowlists: UiRatchetedTokenAllowlists | None = None,
 ) -> list[str]:
-    """Run all promoted zero-allowlist semantic token invariants in a single pass."""
+    """Run all promoted zero-allowlist and ratcheted semantic token invariants in a single pass."""
     violations: list[str] = []
+
+    if ratcheted_allowlists is None:
+        allowlists_path = repo_root / UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH
+        if strict_manifest_checks or allowlists_path.is_file():
+            ratcheted_allowlists, allowlist_errors = load_ui_ratcheted_token_allowlists(allowlists_path)
+            violations.extend(allowlist_errors)
+        else:
+            ratcheted_allowlists = default_ui_ratcheted_token_allowlists()
 
     matched_raw_bw: set[str] = set()
     matched_raw_m3: set[str] = set()
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
     active_container_alpha_exemptions: set[str] = set()
+
+    observed_literal_padding: dict[str, list[str]] = {}
+    observed_literal_content_padding: dict[str, list[str]] = {}
+    observed_literal_spacer: dict[str, list[str]] = {}
+    observed_draw_round_rect: dict[str, list[str]] = {}
+    observed_ad_hoc_max_width: dict[str, list[str]] = {}
+    observed_fixed_height: dict[str, list[str]] = {}
+    observed_ungated_multi_button_row: dict[str, list[str]] = {}
+    observed_inline_spacing_overrides: dict[str, list[str]] = {}
 
     for rel_ui, source in ui_sources.items():
         display = _UI_PREFIX + rel_ui
@@ -2623,15 +3325,16 @@ def check_ui_semantic_token_invariants(
 
         # 28-33. LCARS branch checks in UI files outside components/LcarsPrimitives.kt
         if rel_ui != "components/LcarsPrimitives.kt":
-            lcars_branch_lines = collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
+            dedicated_lcars_module = is_dedicated_lcars_ui_file(rel_ui)
+            lcars_branch_lines = (
+                collect_non_comment_lines(source)
+                if dedicated_lcars_module
+                else collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
+            )
             if lcars_branch_lines:
+                lcars_line_numbers = {line_no for line_no, _, _ in lcars_branch_lines}
                 for line_no, raw_line, mline in lcars_branch_lines:
                     trimmed = raw_line.strip()
-                    if _LITERAL_PILL_999_RE.search(mline) is not None:
-                        violations.append(
-                            f"{display}:{line_no}: literal RoundedCornerShape(999.dp) in LCARS branch "
-                            f"(use LcarsPrimitives / LcarsChromeTokens): {trimmed}"
-                        )
                     if _INLINE_LCARS_ELBOW_CANVAS_RE.search(mline) is not None:
                         violations.append(
                             f"{display}:{line_no}: inline LCARS Canvas elbow path outside LcarsPrimitives.kt: {trimmed}"
@@ -2640,14 +3343,22 @@ def check_ui_semantic_token_invariants(
                         violations.append(
                             f"{display}:{line_no}: hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt: {trimmed}"
                         )
-                    if _INLINE_LCARS_SHAPE_RE.search(mline) is not None:
-                        violations.append(
-                            f"{display}:{line_no}: inline RoundedCornerShape(...) in LCARS branch outside LcarsPrimitives.kt: {trimmed}"
-                        )
                     if _HARDCODED_LCARS_LETTER_SPACING_SP_RE.search(mline) is not None:
                         violations.append(
                             f"{display}:{line_no}: hardcoded LCARS letterSpacing .sp literal: {trimmed}"
                         )
+                for start_line, raw_line, args_text in extract_rounded_corner_shape_calls(source):
+                    if start_line not in lcars_line_numbers:
+                        continue
+                    trimmed = raw_line.strip()
+                    if _PILL_999_DP_ARG_RE.search(args_text) is not None:
+                        violations.append(
+                            f"{display}:{start_line}: literal RoundedCornerShape(999.dp) in LCARS branch "
+                            f"(use LcarsPrimitives / LcarsChromeTokens): {trimmed}"
+                        )
+                    violations.append(
+                        f"{display}:{start_line}: inline RoundedCornerShape(...) in LCARS branch outside LcarsPrimitives.kt: {trimmed}"
+                    )
                 violations.extend(find_excessive_font_weight_violations(lcars_branch_lines, display))
             violations.extend(
                 find_lcars_branch_violations(
@@ -2658,6 +3369,8 @@ def check_ui_semantic_token_invariants(
                     context_header_re=_LCARS_FLOATER_ELBOW_CONTEXT_HEADER_RE,
                 )
             )
+            if dedicated_lcars_module:
+                violations.extend(find_lcars_isolation_import_violations(source, display))
         else:
             # LcarsPrimitives.kt checks: letterSpacing, FontWeight > 700, import isolation
             raw_lines = source.splitlines()
@@ -2743,7 +3456,40 @@ def check_ui_semantic_token_invariants(
         # Fixed .chunked(2) grid
         violations.extend(find_fixed_chunked_two_grid_violations(source, display))
 
-    # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) ---
+        # Promoted zero-allowlist checks: literal CornerRadius(<n>.dp.toPx()) and fixed .width(>=100.dp)
+        violations.extend(find_literal_corner_radius_violations(source, display))
+        violations.extend(find_fixed_width_container_violations(source, display))
+
+        # Promoted ratcheted checks: spacing, responsive layout, drawRoundRect, multi-button rows, inline overrides
+        pad_hits = find_literal_padding_violations(source, display)
+        if pad_hits:
+            observed_literal_padding[rel_ui] = pad_hits
+        cpad_hits = find_literal_content_padding_violations(source, display)
+        if cpad_hits:
+            observed_literal_content_padding[rel_ui] = cpad_hits
+        spacer_hits = find_literal_spacer_violations(source, display)
+        if spacer_hits:
+            observed_literal_spacer[rel_ui] = spacer_hits
+        drr_hits = find_unguarded_draw_round_rect_violations(source, display)
+        if drr_hits:
+            observed_draw_round_rect[rel_ui] = drr_hits
+        mw_hits = find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui)
+        if mw_hits:
+            observed_ad_hoc_max_width[rel_ui] = mw_hits
+        fh_hits = find_fixed_height_container_violations(source, display)
+        if fh_hits:
+            observed_fixed_height[rel_ui] = fh_hits
+        hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
+            source, display, rel_ui=rel_ui
+        )
+        violations.extend(hr_row_hits)
+        if legacy_row_hits:
+            observed_ungated_multi_button_row[rel_ui] = legacy_row_hits
+        override_hits = find_inline_spacing_override_markers(source, display)
+        if override_hits:
+            observed_inline_spacing_overrides[rel_ui] = override_hits
+
+    # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) & PresenceGlanceWidget density ---
     widgets_dir = repo_root / WIDGETS_KOTLIN_REL_PATH
     if widgets_dir.is_dir():
         for kt_file in sorted(widgets_dir.rglob("*.kt")):
@@ -2751,9 +3497,111 @@ def check_ui_semantic_token_invariants(
                 continue
             rel_widget = kt_file.relative_to(widgets_dir).as_posix()
             display = _WIDGETS_PREFIX + rel_widget
-            violations.extend(
-                find_hardcoded_color_violations(kt_file.read_text(encoding="utf-8"), display)
-            )
+            widget_source = kt_file.read_text(encoding="utf-8")
+            violations.extend(find_hardcoded_color_violations(widget_source, display))
+            if rel_widget == "PresenceGlanceWidget.kt":
+                widget_key = f"widgets/{rel_widget}"
+                w_pad = find_literal_padding_violations(widget_source, display)
+                if w_pad:
+                    observed_literal_padding[widget_key] = w_pad
+                w_cpad = find_literal_content_padding_violations(widget_source, display)
+                if w_cpad:
+                    observed_literal_content_padding[widget_key] = w_cpad
+                w_spacer = find_literal_spacer_violations(widget_source, display)
+                if w_spacer:
+                    observed_literal_spacer[widget_key] = w_spacer
+                w_overrides = find_inline_spacing_override_markers(widget_source, display)
+                if w_overrides:
+                    observed_inline_spacing_overrides[widget_key] = w_overrides
+
+    def _display_for_density_key(key: str) -> str:
+        if key.startswith("widgets/"):
+            return _WIDGETS_PREFIX + key[len("widgets/") :]
+        return _UI_PREFIX + key
+
+    def _display_for_ui_key(key: str) -> str:
+        return _UI_PREFIX + key
+
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_literal_padding,
+            ratcheted_allowlists.legacy_literal_padding_allowlist,
+            allowlist_name="legacy_literal_padding_allowlist",
+            label="literal >= 4.dp .padding(...)",
+            display_prefix_for_key=_display_for_density_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_literal_content_padding,
+            ratcheted_allowlists.legacy_literal_content_padding_allowlist,
+            allowlist_name="legacy_literal_content_padding_allowlist",
+            label="literal >= 4.dp contentPadding = PaddingValues(...)",
+            display_prefix_for_key=_display_for_density_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_literal_spacer,
+            ratcheted_allowlists.legacy_literal_spacer_allowlist,
+            allowlist_name="legacy_literal_spacer_allowlist",
+            label="literal >= 4.dp Spacer(...)",
+            display_prefix_for_key=_display_for_density_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_draw_round_rect,
+            ratcheted_allowlists.draw_round_rect_non_chamfer_allowlist,
+            allowlist_name="draw_round_rect_non_chamfer_allowlist",
+            label="unguarded drawRoundRect",
+            display_prefix_for_key=_display_for_ui_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_ad_hoc_max_width,
+            ratcheted_allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
+            allowlist_name="legacy_ad_hoc_max_width_breakpoint_allowlist",
+            label="ad-hoc maxWidth breakpoint",
+            display_prefix_for_key=_display_for_ui_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_fixed_height,
+            ratcheted_allowlists.legacy_fixed_height_container_allowlist,
+            allowlist_name="legacy_fixed_height_container_allowlist",
+            label="fixed .height(>=40.dp) container",
+            display_prefix_for_key=_display_for_ui_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_ungated_multi_button_row,
+            ratcheted_allowlists.legacy_ungated_multi_button_row_allowlist,
+            allowlist_name="legacy_ungated_multi_button_row_allowlist",
+            label="un-gated multi-button Row",
+            display_prefix_for_key=_display_for_ui_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_inline_spacing_overrides,
+            ratcheted_allowlists.inline_spacing_override_allowlist,
+            allowlist_name="inline_spacing_override_allowlist",
+            label="inline spacing override marker",
+            display_prefix_for_key=_display_for_density_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
 
     # --- Theme directory: LookResolver, LCARS branch checks, FontWeight > 700, isolation, NavChrome when ---
     theme_dir = repo_root / THEME_KOTLIN_REL_PATH
@@ -2767,17 +3615,20 @@ def check_ui_semantic_token_invariants(
             raw_lines = source.splitlines()
             masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
 
-            if rel_theme.startswith("Look") and rel_theme.endswith("Resolver.kt"):
+            theme_file_name = rel_theme.rsplit("/", 1)[-1]
+            if theme_file_name.startswith("Look") and theme_file_name.endswith(".kt"):
                 violations.extend(find_look_resolver_raw_color_black_violations(source, display))
 
             if rel_theme not in manifest.canonical_theme_registry_files:
                 lcars_branch_lines = collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
+                lcars_line_numbers = {line_no for line_no, _, _ in lcars_branch_lines}
+                exempt_shape_lines = (
+                    _lcars_chrome_tokens_declaration_lines(source)
+                    if rel_theme == "LookTokenModels.kt"
+                    else frozenset()
+                )
                 for line_no, raw_line, mline in lcars_branch_lines:
                     trimmed = raw_line.strip()
-                    if _LITERAL_PILL_999_RE.search(mline) is not None:
-                        violations.append(
-                            f"{display}:{line_no}: literal RoundedCornerShape(999.dp) in LCARS branch: {trimmed}"
-                        )
                     if _INLINE_LCARS_ELBOW_CANVAS_RE.search(mline) is not None:
                         violations.append(
                             f"{display}:{line_no}: inline LCARS Canvas elbow path outside LcarsPrimitives.kt: {trimmed}"
@@ -2786,14 +3637,23 @@ def check_ui_semantic_token_invariants(
                         violations.append(
                             f"{display}:{line_no}: hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt: {trimmed}"
                         )
-                    if _INLINE_LITERAL_LCARS_SHAPE_RE.search(mline) is not None:
-                        violations.append(
-                            f"{display}:{line_no}: inline literal RoundedCornerShape(...) in LCARS branch: {trimmed}"
-                        )
                     if _HARDCODED_LCARS_LETTER_SPACING_SP_RE.search(mline) is not None:
                         violations.append(
                             f"{display}:{line_no}: hardcoded LCARS letterSpacing .sp literal: {trimmed}"
                         )
+                if lcars_line_numbers:
+                    for start_line, raw_line, args_text in extract_rounded_corner_shape_calls(source):
+                        if start_line not in lcars_line_numbers or start_line in exempt_shape_lines:
+                            continue
+                        trimmed = raw_line.strip()
+                        if _PILL_999_DP_ARG_RE.search(args_text) is not None:
+                            violations.append(
+                                f"{display}:{start_line}: literal RoundedCornerShape(999.dp) in LCARS branch: {trimmed}"
+                            )
+                        if _NON_ZERO_DP_LITERAL_RE.search(args_text) is not None:
+                            violations.append(
+                                f"{display}:{start_line}: inline literal RoundedCornerShape(...) in LCARS branch: {trimmed}"
+                            )
                 violations.extend(
                     find_lcars_branch_violations(
                         source,

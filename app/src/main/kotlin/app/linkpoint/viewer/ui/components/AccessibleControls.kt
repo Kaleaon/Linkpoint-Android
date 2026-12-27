@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -94,6 +95,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -594,27 +596,30 @@ object AccessibleControlsDefaults {
         rawText: Color = tintSource,
         rawIcon: Color = tintSource,
         rawBorder: Color = tintSource,
+        highContrast: Boolean = false,
     ): StatusBadgeColors {
         val opaqueParent = parentSurface.copy(alpha = 1f)
         val clampedFraction = blendFraction.coerceIn(0f, 1f)
-        val containerColor = tintSource.copy(alpha = clampedFraction)
         val effectiveBg = ColorContrast.blend(opaqueParent, tintSource, clampedFraction)
+        val containerColor = if (highContrast) effectiveBg else tintSource.copy(alpha = clampedFraction)
+        val chromeFloor = ColorContrast.chromeFloor(highContrast)
+        val textFloor = ColorContrast.textFloor(highContrast)
 
         val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = rawBorder,
             bg1 = opaqueParent,
             bg2 = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val safeIcon = ColorContrast.ensureMinContrast(
             fg = rawIcon,
             bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val safeText = ColorContrast.ensureMinContrast(
             fg = rawText,
             bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
 
         return StatusBadgeColors(
@@ -627,7 +632,8 @@ object AccessibleControlsDefaults {
     }
 
     /**
-     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for
+     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border, or `>= 7.0:1`
+     * text and `>= 4.5:1` icon and border when [highContrast] is `true`) for
      * [ThemedStatusBadge] across all palettes and layout packs (WCAG 2.2 G207).
      */
     fun resolveStatusBadgeColors(
@@ -642,6 +648,7 @@ object AccessibleControlsDefaults {
         warn: Color,
         outlineVariant: Color,
         blendFraction: Float? = null,
+        highContrast: Boolean = false,
     ): StatusBadgeColors {
         val accent = when (tone) {
             StatusBadgeTone.NEUTRAL -> onSurfaceVariant
@@ -662,6 +669,7 @@ object AccessibleControlsDefaults {
             rawText = rawText,
             rawIcon = accent,
             rawBorder = rawBorder,
+            highContrast = highContrast,
         )
     }
 
@@ -3244,36 +3252,59 @@ fun ThemedLabeledSlider(
     var editing by remember { mutableStateOf(false) }
     var draftText by remember { mutableStateOf("") }
     var hadFocus by remember { mutableStateOf(false) }
+    var explicitDismissPending by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val valueChipFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val inputModeManager = LocalInputModeManager.current
 
     LaunchedEffect(editing) {
         if (editing) {
             focusRequester.requestFocus()
-        } else if (hadFocus) {
+        } else if (explicitDismissPending) {
             // Removing the focused field from composition can transfer focus to
             // another text field (e.g. the studio search field), which would keep
-            // worldInput.textInputFocused stuck true after IME Done; clearFocus
-            // alone did not reliably prevent that transfer. Return focus to the
-            // (non-text) value chip instead, which deterministically blurs any
-            // text field that grabbed focus and releases its focus lease.
+            // worldInput.textInputFocused stuck true after explicit dismissal.
+            // In non-touch keyboard mode return focus to the (non-text) value chip;
+            // in touch mode clear focus directly because the clickable chip Box
+            // rejects touch-mode requestFocus() without throwing.
+            explicitDismissPending = false
             hadFocus = false
-            val chipFocused = runCatching { valueChipFocusRequester.requestFocus() }.isSuccess
-            if (!chipFocused) {
+            if (enabled && inputModeManager.inputMode != InputMode.Touch) {
+                val chipFocused = runCatching { valueChipFocusRequester.requestFocus() }.isSuccess
+                if (!chipFocused) {
+                    focusManager.clearFocus(force = true)
+                }
+            } else {
                 focusManager.clearFocus(force = true)
             }
+        } else {
+            hadFocus = false
         }
     }
 
-    fun commitNumericDraft() {
+    fun dismissEditingExplicitly() {
+        if (!editing) return
+        explicitDismissPending = true
+        editing = false
+        focusManager.clearFocus(force = true)
+    }
+
+    fun commitNumericDraft(explicitDismiss: Boolean) {
         if (!editing) return
         val config = numericInputConfig ?: return
         val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
         // Close the editor before clearing focus so the resulting blur cannot
         // re-enter commitNumericDraft through onFocusChanged.
-        editing = false
-        focusManager.clearFocus(force = true)
+        if (explicitDismiss) {
+            explicitDismissPending = true
+            editing = false
+            focusManager.clearFocus(force = true)
+        } else {
+            explicitDismissPending = false
+            editing = false
+            hadFocus = false
+        }
         if (parsed != null) {
             config.onNumericCommit(parsed)
         }
@@ -3281,7 +3312,9 @@ fun ThemedLabeledSlider(
 
     fun resetToDefault() {
         val target = defaultValue ?: return
-        editing = false
+        if (editing) {
+            dismissEditingExplicitly()
+        }
         val clamped = target.coerceIn(valueRange.start, valueRange.endInclusive)
         val config = numericInputConfig
         if (config != null) {
@@ -3343,7 +3376,7 @@ fun ThemedLabeledSlider(
                 performHaptic = performHaptic,
                 performUiAudio = performUiAudio,
                 onApplyDiscreteValue = ::applyDiscreteValue,
-                onUserAdjustStart = { if (editing) editing = false },
+                onUserAdjustStart = { if (editing) dismissEditingExplicitly() },
             )
         }
 
@@ -3368,15 +3401,17 @@ fun ThemedLabeledSlider(
                         },
                     )
                     .onFocusChanged { focusState ->
-                        if (focusState.isFocused) {
+                        // hasFocus (not isFocused): this modifier sits outside ThemedTextField,
+                        // whose inner BasicTextField descendant holds the actual focus target.
+                        if (focusState.hasFocus) {
                             hadFocus = true
-                        } else if (hadFocus) {
-                            commitNumericDraft()
+                        } else if (hadFocus && editing) {
+                            commitNumericDraft(explicitDismiss = false)
                         }
                     }
                     .onPreviewKeyEvent { keyEvent ->
                         if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
-                            editing = false
+                            dismissEditingExplicitly()
                             true
                         } else {
                             false
@@ -3401,7 +3436,7 @@ fun ThemedLabeledSlider(
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(
-                        onDone = { commitNumericDraft() },
+                        onDone = { commitNumericDraft(explicitDismiss = true) },
                     ),
                     modifier = baseFieldModifier,
                 )
@@ -3415,6 +3450,8 @@ fun ThemedLabeledSlider(
                     valueChipTestTag = valueChipTestTag,
                     onEdit = {
                         draftText = AccessibleControlsDefaults.formatSliderNumericInput(value, numericInputConfig.mode)
+                        hadFocus = false
+                        explicitDismissPending = false
                         editing = true
                     },
                     onResetToDefault = ::resetToDefault,
@@ -3436,7 +3473,9 @@ fun ThemedLabeledSlider(
                 actionLabel = stringResource(R.string.settings_outfits_appearance_reset_slider_action),
                 entityName = label,
                 onClick = {
-                    editing = false
+                    if (editing) {
+                        dismissEditingExplicitly()
+                    }
                     onResetToBaseline()
                 },
                 enabled = enabled,
@@ -4117,6 +4156,7 @@ fun ThemedStatusBadge(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
         tone = tone,
         surface = surface,
@@ -4129,6 +4169,7 @@ fun ThemedStatusBadge(
         warn = lp.warn,
         outlineVariant = cs.outlineVariant,
         blendFraction = blendFraction,
+        highContrast = look.highContrast,
     )
     ThemedSurface(
         modifier = modifier.semantics(

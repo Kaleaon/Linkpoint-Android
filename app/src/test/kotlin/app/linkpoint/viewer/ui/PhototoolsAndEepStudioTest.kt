@@ -162,9 +162,9 @@ class PhototoolsAndEepStudioTest {
             drawer.contains(".worldTextInputFocus(host.worldInput)"),
         )
         assertTrue("PhototoolsDrawer must collect host.savedLookPresets", drawer.contains("host.savedLookPresets.collectAsStateWithLifecycle()"))
-        assertTrue("PhototoolsDrawer must call host.saveCurrentLookPreset", drawer.contains("host.saveCurrentLookPreset("))
-        assertTrue("PhototoolsDrawer must call host.applySavedLookPreset", drawer.contains("host.applySavedLookPreset("))
-        assertTrue("PhototoolsDrawer must call host.deleteSavedLookPreset", drawer.contains("host.deleteSavedLookPreset("))
+        assertTrue("PhototoolsDrawer must call host.auroraWeather.saveCurrentLookPreset", drawer.contains("host.auroraWeather.saveCurrentLookPreset("))
+        assertTrue("PhototoolsDrawer must call host.auroraWeather.applySavedLookPreset", drawer.contains("host.auroraWeather.applySavedLookPreset("))
+        assertTrue("PhototoolsDrawer must call host.auroraWeather.deleteSavedLookPreset", drawer.contains("host.auroraWeather.deleteSavedLookPreset("))
 
         for (tag in listOf(
             "phototools_temperature",

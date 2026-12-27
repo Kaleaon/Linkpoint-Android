@@ -12,6 +12,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -21,8 +26,10 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -39,6 +46,7 @@ import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -46,6 +54,8 @@ import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -630,5 +640,179 @@ class EstatePathfindingComposeRobolectricTest {
         } finally {
             RuntimeEnvironment.setFontScale(1.0f)
         }
+    }
+
+    @Test
+    fun pathfindingTabExposesPoliteLiveRegionsHeadingsAndSelectableGroups() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = emptyMap(),
+            pathfindingState = PathfindingState(isAvailable = false, loaded = true),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstatePathfindingTabContent(
+                        host = app.host,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("pathfinding_unavailable_banner")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_estate_pathfinding_unavailable_title))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+
+        // Switch to available with empty linksets and empty characters to verify all polite live regions.
+        setSessionFields(
+            session = app.host.session,
+            connected = true,
+            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+            pathfindingState = PathfindingState(
+                isAvailable = true,
+                canModifyNavMesh = true,
+                loaded = true,
+                navMeshStatus = NavMeshStatus(state = NavMeshStatusState.PENDING, version = 2),
+                linksets = emptyList(),
+                characters = emptyList(),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("pathfinding_navmesh_banner")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        // Rebake button must remain independently focusable (not swallowed by mergeDescendants).
+        val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").assertIsEnabled()
+
+        val _ = composeRule.onNodeWithTag("pathfinding_subview_linksets")
+            .onParent()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+        val _ = composeRule.onNodeWithTag("pathfinding_linksets_empty")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_estate_pathfinding_terrain_walkability))
+            .performScrollTo()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+
+        val _ = composeRule.onNodeWithTag("pathfinding_subview_characters").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_characters_empty")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun walkabilityDialogsExposeSelectableGroupAssertiveErrorBannerAndPerFieldErrors() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedError = app.getString(R.string.settings_estate_pathfinding_invalid_walkability)
+
+        // Pure validation logic check
+        val errors = EstatePathfindingLogic.validateWalkabilityDraft("100", "abc", "150", "-1")
+        assertFalse(errors.aInvalid)
+        assertTrue(errors.bInvalid)
+        assertTrue(errors.cInvalid)
+        assertTrue(errors.dInvalid)
+        assertTrue(errors.hasAnyError)
+        assertNull(EstatePathfindingLogic.parseWalkabilityDraft("100", "abc", "50", "50"))
+        assertNull(EstatePathfindingLogic.parseWalkabilityDraft("100", "101", "50", "50"))
+
+        val sampleLinkset = PathfindingLinkset(
+            objectId = floorId,
+            name = "Courtyard Stone Floor",
+            ownerId = ownerId,
+            landImpact = 4,
+            useType = PathfindingLinksetUseType.WALKABLE,
+            walkability = PathfindingWalkability(100, 90, 80, 70),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PathfindingLinksetEditDialog(
+                    linkset = sampleLinkset,
+                    worldInput = app.host.worldInput,
+                    onDismiss = {},
+                    onSave = { _, _ -> },
+                )
+            }
+        }
+
+        // Use-type chip FlowRow exposes SelectableGroup semantics.
+        val _ = composeRule.onNodeWithTag("pathfinding_dialog_type_walkable")
+            .onParent()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+
+        // Enter invalid values in A (non-numeric) and C (out-of-range > 100), leave B and D valid.
+        composeRule.onNodeWithTag("pathfinding_linkset_walk_a").performTextClearance()
+        composeRule.onNodeWithTag("pathfinding_linkset_walk_a").performTextInput("abc")
+        composeRule.onNodeWithTag("pathfinding_linkset_walk_c").performTextClearance()
+        composeRule.onNodeWithTag("pathfinding_linkset_walk_c").performTextInput("150")
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_dialog_save").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_walkability_error_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+        val errorMatcher = SemanticsMatcher("SemanticsProperties.Error == '$expectedError'") { node ->
+            node.config.getOrNull(SemanticsProperties.Error) == expectedError
+        }
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_walk_a").assert(errorMatcher)
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_walk_b")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_walk_c").assert(errorMatcher)
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_walk_d")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+
+        // Editing invalid field A clears its error while C remains invalid until edited.
+        composeRule.onNodeWithTag("pathfinding_linkset_walk_a").performTextClearance()
+        composeRule.onNodeWithTag("pathfinding_linkset_walk_a").performTextInput("80")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_walk_a")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        val _ = composeRule.onNodeWithTag("pathfinding_linkset_walk_c").assert(errorMatcher)
+    }
+
+    @Test
+    fun terrainWalkabilityDialogExposesAssertiveErrorBannerAndPerFieldErrors() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedError = app.getString(R.string.settings_estate_pathfinding_invalid_walkability)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PathfindingTerrainWalkabilityDialog(
+                    initial = PathfindingWalkability(100, 90, 80, 70),
+                    worldInput = app.host.worldInput,
+                    onDismiss = {},
+                    onSave = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("pathfinding_terrain_walk_b").performTextClearance()
+        composeRule.onNodeWithTag("pathfinding_terrain_walk_d").performTextClearance()
+        composeRule.onNodeWithTag("pathfinding_terrain_walk_d").performTextInput("-5")
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_dialog_save").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_error_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+        val errorMatcher = SemanticsMatcher("SemanticsProperties.Error == '$expectedError'") { node ->
+            node.config.getOrNull(SemanticsProperties.Error) == expectedError
+        }
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walk_a")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walk_b").assert(errorMatcher)
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walk_c")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walk_d").assert(errorMatcher)
     }
 }

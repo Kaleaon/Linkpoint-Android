@@ -28,18 +28,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.AvatarGroupTitleMode
+import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
+import app.linkpoint.viewer.avatarGroupTitleMode
+import app.linkpoint.viewer.avatarNameplateMode
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.OneHandedHudMode
@@ -48,6 +56,8 @@ import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
+import app.linkpoint.viewer.setAvatarGroupTitleMode
+import app.linkpoint.viewer.setAvatarNameplateMode
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -106,7 +116,8 @@ fun QuickPrefsDrawer(
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
-    val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val avatarNameplateMode by host.avatarNameplateMode.collectAsStateWithLifecycle()
+    val avatarGroupTitleMode by host.avatarGroupTitleMode.collectAsStateWithLifecycle()
     val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
     val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
     val banLineMode by host.banLineMode.collectAsStateWithLifecycle()
@@ -612,16 +623,73 @@ fun QuickPrefsDrawer(
                                 onCheckedChange = host::setShowHoverText,
                                 modifier = Modifier.testTag("quick_prefs_hover_text"),
                             )
+                            val effectiveAvatarNameplateMode = privacyShield.effectiveAvatarNameplateMode(
+                                savedMode = avatarNameplateMode,
+                                rlvaAllowsNames = true,
+                            )
+                            val nameplateModeOptions = remember {
+                                listOf(
+                                    AvatarNameplateMode.OFF to R.string.world_quick_prefs_avatar_nameplate_mode_off,
+                                    AvatarNameplateMode.ON to R.string.world_quick_prefs_avatar_nameplate_mode_on,
+                                    AvatarNameplateMode.BRIEFLY to R.string.world_quick_prefs_avatar_nameplate_mode_briefly,
+                                )
+                            }
+                            val nameplateModeEntries = nameplateModeOptions.map { (mode, labelRes) ->
+                                SubViewEntry(
+                                    id = mode.key,
+                                    label = stringResource(labelRes),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("quick_prefs_avatar_nameplates")
+                                    .semantics {
+                                        toggleableState = if (effectiveAvatarNameplateMode.isEnabled) {
+                                            ToggleableState.On
+                                        } else {
+                                            ToggleableState.Off
+                                        }
+                                        if (labelsHiddenByPrivacyShield) {
+                                            disabled()
+                                        }
+                                    },
+                                verticalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact nameplate mode header
+                            ) {
+                                ThemedSectionTitle(stringResource(R.string.world_quick_prefs_avatar_nameplates))
+                                if (labelsOverrideSummary != null) {
+                                    Text(
+                                        text = labelsOverrideSummary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                                ThemedSegmentedSubViewBar(
+                                    entries = nameplateModeEntries,
+                                    selectedId = effectiveAvatarNameplateMode.key,
+                                    onSelect = { key ->
+                                        if (!labelsHiddenByPrivacyShield) {
+                                            nameplateModeOptions.firstOrNull { it.first.key == key }?.let { (mode, _) ->
+                                                host.setAvatarNameplateMode(mode)
+                                            }
+                                        }
+                                    },
+                                    enabledProvider = { !labelsHiddenByPrivacyShield },
+                                    compact = true,
+                                    hideOnLcars = false,
+                                    testTagProvider = { entry -> "quick_prefs_avatar_nameplate_mode_${entry.id}" },
+                                )
+                            }
                             ThemedSwitchRow(
-                                title = stringResource(R.string.world_quick_prefs_avatar_nameplates),
-                                summary = labelsOverrideSummary,
-                                checked = privacyShield.effectiveShowAvatarNameplates(
-                                    savedShowAvatarNameplates = showAvatarNameplates,
-                                    rlvaAllowsNames = true,
-                                ),
-                                enabled = !labelsHiddenByPrivacyShield,
-                                onCheckedChange = host::setShowAvatarNameplates,
-                                modifier = Modifier.testTag("quick_prefs_avatar_nameplates"),
+                                title = stringResource(R.string.world_quick_prefs_avatar_group_titles),
+                                checked = !labelsHiddenByPrivacyShield && effectiveAvatarNameplateMode.isEnabled && avatarGroupTitleMode.isEnabled,
+                                enabled = !labelsHiddenByPrivacyShield && effectiveAvatarNameplateMode.isEnabled,
+                                onCheckedChange = { enabled ->
+                                    host.setAvatarGroupTitleMode(
+                                        if (enabled) AvatarGroupTitleMode.ALL else AvatarGroupTitleMode.OFF,
+                                    )
+                                },
+                                modifier = Modifier.testTag("quick_prefs_avatar_group_titles"),
                             )
                         }
 
@@ -1041,12 +1109,12 @@ private fun QuickPrefsLookAtPrivacySection(host: ViewerHost) {
 private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
     when (preset) {
         "Region" -> {
-            host.setPhototoolsSkyPreset("Region")
+            host.auroraWeather.setPhototoolsSkyPreset("Region")
             host.session.clearFixedEnvironment()
         }
 
         "Midday" -> {
-            host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
+            host.auroraWeather.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
@@ -1064,7 +1132,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Golden Hour" -> {
-            host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
+            host.auroraWeather.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
@@ -1082,7 +1150,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Portrait" -> {
-            host.setPhototoolsSkyPreset("Portrait", azimuthDeg = 42f, elevationDeg = 52f)
+            host.auroraWeather.setPhototoolsSkyPreset("Portrait", azimuthDeg = 42f, elevationDeg = 52f)
             host.session.setFixedEnvironment(
                 buildPortraitCalWlSky(),
                 Env.DEFAULT_WATER,
@@ -1090,7 +1158,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Sunset" -> {
-            host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
+            host.auroraWeather.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
@@ -1108,7 +1176,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Midnight" -> {
-            host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
+            host.auroraWeather.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,

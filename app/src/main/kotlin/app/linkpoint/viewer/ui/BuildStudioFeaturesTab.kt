@@ -334,6 +334,7 @@ internal fun BuildStudioFeaturesTab(
     inventoryState: InventoryState = InventoryState(),
     capabilities: Map<String, String>,
     isConnected: Boolean = backend.canMutate,
+    rlvaAllowsEdit: Boolean = true,
     host: ViewerHost? = null,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
     onStatus: (String, Boolean) -> Unit,
@@ -343,11 +344,11 @@ internal fun BuildStudioFeaturesTab(
 ) {
     val cs = MaterialTheme.colorScheme
     val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
-    val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId, isOfflineLocked) {
+    val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId, isOfflineLocked, rlvaAllowsEdit) {
         if (!backend.isLiveSession) {
             !isOfflineLocked
         } else {
-            BuildStudioFeaturesLogic.canModifyObject(inspectInfo, backend.selfId, backend.activeGroupId)
+            rlvaAllowsEdit && BuildStudioFeaturesLogic.canModifyObject(inspectInfo, backend.selfId, backend.activeGroupId)
         }
     }
     val canEdit = isConnected && canModify
