@@ -670,4 +670,134 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
         assertEquals(expectedShortLabel, containerOverloadLabel)
         assertEquals(expectedShortLabel, itemsOverloadLabel)
     }
+
+    @Test
+    fun lcarsSplitFrame_wideBook840NonWorld_ltrAndRtl_clampsTopHeaderInsideLeadingPane() {
+        verifyLcarsWideBookTopHeaderClamped(
+            viewportWidthInt = 840,
+            viewportHeightInt = 900,
+            destinations = listOf(NavDestination.CHAT),
+        )
+    }
+
+    @Test
+    fun lcarsSplitFrame_wideBook884TallWorldAndNonWorld_ltrAndRtl_clampsTopHeaderInsideLeadingPane() {
+        verifyLcarsWideBookTopHeaderClamped(
+            viewportWidthInt = 884,
+            viewportHeightInt = 1104,
+            destinations = listOf(NavDestination.WORLD, NavDestination.CHAT),
+        )
+    }
+
+    private fun verifyLcarsWideBookTopHeaderClamped(
+        viewportWidthInt: Int,
+        viewportHeightInt: Int,
+        destinations: List<NavDestination>,
+    ) {
+        val orientation = if (viewportWidthInt >= viewportHeightInt) "land" else "port"
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-$orientation")
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val hingeLeftDp = viewportWidthInt * 0.5f - 8f
+        val hingeRightDp = viewportWidthInt * 0.5f + 8f
+        val pack = packFor(NavChrome.LCARS_SPLIT_FRAME)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var selectedDestination by mutableStateOf(destinations.first())
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current.density
+            val bookPosture = buildCenteredBookPosture(
+                viewportWidthDp = viewportWidthInt,
+                viewportHeightDp = viewportHeightInt,
+                density = density,
+            )
+            val isWide = shouldUseWideNavChrome(
+                availWidthDp = viewportWidthInt.toFloat(),
+                posture = bookPosture,
+            )
+            assertTrue("${viewportWidthInt}dp BOOK posture must enable wide nav chrome", isWide)
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            pack = pack,
+                            isWide = isWide,
+                            viewportWidthDp = viewportWidthInt.dp,
+                            selected = selectedDestination,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        for (destination in destinations) {
+            for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                composeRule.runOnUiThread {
+                    selectedDestination = destination
+                    layoutDirection = dir
+                    val insets = WindowInsetsCompat.Builder()
+                        .setInsets(
+                            WindowInsetsCompat.Type.navigationBars(),
+                            Insets.of((20 * density).toInt(), 0, (28 * density).toInt(), 0),
+                        )
+                        .build()
+                    val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+                }
+                composeRule.waitForIdle()
+
+                val labelPrefix = "LCARS ${viewportWidthInt}x$viewportHeightInt $destination ($dir)"
+                val railBounds = composeRule.onNodeWithTag("shell_lcars_rail", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                assertInsideLeadingBookPane(
+                    label = "$labelPrefix shell_lcars_rail",
+                    bounds = railBounds,
+                    viewportWidthDp = viewportWidthInt.toFloat(),
+                    hingeLeftDp = hingeLeftDp,
+                    hingeRightDp = hingeRightDp,
+                    layoutDirection = dir,
+                )
+
+                val topBarFrameBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                assertInsideLeadingBookPane(
+                    label = "$labelPrefix shell_lcars_top_bar_frame",
+                    bounds = topBarFrameBounds,
+                    viewportWidthDp = viewportWidthInt.toFloat(),
+                    hingeLeftDp = hingeLeftDp,
+                    hingeRightDp = hingeRightDp,
+                    layoutDirection = dir,
+                )
+
+                val elbowBounds = composeRule.onNodeWithTag("shell_lcars_elbow_header", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                assertInsideLeadingBookPane(
+                    label = "$labelPrefix shell_lcars_elbow_header",
+                    bounds = elbowBounds,
+                    viewportWidthDp = viewportWidthInt.toFloat(),
+                    hingeLeftDp = hingeLeftDp,
+                    hingeRightDp = hingeRightDp,
+                    layoutDirection = dir,
+                )
+
+                // Secondary actions (such as balance pill) should fold into overflow when the header is clamped.
+                assertTrue(
+                    "$labelPrefix topbar_balance_pill should fold into overflow inside clamped leading pane",
+                    composeRule.onAllNodesWithTag("topbar_balance_pill", useUnmergedTree = true)
+                        .fetchSemanticsNodes()
+                        .isEmpty(),
+                )
+            }
+        }
+    }
 }

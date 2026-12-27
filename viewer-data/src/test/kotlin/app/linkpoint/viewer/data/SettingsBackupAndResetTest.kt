@@ -136,6 +136,7 @@ class SettingsBackupAndResetTest {
             "bug_last_exit_ts" to 1730000000000L,
             "update_last_check_ms" to 1730000099999L,
             "update_skipped_tag" to "v2.1.0",
+            "update_deferred_install" to "v2.2.0\nLinkpoint 2.2.0\nlinkpoint-2.2.0.apk",
         )
         sp.data.putAll(protectedEntries)
         return protectedEntries
@@ -177,6 +178,7 @@ class SettingsBackupAndResetTest {
             "bug_last_exit_ts",
             "update_last_check_ms",
             "update_skipped_tag",
+            "update_deferred_install",
             "mute_raw_agni_123",
             "mute_crc_agni_123",
             "notifications_agni_123",

@@ -174,7 +174,7 @@ fun LoginScreen(host: ViewerHost) {
         startupOverlay = target
     }
     var compactPane by rememberSaveable { mutableStateOf(CompactLoginPane.SIGN_IN) }
-    val working = ui is LoginUi.Working
+    val working = ui is LoginUi.Working || autoReconnectState.isActive
     LaunchedEffect(working) {
         if (working) {
             pendingRemoveAccount = null
@@ -478,8 +478,16 @@ fun LoginScreen(host: ViewerHost) {
         },
         onRequestRemoveAccount = { account, accGridLabel -> pendingRemoveAccount = account to accGridLabel },
         onSelectGrid = selectGridKey,
-        onEditCustomGrid = { editKey -> editingCustomGrid = customGrids.firstOrNull { it.key.equals(editKey, ignoreCase = true) } },
-        onDeleteCustomGrid = { deletedKey -> pendingDeleteGrid = customGrids.firstOrNull { it.key.equals(deletedKey, ignoreCase = true) } },
+        onEditCustomGrid = { editKey ->
+            if (!working) {
+                editingCustomGrid = customGrids.firstOrNull { it.key.equals(editKey, ignoreCase = true) }
+            }
+        },
+        onDeleteCustomGrid = { deletedKey ->
+            if (!working) {
+                pendingDeleteGrid = customGrids.firstOrNull { it.key.equals(deletedKey, ignoreCase = true) }
+            }
+        },
         onRequestAddCustomGrid = { showAddGridDialog = true },
         onNameChange = {
             name = it

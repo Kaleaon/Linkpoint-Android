@@ -16,9 +16,12 @@ import textwrap
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import baseline_common
 import promote_device_baselines
 import report_benchmarks
 import report_junit
+import report_pss_soak
+import verify_thermal_stability_report
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VALID_COMMIT_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
@@ -182,6 +185,9 @@ def _build_valid_pss_soak_candidate(
             "workflow": resolved_workflow,
             "runId": run_id,
         },
+        "workloadContract": baseline_common.build_baseline_workload_contract(
+            (report_pss_soak.EXPECTED_WORKLOAD_TIER_ID,)
+        ),
         "defaults": {
             "softThresholdPct": 15.0 if physical else 20.0,
             "hardThresholdPct": 35.0 if physical else 50.0,
@@ -238,6 +244,9 @@ def _build_valid_thermal_candidate(
             "workflow": resolved_workflow,
             "runId": run_id,
         },
+        "workloadContract": baseline_common.build_baseline_workload_contract(
+            verify_thermal_stability_report.REQUIRED_BASELINE_WORKLOAD_TIERS
+        ),
         "defaults": {
             "softThresholdPct": 15.0 if physical else 20.0,
             "hardThresholdPct": 35.0 if physical else 30.0,

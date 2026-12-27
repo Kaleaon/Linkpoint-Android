@@ -70,6 +70,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -674,6 +675,8 @@ fun VisualGameControllerPanel(
 @Composable
 private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val guideCornerDp = if (layout.collapsesToZeroCornerRadius) 0.dp else layout.cornerSmall.coerceAtMost(1.dp)
     val contour = cs.outlineVariant.copy(alpha = 0.25f)
     val bridge = cs.surfaceContainerHighest.copy(alpha = 0.35f)
     Canvas(modifier = modifier) {
@@ -696,11 +699,12 @@ private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
         drawPath(path = bodyPath, color = contour, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
 
         // Subtle center guide line separating left/right grip zones
+        val guideCornerPx = guideCornerDp.toPx()
         drawRoundRect(
             color = contour,
             topLeft = Offset(w * 0.495f, h * 0.12f),
             size = Size(width = 1.dp.toPx(), height = h * 0.62f),
-            cornerRadius = CornerRadius(1.dp.toPx()),
+            cornerRadius = CornerRadius(guideCornerPx, guideCornerPx),
         )
     }
 }

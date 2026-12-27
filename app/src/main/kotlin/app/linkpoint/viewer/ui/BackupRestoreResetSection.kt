@@ -255,7 +255,7 @@ internal fun BackupRestoreResetSection(
                 variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.settings_backup_export_button))
             }
 
@@ -274,7 +274,7 @@ internal fun BackupRestoreResetSection(
                 variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.settings_backup_restore_button))
             }
         }
@@ -292,7 +292,7 @@ internal fun BackupRestoreResetSection(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Restart, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.settings_backup_reset_button))
         }
 
@@ -356,7 +356,7 @@ internal fun BackupRestoreResetSection(
                         modifier = Modifier.testTag("settings_backup_export_cat_${category.wireKey}"),
                     )
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -471,7 +471,7 @@ internal fun BackupRestoreResetSection(
                         )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -577,7 +577,7 @@ internal fun BackupRestoreResetSection(
                         modifier = Modifier.testTag("settings_backup_reset_cat_${category.wireKey}"),
                     )
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

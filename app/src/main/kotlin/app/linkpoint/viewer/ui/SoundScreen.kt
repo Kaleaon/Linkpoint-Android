@@ -773,7 +773,7 @@ fun SoundScreen(host: ViewerHost) {
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_media_filter_manage_button))
                     }
                     Text(
@@ -856,7 +856,7 @@ fun SoundScreen(host: ViewerHost) {
                                     if (isMediaPlaying) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                                     contentDescription = null,
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                 Text(
                                     if (isMediaPlaying) {
                                         stringResource(R.string.world_sound_stop_media)
@@ -909,7 +909,7 @@ fun SoundScreen(host: ViewerHost) {
                                                 ).testTag("sound_media_cast_video"),
                                         ) {
                                             Icon(LinkpointIcons.Media.ParcelStream, contentDescription = null)
-                                            Spacer(Modifier.width(4.dp))
+                                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                             Text(stringResource(R.string.world_sound_cast_video_button))
                                         }
                                     }
@@ -932,7 +932,7 @@ fun SoundScreen(host: ViewerHost) {
                                                 ).testTag("sound_media_play_video"),
                                         ) {
                                             Icon(LinkpointIcons.Media.Play, contentDescription = null)
-                                            Spacer(Modifier.width(4.dp))
+                                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                             Text(stringResource(R.string.world_sound_watch_in_app))
                                         }
                                     }
@@ -1272,7 +1272,7 @@ private fun ParcelMusicStreamPanel(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_play"),
             ) {
                 Icon(LinkpointIcons.Media.Play, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.world_sound_play_stream))
             }
             ThemedButton(
@@ -1284,7 +1284,7 @@ private fun ParcelMusicStreamPanel(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.World.Bookmark, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.world_sound_save_bookmark))
             }
             if (audio.customMusicUrl.isNotBlank()) {
@@ -2230,7 +2230,7 @@ internal fun SoundExplorerSection(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.world_sound_explorer_stop_all))
             }
         }
@@ -2362,7 +2362,7 @@ internal fun SoundExplorerSection(
                                 .semantics(mergeDescendants = true) {
                                     stateDescription = if (isExpanded) expandedStateLabel else collapsedStateLabel
                                 }
-                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing)
                                 .testTag("sound_explorer_row_${entry.id}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -2465,7 +2465,7 @@ internal fun SoundExplorerSection(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(
                                         stringResource(
                                             if (isPreviewing) {
@@ -2489,7 +2489,7 @@ internal fun SoundExplorerSection(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(R.string.world_sound_explorer_look_at))
                                 }
 
@@ -2506,7 +2506,7 @@ internal fun SoundExplorerSection(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(R.string.world_sound_explorer_stop))
                                 }
 
@@ -2523,7 +2523,7 @@ internal fun SoundExplorerSection(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(R.string.world_sound_explorer_blacklist_temp))
                                 }
 
@@ -2540,7 +2540,7 @@ internal fun SoundExplorerSection(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(R.string.world_sound_explorer_blacklist_perm))
                                 }
 
@@ -2558,7 +2558,7 @@ internal fun SoundExplorerSection(
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
                                         )
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                         Text(stringResource(R.string.world_sound_explorer_mute_source))
                                     }
                                 }

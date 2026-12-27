@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
@@ -88,6 +89,7 @@ class LcarsChromeTokensTest {
                 "${layout.key} sliderSegmentHeight must not exceed 14.dp slider track height",
                 tokens.sliderSegmentHeight <= 14.dp,
             )
+            assertTrue("${layout.key} activeTabIndicatorHeight must be > 0", tokens.activeTabIndicatorHeight > 0.dp)
             assertTrue(
                 "${layout.key} hudChipInactiveAlpha must be in (0, 1]",
                 tokens.hudChipInactiveAlpha > 0f && tokens.hudChipInactiveAlpha <= 1f,
@@ -267,5 +269,44 @@ class LcarsChromeTokensTest {
         assertEquals(0.8.sp, standard.labelLetterSpacing)
         assertEquals(1.2.sp, standard.headerTitleLetterSpacing)
         assertEquals(1.6.sp, standard.sweepTitleLetterSpacing)
+    }
+
+    @Test
+    fun canonicalLcarsShapeAndFloaterTokensPreserveGeometry() {
+        val lcars = LayoutPacks.LCARS
+        val defaults = LcarsChromeTokens.Default
+
+        assertEquals(
+            RoundedCornerShape(topStart = 24.dp, topEnd = 10.dp, bottomStart = 24.dp, bottomEnd = 10.dp),
+            LookResolver.panelShapeFor(lcars),
+        )
+        assertEquals(defaults.panelShape, LookResolver.panelShapeFor(lcars))
+        assertEquals(
+            RoundedCornerShape(topStart = 24.dp, topEnd = 10.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
+            LookResolver.sheetTopShapeFor(lcars),
+        )
+        assertEquals(defaults.sheetTopShape, LookResolver.sheetTopShapeFor(lcars))
+        assertEquals(
+            RoundedCornerShape(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
+            LookResolver.sheetLeadingEdgeShapeFor(lcars),
+        )
+        assertEquals(defaults.sheetLeadingEdgeShape, LookResolver.sheetLeadingEdgeShapeFor(lcars))
+        assertEquals(
+            RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 999.dp, bottomEnd = 999.dp),
+            LookResolver.inputShapeFor(lcars),
+        )
+        assertEquals(defaults.inputShape, LookResolver.inputShapeFor(lcars))
+
+        assertEquals(8.dp, defaults.sweepDeskBottomCornerDelta)
+        assertEquals(24.dp, defaults.floaterElbowBadgeMaxCapRadius)
+        assertEquals(RectangleShape, defaults.floaterElbowBadgeShape(0.dp))
+        assertEquals(
+            RoundedCornerShape(topStart = 16.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            defaults.floaterElbowBadgeShape(16.dp),
+        )
+        assertEquals(
+            RoundedCornerShape(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            defaults.floaterElbowBadgeShape(32.dp),
+        )
     }
 }

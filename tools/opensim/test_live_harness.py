@@ -846,6 +846,10 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         ci_dir = os.path.join(live.ROOT, "tools", "ci")
         if ci_dir not in sys.path:
             sys.path.insert(0, ci_dir)
+        has_report_benchmarks = os.path.isfile(os.path.join(ci_dir, "report_benchmarks.py"))
+        is_split_export = os.path.isfile(os.path.join(live.ROOT, "SYNC_MANIFEST.json"))
+        if not has_report_benchmarks and is_split_export:
+            self.skipTest("report_benchmarks.py is excluded from split-export branches")
         import report_benchmarks
 
         manifest = live.load_canonical_workloads()
