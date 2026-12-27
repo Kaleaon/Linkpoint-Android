@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.CommentsDisabled
-import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1459,7 +1458,7 @@ internal fun GroupRosterPanel(
                                             ) {
                                                 Icon(
                                                     imageVector = if (effectiveVoiceMuted) {
-                                                        Icons.Filled.MicOff
+                                                        LinkpointIcons.Media.VoiceMicOff
                                                     } else {
                                                         LinkpointIcons.Media.VoiceMic
                                                     },

@@ -767,6 +767,7 @@ class ArSpatialInspectorSheetRobolectricTest {
     private class FakeArSpatialInspectorRenderer : ArSpatialInspectorViewportRenderer {
         val appliedTiers = ArrayList<DeviceTier>()
         val selectedLods = ArrayList<ArSpatialMeshLod>()
+        val trimTiers = ArrayList<MemoryTrimTier>()
         var destroyCount: Int = 0
             private set
 
@@ -798,7 +799,9 @@ class ArSpatialInspectorSheetRobolectricTest {
 
         override fun requestReanchor() = Unit
 
-        override fun trimMemory(tier: MemoryTrimTier) = Unit
+        override fun trimMemory(tier: MemoryTrimTier) {
+            val _ = trimTiers.add(tier)
+        }
 
         override fun invalidateGpuCaches(
             flushTextures: Boolean,
@@ -1146,5 +1149,164 @@ class ArSpatialInspectorSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("ar_spatial_inspector_ar_status_pill").assertDoesNotExist()
+    }
+
+    @Test
+    fun openingArSpatialInspectorTrimsParkedHostRenderersBeforeEngineCreationAndPreservesHostOnDismiss() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val events = ArrayList<String>()
+        val stoppedWorldTrims = ArrayList<MemoryTrimTier>()
+        val pausedStudioTrims = ArrayList<MemoryTrimTier>()
+        val stoppedWorldRenderer = object : app.linkpoint.viewer.world.RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = stoppedWorldTrims.add(tier)
+                val _ = events.add("world_trim:$tier")
+            }
+        }
+        val pausedBuildStudioRenderer = object : app.linkpoint.viewer.world.RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = pausedStudioTrims.add(tier)
+                val _ = events.add("studio_trim:$tier")
+            }
+        }
+
+        host.registerActiveRenderEngine(stoppedWorldRenderer)
+        host.registerActiveRenderEngine(pausedBuildStudioRenderer)
+        events.clear()
+        stoppedWorldTrims.clear()
+        pausedStudioTrims.clear()
+
+        val standardProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val createdRenderers = ArrayList<FakeArSpatialInspectorRenderer>()
+        var showInspector by mutableStateOf(true)
+        val subject = ArSpatialInspectorSubject.WorldObject(
+            title = "Marketplace Stall",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(3.0f, 2.0f, 2.8f),
+            landImpact = 6,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    if (showInspector) {
+                        ArSpatialInspectorSheet(
+                            subject = subject,
+                            onDismiss = { showInspector = false },
+                            host = host,
+                            deviceTier = DeviceTier.STANDARD,
+                            memoryBudgetProfile = standardProfile,
+                            availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                            initialPermissionGranted = true,
+                            enableNativeRenderer = false,
+                            rendererFactory = { _, _ ->
+                                val _ = events.add("ar_engine_construct")
+                                FakeArSpatialInspectorRenderer().also { val _ = createdRenderers.add(it) }
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val constructIndex = events.indexOf("ar_engine_construct")
+            assertTrue("AR renderer factory must run", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Stopped WorldRenderer must receive NORMAL pre-launch trim before AR engine construction: $events",
+                preConstructEvents.contains("world_trim:${MemoryTrimTier.NORMAL}"),
+            )
+            assertTrue(
+                "Paused OfflineBuildStudioRenderer must receive NORMAL pre-launch trim before AR engine construction: $events",
+                preConstructEvents.contains("studio_trim:${MemoryTrimTier.NORMAL}"),
+            )
+            val arRenderer = createdRenderers.single()
+            assertTrue(
+                "Newly constructed AR renderer must not be trimmed during launch handoff",
+                arRenderer.trimTiers.isEmpty(),
+            )
+            assertEquals(0, arRenderer.destroyCount)
+
+            // Dismissing ArSpatialInspectorSheet destroys/unregisters only the AR renderer and keeps host renderers registered.
+            val _ = composeRule.onNodeWithTag("ar_spatial_inspector_close_btn").performClick()
+            composeRule.waitForIdle()
+
+            assertFalse(showInspector)
+            assertEquals(1, arRenderer.destroyCount)
+            assertEquals(pausedBuildStudioRenderer, host.activeRenderEngineRegistry.current())
+        } finally {
+            host.unregisterActiveRenderEngine(pausedBuildStudioRenderer)
+            host.unregisterActiveRenderEngine(stoppedWorldRenderer)
+        }
+    }
+
+    @Test
+    fun openingArSpatialInspectorOnConstrainedDeviceDispatchesAggressivePreLaunchTrim() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val events = ArrayList<String>()
+        val parkedHostRenderer = object : app.linkpoint.viewer.world.RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        host.registerActiveRenderEngine(parkedHostRenderer)
+        events.clear()
+
+        val constrainedProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 256L * 1024L * 1024L,
+            totalDeviceRamBytes = 3L * 1024L * 1024L * 1024L,
+            isLowRamDevice = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        val createdRenderers = ArrayList<FakeArSpatialInspectorRenderer>()
+        val subject = ArSpatialInspectorSubject.OfflineBuild(
+            title = "Gazebo Arch",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(4.0f, 4.0f, 2.5f),
+            landImpact = 12,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    ArSpatialInspectorSheet(
+                        subject = subject,
+                        onDismiss = {},
+                        host = host,
+                        deviceTier = DeviceTier.CONSTRAINED,
+                        memoryBudgetProfile = constrainedProfile,
+                        availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                        initialPermissionGranted = true,
+                        enableNativeRenderer = false,
+                        rendererFactory = { _, _ ->
+                            val _ = events.add("ar_engine_construct")
+                            FakeArSpatialInspectorRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val constructIndex = events.indexOf("ar_engine_construct")
+            assertTrue("AR renderer factory must run", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Constrained device must dispatch AGGRESSIVE pre-launch trim before AR engine construction: $events",
+                preConstructEvents.contains("host_trim:${MemoryTrimTier.AGGRESSIVE}"),
+            )
+            assertTrue(
+                "Newly constructed AR renderer must not be trimmed during constrained launch handoff",
+                createdRenderers.single().trimTiers.isEmpty(),
+            )
+        } finally {
+            host.unregisterActiveRenderEngine(parkedHostRenderer)
+        }
     }
 }

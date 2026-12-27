@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.DEFAULT_MIN_PANE_SIZE_DP
 import app.linkpoint.viewer.ui.DevicePostureKind
+import app.linkpoint.viewer.ui.HingeSafeOverlayHorizontalAnchor
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.LocalWindowPosture
 import app.linkpoint.viewer.ui.ModalSafePanePx
@@ -57,6 +58,7 @@ data class HingeSafeOverlayPaneMetrics(
 @Composable
 internal fun rememberHingeSafeOverlayPaneMetrics(
     verticalAnchor: HingeSafeOverlayVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
     containerWidthPx: Float = LocalWindowInfo.current.containerSize.width.toFloat(),
     containerHeightPx: Float = LocalWindowInfo.current.containerSize.height.toFloat(),
     containerOriginX: Float = 0f,
@@ -71,6 +73,7 @@ internal fun rememberHingeSafeOverlayPaneMetrics(
         density,
         layoutDirection,
         verticalAnchor,
+        horizontalAnchor,
         containerWidthPx,
         containerHeightPx,
         containerOriginX,
@@ -84,6 +87,7 @@ internal fun rememberHingeSafeOverlayPaneMetrics(
             containerWidthPx = containerWidthPx,
             containerHeightPx = containerHeightPx,
             verticalAnchor = verticalAnchor,
+            horizontalAnchor = horizontalAnchor,
             layoutDirection = layoutDirection,
             density = density.density,
             minHingeGapPx = minHingeGapPx,
@@ -112,8 +116,10 @@ internal fun rememberHingeSafeOverlayPaneMetrics(
  * inline quick-reply cards, status banners, and floating chips).
  *
  * - Never renders a blocking scrim or intercepts pointer events outside its visible child bounds.
- * - In [DevicePostureKind.BOOK] posture, constrains [content] to the trailing half-pane clear of
- *   the vertical hinge (physical right in LTR, physical left in RTL).
+ * - In [DevicePostureKind.BOOK] posture, constrains [content] to the leading half-pane for
+ *   [HingeSafeOverlayHorizontalAnchor.LEADING] (physical left in LTR, physical right in RTL) or
+ *   the trailing half-pane for [HingeSafeOverlayHorizontalAnchor.TRAILING] (physical right in LTR,
+ *   physical left in RTL), clear of the vertical hinge.
  * - In [DevicePostureKind.TABLETOP] posture, constrains [content] to the upper pane for
  *   [HingeSafeOverlayVerticalAnchor.TOP] or the lower pane for
  *   [HingeSafeOverlayVerticalAnchor.BOTTOM].
@@ -127,6 +133,7 @@ internal fun rememberHingeSafeOverlayPaneMetrics(
 fun HingeSafeOverlayFrame(
     modifier: Modifier = Modifier,
     verticalAnchor: HingeSafeOverlayVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
     paneContentAlignment: Alignment = Alignment.TopCenter,
     paneTestTag: String? = null,
     content: @Composable BoxScope.(HingeSafeOverlayPaneMetrics) -> Unit,
@@ -138,6 +145,7 @@ fun HingeSafeOverlayFrame(
     val effectiveSize = hostSize?.takeIf { it.width > 0 && it.height > 0 } ?: windowContainerSize
     val metrics = rememberHingeSafeOverlayPaneMetrics(
         verticalAnchor = verticalAnchor,
+        horizontalAnchor = horizontalAnchor,
         containerWidthPx = effectiveSize.width.toFloat(),
         containerHeightPx = effectiveSize.height.toFloat(),
         containerOriginX = if (hostSize != null) hostOrigin.x.toFloat() else 0f,

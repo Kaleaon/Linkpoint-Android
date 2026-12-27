@@ -2079,6 +2079,85 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertNotIn("if: ${{ success() }}", wf_text)
         self.assertNotIn("if-no-files-found: error", wf_text)
 
+    def test_validate_latency_baseline_rejects_hardcoded_2500ms_login_placeholder_clusters_under_provenance(self):
+        base_doc = {
+            "schemaVersion": 1,
+            "commit": {
+                "sha": "c" * 40,
+                "branch": "main",
+                "workflow": "OpenSim Live Latency Baseline Refresh",
+                "runId": "51908173722",
+            },
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+            },
+        }
+        placeholder_cluster_doc = {
+            **base_doc,
+            "metrics": {
+                "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login": {"elapsedMs": 2500.0},
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin": {"elapsedMs": 2500.0},
+                "OpenSimLiveSocialTest.instantMessagesTravelBothWays::social_pair_login": {"elapsedMs": 2500.0},
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {"elapsedMs": 12.0},
+            },
+        }
+
+        # Without strict provenance, legacy committed placeholders remain permitted.
+        report_junit.validate_latency_baseline_document(
+            placeholder_cluster_doc,
+            require_run_provenance=False,
+        )
+
+        # With strict provenance, repeated hardcoded 2500.0 ms login placeholders fail closed.
+        with self.assertRaisesRegex(ValueError, "2500\\.0 ms placeholder cluster"):
+            report_junit.validate_latency_baseline_document(
+                placeholder_cluster_doc,
+                require_run_provenance=True,
+            )
+
+        # A single 2500.0 ms login metric, non-login 2500.0 ms metrics, or distinct measured login
+        # timings remain allowed under strict provenance.
+        allowed_cases = (
+            (
+                "single_login_2500",
+                {
+                    "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login": {"elapsedMs": 2500.0},
+                    "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin": {"elapsedMs": 92.5},
+                    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::social_pair_login": {"elapsedMs": 118.4},
+                },
+            ),
+            (
+                "non_login_2500_cluster",
+                {
+                    "OpenSimLiveSessionTest.teleportHome::inter_region_teleport": {"elapsedMs": 2500.0},
+                    "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_out": {
+                        "elapsedMs": 2500.0
+                    },
+                    "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_back": {
+                        "elapsedMs": 2500.0
+                    },
+                    "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login": {"elapsedMs": 81.2},
+                },
+            ),
+            (
+                "distinct_measured_logins",
+                {
+                    "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login": {"elapsedMs": 78.4},
+                    "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin": {"elapsedMs": 84.1},
+                    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::social_pair_login": {"elapsedMs": 126.7},
+                },
+            ),
+        )
+        for label, metrics in allowed_cases:
+            with self.subTest(case=label):
+                report_junit.validate_latency_baseline_document(
+                    {**base_doc, "metrics": metrics},
+                    require_run_provenance=True,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

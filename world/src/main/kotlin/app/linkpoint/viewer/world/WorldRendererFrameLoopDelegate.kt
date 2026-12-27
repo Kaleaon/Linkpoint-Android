@@ -32,6 +32,8 @@ internal class WorldRendererFrameLoopDelegate(
         val structuralVer: Long,
         val skyGgxEligible: Boolean,
         val executeSkyGgx: Boolean,
+        val projectorGoboAtlasActive: Boolean,
+        val executeProjectorGoboAtlas: Boolean,
         val projectorShadowActive: Boolean,
         val projectorShadowBound: List<SpotProjector>,
         val projectorShadowSlotSize: Int,
@@ -560,7 +562,16 @@ internal class WorldRendererFrameLoopDelegate(
             } else if (!prepared.skyGgxEligible) {
                 applyReadyReflections(renderer = null)
             }
-            runProjectorGoboAtlasComposite(renderer)
+            if (prepared.projectorGoboAtlasActive) {
+                if (prepared.executeProjectorGoboAtlas) {
+                    runProjectorGoboAtlasComposite(renderer)
+                }
+            } else if (projectorGoboAtlasPass.isReady ||
+                materials.projectorGoboAtlas.hasCachedAtlas ||
+                materials.pendingProjectorGoboCompositeRequest != null
+            ) {
+                unbindAndReleaseProjectorGoboAtlas()
+            }
             val boundProjectors = prepared.projectorShadowBound
             if (prepared.projectorShadowActive) {
                 val targetSlotSize = prepared.projectorShadowSlotSize
@@ -629,6 +640,13 @@ internal class WorldRendererFrameLoopDelegate(
             powerPolicy.allowDynamicIblRebuilds &&
             reflections.hasPendingGpuPrefilterWork
         val skyGgxMissingTarget = reflections.reflections == null
+
+        // 1b. Pre-view pass: 2-slot projector gobo atlas blit (single-view pass in ProjectorGoboAtlasPass).
+        val projectorGoboAtlasActive = materials.hasDistinctDualProjectorGobos
+        val projectorGoboAtlasEligible = projectorGoboAtlasActive &&
+            materials.pendingProjectorGoboCompositeRequest != null
+        val projectorGoboAtlasMissingTarget = projectorGoboAtlasEligible &&
+            (!projectorGoboAtlasPass.isReady || !materials.projectorGoboAtlas.hasCachedAtlas)
 
         // 2. Pre-view pass: Projector shadow atlas (1 or 2 depth slots in ProjectorShadowPass).
         val boundProjectors = activeBoundProjectors
@@ -920,6 +938,8 @@ internal class WorldRendererFrameLoopDelegate(
                 projectorShadowEligible = projectorShadowEligible,
                 projectorShadowSlotCount = boundProjectors.size.coerceAtMost(ProjectorShadowPass.MAX_ATLAS_SLOTS),
                 projectorShadowMissingTarget = projectorShadowMissingTarget,
+                projectorGoboAtlasEligible = projectorGoboAtlasEligible,
+                projectorGoboAtlasMissingTarget = projectorGoboAtlasMissingTarget,
                 waterRefractionEligible = waterRefractionEligible,
                 waterRefractionMissingTarget = waterRefractionMissingTarget,
                 planarMirrorEligible = planarMirrorEligible,
@@ -935,6 +955,8 @@ internal class WorldRendererFrameLoopDelegate(
         )
 
         val executeSkyGgx = skyGgxEligible && plan.shouldExecute(OffscreenPassKind.SKY_GGX_PREFILTER)
+        val executeProjectorGoboAtlas = projectorGoboAtlasEligible &&
+            plan.shouldExecute(OffscreenPassKind.PROJECTOR_GOBO_ATLAS)
         val executeProjectorShadow = projectorShadowEligible && plan.shouldExecute(OffscreenPassKind.PROJECTOR_SHADOW)
         val redrawMonoRefraction = waterRefractionEligible && plan.shouldExecute(OffscreenPassKind.WATER_REFRACTION)
         val executeLocalProbe = localProbeEligible && plan.shouldExecute(OffscreenPassKind.LOCAL_PROBE)
@@ -950,6 +972,8 @@ internal class WorldRendererFrameLoopDelegate(
             structuralVer = structuralVer,
             skyGgxEligible = skyGgxEligible,
             executeSkyGgx = executeSkyGgx,
+            projectorGoboAtlasActive = projectorGoboAtlasActive,
+            executeProjectorGoboAtlas = executeProjectorGoboAtlas,
             projectorShadowActive = projectorShadowActive,
             projectorShadowBound = boundProjectors,
             projectorShadowSlotSize = targetSlotSize,
@@ -1364,7 +1388,7 @@ internal class WorldRendererFrameLoopDelegate(
                     }
                     if (particleDepthDecision.shouldRunSceneDepthPass) {
                         bindParticleSceneDepthMap(null)
-                        sceneDepthPass.render(renderer)
+                        renderSceneDepthPassWithDepthOnlyOverride(renderer)
                         sceneDepthTargetValid = sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
                         sceneDepthWasActive = true
                         sceneDepthLastPose = lastCameraPose

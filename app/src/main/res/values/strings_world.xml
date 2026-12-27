@@ -3006,8 +3006,10 @@
     <string name="world_gestures_soundboard_color_primary">Primary</string>
     <string name="world_gestures_soundboard_color_secondary">Secondary</string>
     <string name="world_gestures_soundboard_color_tertiary">Accent</string>
+    <string name="world_gestures_soundboard_customize_tile_cd">Customize %1$s</string>
     <string name="world_gestures_soundboard_customize_title">Customize tile</string>
     <string name="world_gestures_soundboard_empty">No active gestures in this view. Activate gestures in List mode or long-press a tile to pin favorites.</string>
+    <string name="world_gestures_soundboard_favorite_state">Pinned to Favorites</string>
     <string name="world_gestures_soundboard_favorites">Favorites</string>
     <string name="world_gestures_soundboard_icon_bolt">Bolt</string>
     <string name="world_gestures_soundboard_icon_chat">Chat</string>
@@ -3028,7 +3030,7 @@
     <string name="world_gestures_soundboard_quick_strip_hide_cd">Hide Quick Soundboard bar</string>
     <string name="world_gestures_soundboard_quick_strip_toggle">Quick bar</string>
     <string name="world_gestures_soundboard_recent">Recent</string>
-    <string name="world_gestures_soundboard_tile_cd">Play %1$s. Long-press to pin or customize.</string>
+    <string name="world_gestures_soundboard_tile_cd">Play %1$s</string>
     <string name="world_gestures_soundboard_tile_color_section">Tile color</string>
     <string name="world_gestures_soundboard_tile_icon_section">Tile icon</string>
     <string name="world_gestures_soundboard_unpin_favorite">Remove from Favorites</string>

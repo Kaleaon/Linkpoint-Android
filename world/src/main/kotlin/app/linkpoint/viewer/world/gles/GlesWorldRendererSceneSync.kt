@@ -113,6 +113,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         minMeters = session.rlva.minCameraDistanceMeters(),
         maxMeters = session.rlva.maxCameraDistanceMeters(),
         allowCameraUnlock = session.rlva.canUnlockCamera(),
+        minZoomFactor = session.rlva.minCameraZoomFactor(),
+        maxZoomFactor = session.rlva.maxCameraZoomFactor(),
     )
     val seatTransform = cameraRig.updateSitFrame(
         scene = session.scene,
@@ -478,6 +480,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
             avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
             animeshCullRadiusLookup = if (animeshCullRadii.isEmpty()) null else animeshCullRadiusLookup,
+            deviceTier = deviceTier,
         )
         frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
     }

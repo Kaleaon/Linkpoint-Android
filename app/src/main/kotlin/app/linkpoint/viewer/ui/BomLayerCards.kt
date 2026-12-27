@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -285,7 +283,7 @@ internal fun WearableSlotStackCard(
                                     .testTag("bom_layer_down_${layer.itemId}"),
                             ) {
                                 Icon(
-                                    Icons.Filled.ArrowDownward,
+                                    LinkpointIcons.Nav.ArrowDownward,
                                     contentDescription = stringResource(R.string.bom_layer_move_down_cd, layer.name),
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -298,7 +296,7 @@ internal fun WearableSlotStackCard(
                                     .testTag("bom_layer_up_${layer.itemId}"),
                             ) {
                                 Icon(
-                                    Icons.Filled.ArrowUpward,
+                                    LinkpointIcons.Nav.ArrowUpward,
                                     contentDescription = stringResource(R.string.bom_layer_move_up_cd, layer.name),
                                     modifier = Modifier.size(18.dp),
                                 )
