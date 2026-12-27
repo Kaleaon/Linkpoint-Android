@@ -162,6 +162,7 @@ fun ThemedChip(
     respectLookChips: Boolean = false,
     interactionSource: MutableInteractionSource? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val resolvedLook = LocalLinkpointLook.current
@@ -195,7 +196,7 @@ fun ThemedChip(
         modifier = modifier.defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
         selected = selected,
         enabled = enabled,
-        leadingIcon = icon?.let { iconVector ->
+        leadingIcon = leadingContent ?: icon?.let { iconVector ->
             {
                 Icon(
                     imageVector = iconVector,

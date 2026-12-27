@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -42,6 +45,7 @@ import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -55,6 +59,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.matchesConferenceInboxQuery
@@ -87,6 +93,8 @@ internal fun ChatImInboxSection(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalLinkpointLook.current
+    val chatDisplayPrefs = rememberChatDisplayPrefs(host)
+    val friendsById = remember(friends) { friends.associateBy { it.id } }
     val readingMeasure = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)
     val filteredConferenceInvites = remember(conferenceInvites, imInboxSearchQuery) {
         conferenceInvites.filter { matchesConferenceInviteInboxQuery(imInboxSearchQuery, it) }
@@ -172,6 +180,7 @@ internal fun ChatImInboxSection(
             val confLines = conferenceChat[conf.sessionId].orEmpty()
             val lastLine = confLines.lastOrNull()
             val unreadCount = unreadConferences[conf.sessionId] ?: 0
+            val timestampText = formatInboxRowTimestamp(lastLine?.timestampMs, chatDisplayPrefs.showChatTimestamps)
             val participantLabel = pluralStringResource(
                 R.plurals.chat_conference_participant_count,
                 conf.participantIds.size,
@@ -201,17 +210,33 @@ internal fun ChatImInboxSection(
                     },
                     headlineContent = {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
-                            Text(
-                                text = conf.title,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            LinkpointBadge(count = unreadCount)
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            ) {
+                                Text(
+                                    text = conf.title,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                LinkpointBadge(count = unreadCount)
+                            }
+                            if (timestampText != null) {
+                                Text(
+                                    text = timestampText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.testTag("conference_thread_timestamp_${conf.sessionId}"),
+                                )
+                            }
                         }
                     },
                     supportingContent = {
@@ -236,6 +261,10 @@ internal fun ChatImInboxSection(
             val visibleName = redactPeerDisplayName(displayName, thread.peerId, me, hideNames, residentFallback)
             val unreadCount = unreadIms[sessionKey] ?: 0
             val blocked = thread.peerId in mutedIds
+            val friend = friendsById[thread.peerId]
+            val timestampText = formatInboxRowTimestamp(thread.lastTimestampMs, chatDisplayPrefs.showChatTimestamps)
+            val cs = MaterialTheme.colorScheme
+            val lp = LocalLinkpoint.current
             ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -245,23 +274,114 @@ internal fun ChatImInboxSection(
             ) {
                 SafeListItem(
                     containerColor = Color.Transparent,
+                    leadingContent = {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("im_thread_avatar_${thread.peerId}"),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(LocalLinkpointLook.current.badgeShape)
+                                    .background(cs.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Avatar.ResidentRound,
+                                    contentDescription = null,
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            if (blocked || friend != null) {
+                                val markerColor = when {
+                                    blocked -> cs.error
+                                    friend?.online == true -> lp.ok
+                                    else -> cs.outlineVariant
+                                }
+                                val markerCd = stringResource(
+                                    when {
+                                        blocked -> R.string.social_people_badge_blocked
+                                        friend?.online == true -> R.string.presence_status_online
+                                        else -> R.string.presence_status_offline
+                                    },
+                                )
+                                val markerTag = when {
+                                    blocked -> "im_thread_presence_blocked_${thread.peerId}"
+                                    friend?.online == true -> "im_thread_presence_online_${thread.peerId}"
+                                    else -> "im_thread_presence_offline_${thread.peerId}"
+                                }
+                                RadarMarkerIcon(
+                                    kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
+                                    color = markerColor,
+                                    outlineColor = if (blocked) cs.error else cs.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .semantics { contentDescription = markerCd }
+                                        .testTag(markerTag),
+                                )
+                            }
+                        }
+                    },
                     headlineContent = {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
-                            Text(
-                                text = if (blocked) {
-                                    stringResource(R.string.social_chat_peer_blocked_label, LocaleFormatters.isolateBidi(visibleName))
-                                } else {
-                                    visibleName
-                                },
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            LinkpointBadge(count = unreadCount)
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            ) {
+                                Text(
+                                    text = if (blocked) {
+                                        stringResource(R.string.social_chat_peer_blocked_label, LocaleFormatters.isolateBidi(visibleName))
+                                    } else {
+                                        visibleName
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                LinkpointBadge(count = unreadCount)
+                                if (thread.hasPendingLure) {
+                                    val lureCd = stringResource(R.string.social_chat_teleport_offer)
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.BADGE,
+                                        containerColor = cs.secondaryContainer,
+                                        borderColor = cs.secondary,
+                                        modifier = Modifier
+                                            .semantics(mergeDescendants = true) {
+                                                contentDescription = lureCd
+                                            }
+                                            .testTag("im_thread_lure_badge_${thread.peerId}"),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.social_chat_im_pending_tp_badge),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = cs.onSecondaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(
+                                                horizontal = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                                                vertical = LocalLinkpointLook.current.densityTokens.microSpacing,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                            if (timestampText != null) {
+                                Text(
+                                    text = timestampText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.testTag("im_thread_timestamp_${thread.peerId}"),
+                                )
+                            }
                         }
                     },
                     supportingContent = {
