@@ -4,9 +4,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +54,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -67,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
@@ -538,75 +542,107 @@ internal fun TransactionLedgerCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(look.tileShape)
-                        .background(accentColor.copy(alpha = 0.14f))
-                        .testTag("transactions_notice_badge_${badgeTagSuffix}_${notice.id}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = badgeIcon,
-                        contentDescription = badgeContentDescription,
-                        tint = accentColor,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = counterpartyName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = listOfNotNull(statusLabel, ownerMeta, balanceMeta, timeText).joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = signedAmount,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontFamily = look.monoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = accentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("transactions_notice_amount_${notice.id}"),
-                    )
-                    if (notice.amount > 0) {
-                        val approxUsd = LocaleFormatters.formatDecimal(
-                            TransactionsLogic.approximateUsd(notice.amount),
-                            decimals = 2,
-                            locale = currentLocale,
+            val densityTokens = LocalLinkpointLook.current.densityTokens
+            val effectiveFontScale = currentEffectiveFontScale()
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackAmountBlock = isCompactActionBarSpace(
+                    maxWidth = maxWidth,
+                    fontScale = effectiveFontScale,
+                    compactWidthThreshold = 360.dp,
+                    compactFontScaleThreshold = 1.5f,
+                )
+                val leadingAndMeta: @Composable RowScope.() -> Unit = {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(look.tileShape)
+                            .background(accentColor.copy(alpha = 0.14f))
+                            .testTag("transactions_notice_badge_${badgeTagSuffix}_${notice.id}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = badgeIcon,
+                            contentDescription = badgeContentDescription,
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp),
                         )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    ) {
                         Text(
-                            text = stringResource(R.string.transactions_approx_usd_format, approxUsd),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            text = counterpartyName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("transactions_notice_usd_${notice.id}"),
                         )
+                        Text(
+                            text = listOfNotNull(statusLabel, ownerMeta, balanceMeta, timeText).joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                val amountBlock: @Composable (Alignment.Horizontal) -> Unit = { horizontalAlignment ->
+                    Column(
+                        horizontalAlignment = horizontalAlignment,
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = signedAmount,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = look.monoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = accentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("transactions_notice_amount_${notice.id}"),
+                        )
+                        if (notice.amount > 0) {
+                            val approxUsd = LocaleFormatters.formatDecimal(
+                                TransactionsLogic.approximateUsd(notice.amount),
+                                decimals = 2,
+                                locale = currentLocale,
+                            )
+                            Text(
+                                text = stringResource(R.string.transactions_approx_usd_format, approxUsd),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("transactions_notice_usd_${notice.id}"),
+                            )
+                        }
+                    }
+                }
+
+                if (stackAmountBlock) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = leadingAndMeta,
+                        )
+                        amountBlock(Alignment.Start)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        leadingAndMeta()
+                        amountBlock(Alignment.End)
                     }
                 }
             }

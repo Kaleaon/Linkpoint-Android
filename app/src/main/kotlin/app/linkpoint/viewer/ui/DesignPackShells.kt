@@ -75,6 +75,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -1675,21 +1676,24 @@ internal fun resolveStargateTabChromeColors(
 internal val LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET: Dp = 10.dp
 
 /**
- * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) divider color for [LiquidGlassShell]'s
- * landscape start rail, using [ResolvedLook.liquidGlassRimBorder] under active frosted glass and
- * a contrast-verified divider over opaque `surfaceContainerHigh` when glass effects are disabled.
+ * Resolves a WCAG 2.2 AA non-text contrast (>= [minRatio], defaulting to [ResolvedLook.chromeFloor])
+ * divider color for frosted/glass start rails, using [ResolvedLook.liquidGlassRimBorder] under
+ * active frosted glass and a contrast-verified divider over opaque [surfaceColor] when glass
+ * effects are disabled or downgraded (such as in High Contrast mode).
  */
 internal fun resolveLiquidGlassRailDividerColor(
     colorScheme: ColorScheme,
     look: ResolvedLook,
     glassEnabled: Boolean,
-): Color = if (glassEnabled) {
+    surfaceColor: Color = colorScheme.surfaceContainerHigh,
+    minRatio: Double = look.chromeFloor,
+): Color = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
     look.liquidGlassRimBorder
 } else {
     ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
-        bg = colorScheme.surfaceContainerHigh.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        bg = surfaceColor.copy(alpha = 1f),
+        minRatio = minRatio,
     )
 }
 
@@ -1744,8 +1748,13 @@ internal fun LiquidGlassShell(
     val useStartRail = compactPolicy.useStartRail || useBookCompactRail
     val showBottomDock = !compactPolicy.hideBottomBar && !useBookCompactRail && !imeVisible
     val bookDockWidthDp = if (!useStartRail) bookLeadingPaneWidthDp else null
+    val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
+        outerHorizontalMarginDp = panelGap,
+        bookDockWidthDp = bookDockWidthDp,
+        viewportWidthDp = state.viewportWidthDp,
+    )
     val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
-        windowWidthDp = bookDockWidthDp,
+        windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
     )
 
@@ -2175,6 +2184,7 @@ internal fun LiquidGlassShell(
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                             forceScroll = forceScrollBookDock,
+                            availableWidthDp = dockAvailableWidthDp,
                             overflowFadeColor = cs.surfaceContainerHigh,
                             surfaceTreatment = look.surfaceTreatment,
                             overflowChevronInset = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET,
@@ -2240,10 +2250,11 @@ internal fun resolveM3ExpressiveBodySheetShape(
 internal fun resolveM3ExpressiveSelectedNavLabelColor(
     onSurface: Color,
     containerColor: Color,
+    highContrast: Boolean = false,
 ): Color = ColorContrast.ensureMinContrast(
     fg = onSurface,
     bg = containerColor,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
+    minRatio = ColorContrast.textFloor(highContrast),
 )
 
 internal fun resolveM3ExpressiveScrolledTopBarColor(
@@ -2278,12 +2289,21 @@ internal fun M3ExpressiveShell(
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val chromeTonalElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardTonalElevation)
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
-    val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+    val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+        cs.onSurface,
+        cs.surfaceContainer,
+        highContrast = look.highContrast,
+    )
     val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
         cs.onPrimaryContainer,
         cs.primaryContainer,
+        highContrast = look.highContrast,
     )
-    val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
+    val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+        cs.onSurface,
+        cs.surfaceContainerHigh,
+        highContrast = look.highContrast,
+    )
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(
         rememberTopAppBarState(initialHeightOffsetLimit = -1f),
@@ -2419,6 +2439,7 @@ internal fun M3ExpressiveShell(
                     viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                 )
                 if (rememberShouldScrollCompactNavBar() || bookLeadingPaneWidthDp != null) {
+                    val tabContainerShape = look.cardShape
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
@@ -2443,10 +2464,10 @@ internal fun M3ExpressiveShell(
                             Column(
                                 modifier = itemModifier
                                     .defaultMinSize(minWidth = 64.dp, minHeight = 52.dp)
-                                    .clip(navShape)
+                                    .clip(tabContainerShape)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = navShape,
+                                        shape = tabContainerShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
                                     .semantics { selected = active }

@@ -341,7 +341,8 @@ fun ChatScreen(host: ViewerHost) {
                 target = chatDropTarget,
             ),
     ) {
-        val foldTopChromeIntoLocalTranscript = maxHeight < 280.dp && activeSubView == "local" && !isThreadOpen
+        val foldTopChromeIntoLocalTranscript =
+            shouldFoldChatTopChromeIntoTranscript(maxHeight) && activeSubView == "local" && !isThreadOpen
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             ChatScreenTopBanners(

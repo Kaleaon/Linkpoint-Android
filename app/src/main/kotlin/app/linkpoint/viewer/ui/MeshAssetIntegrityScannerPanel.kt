@@ -50,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -424,10 +425,10 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                 )
             }
 
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     enabled = !isPreparingReport,
                     onClick = {
@@ -452,8 +453,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                             }
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mesh_diag_copy_button"),
                     variant = ThemedButtonVariant.OUTLINED,
@@ -482,8 +482,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                             }
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mesh_diag_send_github_button"),
                 ) {

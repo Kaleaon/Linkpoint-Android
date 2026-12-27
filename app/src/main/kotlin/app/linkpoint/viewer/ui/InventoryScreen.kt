@@ -2426,9 +2426,10 @@ private fun InventoryLoadingEffects(
         }
 
         // Pin active navigation path so LRU eviction never drops the visible folder or its breadcrumbs.
-        LaunchedEffect(host.session, isLibraryTab, root, libraryRoot, activePath) {
+        LaunchedEffect(host.session, instanceId, isLibraryTab, root, libraryRoot, activePath) {
             val activeRoot = if (isLibraryTab) libraryRoot else root
             host.session.setActiveInventoryPath(
+                instanceId,
                 buildList(activePath.size + 1) {
                     if (activeRoot != null) add(activeRoot)
                     addAll(activePath)
@@ -2447,10 +2448,10 @@ private fun InventoryLoadingEffects(
                 host.session.startInventoryCrawl()
             }
             onDispose {
+                host.session.clearActiveInventoryPath(instanceId)
                 val shouldStopCrawl = host.inventoryPaneCoordinator.onPaneUnmounted(instanceId)
                 if (shouldStopCrawl) {
                     host.session.stopInventoryCrawl()
-                    host.session.setActiveInventoryPath(emptyList())
                 }
             }
         }

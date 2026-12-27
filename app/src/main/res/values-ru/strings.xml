@@ -381,6 +381,8 @@
     <string name="avatar_render_settings_open_button">Настройки отрисовки аватаров</string>
     <string name="avatar_render_settings_open_button_with_count">Настройки отрисовки аватаров (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Поиск имени резидента или UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Скрывает аватары не-друзей и их вложения, оставляя видимыми вас, друзей и мир.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Показывать только друзей</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Обновлено %1$d день назад</item>
         <item quantity="few">Обновлено %1$d дня назад</item>
@@ -6785,6 +6787,20 @@
         <item quantity="other">RLVa активен (%1$d ограничения)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa отключён</string>
+    <string name="settings_anti_spam_enabled_summary_off">Защита от флуда и спама переносами строк приостановлена</string>
+    <string name="settings_anti_spam_enabled_summary_on">Автокарантин при флуде в чате, ЛС, диалогах скриптов, предложениях и приглашениях телепорта</string>
+    <string name="settings_anti_spam_enabled_title">Включить защиту от спама</string>
+    <string name="settings_anti_spam_event_threshold_label">Лимит всплеска (события)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Отправлять источник в карантин после этого числа сообщений, диалогов или предложений за окно</string>
+    <string name="settings_anti_spam_newline_cap_label">Макс. переносов строк в сообщении</string>
+    <string name="settings_anti_spam_newline_cap_summary">Блокировать сообщения чата или ЛС, превышающие это число переносов строк</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Ваши объекты исключены из проверок антиспама</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Применять лимиты антиспама к вашим объектам, кроме HUD</string>
+    <string name="settings_anti_spam_own_objects_title">Проверять свои объекты</string>
+    <string name="settings_anti_spam_section_title">Защита от спама</string>
+    <string name="settings_anti_spam_unblock_all_button">Разблокировать весь спам</string>
+    <string name="settings_anti_spam_window_seconds_label">Окно обнаружения (сек.)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Скользящее окно времени для подсчёта быстрых всплесков</string>
     <string name="settings_appearance_badge_crt_off">CRT ВЫКЛЮЧЕН</string>
     <string name="settings_appearance_badge_crt_on">CRT ВКЛЮЧЁН</string>
     <string name="settings_appearance_badge_crt_paused">CRT НА ПАУЗЕ</string>
@@ -7716,8 +7732,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s мс</string>
     <string name="settings_estate_pathfinding_character_owner">Владелец: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Вернуть</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Вернуть</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">Вернуть «%1$s» (владелец: %2$s) в инвентарь владельца?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Вернуть персонажа поиска пути</string>
     <string name="settings_estate_pathfinding_character_returned">Запрошен возврат для %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Взять</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Взять</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">Взять «%1$s» (владелец: %2$s) в свой инвентарь?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Взять персонажа поиска пути</string>
     <string name="settings_estate_pathfinding_character_taken">Запрошено взятие для %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Телепортация к %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Телепортироваться к</string>
@@ -7742,6 +7764,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">Обновлено: %1$s (ожидается перестроение навигационной сетки)</string>
     <string name="settings_estate_pathfinding_linksets_empty">Нет подходящих связок поиска пути.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Перестроить регион</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Перестроить регион</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Перестроить навигационную сетку региона сейчас? Это применит ожидающие изменения поиска пути ко всему региону.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Перестроить навигационную сетку региона</string>
     <string name="settings_estate_pathfinding_rebake_failed">Не удалось запустить перестроение навигационной сетки.</string>
     <string name="settings_estate_pathfinding_rebake_started">Запрошено перестроение навигационной сетки.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Запрос перестроения навигационной сетки…</string>
@@ -9001,6 +9026,7 @@
     <string name="settings_privacy_system_search_summary_off">Выключено. Все проиндексированные закладки, друзья и наряды удаляются из системного поиска Android.</string>
     <string name="settings_privacy_system_search_summary_on">Индексировать сохранённые закладки, друзей и наряды для системного поиска Android. Сообщения чата и учётные данные никогда не индексируются.</string>
     <string name="settings_privacy_system_search_title">Индексация в системном поиске</string>
+    <string name="settings_proxy_apply_running">Применение конфигурации прокси…</string>
     <string name="settings_proxy_auth_label">Аутентификация</string>
     <string name="settings_proxy_auth_none">Нет</string>
     <string name="settings_proxy_auth_user_pass">Имя пользователя и пароль</string>
@@ -9017,6 +9043,7 @@
     <string name="settings_proxy_other_summary">Выберите способ подключения для входа, возможностей и загрузки ресурсов</string>
     <string name="settings_proxy_password_label">Пароль</string>
     <string name="settings_proxy_port_label">Порт</string>
+    <string name="settings_proxy_rebind_failed_banner">Настройки прокси сохранены, но перепривязка активных подключений симулятора не удалась. Текущий трафик остался на прежнем транспорте.</string>
     <string name="settings_proxy_row_title">Настройки прокси</string>
     <string name="settings_proxy_save_apply">Сохранить и применить</string>
     <string name="settings_proxy_saved_banner">Настройки прокси сохранены и применены</string>
@@ -9843,6 +9870,7 @@
     <string name="shell_desktop_shortcut_preferences">Настройки</string>
     <string name="shell_desktop_shortcut_radar">Радар</string>
     <string name="shell_desktop_shortcut_search">Поиск</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Переключить показ только друзей</string>
     <string name="shell_desktop_shortcut_sit_stand">Сесть / Встать</string>
     <string name="shell_desktop_shortcut_take_snapshot">Сделать снимок</string>
     <string name="shell_desktop_shortcut_teleport">Телепорт</string>
@@ -10609,6 +10637,7 @@
     <string name="snapshot_preview_description_label">Описание</string>
     <string name="snapshot_preview_dest_device">Устройство</string>
     <string name="snapshot_preview_dest_device_name">Память устройства</string>
+    <string name="snapshot_preview_dest_flickr">Flickr</string>
     <string name="snapshot_preview_dest_inventory">Инвентарь</string>
     <string name="snapshot_preview_dest_postcard">Открытка</string>
     <string name="snapshot_preview_dest_postcard_name">Открытка по эл. почте</string>
@@ -10621,6 +10650,43 @@
     <string name="snapshot_preview_fee_paid">Оплачено: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Стоимость: расчёт при загрузке</string>
     <string name="snapshot_preview_fee_quoted">Стоимость: L$%1$d</string>
+    <string name="snapshot_preview_flickr_api_key_label">Ключ API Flickr</string>
+    <string name="snapshot_preview_flickr_api_keys_action">Ключи API</string>
+    <string name="snapshot_preview_flickr_api_secret_label">Секрет API Flickr</string>
+    <string name="snapshot_preview_flickr_auth_failed">Не удалось подключить Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_browser_fallback">Откройте Flickr в браузере и введите ниже 9-значный код подтверждения.</string>
+    <string name="snapshot_preview_flickr_browser_opened">Разрешите доступ Linkpoint в браузере, чтобы завершить подключение, или введите ниже 9-значный код.</string>
+    <string name="snapshot_preview_flickr_connect_action">Подключить Flickr</string>
+    <string name="snapshot_preview_flickr_connect_summary">Подключите аккаунт Flickr, чтобы публиковать снимки напрямую со ссылками SLURL и тегами.</string>
+    <string name="snapshot_preview_flickr_connected_as">Подключено как %1$s</string>
+    <string name="snapshot_preview_flickr_connected_banner">Аккаунт Flickr %1$s подключён.</string>
+    <string name="snapshot_preview_flickr_connecting">Подключение к Flickr…</string>
+    <string name="snapshot_preview_flickr_copy_link_action">Копировать ссылку на фото</string>
+    <string name="snapshot_preview_flickr_credentials_missing">Введите ключ и секрет API Flickr для подключения.</string>
+    <string name="snapshot_preview_flickr_description_placeholder">Добавьте подпись или историю…</string>
+    <string name="snapshot_preview_flickr_disconnect_action">Отключиться</string>
+    <string name="snapshot_preview_flickr_disconnected_banner">Аккаунт Flickr отключён.</string>
+    <string name="snapshot_preview_flickr_failed">Не удалось опубликовать в Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_include_location_summary">Добавляет SLURL maps.secondlife.com и теги региона</string>
+    <string name="snapshot_preview_flickr_link_clip_label">Ссылка на фото Flickr</string>
+    <string name="snapshot_preview_flickr_link_copied">Ссылка на фото Flickr скопирована.</string>
+    <string name="snapshot_preview_flickr_post_action">Опубликовать в Flickr</string>
+    <string name="snapshot_preview_flickr_posted_banner">Снимок опубликован в Flickr.</string>
+    <string name="snapshot_preview_flickr_posting">Публикация в Flickr…</string>
+    <string name="snapshot_preview_flickr_safety_label">Уровень безопасности</string>
+    <string name="snapshot_preview_flickr_safety_moderate">Умеренный</string>
+    <string name="snapshot_preview_flickr_safety_restricted">Ограниченный</string>
+    <string name="snapshot_preview_flickr_safety_safe">Безопасный</string>
+    <string name="snapshot_preview_flickr_tags_label">Теги</string>
+    <string name="snapshot_preview_flickr_tags_placeholder">secondlife, виртуальнаяфотография, закат</string>
+    <string name="snapshot_preview_flickr_title_label">Заголовок</string>
+    <string name="snapshot_preview_flickr_title_placeholder">Закат над пирсом Bellisseria</string>
+    <string name="snapshot_preview_flickr_token_expired">Срок авторизации Flickr истёк. Подключите аккаунт заново.</string>
+    <string name="snapshot_preview_flickr_verifier_hint">Не вернулись автоматически? Введите 9-значный код подтверждения Flickr.</string>
+    <string name="snapshot_preview_flickr_verifier_label">Код подтверждения</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_required">Введите код подтверждения от Flickr.</string>
+    <string name="snapshot_preview_flickr_verify_action">Завершить вход</string>
     <string name="snapshot_preview_freeze_frame_label">Стоп-кадр</string>
     <string name="snapshot_preview_freeze_frame_summary">Приостановить движение локальных аватаров, частиц, воды и погоды при кадрировании</string>
     <string name="snapshot_preview_hide_hud_label">Скрыть HUD перед съёмкой</string>
@@ -14024,6 +14090,14 @@
     <string name="world_build_edit_kind_shape">Форма</string>
     <string name="world_build_edit_kind_texture">Текстура</string>
     <string name="world_build_edit_kind_transform">Трансформация</string>
+    <string name="world_build_foliage_grass">Трава</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 видов травы или Случайный</string>
+    <string name="world_build_foliage_rez_grass">Создать траву (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">Создать дерево (%1$s)</string>
+    <string name="world_build_foliage_species_label">Вид</string>
+    <string name="world_build_foliage_species_random">Случайный</string>
+    <string name="world_build_foliage_tree">Дерево</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 вид деревьев или Случайный</string>
     <string name="world_build_import_oxp_linkset">Импорт связки (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Переместить предмет в инвентарь</string>
     <string name="world_build_redo_kind_applied">Повторено изменение: %1$s</string>
@@ -14295,6 +14369,7 @@
         <item quantity="many">Симулятор не подтвердил связывание: %1$d наборов связей.</item>
         <item quantity="other">Симулятор не подтвердил связывание: %1$d набора связей.</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">Растительность Linden (в 2 м впереди)</string>
     <string name="world_build_section_multiselect_linking">Множественный выбор и связывание</string>
     <string name="world_build_section_prim_flags">Флаги примитива</string>
     <string name="world_build_section_prim_type_preset">Заготовка типа примитива</string>
@@ -14338,6 +14413,38 @@
     <string name="world_build_studio_blank">Пусто</string>
     <string name="world_build_studio_blank_texture_name">Пустая текстура</string>
     <string name="world_build_studio_browse">Обзор</string>
+    <string name="world_build_studio_bulk_content_perms_all">Все</string>
+    <string name="world_build_studio_bulk_content_perms_apply">Применить к подходящим элементам</string>
+    <string name="world_build_studio_bulk_content_perms_asset_animation">Анимация</string>
+    <string name="world_build_studio_bulk_content_perms_asset_body_part">Часть тела</string>
+    <string name="world_build_studio_bulk_content_perms_asset_clothing">Одежда</string>
+    <string name="world_build_studio_bulk_content_perms_asset_gesture">Жест</string>
+    <string name="world_build_studio_bulk_content_perms_asset_landmark">Закладка</string>
+    <string name="world_build_studio_bulk_content_perms_asset_notecard">Заметка</string>
+    <string name="world_build_studio_bulk_content_perms_asset_object">Объект</string>
+    <string name="world_build_studio_bulk_content_perms_asset_script">Скрипт</string>
+    <string name="world_build_studio_bulk_content_perms_asset_settings">Настройки</string>
+    <string name="world_build_studio_bulk_content_perms_asset_sound">Звук</string>
+    <string name="world_build_studio_bulk_content_perms_asset_texture">Текстура</string>
+    <string name="world_build_studio_bulk_content_perms_asset_types">Типы ресурсов</string>
+    <string name="world_build_studio_bulk_content_perms_clear">Очистить</string>
+    <string name="world_build_studio_bulk_content_perms_fetching">Загрузка содержимого примов (%1$d из %2$d)…</string>
+    <string name="world_build_studio_bulk_content_perms_hint">Права следующего владельца не могут превышать ваши и должны сохранять Копирование или Передачу.</string>
+    <plurals name="world_build_studio_bulk_content_perms_modifiable_prims">
+        <item quantity="one">%1$d изменяемый прим</item>
+        <item quantity="few">%1$d изменяемых прима</item>
+        <item quantity="many">%1$d изменяемых примов</item>
+        <item quantity="other">%1$d изменяемого прима</item>
+    </plurals>
+    <string name="world_build_studio_bulk_content_perms_permissions">Права доступа</string>
+    <string name="world_build_studio_bulk_content_perms_progress">Обновление %1$d из %2$d подходящих элементов · пропущено %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_scope_label">Область</string>
+    <string name="world_build_studio_bulk_content_perms_scope_linkset">Весь линксе́т</string>
+    <string name="world_build_studio_bulk_content_perms_scope_selected">Выбранный прим</string>
+    <string name="world_build_studio_bulk_content_perms_short">Массовые права</string>
+    <string name="world_build_studio_bulk_content_perms_summary">Обновлено %1$d · Пропущено %2$d · Ошибок %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">Отменено · Обновлено %1$d · Пропущено %2$d · Ошибок %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_title">Настроить права содержимого</string>
     <string name="world_build_studio_bumpiness">Рельефность</string>
     <string name="world_build_studio_bumpiness_bark">Кора</string>
     <string name="world_build_studio_bumpiness_bricks">Кирпичи</string>
@@ -14899,6 +15006,7 @@
     <string name="world_build_studio_scripts_recompile_status_failed">Ошибка</string>
     <string name="world_build_studio_scripts_recompile_status_failed_fallback">Ошибка компиляции</string>
     <string name="world_build_studio_scripts_recompile_status_queued">В очереди</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_experience_unauthorized">Пропущено · Нет прав на Опыт</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_language">Пропущено · Несоответствие целевого языка</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Пропущено · Нет прав на изменение</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Пропущено · Недостаточно прав</string>
@@ -14975,6 +15083,18 @@
     <string name="world_build_studio_shape_copied_status">Параметры формы скопированы</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">Введите корректный UUID карты скульпта перед копированием формы скульпта</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">Нельзя копировать параметры формы из загруженных меш-объектов</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">Водное</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">Кустарник</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">Хвойное</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">Лиственное</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">Почвопокровное</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">Тип кроны</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">Пальма</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">Трава Linden</string>
+    <string name="world_build_studio_shape_foliage_kind_label">Тип объекта</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">Дерево Linden</string>
+    <string name="world_build_studio_shape_foliage_read_only">Вид растительности Linden задаётся при создании. Параметры формы примитивов не применяются.</string>
+    <string name="world_build_studio_shape_foliage_title">Растительность Linden</string>
     <string name="world_build_studio_shape_mesh_read_only">Геометрия загруженных меш-объектов доступна только для чтения и не может быть изменена здесь.</string>
     <string name="world_build_studio_shape_pasted_status">Параметры формы вставлены</string>
     <string name="world_build_studio_shininess">Блеск</string>
@@ -15027,7 +15147,10 @@
     <string name="world_build_studio_status_multi_select_on">Множественный выбор включён: касайтесь примов в области просмотра (последний коснувшийся — корневой)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_status_removed_item">Удалено: %1$s</string>
+    <string name="world_build_studio_status_rezzed_foliage">Создано: %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">Размещено %1$s в 2 м впереди</string>
+    <string name="world_build_studio_status_rezzed_random_grass">Создана случайная трава</string>
+    <string name="world_build_studio_status_rezzed_random_tree">Создано случайное дерево</string>
     <string name="world_build_studio_status_saved_object_info">Сведения об объекте сохранены</string>
     <string name="world_build_studio_status_sent_shape_update">Обновление формы отправлено</string>
     <string name="world_build_studio_status_updated_everyone_perms">Права для всех обновлены</string>
@@ -15366,6 +15489,8 @@
     <string name="world_fly_parcel_restricted_cd">Полёт (на участке запрещено летать)</string>
     <string name="world_focus_mode_hint_hud">Режим HUD · Меню для движения</string>
     <string name="world_focus_mode_hint_move">Режим движения · Меню/Назад для HUD</string>
+    <string name="world_friends_only_banner_show_all">Показать всех</string>
+    <string name="world_friends_only_banner_title">Режим «только друзья» активен</string>
     <string name="world_frozen_banner_label">Мир заморожен</string>
     <string name="world_frozen_banner_resume">Возобновить</string>
     <string name="world_frozen_banner_resume_cd">Возобновить движение мира</string>
@@ -15588,6 +15713,7 @@
     <string name="world_grief_guard_action_report_abuse">Пожаловаться</string>
     <string name="world_grief_guard_action_restore">Восстановить</string>
     <string name="world_grief_guard_action_turn_off">Выключить</string>
+    <string name="world_grief_guard_action_unblock_all">Разблокировать все</string>
     <string name="world_grief_guard_action_undo">Отменить</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s вложение</item>
@@ -15595,11 +15721,47 @@
         <item quantity="many">%1$s вложений</item>
         <item quantity="other">%1$s вложения</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="one">%1$s сообщение/%2$s</item>
+        <item quantity="few">%1$s сообщения/%2$s</item>
+        <item quantity="many">%1$s сообщений/%2$s</item>
+        <item quantity="other">%1$s сообщения/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="one">ARC %1$s (%2$s вложение)</item>
         <item quantity="few">ARC %1$s (%2$s вложения)</item>
         <item quantity="many">ARC %1$s (%2$s вложений)</item>
         <item quantity="other">ARC %1$s (%2$s вложения)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="one">%1$s ЛС/%2$s</item>
+        <item quantity="few">%1$s ЛС/%2$s</item>
+        <item quantity="many">%1$s ЛС/%2$s</item>
+        <item quantity="other">%1$s ЛС/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="one">%1$s перенос строки</item>
+        <item quantity="few">%1$s переноса строки</item>
+        <item quantity="many">%1$s переносов строк</item>
+        <item quantity="other">%1$s переноса строки</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="one">%1$s перенос строки в локальном чате</item>
+        <item quantity="few">%1$s переноса строки в локальном чате</item>
+        <item quantity="many">%1$s переносов строк в локальном чате</item>
+        <item quantity="other">%1$s переноса строки в локальном чате</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="one">%1$s перенос строки в ЛС</item>
+        <item quantity="few">%1$s переноса строки в ЛС</item>
+        <item quantity="many">%1$s переносов строк в ЛС</item>
+        <item quantity="other">%1$s переноса строки в ЛС</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="one">%1$s предложение/%2$s</item>
+        <item quantity="few">%1$s предложения/%2$s</item>
+        <item quantity="many">%1$s предложений/%2$s</item>
+        <item quantity="other">%1$s предложения/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="one">%1$s спрайт</item>
@@ -15613,11 +15775,23 @@
         <item quantity="many">%1$s спрайтов (%2$s%% лимита)</item>
         <item quantity="other">%1$s спрайта (%2$s%% лимита)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="one">%1$s диалог/%2$s</item>
+        <item quantity="few">%1$s диалога/%2$s</item>
+        <item quantity="many">%1$s диалогов/%2$s</item>
+        <item quantity="other">%1$s диалога/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="one">%1$s срабатывание/%2$s</item>
         <item quantity="few">%1$s срабатывания/%2$s</item>
         <item quantity="many">%1$s срабатываний/%2$s</item>
         <item quantity="other">%1$s срабатывания/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="one">%1$s приглашение/%2$s</item>
+        <item quantity="few">%1$s приглашения/%2$s</item>
+        <item quantity="many">%1$s приглашений/%2$s</item>
+        <item quantity="other">%1$s приглашения/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s с</string>
     <string name="world_grief_guard_incidents_empty">В этой сессии нет источников в автокарантине.</string>
@@ -15628,9 +15802,15 @@
     <string name="world_grief_guard_panic_toggle_title">Щит от грифинга</string>
     <string name="world_grief_guard_quarantine_banner_title">Автокарантин: %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">Всплеск вложений</string>
+    <string name="world_grief_guard_reason_chat_flood">Флуд в чате</string>
     <string name="world_grief_guard_reason_crasher_arc">Крашер-аватар (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">Флуд в ЛС</string>
+    <string name="world_grief_guard_reason_newline_flood">Флуд переносами строк</string>
+    <string name="world_grief_guard_reason_offer_flood">Флуд предложений инвентаря</string>
     <string name="world_grief_guard_reason_particle_flood">Флуд частицами</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">Флуд диалогов скриптов</string>
     <string name="world_grief_guard_reason_sound_spam">Звуковой спам</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">Флуд приглашений телепорта</string>
     <string name="world_grief_guard_status_permanent">В постоянном черном списке</string>
     <string name="world_grief_guard_status_restored">Восстановлено (исключение сессии)</string>
     <string name="world_grief_guard_status_temporary">Во временном карантине</string>
@@ -16061,6 +16241,21 @@
     <string name="world_lsl_script_editor_discard_keep">Продолжить редактирование</string>
     <string name="world_lsl_script_editor_discard_title">Отменить несохранённые изменения?</string>
     <string name="world_lsl_script_editor_download_failed">Ошибка загрузки: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_bound">Опыт: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_cd">Привязка к Опыту: %1$s. Переключить параметры Опыта.</string>
+    <string name="world_lsl_script_editor_experience_chip_error">Опыт: Ошибка</string>
+    <string name="world_lsl_script_editor_experience_chip_loading">Опыт: …</string>
+    <string name="world_lsl_script_editor_experience_chip_none">Опыт: Нет</string>
+    <string name="world_lsl_script_editor_experience_metadata_error">Не удалось проверить привязку этого скрипта к Опыту (%1$s). Сохранение заблокировано, чтобы не потерять текущий Опыт.</string>
+    <string name="world_lsl_script_editor_experience_none_available">Для вашей учётной записи нет доступных авторизованных Опытов.</string>
+    <string name="world_lsl_script_editor_experience_profile">Профиль</string>
+    <string name="world_lsl_script_editor_experience_profile_cd">Открыть профиль Опыта %1$s</string>
+    <string name="world_lsl_script_editor_experience_retry">Повторить</string>
+    <string name="world_lsl_script_editor_experience_select_cd">Выбранный Опыт: %1$s. Открыть меню Опытов.</string>
+    <string name="world_lsl_script_editor_experience_select_placeholder">Выберите Опыт</string>
+    <string name="world_lsl_script_editor_experience_unauthorized_warning">Привязано к «%1$s», для которого у вас нет прав на компиляцию. Отключите «Использовать Опыт», чтобы снять привязку перед сохранением.</string>
+    <string name="world_lsl_script_editor_experience_use_cd">Использовать Опыт для этого скрипта</string>
+    <string name="world_lsl_script_editor_experience_use_label">Использовать Опыт</string>
     <string name="world_lsl_script_editor_file_load">Загрузить из файла…</string>
     <string name="world_lsl_script_editor_file_load_binary">Файл содержит двоичные данные и не может быть загружен как скрипт.</string>
     <string name="world_lsl_script_editor_file_load_failed">Не удалось загрузить файл: %1$s</string>
@@ -16707,7 +16902,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">Функция LandResources недоступна в этом регионе — показаны число примов и оценка резидентной VRAM GPU.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">Функция GetObjectCost недоступна в этом регионе — показаны число примов и оценка резидентной VRAM GPU.</string>
+    <string name="world_parcel_budget_cost_scan_error">Не удалось загрузить затраты влияния на землю для объектов. Показаны кэшированные значения и оценки VRAM.</string>
     <string name="world_parcel_budget_empty">На этом участке пока не найдено размещённых объектов.</string>
+    <string name="world_parcel_budget_land_resources_error">Не удалось загрузить показатели скриптов участка. Итоги по скриптам могут быть неполными.</string>
     <string name="world_parcel_budget_metric_combined">Сводный</string>
     <string name="world_parcel_budget_metric_land_impact">Влияние на землю</string>
     <string name="world_parcel_budget_metric_script_kb">КБ скриптов</string>
@@ -16717,6 +16914,9 @@
     <string name="world_parcel_budget_refresh">Обновить</string>
     <string name="world_parcel_budget_return_confirm_message">Вернуть «%1$s» в папку «Потерянное и найденное» владельца?</string>
     <string name="world_parcel_budget_return_confirm_title">Вернуть объект?</string>
+    <string name="world_parcel_budget_return_error">Не удалось вернуть объект. Попробуйте ещё раз.</string>
+    <string name="world_parcel_budget_return_sent">Запрос на возврат «%1$s» отправлен.</string>
+    <string name="world_parcel_budget_return_unauthorized">У вас нет разрешения на возврат объектов на этом участке.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">ВНЗ %1$s · %2$d прим</item>
         <item quantity="few">ВНЗ %1$s · %2$d прима</item>

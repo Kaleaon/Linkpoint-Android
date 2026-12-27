@@ -393,6 +393,8 @@
     <string name="avatar_render_settings_open_button">إعدادات عرض الأفاتار</string>
     <string name="avatar_render_settings_open_button_with_count">إعدادات عرض الأفاتار (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">البحث باسم المقيم أو معرّف UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">إخفاء الصور الرمزية لغير الأصدقاء وملحقاتها مع إبقاء صورتك والأصدقاء والعالم مرئيين.</string>
+    <string name="avatar_render_settings_show_friends_only_title">إظهار الأصدقاء فقط</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="zero">تم التحديث قبل %1$d يوم</item>
         <item quantity="one">تم التحديث قبل يوم واحد (%1$d)</item>
@@ -7165,6 +7167,20 @@
         <item quantity="other">RLVa نشط (%1$d قيد)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa معطّل</string>
+    <string name="settings_anti_spam_enabled_summary_off">الحماية من إغراق المحادثات والأسطر الجديدة متوقفة مؤقتًا</string>
+    <string name="settings_anti_spam_enabled_summary_on">عزل تلقائي لإغراق الدردشة والرسائل الفورية ونوافذ السكربت والعروض ودعوات الانتقال</string>
+    <string name="settings_anti_spam_enabled_title">تفعيل الحماية من الإزعاج</string>
+    <string name="settings_anti_spam_event_threshold_label">حد التدفق (الأحداث)</string>
+    <string name="settings_anti_spam_event_threshold_summary">عزل المصدر بعد هذا العدد من الرسائل أو النوافذ أو العروض في نافذة واحدة</string>
+    <string name="settings_anti_spam_newline_cap_label">الحد الأقصى للأسطر الجديدة</string>
+    <string name="settings_anti_spam_newline_cap_summary">حظر رسائل الدردشة أو الرسائل الفورية التي تتجاوز هذا العدد من فواصل الأسطر</string>
+    <string name="settings_anti_spam_own_objects_summary_off">العناصر التي تملكها مستثناة من حدود معدل الإزعاج</string>
+    <string name="settings_anti_spam_own_objects_summary_on">تطبيق حدود معدل الإزعاج على العناصر غير المثبتة على الشاشة التي تملكها</string>
+    <string name="settings_anti_spam_own_objects_title">فحص عناصرك الخاصة</string>
+    <string name="settings_anti_spam_section_title">الحماية من الرسائل المزعجة</string>
+    <string name="settings_anti_spam_unblock_all_button">إلغاء حظر كل الإزعاج</string>
+    <string name="settings_anti_spam_window_seconds_label">نافذة الكشف (ثوانٍ)</string>
+    <string name="settings_anti_spam_window_seconds_summary">النافذة الزمنية المتدحرجة المستخدمة لعد التدفقات السريعة</string>
     <string name="settings_appearance_badge_crt_off">CRT معطّل</string>
     <string name="settings_appearance_badge_crt_on">CRT مفعّل</string>
     <string name="settings_appearance_badge_crt_paused">CRT متوقف مؤقتًا</string>
@@ -8144,8 +8160,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s مللي ثانية</string>
     <string name="settings_estate_pathfinding_character_owner">المالك: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">إرجاع</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">إرجاع</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">إرجاع \"%1$s\" المملوك لـ %2$s إلى مخزون مالكه؟</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">إرجاع شخصية تحديد المسار</string>
     <string name="settings_estate_pathfinding_character_returned">تم طلب إرجاع %1$s</string>
     <string name="settings_estate_pathfinding_character_take">أخذ</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">أخذ</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">أخذ \"%1$s\" المملوك لـ %2$s إلى مخزونك؟</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">أخذ شخصية تحديد المسار</string>
     <string name="settings_estate_pathfinding_character_taken">تم طلب أخذ %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">جارٍ الانتقال الفوري إلى %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">انتقال فوري إلى</string>
@@ -8170,6 +8192,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">تم تحديث %1$s (بانتظار إعادة بناء شبكة التنقل)</string>
     <string name="settings_estate_pathfinding_linksets_empty">لا توجد مجموعات ربط تحديد مسار مطابقة.</string>
     <string name="settings_estate_pathfinding_rebake_btn">إعادة بناء المنطقة</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">إعادة بناء المنطقة</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">إعادة بناء شبكة الملاحة للمنطقة الآن؟ يطبّق هذا تغييرات تحديد المسار المعلّقة على كامل المنطقة.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">إعادة بناء شبكة الملاحة للمنطقة</string>
     <string name="settings_estate_pathfinding_rebake_failed">تعذّر بدء إعادة بناء شبكة التنقل.</string>
     <string name="settings_estate_pathfinding_rebake_started">تم طلب إعادة بناء شبكة التنقل.</string>
     <string name="settings_estate_pathfinding_rebaking_status">جارٍ طلب إعادة بناء شبكة التنقل…</string>
@@ -9489,6 +9514,7 @@
     <string name="settings_privacy_system_search_summary_off">متوقف. يتم مسح جميع المعالم والأصدقاء والأزياء المفهرسة من بحث نظام Android.</string>
     <string name="settings_privacy_system_search_summary_on">فهرسة المعالم المحفوظة والأصدقاء والأزياء لبحث نظام Android. لا تتم فهرسة رسائل الدردشة وبيانات الاعتماد أبداً.</string>
     <string name="settings_privacy_system_search_title">فهرسة بحث النظام</string>
+    <string name="settings_proxy_apply_running">جارٍ تطبيق إعدادات الوكيل…</string>
     <string name="settings_proxy_auth_label">المصادقة</string>
     <string name="settings_proxy_auth_none">بدون</string>
     <string name="settings_proxy_auth_user_pass">اسم المستخدم وكلمة المرور</string>
@@ -9505,6 +9531,7 @@
     <string name="settings_proxy_other_summary">اختر كيفية اتصال تسجيل الدخول والقدرات وتنزيلات الأصول</string>
     <string name="settings_proxy_password_label">كلمة المرور</string>
     <string name="settings_proxy_port_label">المنفذ</string>
+    <string name="settings_proxy_rebind_failed_banner">تم حفظ إعدادات الوكيل، لكن تعذّر إعادة ربط اتصالات المحاكي النشطة. بقيت حركة البيانات المباشرة على وسيلة النقل السابقة.</string>
     <string name="settings_proxy_row_title">إعدادات الوكيل</string>
     <string name="settings_proxy_save_apply">حفظ وتطبيق</string>
     <string name="settings_proxy_saved_banner">تم حفظ وتطبيق إعدادات الوكيل</string>
@@ -10377,6 +10404,7 @@
     <string name="shell_desktop_shortcut_preferences">التفضيلات</string>
     <string name="shell_desktop_shortcut_radar">الرادار</string>
     <string name="shell_desktop_shortcut_search">بحث</string>
+    <string name="shell_desktop_shortcut_show_friends_only">تبديل إظهار الأصدقاء فقط</string>
     <string name="shell_desktop_shortcut_sit_stand">الجلوس / الوقوف</string>
     <string name="shell_desktop_shortcut_take_snapshot">التقاط لقطة</string>
     <string name="shell_desktop_shortcut_teleport">انتقال فوري</string>
@@ -11181,6 +11209,7 @@
     <string name="snapshot_preview_description_label">الوصف</string>
     <string name="snapshot_preview_dest_device">الجهاز</string>
     <string name="snapshot_preview_dest_device_name">تخزين الجهاز</string>
+    <string name="snapshot_preview_dest_flickr">Flickr</string>
     <string name="snapshot_preview_dest_inventory">المخزون</string>
     <string name="snapshot_preview_dest_postcard">بطاقة بريدية</string>
     <string name="snapshot_preview_dest_postcard_name">بطاقة بريدية عبر البريد الإلكتروني</string>
@@ -11193,6 +11222,43 @@
     <string name="snapshot_preview_fee_paid">تم الدفع: ⁦L$%1$d⁩</string>
     <string name="snapshot_preview_fee_pending">الرسوم: تُحسب عند الرفع</string>
     <string name="snapshot_preview_fee_quoted">الرسوم: ⁦L$%1$d⁩</string>
+    <string name="snapshot_preview_flickr_api_key_label">مفتاح API لـ Flickr</string>
+    <string name="snapshot_preview_flickr_api_keys_action">مفاتيح API</string>
+    <string name="snapshot_preview_flickr_api_secret_label">سر API لـ Flickr</string>
+    <string name="snapshot_preview_flickr_auth_failed">تعذّر ربط Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_browser_fallback">افتح Flickr في متصفحك وأدخل رمز التحقق المكوّن من 9 أرقام أدناه.</string>
+    <string name="snapshot_preview_flickr_browser_opened">وافق على Linkpoint في متصفحك لإكمال الربط، أو أدخل الرمز المكوّن من 9 أرقام أدناه.</string>
+    <string name="snapshot_preview_flickr_connect_action">ربط Flickr</string>
+    <string name="snapshot_preview_flickr_connect_summary">اربط حسابك على Flickr لنشر اللقطات مباشرةً مع روابط SLURL والوسوم.</string>
+    <string name="snapshot_preview_flickr_connected_as">متصل باسم %1$s</string>
+    <string name="snapshot_preview_flickr_connected_banner">تم ربط حساب Flickr %1$s.</string>
+    <string name="snapshot_preview_flickr_connecting">جارٍ الاتصال بـ Flickr…</string>
+    <string name="snapshot_preview_flickr_copy_link_action">نسخ رابط الصورة</string>
+    <string name="snapshot_preview_flickr_credentials_missing">أدخل مفتاح API وسر API لـ Flickr للاتصال.</string>
+    <string name="snapshot_preview_flickr_description_placeholder">أضف تعليقًا أو قصة…</string>
+    <string name="snapshot_preview_flickr_disconnect_action">قطع الاتصال</string>
+    <string name="snapshot_preview_flickr_disconnected_banner">تم فصل حساب Flickr.</string>
+    <string name="snapshot_preview_flickr_failed">تعذّر النشر على Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_include_location_summary">يضيف رابط SLURL من maps.secondlife.com ووسوم المنطقة</string>
+    <string name="snapshot_preview_flickr_link_clip_label">رابط صورة Flickr</string>
+    <string name="snapshot_preview_flickr_link_copied">تم نسخ رابط صورة Flickr.</string>
+    <string name="snapshot_preview_flickr_post_action">نشر على Flickr</string>
+    <string name="snapshot_preview_flickr_posted_banner">تم نشر اللقطة على Flickr.</string>
+    <string name="snapshot_preview_flickr_posting">جارٍ النشر على Flickr…</string>
+    <string name="snapshot_preview_flickr_safety_label">تصنيف الأمان</string>
+    <string name="snapshot_preview_flickr_safety_moderate">معتدل</string>
+    <string name="snapshot_preview_flickr_safety_restricted">مقيّد</string>
+    <string name="snapshot_preview_flickr_safety_safe">آمن</string>
+    <string name="snapshot_preview_flickr_tags_label">الوسوم</string>
+    <string name="snapshot_preview_flickr_tags_placeholder">secondlife، تصوير_افتراضي، غروب</string>
+    <string name="snapshot_preview_flickr_title_label">العنوان</string>
+    <string name="snapshot_preview_flickr_title_placeholder">غروب الشمس فوق رصيف Bellisseria</string>
+    <string name="snapshot_preview_flickr_token_expired">انتهت صلاحية تفويض Flickr. يُرجى إعادة ربط حسابك.</string>
+    <string name="snapshot_preview_flickr_verifier_hint">لم يتم الرجوع تلقائيًا؟ أدخل رمز تحقق Flickr المكوّن من 9 أرقام.</string>
+    <string name="snapshot_preview_flickr_verifier_label">رمز التحقق</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_required">أدخل رمز التحقق من Flickr.</string>
+    <string name="snapshot_preview_flickr_verify_action">إكمال تسجيل الدخول</string>
     <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
     <string name="snapshot_preview_freeze_frame_summary">إيقاف حركة الصور الرمزية المحلية والجسيمات والمياه والطقس أثناء التأطير</string>
     <string name="snapshot_preview_hide_hud_label">اختبئ قبل القبض</string>
@@ -14840,6 +14906,14 @@
     <string name="world_build_edit_kind_shape">الشكل</string>
     <string name="world_build_edit_kind_texture">النسيج</string>
     <string name="world_build_edit_kind_transform">التحويل</string>
+    <string name="world_build_foliage_grass">عشب</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 أنواع من العشب أو عشوائي</string>
+    <string name="world_build_foliage_rez_grass">إنشاء عشب (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">إنشاء شجرة (%1$s)</string>
+    <string name="world_build_foliage_species_label">النوع</string>
+    <string name="world_build_foliage_species_random">عشوائي</string>
+    <string name="world_build_foliage_tree">شجرة</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 نوعاً من الأشجار أو عشوائي</string>
     <string name="world_build_import_oxp_linkset">استيراد مجموعة (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">نقل العنصر إلى المخزون</string>
     <string name="world_build_redo_kind_applied">تمت إعادة تعديل %1$s</string>
@@ -15173,6 +15247,7 @@
         <item quantity="many">لم يؤكد المحاكي ربط %1$d مجموعة مرتبطة.</item>
         <item quantity="other">لم يؤكد المحاكي ربط %1$d مجموعة مرتبطة.</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">نباتات ليندن (على بعد مترين)</string>
     <string name="world_build_section_multiselect_linking">التحديد المتعدد والربط</string>
     <string name="world_build_section_prim_flags">خصائص العنصر الأولي</string>
     <string name="world_build_section_prim_type_preset">إعداد نوع العنصر الأولي</string>
@@ -15220,6 +15295,40 @@
     <string name="world_build_studio_blank">فارغ</string>
     <string name="world_build_studio_blank_texture_name">ملمس فارغ</string>
     <string name="world_build_studio_browse">استعراض</string>
+    <string name="world_build_studio_bulk_content_perms_all">الكل</string>
+    <string name="world_build_studio_bulk_content_perms_apply">تطبيق على العناصر المطابقة</string>
+    <string name="world_build_studio_bulk_content_perms_asset_animation">حركة</string>
+    <string name="world_build_studio_bulk_content_perms_asset_body_part">جزء جسم</string>
+    <string name="world_build_studio_bulk_content_perms_asset_clothing">ملابس</string>
+    <string name="world_build_studio_bulk_content_perms_asset_gesture">إيماءة</string>
+    <string name="world_build_studio_bulk_content_perms_asset_landmark">معلم</string>
+    <string name="world_build_studio_bulk_content_perms_asset_notecard">مذكرة</string>
+    <string name="world_build_studio_bulk_content_perms_asset_object">كائن</string>
+    <string name="world_build_studio_bulk_content_perms_asset_script">سكربت</string>
+    <string name="world_build_studio_bulk_content_perms_asset_settings">إعدادات</string>
+    <string name="world_build_studio_bulk_content_perms_asset_sound">صوت</string>
+    <string name="world_build_studio_bulk_content_perms_asset_texture">خامة</string>
+    <string name="world_build_studio_bulk_content_perms_asset_types">أنواع الأصول</string>
+    <string name="world_build_studio_bulk_content_perms_clear">مسح</string>
+    <string name="world_build_studio_bulk_content_perms_fetching">جارٍ جلب محتويات البريمات (%1$d من %2$d)…</string>
+    <string name="world_build_studio_bulk_content_perms_hint">لا يمكن لصلاحيات المالك التالي تجاوز صلاحياتك ويجب إبقاء النسخ أو التحويل.</string>
+    <plurals name="world_build_studio_bulk_content_perms_modifiable_prims">
+        <item quantity="zero">%1$d بريم قابل للتعديل</item>
+        <item quantity="one">%1$d بريم قابل للتعديل</item>
+        <item quantity="two">بريمان قابلان للتعديل (%1$d)</item>
+        <item quantity="few">%1$d بريمات قابلة للتعديل</item>
+        <item quantity="many">%1$d بريماً قابلاً للتعديل</item>
+        <item quantity="other">%1$d بريم قابل للتعديل</item>
+    </plurals>
+    <string name="world_build_studio_bulk_content_perms_permissions">الصلاحيات</string>
+    <string name="world_build_studio_bulk_content_perms_progress">جارٍ تحديث %1$d من %2$d عناصر مطابقة · تم تخطي %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_scope_label">النطاق</string>
+    <string name="world_build_studio_bulk_content_perms_scope_linkset">المجموعة المرتبطة بالكامل</string>
+    <string name="world_build_studio_bulk_content_perms_scope_selected">البريم المحدد</string>
+    <string name="world_build_studio_bulk_content_perms_short">صلاحيات جماعية</string>
+    <string name="world_build_studio_bulk_content_perms_summary">تم تحديث %1$d · تم تخطي %2$d · فشل %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">تم الإلغاء · تم تحديث %1$d · تم تخطي %2$d · فشل %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_title">ضبط صلاحيات المحتوى</string>
     <string name="world_build_studio_bumpiness">الخشونة</string>
     <string name="world_build_studio_bumpiness_bark">لحاء</string>
     <string name="world_build_studio_bumpiness_bricks">طوب</string>
@@ -15801,6 +15910,7 @@
     <string name="world_build_studio_scripts_recompile_status_failed">فشل</string>
     <string name="world_build_studio_scripts_recompile_status_failed_fallback">فشل التحويل البرمجي</string>
     <string name="world_build_studio_scripts_recompile_status_queued">في قائمة الانتظار</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_experience_unauthorized">تم التخطي · تجربة غير مصرح بها</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_language">تم التخطي · عدم تطابق لغة الهدف</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">تم التخطي · لا توجد صلاحية تعديل</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_permissions">تم التخطي · صلاحيات غير كافية</string>
@@ -15891,6 +16001,18 @@
     <string name="world_build_studio_shape_copied_status">تم نسخ معلمات الشكل</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">أدخل معرف خريطة نحت صالحًا قبل نسخ الشكل المنحوت</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">لا يمكن نسخ معلمات الشكل من كائنات الشبكة المرفوعة</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">مائي</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">شجيرة</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">صنوبري</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">متساقط الأوراق</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">غطاء أرضي</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">نمط المظلة</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">نخيل</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">عشب ليندن</string>
+    <string name="world_build_studio_shape_foliage_kind_label">فئة الكائن</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">شجرة ليندن</string>
+    <string name="world_build_studio_shape_foliage_read_only">يتم تعيين نوع نباتات ليندن عند الإنشاء. لا تنطبق معلمات شكل العناصر الهندسية.</string>
+    <string name="world_build_studio_shape_foliage_title">نباتات ليندن</string>
     <string name="world_build_studio_shape_mesh_read_only">هندسة شكل الكائنات الشبكية المرفوعة للقراءة فقط ولا يمكن تعديلها هنا.</string>
     <string name="world_build_studio_shape_pasted_status">تم لصق معلمات الشكل</string>
     <string name="world_build_studio_shininess">اللمعان</string>
@@ -15943,7 +16065,10 @@
     <string name="world_build_studio_status_multi_select_on">التحديد المتعدد مفعّل: انقر على العناصر في منفذ العرض (آخر عنصر تنقر عليه هو الجذر)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_status_removed_item">تمت إزالة %1$s</string>
+    <string name="world_build_studio_status_rezzed_foliage">تم إنشاء %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">تم إظهار %1$s على بُعد 2 متر للأمام</string>
+    <string name="world_build_studio_status_rezzed_random_grass">تم إنشاء عشب عشوائي</string>
+    <string name="world_build_studio_status_rezzed_random_tree">تم إنشاء شجرة عشوائية</string>
     <string name="world_build_studio_status_saved_object_info">تم حفظ معلومات الكائن</string>
     <string name="world_build_studio_status_sent_shape_update">تم إرسال تحديث الشكل</string>
     <string name="world_build_studio_status_updated_everyone_perms">تم تحديث أذونات الجميع</string>
@@ -16290,6 +16415,8 @@
     <string name="world_fly_parcel_restricted_cd">طيران (القطعة تقيّد الطيران)</string>
     <string name="world_focus_mode_hint_hud">وضع الواجهة · القائمة للتحرك</string>
     <string name="world_focus_mode_hint_move">وضع التحرك · القائمة أو رجوع للواجهة</string>
+    <string name="world_friends_only_banner_show_all">إظهار الكل</string>
+    <string name="world_friends_only_banner_title">وضع إظهار الأصدقاء فقط نشط</string>
     <string name="world_frozen_banner_label">تم تجميد العالم</string>
     <string name="world_frozen_banner_resume">استئناف</string>
     <string name="world_frozen_banner_resume_cd">استئناف حركة العالم</string>
@@ -16526,6 +16653,7 @@
     <string name="world_grief_guard_action_report_abuse">الإبلاغ عن إساءة</string>
     <string name="world_grief_guard_action_restore">استعادة</string>
     <string name="world_grief_guard_action_turn_off">إيقاف</string>
+    <string name="world_grief_guard_action_unblock_all">إلغاء حظر الكل</string>
     <string name="world_grief_guard_action_undo">تراجع</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="zero">%1$s مرفق</item>
@@ -16535,6 +16663,14 @@
         <item quantity="many">%1$s مرفقًا</item>
         <item quantity="other">%1$s مرفق</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="zero">%1$s رسالة/%2$s</item>
+        <item quantity="one">رسالة واحدة (%1$s)/%2$s</item>
+        <item quantity="two">رسالتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s رسائل/%2$s</item>
+        <item quantity="many">%1$s رسالة/%2$s</item>
+        <item quantity="other">%1$s رسالة/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="zero">ARC %1$s (%2$s مرفق)</item>
         <item quantity="one">ARC %1$s (مرفق واحد: %2$s)</item>
@@ -16542,6 +16678,46 @@
         <item quantity="few">ARC %1$s (%2$s مرفقات)</item>
         <item quantity="many">ARC %1$s (%2$s مرفقًا)</item>
         <item quantity="other">ARC %1$s (%2$s مرفق)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="zero">%1$s رسالة فورية/%2$s</item>
+        <item quantity="one">رسالة فورية واحدة (%1$s)/%2$s</item>
+        <item quantity="two">رسالتان فوريتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s رسائل فورية/%2$s</item>
+        <item quantity="many">%1$s رسالة فورية/%2$s</item>
+        <item quantity="other">%1$s رسالة فورية/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="zero">%1$s سطر جديد</item>
+        <item quantity="one">سطر جديد واحد (%1$s)</item>
+        <item quantity="two">سطران جديدان (%1$s)</item>
+        <item quantity="few">%1$s أسطر جديدة</item>
+        <item quantity="many">%1$s سطرًا جديدًا</item>
+        <item quantity="other">%1$s سطر جديد</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="zero">%1$s سطر جديد في الدردشة المحلية</item>
+        <item quantity="one">سطر جديد واحد (%1$s) في الدردشة المحلية</item>
+        <item quantity="two">سطران جديدان (%1$s) في الدردشة المحلية</item>
+        <item quantity="few">%1$s أسطر جديدة في الدردشة المحلية</item>
+        <item quantity="many">%1$s سطرًا جديدًا في الدردشة المحلية</item>
+        <item quantity="other">%1$s سطر جديد في الدردشة المحلية</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="zero">%1$s سطر جديد في رسالة فورية</item>
+        <item quantity="one">سطر جديد واحد (%1$s) في رسالة فورية</item>
+        <item quantity="two">سطران جديدان (%1$s) في رسالة فورية</item>
+        <item quantity="few">%1$s أسطر جديدة في رسالة فورية</item>
+        <item quantity="many">%1$s سطرًا جديدًا في رسالة فورية</item>
+        <item quantity="other">%1$s سطر جديد في رسالة فورية</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="zero">%1$s عرض/%2$s</item>
+        <item quantity="one">عرض واحد (%1$s)/%2$s</item>
+        <item quantity="two">عرضان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s عروض/%2$s</item>
+        <item quantity="many">%1$s عرضًا/%2$s</item>
+        <item quantity="other">%1$s عرض/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="zero">%1$s جسيم</item>
@@ -16559,6 +16735,14 @@
         <item quantity="many">%1$s جسيمًا (%2$s%% من الميزانية)</item>
         <item quantity="other">%1$s جسيم (%2$s%% من الميزانية)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="zero">%1$s نافذة/%2$s</item>
+        <item quantity="one">نافذة واحدة (%1$s)/%2$s</item>
+        <item quantity="two">نافذتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s نوافذ/%2$s</item>
+        <item quantity="many">%1$s نافذة/%2$s</item>
+        <item quantity="other">%1$s نافذة/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="zero">%1$s تشغيل/%2$s</item>
         <item quantity="one">تشغيل واحد (%1$s)/%2$s</item>
@@ -16566,6 +16750,14 @@
         <item quantity="few">%1$s تشغيلات/%2$s</item>
         <item quantity="many">%1$s تشغيلًا/%2$s</item>
         <item quantity="other">%1$s تشغيل/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="zero">%1$s دعوة/%2$s</item>
+        <item quantity="one">دعوة واحدة (%1$s)/%2$s</item>
+        <item quantity="two">دعوتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s دعوات/%2$s</item>
+        <item quantity="many">%1$s دعوة/%2$s</item>
+        <item quantity="other">%1$s دعوة/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s ث</string>
     <string name="world_grief_guard_incidents_empty">لا توجد مصادر محجورة تلقائيا في هذه الجلسة.</string>
@@ -16576,9 +16768,15 @@
     <string name="world_grief_guard_panic_toggle_title">درع طوارئ التخريب</string>
     <string name="world_grief_guard_quarantine_banner_title">تم الحجر التلقائي لـ %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">تدفق ملحقات</string>
+    <string name="world_grief_guard_reason_chat_flood">إغراق الدردشة</string>
     <string name="world_grief_guard_reason_crasher_arc">صورة رمزية مسببة للتعطل (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">إغراق الرسائل الفورية</string>
+    <string name="world_grief_guard_reason_newline_flood">إغراق الأسطر الجديدة</string>
+    <string name="world_grief_guard_reason_offer_flood">إغراق عروض المخزون</string>
     <string name="world_grief_guard_reason_particle_flood">فيضان جسيمات</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">إغراق نوافذ السكربت</string>
     <string name="world_grief_guard_reason_sound_spam">إزعاج صوتي</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">إغراق دعوات الانتقال</string>
     <string name="world_grief_guard_status_permanent">محظور دائما</string>
     <string name="world_grief_guard_status_restored">تمت الاستعادة (مستثنى للجلسة)</string>
     <string name="world_grief_guard_status_temporary">محجور مؤقتا</string>
@@ -17031,6 +17229,21 @@
     <string name="world_lsl_script_editor_discard_keep">استمر بالتحرير</string>
     <string name="world_lsl_script_editor_discard_title">ألغيت التغييرات غير المُسَمَّلة؟</string>
     <string name="world_lsl_script_editor_download_failed">تم تفريغها: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_bound">التجربة: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_cd">ربط التجربة: %1$s. تبديل خيارات التجربة.</string>
+    <string name="world_lsl_script_editor_experience_chip_error">التجربة: خطأ</string>
+    <string name="world_lsl_script_editor_experience_chip_loading">التجربة: …</string>
+    <string name="world_lsl_script_editor_experience_chip_none">التجربة: لا شيء</string>
+    <string name="world_lsl_script_editor_experience_metadata_error">تعذر التحقق من ربط التجربة لهذا البرنامج النصي (%1$s). تم حظر الحفظ لمنع فقدان تجربة موجودة.</string>
+    <string name="world_lsl_script_editor_experience_none_available">لا توجد تجارب مصرح بها متاحة لحسابك.</string>
+    <string name="world_lsl_script_editor_experience_profile">الملف الشخصي</string>
+    <string name="world_lsl_script_editor_experience_profile_cd">عرض ملف التجربة لـ %1$s</string>
+    <string name="world_lsl_script_editor_experience_retry">إعادة المحاولة</string>
+    <string name="world_lsl_script_editor_experience_select_cd">التجربة المحددة: %1$s. فتح قائمة التجارب.</string>
+    <string name="world_lsl_script_editor_experience_select_placeholder">اختر تجربة</string>
+    <string name="world_lsl_script_editor_experience_unauthorized_warning">مرتبط بالتجربة «%1$s» التي لست مصرحاً بالترجمة لها. ألغِ تحديد استخدام التجربة لفك الربط قبل الحفظ.</string>
+    <string name="world_lsl_script_editor_experience_use_cd">استخدام التجربة لهذا البرنامج النصي</string>
+    <string name="world_lsl_script_editor_experience_use_label">استخدام التجربة</string>
     <string name="world_lsl_script_editor_file_load">تحميل من ملف…</string>
     <string name="world_lsl_script_editor_file_load_binary">يبدو أن الملف يحتوي على بيانات ثنائية ولا يمكن تحميله كنص برمجي.</string>
     <string name="world_lsl_script_editor_file_load_failed">فشل تحميل الملف: %1$s</string>
@@ -17721,7 +17934,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">إمكانية LandResources غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">إمكانية GetObjectCost غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
+    <string name="world_parcel_budget_cost_scan_error">تعذّر تحميل تكاليف تأثير الأرض للكائنات. يتم عرض الأعداد المخزّنة مؤقتًا وتقديرات ذاكرة VRAM.</string>
     <string name="world_parcel_budget_empty">لم يتم العثور على كائنات مُنشأة في قطعة الأرض هذه بعد.</string>
+    <string name="world_parcel_budget_land_resources_error">تعذّر تحميل مقاييس نصوص قطعة الأرض. قد تكون إجماليات النصوص غير مكتملة.</string>
     <string name="world_parcel_budget_metric_combined">مجمّع</string>
     <string name="world_parcel_budget_metric_land_impact">تأثير الأرض</string>
     <string name="world_parcel_budget_metric_script_kb">كيلوبايت البرامج النصية</string>
@@ -17731,6 +17946,9 @@
     <string name="world_parcel_budget_refresh">تحديث</string>
     <string name="world_parcel_budget_return_confirm_message">إرجاع \"%1$s\" إلى مجلد المفقودات والموجودات الخاص بمالكه؟</string>
     <string name="world_parcel_budget_return_confirm_title">إرجاع الكائن؟</string>
+    <string name="world_parcel_budget_return_error">تعذّر إرجاع الكائن. يُرجى المحاولة مرة أخرى.</string>
+    <string name="world_parcel_budget_return_sent">تم إرسال طلب الإرجاع لـ \"%1$s\".</string>
+    <string name="world_parcel_budget_return_unauthorized">ليس لديك إذن لإرجاع الكائنات في قطعة الأرض هذه.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="zero">تأثير الأرض %1$s · %2$d جسم أولي</item>
         <item quantity="one">تأثير الأرض %1$s · جسم أولي واحد (%2$d)</item>

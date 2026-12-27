@@ -276,7 +276,10 @@ internal fun resolveSurfaceAndBorderTokens(
         )
     }
     val cardBorder = when (look.card) {
-        CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL, CardStyle.RULE, CardStyle.QUIET -> null
+        CardStyle.FLAT, CardStyle.CAP, CardStyle.RULE, CardStyle.QUIET -> null
+
+        CardStyle.TONAL ->
+            if (highContrast) BorderStroke(borderWidth.coerceAtLeast(2.dp), safeBorderColor) else null
 
         CardStyle.BEVEL ->
             if (!LookResolver.isSharpBevel(layout) && borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
@@ -285,7 +288,8 @@ internal fun resolveSurfaceAndBorderTokens(
             if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
     }
     val panelBorder = when (look.card) {
-        CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL -> null
+        CardStyle.FLAT, CardStyle.CAP -> null
+        CardStyle.TONAL -> cardBorder
         CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
         else -> cardBorder
     }

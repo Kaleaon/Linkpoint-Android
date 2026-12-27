@@ -51,12 +51,13 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.input.WorldInput
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -594,10 +595,9 @@ internal fun BuildStudioTextureTab(
 
     when (textureMode) {
         TextureEditMode.LEGACY -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { buttonModifier ->
                 ThemedButton(
                     onClick = {
                         val sourceFace = curFace.copy(
@@ -618,8 +618,7 @@ internal fun BuildStudioTextureTab(
                         onStatus(faceCopiedStatus, false)
                     },
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_copy_face"),
                 ) {
@@ -660,8 +659,7 @@ internal fun BuildStudioTextureTab(
                         onStatus(facePastedStatus, false)
                     },
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_paste_face"),
                 ) {
@@ -763,7 +761,7 @@ internal fun BuildStudioTextureTab(
                                 Modifier
                                     .weight(1f)
                                     .preserveBuildStudioFocus(focusKey = "build_repeat_u")
-                                    .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
+                                    .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
                                     .testTag("build_repeat_u"),
                             )
                             Spacer(Modifier.width(repeatSpacing))
@@ -788,7 +786,7 @@ internal fun BuildStudioTextureTab(
                                 Modifier
                                     .weight(1f)
                                     .preserveBuildStudioFocus(focusKey = "build_repeat_v")
-                                    .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
+                                    .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
                                     .testTag("build_repeat_v"),
                             )
                         },
@@ -1569,7 +1567,7 @@ private fun BuildStudioLocalTexturePickerHost(
 
 @Composable
 private fun BuildStudioLegacyTextureCard(
-    worldInput: WorldInput?,
+    worldInput: WorldInputController?,
     supportsUploadPromotion: Boolean,
     enabled: Boolean = true,
     supportsInventoryBrowse: Boolean,
@@ -1670,18 +1668,15 @@ private fun BuildStudioLegacyTextureCard(
             }
 
             if (supportsInventoryBrowse || canOpenLocalTexturePicker) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                AdaptiveActionButtonGroup(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { buttonModifier ->
                     if (supportsInventoryBrowse) {
                         ThemedButton(
                             enabled = enabled,
                             onClick = onBrowseInventory,
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier =
-                            Modifier
-                                .weight(1f)
+                            modifier = buttonModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("build_legacy_tex_browse"),
                         ) {
@@ -1693,9 +1688,7 @@ private fun BuildStudioLegacyTextureCard(
                             enabled = enabled,
                             onClick = onOpenLocalTexturePicker,
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier =
-                            Modifier
-                                .weight(1f)
+                            modifier = buttonModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("build_legacy_tex_local"),
                         ) {

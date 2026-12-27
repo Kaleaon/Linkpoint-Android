@@ -250,6 +250,15 @@ internal fun ViewerSession.requestParcelObjectOwnersImpl() {
     circuit!!.send(Messages.parcelObjectOwnersRequest(agentId, sessionId, localId))
 }
 
+/** Request live parcel dwell / traffic score for the current parcel (`ParcelDwellRequest`, Low 218). */
+internal fun ViewerSession.requestParcelDwellImpl() {
+    val c = circuit ?: return
+    if (_state.value != ConnectionState.CONNECTED) return
+    val cur = _parcel.value ?: return
+    if (cur.localId < 0) return
+    c.send(Messages.parcelDwellRequest(agentId, sessionId, cur.localId, cur.parcelId ?: Messages.NULL_UUID))
+}
+
 /** Set the parcel's auto-return timer in minutes (`ParcelSetOtherCleanTime`, Low 200; 0 disables). */
 internal fun ViewerSession.setParcelAutoReturnImpl(minutes: Int): Boolean {
     val cur = _parcel.value ?: return false

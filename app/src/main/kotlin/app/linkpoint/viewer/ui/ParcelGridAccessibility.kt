@@ -2,12 +2,13 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.stateDescription
 import app.linkpoint.core.model.ParcelSelectionBounds
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -110,39 +111,40 @@ internal object ParcelGridAccessibility {
         onZoomOut: () -> Unit,
         onSelect: () -> Unit,
         onReset: () -> Unit,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = canvasDescription
         stateDescription = canvasState
         customActions = listOf(
-            CustomAccessibilityAction(panNorthLabel) {
+            audioCustomAccessibilityAction(panNorthLabel, performUiAudio) {
                 onPanNorth()
                 true
             },
-            CustomAccessibilityAction(panSouthLabel) {
+            audioCustomAccessibilityAction(panSouthLabel, performUiAudio) {
                 onPanSouth()
                 true
             },
-            CustomAccessibilityAction(panEastLabel) {
+            audioCustomAccessibilityAction(panEastLabel, performUiAudio) {
                 onPanEast()
                 true
             },
-            CustomAccessibilityAction(panWestLabel) {
+            audioCustomAccessibilityAction(panWestLabel, performUiAudio) {
                 onPanWest()
                 true
             },
-            CustomAccessibilityAction(zoomInLabel) {
+            audioCustomAccessibilityAction(zoomInLabel, performUiAudio) {
                 onZoomIn()
                 true
             },
-            CustomAccessibilityAction(zoomOutLabel) {
+            audioCustomAccessibilityAction(zoomOutLabel, performUiAudio) {
                 onZoomOut()
                 true
             },
-            CustomAccessibilityAction(selectLabel) {
+            audioCustomAccessibilityAction(selectLabel, performUiAudio) {
                 onSelect()
                 true
             },
-            CustomAccessibilityAction(resetLabel) {
+            audioCustomAccessibilityAction(resetLabel, performUiAudio) {
                 onReset()
                 true
             },

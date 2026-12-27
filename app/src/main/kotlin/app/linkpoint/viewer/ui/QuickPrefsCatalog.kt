@@ -232,7 +232,7 @@ object QuickPrefsCatalog {
                 defaultMin = 0.5f,
                 defaultMax = 4.0f,
                 defaultStep = 0.25f,
-                unit = SliderValueUnit.DECIMAL,
+                unit = SliderValueUnit.MULTIPLIER,
                 readValue = { host ->
                     val v by host.lodFactor.collectAsStateWithLifecycle()
                     v
@@ -293,6 +293,14 @@ object QuickPrefsCatalog {
             control = simpleToggle(
                 read = { host -> host.glowOn.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setGlowOn(v) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "render_friends_only",
+            titleRes = R.string.avatar_render_settings_show_friends_only_title,
+            control = simpleToggle(
+                read = { host -> host.renderFriendsOnly.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.setRenderFriendsOnly(v) },
             ),
         ),
         catalogEntry(
@@ -402,7 +410,7 @@ object QuickPrefsCatalog {
             ),
         ),
         catalogEntry(
-            prefKey = Prefs.KEY_SHOW_CHAT_BUBBLES,
+            prefKey = "show_chat_bubbles",
             titleRes = R.string.world_quick_prefs_catalog_item_show_chat_bubbles,
             control = simpleToggle(
                 read = { host -> host.showChatBubbles.collectAsStateWithLifecycle().value },

@@ -375,6 +375,8 @@
     <string name="avatar_render_settings_open_button">Configurações de renderização de avatar</string>
     <string name="avatar_render_settings_open_button_with_count">Configurações de renderização de avatar (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Pesquisar nome de residente ou UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Oculta avatares que não são amigos e seus anexos, mantendo você, seus amigos e o mundo visíveis.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Mostrar apenas amigos</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Atualizado há %1$d dia</item>
         <item quantity="many">Atualizado há %1$d dias</item>
@@ -6595,6 +6597,20 @@
         <item quantity="other">RLVa ativo (%1$d restrições)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa desativado</string>
+    <string name="settings_anti_spam_enabled_summary_off">A proteção contra floods e bombas de quebra de linha está pausada</string>
+    <string name="settings_anti_spam_enabled_summary_on">Colocar automaticamente em quarentena floods de chat, MI, diálogos, ofertas e teleportes</string>
+    <string name="settings_anti_spam_enabled_title">Ativar proteção antispam</string>
+    <string name="settings_anti_spam_event_threshold_label">Limite de rajada (eventos)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Colocar uma fonte em quarentena após esta quantidade de mensagens, diálogos ou ofertas em uma janela</string>
+    <string name="settings_anti_spam_newline_cap_label">Máx. quebras de linha por mensagem</string>
+    <string name="settings_anti_spam_newline_cap_summary">Bloquear mensagens de chat ou MI que excedam este número de quebras de linha</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Objetos que você possui ficam isentos dos limites antispam</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Aplicar limites antispam aos seus objetos que não sejam HUD</string>
+    <string name="settings_anti_spam_own_objects_title">Verificar objetos próprios</string>
+    <string name="settings_anti_spam_section_title">Proteção antispam</string>
+    <string name="settings_anti_spam_unblock_all_button">Desbloquear todo o spam</string>
+    <string name="settings_anti_spam_window_seconds_label">Janela de detecção (segundos)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Janela deslizante usada para contar rajadas rápidas de comunicação</string>
     <string name="settings_appearance_badge_crt_off">CRT DESATIVADO</string>
     <string name="settings_appearance_badge_crt_on">CRT ATIVADO</string>
     <string name="settings_appearance_badge_crt_paused">CRT PAUSADO</string>
@@ -7502,8 +7518,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s mseg</string>
     <string name="settings_estate_pathfinding_character_owner">Proprietário: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Devolver</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Devolver</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">Devolver \"%1$s\", de propriedade de %2$s, para o inventário do proprietário?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Devolver personagem de busca de caminho</string>
     <string name="settings_estate_pathfinding_character_returned">Devolução solicitada para %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Pegar</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Pegar</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">Pegar \"%1$s\", de propriedade de %2$s, para o seu inventário?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Pegar personagem de busca de caminho</string>
     <string name="settings_estate_pathfinding_character_taken">Coleta solicitada para %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Teleportando para %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Teleportar para</string>
@@ -7528,6 +7550,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s atualizado (reconstrução da malha de navegação pendente)</string>
     <string name="settings_estate_pathfinding_linksets_empty">Nenhum conjunto vinculado de busca de caminho correspondente.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Reconstruir região</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Reconstruir região</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Reconstruir a malha de navegação da região agora? Isso aplica as alterações pendentes de busca de caminho em toda a região.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Reconstruir malha de navegação da região</string>
     <string name="settings_estate_pathfinding_rebake_failed">Não foi possível iniciar a reconstrução da malha de navegação.</string>
     <string name="settings_estate_pathfinding_rebake_started">Reconstrução da malha de navegação solicitada.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Solicitando reconstrução da malha de navegação…</string>
@@ -8757,6 +8782,7 @@
     <string name="settings_privacy_system_search_summary_off">Desativado. Todos os marcos, amigos e roupas indexados são removidos da busca do Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indexa marcos salvos, amigos e roupas na busca do Android. Mensagens de chat e credenciais nunca são indexadas.</string>
     <string name="settings_privacy_system_search_title">Indexação na busca do sistema</string>
+    <string name="settings_proxy_apply_running">Aplicando configuração de proxy…</string>
     <string name="settings_proxy_auth_label">Autenticação</string>
     <string name="settings_proxy_auth_none">Nenhuma</string>
     <string name="settings_proxy_auth_user_pass">Usuário e senha</string>
@@ -8773,6 +8799,7 @@
     <string name="settings_proxy_other_summary">Escolha como o login, os recursos e os downloads de ativos se conectam</string>
     <string name="settings_proxy_password_label">Senha</string>
     <string name="settings_proxy_port_label">Porta</string>
+    <string name="settings_proxy_rebind_failed_banner">Configurações de proxy salvas, mas falhou ao revincular as conexões ativas do simulador. O tráfego ativo permaneceu no transporte anterior.</string>
     <string name="settings_proxy_row_title">Configurações de proxy</string>
     <string name="settings_proxy_save_apply">Salvar e aplicar</string>
     <string name="settings_proxy_saved_banner">Configuração de proxy salva e aplicada</string>
@@ -9576,6 +9603,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_preferences">Preferências</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
     <string name="shell_desktop_shortcut_search">Pesquisar</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Alternar Mostrar apenas amigos</string>
     <string name="shell_desktop_shortcut_sit_stand">Sentar / Levantar</string>
     <string name="shell_desktop_shortcut_take_snapshot">Tirar instantâneo</string>
     <string name="shell_desktop_shortcut_teleport">Teletransporte</string>
@@ -10323,6 +10351,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_description_label">Descrição</string>
     <string name="snapshot_preview_dest_device">Dispositivo</string>
     <string name="snapshot_preview_dest_device_name">Armazenamento do dispositivo</string>
+    <string name="snapshot_preview_dest_flickr">Flickr</string>
     <string name="snapshot_preview_dest_inventory">Inventário</string>
     <string name="snapshot_preview_dest_postcard">Cartão-postal</string>
     <string name="snapshot_preview_dest_postcard_name">Cartão-postal por e-mail</string>
@@ -10335,6 +10364,43 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_fee_paid">Pago: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Taxa: cotação no upload</string>
     <string name="snapshot_preview_fee_quoted">L$%1$d</string>
+    <string name="snapshot_preview_flickr_api_key_label">Chave de API do Flickr</string>
+    <string name="snapshot_preview_flickr_api_keys_action">Chaves de API</string>
+    <string name="snapshot_preview_flickr_api_secret_label">Segredo de API do Flickr</string>
+    <string name="snapshot_preview_flickr_auth_failed">Não foi possível conectar ao Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_browser_fallback">Abra o Flickr no navegador e digite abaixo o código de verificação de 9 dígitos.</string>
+    <string name="snapshot_preview_flickr_browser_opened">Aprove o Linkpoint no navegador para concluir a conexão ou digite abaixo o código de 9 dígitos.</string>
+    <string name="snapshot_preview_flickr_connect_action">Conectar Flickr</string>
+    <string name="snapshot_preview_flickr_connect_summary">Conecte sua conta do Flickr para publicar instantâneos diretamente com SLURLs e marcadores.</string>
+    <string name="snapshot_preview_flickr_connected_as">Conectado como %1$s</string>
+    <string name="snapshot_preview_flickr_connected_banner">Conta do Flickr %1$s conectada.</string>
+    <string name="snapshot_preview_flickr_connecting">Conectando ao Flickr…</string>
+    <string name="snapshot_preview_flickr_copy_link_action">Copiar link da foto</string>
+    <string name="snapshot_preview_flickr_credentials_missing">Digite uma chave e um segredo de API do Flickr para conectar.</string>
+    <string name="snapshot_preview_flickr_description_placeholder">Adicione uma legenda ou história…</string>
+    <string name="snapshot_preview_flickr_disconnect_action">Desconectar</string>
+    <string name="snapshot_preview_flickr_disconnected_banner">Conta do Flickr desconectada.</string>
+    <string name="snapshot_preview_flickr_failed">Não foi possível publicar no Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_include_location_summary">Adiciona o SLURL maps.secondlife.com e marcadores da região</string>
+    <string name="snapshot_preview_flickr_link_clip_label">Link da foto no Flickr</string>
+    <string name="snapshot_preview_flickr_link_copied">Link da foto no Flickr copiado.</string>
+    <string name="snapshot_preview_flickr_post_action">Publicar no Flickr</string>
+    <string name="snapshot_preview_flickr_posted_banner">Instantâneo publicado no Flickr.</string>
+    <string name="snapshot_preview_flickr_posting">Publicando no Flickr…</string>
+    <string name="snapshot_preview_flickr_safety_label">Classificação de segurança</string>
+    <string name="snapshot_preview_flickr_safety_moderate">Moderado</string>
+    <string name="snapshot_preview_flickr_safety_restricted">Restrito</string>
+    <string name="snapshot_preview_flickr_safety_safe">Seguro</string>
+    <string name="snapshot_preview_flickr_tags_label">Marcadores</string>
+    <string name="snapshot_preview_flickr_tags_placeholder">secondlife, fotografiavirtual, pordosol</string>
+    <string name="snapshot_preview_flickr_title_label">Título</string>
+    <string name="snapshot_preview_flickr_title_placeholder">Pôr do sol no píer de Bellisseria</string>
+    <string name="snapshot_preview_flickr_token_expired">A autorização do Flickr expirou. Reconecte sua conta.</string>
+    <string name="snapshot_preview_flickr_verifier_hint">Não retornou automaticamente? Digite o código de verificação de 9 dígitos do Flickr.</string>
+    <string name="snapshot_preview_flickr_verifier_label">Código de verificação</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_required">Digite o código de verificação do Flickr.</string>
+    <string name="snapshot_preview_flickr_verify_action">Concluir login</string>
     <string name="snapshot_preview_freeze_frame_label">Congelar quadro</string>
     <string name="snapshot_preview_freeze_frame_summary">Pausa avatares locais, partículas, água e clima durante o enquadramento</string>
     <string name="snapshot_preview_hide_hud_label">Esconda o HUD antes de ser capturado.</string>
@@ -13616,6 +13682,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Textura</string>
     <string name="world_build_edit_kind_transform">Transformação</string>
+    <string name="world_build_foliage_grass">Grama</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 espécies de grama ou Aleatória</string>
+    <string name="world_build_foliage_rez_grass">Criar grama (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">Criar árvore (%1$s)</string>
+    <string name="world_build_foliage_species_label">Espécie</string>
+    <string name="world_build_foliage_species_random">Aleatória</string>
+    <string name="world_build_foliage_tree">Árvore</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 espécies de árvores ou Aleatória</string>
     <string name="world_build_import_oxp_linkset">Importar conjunto (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Mover item para o inventário</string>
     <string name="world_build_redo_kind_applied">Edição de %1$s refeita</string>
@@ -13856,6 +13930,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">O simulador não confirmou o vínculo de %1$d conjuntos vinculados.</item>
         <item quantity="other">O simulador não confirmou o vínculo de %1$d conjuntos vinculados.</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">Folhagem Linden (2 m à frente)</string>
     <string name="world_build_section_multiselect_linking">Seleção múltipla e vínculo</string>
     <string name="world_build_section_prim_flags">Sinalizadores da primitiva</string>
     <string name="world_build_section_prim_type_preset">Predefinição de tipo de primitiva</string>
@@ -13897,6 +13972,37 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_blank">Em branco.</string>
     <string name="world_build_studio_blank_texture_name">Textura em branco</string>
     <string name="world_build_studio_browse">Navegar</string>
+    <string name="world_build_studio_bulk_content_perms_all">Todos</string>
+    <string name="world_build_studio_bulk_content_perms_apply">Aplicar aos itens correspondentes</string>
+    <string name="world_build_studio_bulk_content_perms_asset_animation">Animação</string>
+    <string name="world_build_studio_bulk_content_perms_asset_body_part">Parte do corpo</string>
+    <string name="world_build_studio_bulk_content_perms_asset_clothing">Roupa</string>
+    <string name="world_build_studio_bulk_content_perms_asset_gesture">Gesto</string>
+    <string name="world_build_studio_bulk_content_perms_asset_landmark">Marco</string>
+    <string name="world_build_studio_bulk_content_perms_asset_notecard">Nota</string>
+    <string name="world_build_studio_bulk_content_perms_asset_object">Objeto</string>
+    <string name="world_build_studio_bulk_content_perms_asset_script">Script LSL</string>
+    <string name="world_build_studio_bulk_content_perms_asset_settings">Configurações</string>
+    <string name="world_build_studio_bulk_content_perms_asset_sound">Som</string>
+    <string name="world_build_studio_bulk_content_perms_asset_texture">Textura</string>
+    <string name="world_build_studio_bulk_content_perms_asset_types">Tipos de ativo</string>
+    <string name="world_build_studio_bulk_content_perms_clear">Limpar</string>
+    <string name="world_build_studio_bulk_content_perms_fetching">Buscando inventários de prims (%1$d de %2$d)…</string>
+    <string name="world_build_studio_bulk_content_perms_hint">O próximo proprietário não pode exceder suas permissões e deve manter Copiar ou Transferir.</string>
+    <plurals name="world_build_studio_bulk_content_perms_modifiable_prims">
+        <item quantity="one">%1$d prim modificável</item>
+        <item quantity="many">%1$d prims modificáveis</item>
+        <item quantity="other">%1$d prims modificáveis</item>
+    </plurals>
+    <string name="world_build_studio_bulk_content_perms_permissions">Permissões</string>
+    <string name="world_build_studio_bulk_content_perms_progress">Atualizando %1$d de %2$d itens correspondentes · %3$d ignorados</string>
+    <string name="world_build_studio_bulk_content_perms_scope_label">Escopo</string>
+    <string name="world_build_studio_bulk_content_perms_scope_linkset">Todo o linkset</string>
+    <string name="world_build_studio_bulk_content_perms_scope_selected">Prim selecionado</string>
+    <string name="world_build_studio_bulk_content_perms_short">Permissões em lote</string>
+    <string name="world_build_studio_bulk_content_perms_summary">Atualizados %1$d · Ignorados %2$d · Falhas %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">Cancelado · Atualizados %1$d · Ignorados %2$d · Falhas %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_title">Ajustar permissões do conteúdo</string>
     <string name="world_build_studio_bumpiness">Relevo</string>
     <string name="world_build_studio_bumpiness_bark">Casca</string>
     <string name="world_build_studio_bumpiness_bricks">Tijolos</string>
@@ -14448,6 +14554,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_scripts_recompile_status_failed">Falhou</string>
     <string name="world_build_studio_scripts_recompile_status_failed_fallback">Falha na compilação</string>
     <string name="world_build_studio_scripts_recompile_status_queued">Na fila</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_experience_unauthorized">Ignorado · Experiência não autorizada</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_language">Ignorado · Linguagem de destino incompatível</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Ignorado · Sem permissão de modificação</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Ignorado · Permissões insuficientes</string>
@@ -14517,6 +14624,18 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_shape_copied_status">Parâmetros de forma copiados</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">Informe um UUID válido de mapa de escultura antes de copiar a forma esculpida</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">Não é possível copiar parâmetros de forma de objetos de malha enviados</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">Aquática</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">Arbusto</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">Conífera</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">Caducifólia</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">Forração</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">Estilo de copa</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">Palmeira</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">Grama Linden</string>
+    <string name="world_build_studio_shape_foliage_kind_label">Tipo de objeto</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">Árvore Linden</string>
+    <string name="world_build_studio_shape_foliage_read_only">A espécie da folhagem Linden é definida na criação. Parâmetros de forma geométrica não se aplicam.</string>
+    <string name="world_build_studio_shape_foliage_title">Folhagem Linden</string>
     <string name="world_build_studio_shape_mesh_read_only">Os objetos de malha enviados têm geometria somente para leitura e não podem ser modificados aqui.</string>
     <string name="world_build_studio_shape_pasted_status">Parâmetros de forma colados</string>
     <string name="world_build_studio_shininess">Brilho especular</string>
@@ -14569,7 +14688,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_status_multi_select_on">Seleção múltipla ativada: toque nos prims na viewport (o último tocado é a raiz)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID do objeto indisponível</string>
     <string name="world_build_studio_status_removed_item">%1$s removido</string>
+    <string name="world_build_studio_status_rezzed_foliage">%1$s criado</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s materializado 2 m à frente</string>
+    <string name="world_build_studio_status_rezzed_random_grass">Grama aleatória criada</string>
+    <string name="world_build_studio_status_rezzed_random_tree">Árvore aleatória criada</string>
     <string name="world_build_studio_status_saved_object_info">Informações do objeto salvas</string>
     <string name="world_build_studio_status_sent_shape_update">Atualização de forma enviada</string>
     <string name="world_build_studio_status_updated_everyone_perms">Permissões para todos atualizadas</string>
@@ -14904,6 +15026,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_fly_parcel_restricted_cd">Voar (o terreno restringe o voo)</string>
     <string name="world_focus_mode_hint_hud">Modo HUD · Menu para mover</string>
     <string name="world_focus_mode_hint_move">Modo movimento · Menu/Voltar para HUD</string>
+    <string name="world_friends_only_banner_show_all">Mostrar todos</string>
+    <string name="world_friends_only_banner_title">Mostrar apenas amigos ativo</string>
     <string name="world_frozen_banner_label">Mundo congelado</string>
     <string name="world_frozen_banner_resume">Retomar</string>
     <string name="world_frozen_banner_resume_cd">Retomar movimento do mundo</string>
@@ -15119,16 +15243,47 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_grief_guard_action_report_abuse">Denunciar abuso</string>
     <string name="world_grief_guard_action_restore">Restaurar</string>
     <string name="world_grief_guard_action_turn_off">Desativar</string>
+    <string name="world_grief_guard_action_unblock_all">Desbloquear tudo</string>
     <string name="world_grief_guard_action_undo">Desfazer</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s anexo</item>
         <item quantity="many">%1$s anexos</item>
         <item quantity="other">%1$s anexos</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="one">%1$s mensagem/%2$s</item>
+        <item quantity="many">%1$s mensagens/%2$s</item>
+        <item quantity="other">%1$s mensagens/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="one">ARC %1$s (%2$s anexo)</item>
         <item quantity="many">ARC %1$s (%2$s anexos)</item>
         <item quantity="other">ARC %1$s (%2$s anexos)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="one">%1$s MI/%2$s</item>
+        <item quantity="many">%1$s MIs/%2$s</item>
+        <item quantity="other">%1$s MIs/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="one">%1$s quebra de linha</item>
+        <item quantity="many">%1$s quebras de linha</item>
+        <item quantity="other">%1$s quebras de linha</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="one">%1$s quebra de linha no chat local</item>
+        <item quantity="many">%1$s quebras de linha no chat local</item>
+        <item quantity="other">%1$s quebras de linha no chat local</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="one">%1$s quebra de linha em MI</item>
+        <item quantity="many">%1$s quebras de linha em MI</item>
+        <item quantity="other">%1$s quebras de linha em MI</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="one">%1$s oferta/%2$s</item>
+        <item quantity="many">%1$s ofertas/%2$s</item>
+        <item quantity="other">%1$s ofertas/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="one">%1$s partícula</item>
@@ -15140,10 +15295,20 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$s partículas (%2$s%% do limite)</item>
         <item quantity="other">%1$s partículas (%2$s%% do limite)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="one">%1$s diálogo/%2$s</item>
+        <item quantity="many">%1$s diálogos/%2$s</item>
+        <item quantity="other">%1$s diálogos/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="one">%1$s disparo/%2$s</item>
         <item quantity="many">%1$s disparos/%2$s</item>
         <item quantity="other">%1$s disparos/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="one">%1$s convite/%2$s</item>
+        <item quantity="many">%1$s convites/%2$s</item>
+        <item quantity="other">%1$s convites/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Nenhuma fonte em quarentena automática nesta sessão.</string>
@@ -15154,9 +15319,15 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_grief_guard_panic_toggle_title">Escudo de pânico</string>
     <string name="world_grief_guard_quarantine_banner_title">Quarentena automática: %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">Explosão de anexos</string>
+    <string name="world_grief_guard_reason_chat_flood">Flood de chat</string>
     <string name="world_grief_guard_reason_crasher_arc">Avatar crasher (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">Flood de MI</string>
+    <string name="world_grief_guard_reason_newline_flood">Flood de quebras de linha</string>
+    <string name="world_grief_guard_reason_offer_flood">Flood de ofertas de inventário</string>
     <string name="world_grief_guard_reason_particle_flood">Excesso de partículas</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">Flood de diálogos de script</string>
     <string name="world_grief_guard_reason_sound_spam">Spam de áudio</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">Flood de convites de teleporte</string>
     <string name="world_grief_guard_status_permanent">Bloqueado permanentemente</string>
     <string name="world_grief_guard_status_restored">Restaurado (isento na sessão)</string>
     <string name="world_grief_guard_status_temporary">Em quarentena temporária</string>
@@ -15576,6 +15747,21 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_discard_keep">Continue editando.</string>
     <string name="world_lsl_script_editor_discard_title">Descartar mudanças não salvas?</string>
     <string name="world_lsl_script_editor_download_failed">O download falhou: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_bound">Exp.: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_cd">Vínculo de Experiência: %1$s. Alternar opções de Experiência.</string>
+    <string name="world_lsl_script_editor_experience_chip_error">XP: Erro</string>
+    <string name="world_lsl_script_editor_experience_chip_loading">Exp.: …</string>
+    <string name="world_lsl_script_editor_experience_chip_none">XP: Nenhuma</string>
+    <string name="world_lsl_script_editor_experience_metadata_error">Não foi possível verificar o vínculo de Experiência deste script (%1$s). O salvamento foi bloqueado para evitar a perda de uma Experiência existente.</string>
+    <string name="world_lsl_script_editor_experience_none_available">Nenhuma Experiência autorizada disponível para sua conta.</string>
+    <string name="world_lsl_script_editor_experience_profile">Perfil</string>
+    <string name="world_lsl_script_editor_experience_profile_cd">Ver perfil da Experiência %1$s</string>
+    <string name="world_lsl_script_editor_experience_retry">Tentar novamente</string>
+    <string name="world_lsl_script_editor_experience_select_cd">Experiência selecionada: %1$s. Abrir menu de Experiências.</string>
+    <string name="world_lsl_script_editor_experience_select_placeholder">Selecionar Experiência</string>
+    <string name="world_lsl_script_editor_experience_unauthorized_warning">Vinculado a “%1$s”, para a qual você não tem autorização de compilação. Desmarque Usar Experiência para desvincular antes de salvar.</string>
+    <string name="world_lsl_script_editor_experience_use_cd">Usar Experiência para este script</string>
+    <string name="world_lsl_script_editor_experience_use_label">Usar Experiência</string>
     <string name="world_lsl_script_editor_file_load">Carregar de arquivo…</string>
     <string name="world_lsl_script_editor_file_load_binary">O arquivo parece conter dados binários e não pode ser carregado como script.</string>
     <string name="world_lsl_script_editor_file_load_failed">Falha ao carregar o arquivo: %1$s</string>
@@ -16200,7 +16386,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources indisponível nesta região — exibindo contagem de prims e estimativas de VRAM residente na GPU.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost indisponível nesta região — exibindo contagem de prims e estimativas de VRAM residente na GPU.</string>
+    <string name="world_parcel_budget_cost_scan_error">Não foi possível carregar os custos de impacto no terreno dos objetos. Exibindo contagens em cache e estimativas de VRAM.</string>
     <string name="world_parcel_budget_empty">Nenhum objeto rezzado encontrado neste terreno ainda.</string>
+    <string name="world_parcel_budget_land_resources_error">Não foi possível carregar as métricas de scripts do terreno. Os totais de scripts podem estar incompletos.</string>
     <string name="world_parcel_budget_metric_combined">Combinado</string>
     <string name="world_parcel_budget_metric_land_impact">Impacto no terreno</string>
     <string name="world_parcel_budget_metric_script_kb">KB de scripts</string>
@@ -16210,6 +16398,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_refresh">Atualizar</string>
     <string name="world_parcel_budget_return_confirm_message">Devolver \"%1$s\" para a pasta Achados e Perdidos do proprietário?</string>
     <string name="world_parcel_budget_return_confirm_title">Devolver objeto?</string>
+    <string name="world_parcel_budget_return_error">Não foi possível devolver o objeto. Tente novamente.</string>
+    <string name="world_parcel_budget_return_sent">Solicitação de devolução enviada para \"%1$s\".</string>
+    <string name="world_parcel_budget_return_unauthorized">Você não tem permissão para devolver objetos neste terreno.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">IT %1$s · %2$d prim</item>
         <item quantity="many">IT %1$s · %2$d prims</item>

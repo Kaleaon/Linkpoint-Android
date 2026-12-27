@@ -3,17 +3,16 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureStore
-import app.linkpoint.core.scene.DeviceTier
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LlMesh
-import app.linkpoint.viewer.CreativeToolTrimEvent
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.input.WorldInput
+import app.linkpoint.viewer.input.WorldInputController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal data class LocalTextureSketchpadSupport(
     val textureStore: LocalTextureStore,
     val deviceTier: DeviceTier,
-    val memoryTrimEvents: StateFlow<CreativeToolTrimEvent>? = null,
+    val memoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     val onEvictLocalTextureIds: (Collection<UUID>) -> Unit = {},
     val onHotReloadLocalTexture: (
         (
@@ -52,7 +51,7 @@ internal data class LocalTextureSketchpadSupport(
 internal data class LocalTexturePickerDependencies(
     val hasRequestedCameraPermission: () -> Boolean = { false },
     val markCameraPermissionRequested: () -> Unit = {},
-    val memoryTrimEvents: StateFlow<CreativeToolTrimEvent>? = null,
+    val memoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     val onRemoveLocalTexture: ((UUID) -> Unit)? = null,
     val onEvictLocalTextureIds: (Collection<UUID>) -> Unit = {},
     val sketchpadSupport: LocalTextureSketchpadSupport? = null,
@@ -87,7 +86,7 @@ internal data class LocalTexturePickerDependencies(
             deviceTier: DeviceTier,
             hasRequestedCameraPermission: () -> Boolean = { false },
             markCameraPermissionRequested: () -> Unit = {},
-            memoryTrimEvents: StateFlow<CreativeToolTrimEvent>? = null,
+            memoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
         ): LocalTexturePickerDependencies = LocalTexturePickerDependencies(
             hasRequestedCameraPermission = hasRequestedCameraPermission,
             markCameraPermissionRequested = markCameraPermissionRequested,
@@ -115,7 +114,7 @@ internal data class LocalTexturePickerDependencies(
 @Stable
 internal sealed interface BuildMaterialEnvironment {
     val isLiveSession: Boolean
-    val worldInput: WorldInput?
+    val worldInput: WorldInputController?
     val localTextureStore: LocalTextureStore?
     val sessionLocalTextureEntries: StateFlow<List<LocalTextureEntry>>?
     val supportsUploadPromotion: Boolean
@@ -149,7 +148,7 @@ internal sealed interface BuildMaterialEnvironment {
         override val localTextureStore: LocalTextureStore? = host.studioLocalAssetStore,
     ) : BuildMaterialEnvironment {
         override val isLiveSession: Boolean = true
-        override val worldInput: WorldInput = host.worldInput
+        override val worldInput: WorldInputController = host.worldInput
         override val sessionLocalTextureEntries: StateFlow<List<LocalTextureEntry>> =
             host.session.localTextures.activeEntries
         override val supportsUploadPromotion: Boolean = true
@@ -175,7 +174,7 @@ internal sealed interface BuildMaterialEnvironment {
         override fun peekLegacyMaterial(materialId: UUID): LegacyMaterial? = host.legacyMaterials.peek(materialId)
 
         override fun requestLegacyMaterial(materialId: UUID) {
-            val _ = host.legacyMaterials.request(materialId)
+            host.legacyMaterials.request(materialId)
         }
 
         override fun applyLocalTextureOverride(localId: Long, faceIdx: Int, textureId: UUID): Boolean = host.session.applyLocalTextureOverride(localId, faceIdx, textureId)
@@ -206,7 +205,7 @@ internal sealed interface BuildMaterialEnvironment {
         private val loadedMaterialCache = ConcurrentHashMap<UUID, GltfMaterial>()
 
         override val isLiveSession: Boolean = false
-        override val worldInput: WorldInput? = null
+        override val worldInput: WorldInputController? = null
         override val sessionLocalTextureEntries: StateFlow<List<LocalTextureEntry>>? = null
         override val supportsUploadPromotion: Boolean = false
         override val canApplyLocalTexture: Boolean

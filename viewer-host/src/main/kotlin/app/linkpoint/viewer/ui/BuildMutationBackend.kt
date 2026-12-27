@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.BulkContentPermissionsProgress
+import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.PathfindingLinkset
@@ -111,6 +113,12 @@ interface BuildMutationBackend {
 
     fun rezPrim(
         preset: PrimPreset,
+        onError: (String) -> Unit = {},
+    ): Boolean
+
+    fun rezFoliage(
+        pcode: Int,
+        speciesId: Int?,
         onError: (String) -> Unit = {},
     ): Boolean
 
@@ -400,4 +408,15 @@ interface BuildMutationBackend {
         desiredNextOwnerMask: Long,
         onError: (String) -> Unit = {},
     ): Boolean
+
+    suspend fun bulkUpdateTaskInventoryPermissions(
+        selectedLocalId: Long,
+        includeLinkset: Boolean,
+        assetTypes: Set<Int>,
+        desiredNextOwnerMask: Long,
+        shareWithGroup: Boolean,
+        allowEveryoneCopy: Boolean,
+        onProgress: (BulkContentPermissionsProgress) -> Unit = {},
+        onError: (String) -> Unit = {},
+    ): BulkContentPermissionsResult?
 }

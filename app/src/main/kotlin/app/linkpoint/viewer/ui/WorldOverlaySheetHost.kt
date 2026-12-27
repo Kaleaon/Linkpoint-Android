@@ -60,7 +60,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
@@ -84,13 +83,12 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
+import app.linkpoint.viewer.unblockAllGriefGuardSpam
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
-import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.UUID
 import kotlin.math.roundToInt
 
 @Composable
@@ -311,7 +309,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 val gfxStripMode = resolveWorldInlineGfxStripMode(
                     availableVerticalClearanceDp = availableInlineVerticalClearance,
                 )
-                val visible = !(maxWidth < 340.dp && maxHeight < 420.dp) &&
+                val visible = !isCompactWorldOverlayViewport(maxWidth, maxHeight) &&
                     shouldShowWorldInlineSubViewOverlay(
                         showInlineCamGfxOverlay = hudVisibility.showInlineCamGfxOverlay,
                         zenMode = zenMode,
@@ -626,7 +624,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             app.linkpoint.viewer.data.HudOverlayLayoutSettings.clampClusterScale(hudOverlayLayout.voiceCaptionsScale)
                     }
                     val effectiveCaptionsMaxWidth = if (
-                        overlayMetrics?.isConstrained == true &&
+                        overlayMetrics.isConstrained &&
                         overlayMetrics.postureKind == DevicePostureKind.BOOK
                     ) {
                         minOf(
@@ -644,37 +642,12 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 liveCaptionOffsetPxState.intValue = 0
                             }
                         }
-                        val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
-                        val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
-                        val positionedSpeakerIds = remember(
-                            projectedLabelsForCaptions,
-                            radarBlipsForCaptions,
-                            effectiveShowVoiceCaptionBubbles,
-                            effectiveShowEdgeVoiceCaptionPills,
-                        ) {
-                            if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
-                                emptySet()
-                            } else {
-                                val ids = LinkedHashSet<UUID>()
-                                if (effectiveShowVoiceCaptionBubbles) {
-                                    for (label in projectedLabelsForCaptions) {
-                                        if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
-                                            val id = label.avatarFullId ?: continue
-                                            val _ = ids.add(id)
-                                        }
-                                    }
-                                }
-                                if (effectiveShowEdgeVoiceCaptionPills) {
-                                    for (blip in radarBlipsForCaptions) {
-                                        if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
-                                            val id = blip.sourceId ?: continue
-                                            val _ = ids.add(id)
-                                        }
-                                    }
-                                }
-                                ids
-                            }
-                        }
+                        val positionedSpeakerIds = rememberPositionedVoiceSpeakerIds(
+                            projectedWorldLabelsFlow = renderer.projectedWorldLabels,
+                            radarBlipsFlow = host.soundController.radarBlips,
+                            showVoiceCaptionBubbles = effectiveShowVoiceCaptionBubbles,
+                            showEdgeVoiceCaptionPills = effectiveShowEdgeVoiceCaptionPills,
+                        )
                         VoiceLiveCaptionOverlay(
                             host = host,
                             scale = hudOverlayLayout.voiceCaptionsScale,
@@ -912,7 +885,7 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 joystickHorizontalMode = joystickHorizontalMode,
                 isNarrowActionStack = isNarrowActionStack,
                 isTabletViewport = isTabletViewport,
-                compactDpadToolbar = maxHeight > 0.dp && maxHeight < 400.dp,
+                compactDpadToolbar = shouldUseCompactDpadToolbar(maxHeight),
                 joystickDiameter = joystickDiameter,
                 dpadButtonSize = dpadButtonSize,
                 movementButtonSize = movementButtonSize,
@@ -1966,6 +1939,9 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         onReportAbuse = { incident ->
                                             activeTool = ActiveWorldTool.NONE
                                             host.openAbuseReportForIncident(incident)
+                                        },
+                                        onUnblockAll = {
+                                            val _ = host.unblockAllGriefGuardSpam()
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                     )

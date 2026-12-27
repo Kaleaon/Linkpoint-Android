@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -489,11 +490,10 @@ fun QrPairingSheet(
             }
 
             // Bottom 48dp action buttons
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         onCopyClick()
@@ -501,8 +501,7 @@ fun QrPairingSheet(
                     },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier =
-                    Modifier
-                        .weight(1f)
+                    itemModifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .then(if (copiedFeedback) Modifier.linkpointPoliteStatus() else Modifier)
                         .testTag("qr_sheet_copy_button"),
@@ -524,8 +523,7 @@ fun QrPairingSheet(
                             onScanQrClick()
                         },
                         modifier =
-                        Modifier
-                            .weight(1f)
+                        itemModifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("qr_sheet_scan_button"),
                     ) {

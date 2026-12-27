@@ -110,6 +110,39 @@ private const val MODAL_FROSTED_GLASS_REFRACTION = 0.95f
 
 val DEFAULT_DIALOG_MAX_WIDTH: Dp = 460.dp
 
+internal const val THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG = "themed_dialog_editorial_footer_divider"
+internal const val THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG = "themed_dialog_brutalist_footer_divider"
+internal const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
+
+@Immutable
+internal data class ThemedDialogFooterChrome(
+    val showDivider: Boolean,
+    val dividerTestTag: String?,
+    val backgroundColor: Color,
+)
+
+internal fun resolveThemedDialogFooterChrome(
+    headStyle: HeadStyle,
+    chromeProfile: ChromeProfile,
+    colorScheme: ColorScheme,
+): ThemedDialogFooterChrome {
+    val isEditorial = headStyle == HeadStyle.EDITORIAL
+    val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
+    return ThemedDialogFooterChrome(
+        showDivider = isEditorial || isBrutalist,
+        dividerTestTag = when {
+            isEditorial -> THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
+            isBrutalist -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
+            else -> null
+        },
+        backgroundColor = if (isBrutalist) {
+            Color.Transparent
+        } else {
+            colorScheme.surfaceDim.copy(alpha = 0.22f)
+        },
+    )
+}
+
 /**
  * Resolves WCAG 2.2 AA verified modal chrome tokens (`>= 4.5:1` text, `>= 3.0:1` border and
  * drag-handle contrast) from [panelChromeStyle] and [ResolvedLook] for any palette × layout pair.
@@ -147,6 +180,7 @@ internal fun modalChromeTokens(
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val isFrostedGlass = isFrosted && glassEnabled
     val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
+    val isAquaPorcelain = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseSurfaceRef = when {
         resolved.chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.background
@@ -248,6 +282,31 @@ internal fun modalChromeTokens(
         emptyList()
     }
 
+    val aquaPorcelainBodyEnvelope: List<Color> = if (isAquaPorcelain) {
+        val isLightBackdrop = ColorContrast.isLightSurface(opaqueSurfaceRef)
+        val porcelainHighlight = ColorContrast.aquaPorcelainHighlightFor(
+            colorScheme = colorScheme,
+            isLightBackdrop = isLightBackdrop,
+            specularHighlight = resolved.specularHighlight,
+        )
+        ColorContrast.aquaPorcelainCompositeEnvelope(
+            base = opaqueSurfaceRef,
+            highlight = porcelainHighlight,
+            shadow = colorScheme.scrim,
+            isLightBackdrop = isLightBackdrop,
+        )
+    } else {
+        emptyList()
+    }
+    val pinstripeHeaderEnvelope: List<Color> = if (style.useMacAquaPinstripeHeader) {
+        ColorContrast.macAquaPinstripeCompositeEnvelope(
+            base = colorScheme.surfaceContainerHigh,
+            stripeColor = colorScheme.onSurface,
+        )
+    } else {
+        emptyList()
+    }
+
     val contentColor = when {
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurface,
@@ -263,6 +322,24 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
 
+        isAquaPorcelain -> {
+            val isLightBackdrop = ColorContrast.isLightSurface(opaqueSurfaceRef)
+            val porcelainHighlight = ColorContrast.aquaPorcelainHighlightFor(
+                colorScheme = colorScheme,
+                isLightBackdrop = isLightBackdrop,
+                specularHighlight = resolved.specularHighlight,
+            )
+            ColorContrast.bestOnAquaPorcelainColor(
+                base = opaqueSurfaceRef,
+                highlight = porcelainHighlight,
+                shadow = colorScheme.scrim,
+                preferred = colorScheme.onSurface,
+                alternate = colorScheme.onBackground,
+                isLightBackdrop = isLightBackdrop,
+                minRatio = textFloor,
+            )
+        }
+
         else -> ColorContrast.bestOnColor(
             container = opaqueSurfaceRef,
             preferred = colorScheme.onSurface,
@@ -270,14 +347,22 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
     }
-    val headerForeground = if (isFrostedGlass) {
-        ColorContrast.ensureMinContrastAgainstAll(
+    val headerForeground = when {
+        isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = headerFg,
             backgrounds = frostedHeaderEnvelope,
             minRatio = textFloor,
         )
-    } else {
-        headerFg
+
+        style.useMacAquaPinstripeHeader -> ColorContrast.bestOnMacAquaPinstripeColor(
+            base = colorScheme.surfaceContainerHigh,
+            stripeColor = colorScheme.onSurface,
+            preferred = headerFg,
+            alternate = colorScheme.onSurface,
+            minRatio = textFloor,
+        )
+
+        else -> headerFg
     }
 
     val subtitleBgRef = when {
@@ -285,32 +370,55 @@ internal fun modalChromeTokens(
         style.headerBackground != Color.Transparent -> headerBgRef
         else -> opaqueSurfaceRef
     }
-    val subtitleColor = if (isFrostedGlass) {
-        val subtitleEnvelope = if (style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
-            frostedBodyEnvelope
-        } else {
-            frostedHeaderEnvelope
+    val subtitleColor = when {
+        isFrostedGlass -> {
+            val subtitleEnvelope = if (style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
+                frostedBodyEnvelope
+            } else {
+                frostedHeaderEnvelope
+            }
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = style.subtitleColor,
+                backgrounds = subtitleEnvelope,
+                minRatio = textFloor,
+            )
         }
-        ColorContrast.ensureMinContrastAgainstAll(
-            fg = style.subtitleColor,
-            backgrounds = subtitleEnvelope,
-            minRatio = textFloor,
-        )
-    } else {
-        ColorContrast.ensureMinContrast(
+
+        style.useMacAquaPinstripeHeader && style.subtitlePlacement != PanelSubtitlePlacement.BELOW_HEADER ->
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = style.subtitleColor,
+                backgrounds = pinstripeHeaderEnvelope,
+                minRatio = textFloor,
+            )
+
+        isAquaPorcelain &&
+            (style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER || style.headerBackground == Color.Transparent) ->
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = style.subtitleColor,
+                backgrounds = aquaPorcelainBodyEnvelope,
+                minRatio = textFloor,
+            )
+
+        else -> ColorContrast.ensureMinContrast(
             fg = style.subtitleColor,
             bg = subtitleBgRef,
             minRatio = textFloor,
         )
     }
-    val headerSubtitleColor = if (isFrostedGlass) {
-        ColorContrast.ensureMinContrastAgainstAll(
+    val headerSubtitleColor = when {
+        isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
             backgrounds = frostedHeaderEnvelope,
             minRatio = textFloor,
         )
-    } else {
-        style.headerSubtitleColor
+
+        style.useMacAquaPinstripeHeader -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = pinstripeHeaderEnvelope,
+            minRatio = textFloor,
+        )
+
+        else -> style.headerSubtitleColor
     }
 
     val rawBorderColor = when {
@@ -320,14 +428,20 @@ internal fun modalChromeTokens(
 
         else -> colorScheme.outlineVariant
     }
-    val borderColor = if (isFrostedGlass) {
-        ColorContrast.ensureMinContrastAgainstAll(
+    val borderColor = when {
+        isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = rawBorderColor,
             backgrounds = frostedBodyEnvelope,
             minRatio = chromeFloor,
         )
-    } else {
-        ColorContrast.ensureMinContrast(
+
+        isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawBorderColor,
+            backgrounds = aquaPorcelainBodyEnvelope,
+            minRatio = chromeFloor,
+        )
+
+        else -> ColorContrast.ensureMinContrast(
             fg = rawBorderColor,
             bg = opaqueSurfaceRef,
             minRatio = chromeFloor,
@@ -347,7 +461,7 @@ internal fun modalChromeTokens(
 
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
 
-        pack.look.card == CardStyle.TONAL -> null
+        pack.look.card == CardStyle.TONAL -> resolved.panelBorder
 
         else -> BorderStroke(borderWidth, borderColor)
     }
@@ -359,14 +473,20 @@ internal fun modalChromeTokens(
 
         else -> colorScheme.outline
     }
-    val dragHandleColor = if (isFrostedGlass) {
-        ColorContrast.ensureMinContrastAgainstAll(
+    val dragHandleColor = when {
+        isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = rawDragHandleColor,
             backgrounds = frostedBodyEnvelope,
             minRatio = chromeFloor,
         )
-    } else {
-        ColorContrast.ensureMinContrast(
+
+        isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawDragHandleColor,
+            backgrounds = aquaPorcelainBodyEnvelope,
+            minRatio = chromeFloor,
+        )
+
+        else -> ColorContrast.ensureMinContrast(
             fg = rawDragHandleColor,
             bg = opaqueSurfaceRef,
             minRatio = chromeFloor,
@@ -380,14 +500,20 @@ internal fun modalChromeTokens(
         alternate = colorScheme.onSurface,
         minRatio = textFloor,
     )
-    val dismissContent = if (isFrostedGlass) {
-        ColorContrast.ensureMinContrastAgainstAll(
+    val dismissContent = when {
+        isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = resolved.outlinedButtonContent,
             backgrounds = frostedBodyEnvelope,
             minRatio = textFloor,
         )
-    } else {
-        ColorContrast.ensureMinContrast(
+
+        isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = resolved.outlinedButtonContent,
+            backgrounds = aquaPorcelainBodyEnvelope,
+            minRatio = textFloor,
+        )
+
+        else -> ColorContrast.ensureMinContrast(
             fg = resolved.outlinedButtonContent,
             bg = opaqueSurfaceRef,
             minRatio = textFloor,
@@ -400,8 +526,21 @@ internal fun modalChromeTokens(
             minRatio = chromeFloor,
         )
 
+        style.useMacAquaPinstripeHeader &&
+            style.closeStyle != PanelCloseStyle.BEVELED_SQUARE -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.closeIconTint,
+            backgrounds = pinstripeHeaderEnvelope,
+            minRatio = chromeFloor,
+        )
+
         style.headerBackground != Color.Transparent || style.closeStyle == PanelCloseStyle.BEVELED_SQUARE ->
             style.closeIconTint
+
+        isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.closeIconTint,
+            backgrounds = aquaPorcelainBodyEnvelope,
+            minRatio = chromeFloor,
+        )
 
         else -> ColorContrast.ensureMinContrast(
             fg = style.closeIconTint,
@@ -1139,14 +1278,20 @@ internal fun ThemedDialog(
                             }
 
                             if (dismissButton != null || confirmButton != null) {
-                                if (pack.look.head == HeadStyle.EDITORIAL) {
+                                val footerChrome = resolveThemedDialogFooterChrome(
+                                    headStyle = pack.look.head,
+                                    chromeProfile = resolvedLook.chromeProfile,
+                                    colorScheme = cs,
+                                )
+                                if (footerChrome.showDivider) {
                                     val footerRule = resolveThemedDividerStyle(
                                         look = resolvedLook,
                                         style = ThemedDividerStyle.SINGLE,
                                         surfaceColor = tokens.opaqueSurfaceRef,
+                                        highContrast = resolvedLook.highContrast,
                                     )
                                     ThemedHorizontalDivider(
-                                        modifier = Modifier.testTag("themed_dialog_editorial_footer_divider"),
+                                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                                         thickness = footerRule.thickness,
                                         color = footerRule.color,
                                     )
@@ -1155,7 +1300,14 @@ internal fun ThemedDialog(
                                 ThemedFlowActionRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(cs.surfaceDim.copy(alpha = 0.22f))
+                                        .testTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+                                        .then(
+                                            if (footerChrome.backgroundColor != Color.Transparent) {
+                                                Modifier.background(footerChrome.backgroundColor)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .padding(
                                             PaddingValues(
                                                 start = dialogPad + 2.dp,

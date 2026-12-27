@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.PhysicsOverlayDataBatcher
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.world.shared.PhysicsOverlayCollector
+import app.linkpoint.viewer.world.shared.PhysicsOverlayFramePlan
 import app.linkpoint.viewer.world.shared.PhysicsShapeOverlayPalette
 import app.linkpoint.viewer.world.shared.WireframeEdgeIndexBuilder
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,7 @@ internal class GlesPhysicsOverlayRenderer(
     private var unitBoxBuffer: GlesMeshBuffer? = null
     private val meshPhysicsGpuCache = LinkedHashMap<Pair<UUID, Boolean>, List<GlesMeshBuffer>>(32, 0.75f, true)
     private val scratchModel = FloatArray(16)
+    private val planCache = GlesPhysicsOverlayPlanCache()
 
     fun syncAndDraw(
         program: GlesProgram?,
@@ -48,11 +50,13 @@ internal class GlesPhysicsOverlayRenderer(
         filter: RenderDebugFilter,
         cameraPos: Vec3,
         maxDrawDistanceMeters: Float,
+        nowNanos: Long,
         isEs3: Boolean,
         directToneMap: Boolean,
         counters: GlesFrameCounters? = null,
     ) {
         if (!filter.showPhysicsShapes) {
+            planCache.reset()
             batcher.setEnabled(false)
             meshes.setPhysicsShapesOverlayEnabled(false)
             if (meshPhysicsGpuCache.isNotEmpty() || unitBoxBuffer != null) {
@@ -72,13 +76,21 @@ internal class GlesPhysicsOverlayRenderer(
             RenderDebugFilter.MAX_PHYSICS_OVERLAY_OPACITY,
         )
 
-        val plan = PhysicsOverlayCollector.collect(
-            scene = session.scene,
+        val planResult = planCache.resolve(
+            nowNanos = nowNanos,
+            sceneVersion = session.scene.version,
             cameraPos = cameraPos,
-            maxRangeMeters = effectiveRange,
-            maxObjects = MAX_OVERLAY_OBJECTS,
-        )
-        if (plan.missingPhysicsDataIds.isNotEmpty()) {
+            effectiveRangeMeters = effectiveRange,
+        ) {
+            PhysicsOverlayCollector.collect(
+                scene = session.scene,
+                cameraPos = cameraPos,
+                maxRangeMeters = effectiveRange,
+                maxObjects = MAX_OVERLAY_OBJECTS,
+            )
+        }
+        val plan = planResult.plan
+        if (planResult.refreshed && plan.missingPhysicsDataIds.isNotEmpty()) {
             batcher.enqueueAndMaybeDispatch(plan.missingPhysicsDataIds)
         }
         if (plan.targets.isEmpty()) return
@@ -206,11 +218,13 @@ internal class GlesPhysicsOverlayRenderer(
     }
 
     fun resetAfterContextLoss() {
+        planCache.reset()
         meshPhysicsGpuCache.clear()
         unitBoxBuffer = null
     }
 
     fun clearGpuResources() {
+        planCache.reset()
         for (buffers in meshPhysicsGpuCache.values) {
             for (b in buffers) b.destroy()
         }
@@ -229,6 +243,86 @@ internal class GlesPhysicsOverlayRenderer(
     companion object {
         private const val MAX_OVERLAY_OBJECTS: Int = 96
         private const val MAX_CACHED_PHYSICS_MESHES: Int = 64
+        internal const val REFRESH_INTERVAL_NANOS: Long = 120_000_000L
+        internal const val CAMERA_MOVE_EPSILON_METERS: Float = 0.05f
+    }
+}
+
+/**
+ * Pure-JVM throttle and cache for [PhysicsOverlayFramePlan] used by [GlesPhysicsOverlayRenderer].
+ *
+ * Matches `FilamentPhysicsOverlayRenderer`'s 120 ms collection cadence, skips redundant scene
+ * queries when both `SceneStore.version` and camera position are unchanged, and reuses the cached
+ * plan across same-frame stereo eye passes while still allowing immediate range updates and
+ * non-monotonic timestamp recovery (such as freeze-frame toggles).
+ */
+internal class GlesPhysicsOverlayPlanCache(
+    private val refreshIntervalNanos: Long = GlesPhysicsOverlayRenderer.REFRESH_INTERVAL_NANOS,
+    private val cameraMoveEpsilonMeters: Float = GlesPhysicsOverlayRenderer.CAMERA_MOVE_EPSILON_METERS,
+) {
+    data class RefreshResult(
+        val plan: PhysicsOverlayFramePlan,
+        val refreshed: Boolean,
+    )
+
+    private val cameraMoveEpsilonSq: Float = cameraMoveEpsilonMeters * cameraMoveEpsilonMeters
+
+    var cachedPlan: PhysicsOverlayFramePlan? = null
+        private set
+    private var lastSyncNanos: Long = Long.MIN_VALUE
+    private var lastRangeMeters: Float = Float.NaN
+    private var lastSceneVersion: Long = Long.MIN_VALUE
+    private var lastCameraPos: Vec3? = null
+
+    fun resolve(
+        nowNanos: Long,
+        sceneVersion: Long,
+        cameraPos: Vec3,
+        effectiveRangeMeters: Float,
+        collect: () -> PhysicsOverlayFramePlan,
+    ): RefreshResult {
+        val current = cachedPlan
+        if (current != null && !shouldRefresh(nowNanos, sceneVersion, cameraPos, effectiveRangeMeters)) {
+            return RefreshResult(plan = current, refreshed = false)
+        }
+        val fresh = collect()
+        cachedPlan = fresh
+        lastSyncNanos = nowNanos
+        lastRangeMeters = effectiveRangeMeters
+        lastSceneVersion = sceneVersion
+        lastCameraPos = cameraPos
+        return RefreshResult(plan = fresh, refreshed = true)
+    }
+
+    fun reset() {
+        cachedPlan = null
+        lastSyncNanos = Long.MIN_VALUE
+        lastRangeMeters = Float.NaN
+        lastSceneVersion = Long.MIN_VALUE
+        lastCameraPos = null
+    }
+
+    private fun shouldRefresh(
+        nowNanos: Long,
+        sceneVersion: Long,
+        cameraPos: Vec3,
+        effectiveRangeMeters: Float,
+    ): Boolean {
+        if (cachedPlan == null) return true
+        if (effectiveRangeMeters != lastRangeMeters) return true
+        val inputsChanged = sceneVersion != lastSceneVersion || cameraMovedBeyondEpsilon(cameraPos)
+        if (!inputsChanged) return false
+        if (lastSyncNanos == Long.MIN_VALUE) return true
+        return nowNanos < lastSyncNanos || (nowNanos - lastSyncNanos) >= refreshIntervalNanos
+    }
+
+    private fun cameraMovedBeyondEpsilon(cameraPos: Vec3): Boolean {
+        val prev = lastCameraPos ?: return true
+        val dx = cameraPos.x - prev.x
+        val dy = cameraPos.y - prev.y
+        val dz = cameraPos.z - prev.z
+        val distSq = dx * dx + dy * dy + dz * dz
+        return !distSq.isFinite() || distSq > cameraMoveEpsilonSq
     }
 }
 

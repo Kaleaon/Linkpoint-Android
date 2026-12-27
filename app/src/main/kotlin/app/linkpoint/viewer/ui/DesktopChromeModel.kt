@@ -79,6 +79,7 @@ internal sealed interface DesktopMenuAction {
     data object ShowKeyboardShortcuts : DesktopMenuAction
     data object OpenDiagnostics : DesktopMenuAction
     data object OpenAvatarHealth : DesktopMenuAction
+    data object ToggleShowFriendsOnly : DesktopMenuAction
     data object OpenCache : DesktopMenuAction
     data object OpenAbout : DesktopMenuAction
 

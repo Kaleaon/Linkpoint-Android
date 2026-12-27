@@ -371,6 +371,8 @@
     <string name="avatar_render_settings_open_button">Avatar Render Settings</string>
     <string name="avatar_render_settings_open_button_with_count">Avatar Render Settings (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Search resident name or UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Hide non-friend avatars and their attachments while keeping self, friends, and the world visible.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Show Friends Only</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Updated %1$d day ago</item>
         <item quantity="other">Updated %1$d days ago</item>
@@ -5595,6 +5597,8 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parcel prim usage</string>
     <string name="parcel_shared_media_title">Shared Media</string>
+    <string name="parcel_traffic_label">Traffic: %1$s</string>
+    <string name="parcel_traffic_loading">Traffic: Loading…</string>
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>
     <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>
     <string name="performance_deck_announce_now">Announce Track Now</string>
@@ -6431,6 +6435,20 @@
         <item quantity="other">RLVa active (%1$d restrictions)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa disabled</string>
+    <string name="settings_anti_spam_enabled_summary_off">Communication flood and newline-bomb protection is paused</string>
+    <string name="settings_anti_spam_enabled_summary_on">Auto-quarantine chat, IM, script dialog, offer, and teleport lure floods</string>
+    <string name="settings_anti_spam_enabled_title">Enable anti-spam protection</string>
+    <string name="settings_anti_spam_event_threshold_label">Burst limit (events)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Quarantine a source after this many messages, dialogs, or offers in one window</string>
+    <string name="settings_anti_spam_newline_cap_label">Max newlines per message</string>
+    <string name="settings_anti_spam_newline_cap_summary">Block chat or IM messages exceeding this many line breaks</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Objects you own are exempt from anti-spam rate limits</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Apply anti-spam rate limits to non-HUD objects you own</string>
+    <string name="settings_anti_spam_own_objects_title">Check own objects</string>
+    <string name="settings_anti_spam_section_title">Anti-Spam Protection</string>
+    <string name="settings_anti_spam_unblock_all_button">Unblock All Spam</string>
+    <string name="settings_anti_spam_window_seconds_label">Detection window (seconds)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Rolling time window used to count rapid communication bursts</string>
     <string name="settings_appearance_badge_crt_off">CRT OFF</string>
     <string name="settings_appearance_badge_crt_on">CRT ON</string>
     <string name="settings_appearance_badge_crt_paused">CRT PAUSED</string>
@@ -9355,6 +9373,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_preferences">Preferences</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
     <string name="shell_desktop_shortcut_search">Search</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Toggle Show Friends Only</string>
     <string name="shell_desktop_shortcut_sit_stand">Sit / Stand</string>
     <string name="shell_desktop_shortcut_take_snapshot">Take Snapshot</string>
     <string name="shell_desktop_shortcut_teleport">Teleport</string>
@@ -10089,6 +10108,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_description_label">Description</string>
     <string name="snapshot_preview_dest_device">Device</string>
     <string name="snapshot_preview_dest_device_name">Device Storage</string>
+    <string name="snapshot_preview_dest_flickr">Flickr</string>
     <string name="snapshot_preview_dest_inventory">Inventory</string>
     <string name="snapshot_preview_dest_postcard">Postcard</string>
     <string name="snapshot_preview_dest_postcard_name">Email Postcard</string>
@@ -10101,6 +10121,43 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_fee_paid">Paid: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Fee: Quote on upload</string>
     <string name="snapshot_preview_fee_quoted">Fee: L$%1$d</string>
+    <string name="snapshot_preview_flickr_api_key_label">Flickr API Key</string>
+    <string name="snapshot_preview_flickr_api_keys_action">API Keys</string>
+    <string name="snapshot_preview_flickr_api_secret_label">Flickr API Secret</string>
+    <string name="snapshot_preview_flickr_auth_failed">Could not connect Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_browser_fallback">Open Flickr in your browser and enter the 9-digit verification code below.</string>
+    <string name="snapshot_preview_flickr_browser_opened">Approve Linkpoint in your browser to finish connecting, or enter the 9-digit code below.</string>
+    <string name="snapshot_preview_flickr_connect_action">Connect Flickr</string>
+    <string name="snapshot_preview_flickr_connect_summary">Connect your Flickr account to publish snapshots directly with SLURLs and tags.</string>
+    <string name="snapshot_preview_flickr_connected_as">Connected as %1$s</string>
+    <string name="snapshot_preview_flickr_connected_banner">Connected Flickr account %1$s.</string>
+    <string name="snapshot_preview_flickr_connecting">Connecting to Flickr…</string>
+    <string name="snapshot_preview_flickr_copy_link_action">Copy photo link</string>
+    <string name="snapshot_preview_flickr_credentials_missing">Enter a Flickr API key and secret to connect.</string>
+    <string name="snapshot_preview_flickr_description_placeholder">Add a caption or story…</string>
+    <string name="snapshot_preview_flickr_disconnect_action">Disconnect</string>
+    <string name="snapshot_preview_flickr_disconnected_banner">Disconnected Flickr account.</string>
+    <string name="snapshot_preview_flickr_failed">Could not post to Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_include_location_summary">Adds maps.secondlife.com SLURL and region tags</string>
+    <string name="snapshot_preview_flickr_link_clip_label">Flickr photo link</string>
+    <string name="snapshot_preview_flickr_link_copied">Copied Flickr photo link.</string>
+    <string name="snapshot_preview_flickr_post_action">Post to Flickr</string>
+    <string name="snapshot_preview_flickr_posted_banner">Posted snapshot to Flickr.</string>
+    <string name="snapshot_preview_flickr_posting">Posting to Flickr…</string>
+    <string name="snapshot_preview_flickr_safety_label">Safety Rating</string>
+    <string name="snapshot_preview_flickr_safety_moderate">Moderate</string>
+    <string name="snapshot_preview_flickr_safety_restricted">Restricted</string>
+    <string name="snapshot_preview_flickr_safety_safe">Safe</string>
+    <string name="snapshot_preview_flickr_tags_label">Tags</string>
+    <string name="snapshot_preview_flickr_tags_placeholder">secondlife, virtualphotography, sunset</string>
+    <string name="snapshot_preview_flickr_title_label">Title</string>
+    <string name="snapshot_preview_flickr_title_placeholder">Sunset over Bellisseria Pier</string>
+    <string name="snapshot_preview_flickr_token_expired">Flickr authorization expired. Please reconnect your account.</string>
+    <string name="snapshot_preview_flickr_verifier_hint">Did not return automatically? Enter the 9-digit Flickr verification code.</string>
+    <string name="snapshot_preview_flickr_verifier_label">Verification Code</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_required">Enter the verification code from Flickr.</string>
+    <string name="snapshot_preview_flickr_verify_action">Complete sign-in</string>
     <string name="snapshot_preview_freeze_frame_label">Freeze Frame</string>
     <string name="snapshot_preview_freeze_frame_summary">Pause local avatars, particles, water, and weather while framing</string>
     <string name="snapshot_preview_hide_hud_label">Hide HUD before capture</string>
@@ -13275,6 +13332,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_edit_kind_shape">Shape</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transform</string>
+    <string name="world_build_foliage_grass">Grass</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 grass species or Random</string>
+    <string name="world_build_foliage_rez_grass">Rez Grass (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">Rez Tree (%1$s)</string>
+    <string name="world_build_foliage_species_label">Species</string>
+    <string name="world_build_foliage_species_random">Random</string>
+    <string name="world_build_foliage_tree">Tree</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 tree species or Random</string>
     <string name="world_build_import_oxp_linkset">Import Linkset (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Move item to inventory</string>
     <string name="world_build_redo_kind_applied">Redid %1$s edit</string>
@@ -13485,6 +13550,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d linkset was not confirmed linked by the simulator.</item>
         <item quantity="other">%1$d linksets were not confirmed linked by the simulator.</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">Linden Foliage (2m Ahead)</string>
     <string name="world_build_section_multiselect_linking">Multi-Select &amp; Linking</string>
     <string name="world_build_section_prim_flags">Prim Flags</string>
     <string name="world_build_section_prim_type_preset">Prim Type Preset</string>
@@ -13524,6 +13590,36 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_blank">Blank</string>
     <string name="world_build_studio_blank_texture_name">Blank Texture</string>
     <string name="world_build_studio_browse">Browse</string>
+    <string name="world_build_studio_bulk_content_perms_all">All</string>
+    <string name="world_build_studio_bulk_content_perms_apply">Apply to Matching Items</string>
+    <string name="world_build_studio_bulk_content_perms_asset_animation">Animation</string>
+    <string name="world_build_studio_bulk_content_perms_asset_body_part">Body Part</string>
+    <string name="world_build_studio_bulk_content_perms_asset_clothing">Clothing</string>
+    <string name="world_build_studio_bulk_content_perms_asset_gesture">Gesture</string>
+    <string name="world_build_studio_bulk_content_perms_asset_landmark">Landmark</string>
+    <string name="world_build_studio_bulk_content_perms_asset_notecard">Notecard</string>
+    <string name="world_build_studio_bulk_content_perms_asset_object">Object</string>
+    <string name="world_build_studio_bulk_content_perms_asset_script">Script</string>
+    <string name="world_build_studio_bulk_content_perms_asset_settings">Settings</string>
+    <string name="world_build_studio_bulk_content_perms_asset_sound">Sound</string>
+    <string name="world_build_studio_bulk_content_perms_asset_texture">Texture</string>
+    <string name="world_build_studio_bulk_content_perms_asset_types">Asset Types</string>
+    <string name="world_build_studio_bulk_content_perms_clear">Clear</string>
+    <string name="world_build_studio_bulk_content_perms_fetching">Fetching prim inventories (%1$d of %2$d)…</string>
+    <string name="world_build_studio_bulk_content_perms_hint">Next Owner cannot exceed your permissions and must keep Copy or Transfer.</string>
+    <plurals name="world_build_studio_bulk_content_perms_modifiable_prims">
+        <item quantity="one">%1$d modifiable prim</item>
+        <item quantity="other">%1$d modifiable prims</item>
+    </plurals>
+    <string name="world_build_studio_bulk_content_perms_permissions">Permissions</string>
+    <string name="world_build_studio_bulk_content_perms_progress">Updating %1$d of %2$d matching items · %3$d skipped</string>
+    <string name="world_build_studio_bulk_content_perms_scope_label">Scope</string>
+    <string name="world_build_studio_bulk_content_perms_scope_linkset">Entire Linkset</string>
+    <string name="world_build_studio_bulk_content_perms_scope_selected">Selected Prim</string>
+    <string name="world_build_studio_bulk_content_perms_short">Bulk Perms</string>
+    <string name="world_build_studio_bulk_content_perms_summary">Updated %1$d · Skipped %2$d · Failed %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">Cancelled · Updated %1$d · Skipped %2$d · Failed %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_title">Adjust Content Permissions</string>
     <string name="world_build_studio_bumpiness">Bumpiness</string>
     <string name="world_build_studio_bumpiness_bark">Bark</string>
     <string name="world_build_studio_bumpiness_bricks">Bricks</string>
@@ -14068,6 +14164,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_scripts_recompile_status_failed">Failed</string>
     <string name="world_build_studio_scripts_recompile_status_failed_fallback">Compilation failed</string>
     <string name="world_build_studio_scripts_recompile_status_queued">Queued</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_experience_unauthorized">Skipped · Unauthorized Experience</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_language">Skipped · Target language mismatch</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Skipped · No modify permission</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Skipped · Insufficient permissions</string>
@@ -14130,6 +14227,18 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_shape_copied_status">Shape parameters copied</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">Enter a valid sculpt map UUID before copying sculpted shape</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">Cannot copy shape parameters from uploaded mesh objects</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">Aquatic</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">Bush</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">Conifer</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">Deciduous</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">Ground Cover</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">Canopy Style</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">Palm</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">Linden Grass</string>
+    <string name="world_build_studio_shape_foliage_kind_label">Object Kind</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">Linden Tree</string>
+    <string name="world_build_studio_shape_foliage_read_only">Linden foliage species is set at creation time. Geometric prim shape parameters do not apply.</string>
+    <string name="world_build_studio_shape_foliage_title">Linden Foliage</string>
     <string name="world_build_studio_shape_mesh_read_only">Uploaded mesh objects have read-only shape geometry and cannot be modified here.</string>
     <string name="world_build_studio_shape_pasted_status">Shape parameters pasted</string>
     <string name="world_build_studio_shininess">Shininess</string>
@@ -14182,7 +14291,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_status_multi_select_on">Multi-select on: tap prims in viewport (last tapped is root)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Object UUID unavailable</string>
     <string name="world_build_studio_status_removed_item">Removed %1$s</string>
+    <string name="world_build_studio_status_rezzed_foliage">Rezzed %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">Rezzed %1$s 2m ahead</string>
+    <string name="world_build_studio_status_rezzed_random_grass">Rezzed random grass</string>
+    <string name="world_build_studio_status_rezzed_random_tree">Rezzed random tree</string>
     <string name="world_build_studio_status_saved_object_info">Saved object info</string>
     <string name="world_build_studio_status_sent_shape_update">Sent shape update</string>
     <string name="world_build_studio_status_updated_everyone_perms">Updated Everyone permissions</string>
@@ -14513,6 +14625,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_fly_parcel_restricted_cd">Fly (parcel restricts flying)</string>
     <string name="world_focus_mode_hint_hud">HUD mode · Menu to move</string>
     <string name="world_focus_mode_hint_move">Move mode · Menu/Back for HUD</string>
+    <string name="world_friends_only_banner_show_all">Show All</string>
+    <string name="world_friends_only_banner_title">Show Friends Only active</string>
     <string name="world_frozen_banner_label">World Frozen</string>
     <string name="world_frozen_banner_resume">Resume</string>
     <string name="world_frozen_banner_resume_cd">Resume world motion</string>
@@ -14721,14 +14835,39 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_grief_guard_action_report_abuse">Report Abuse</string>
     <string name="world_grief_guard_action_restore">Restore</string>
     <string name="world_grief_guard_action_turn_off">Turn Off</string>
+    <string name="world_grief_guard_action_unblock_all">Unblock All</string>
     <string name="world_grief_guard_action_undo">Undo</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s attachment</item>
         <item quantity="other">%1$s attachments</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="one">%1$s message/%2$s</item>
+        <item quantity="other">%1$s messages/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="one">ARC %1$s (%2$s attachment)</item>
         <item quantity="other">ARC %1$s (%2$s attachments)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="one">%1$s IM/%2$s</item>
+        <item quantity="other">%1$s IMs/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="one">%1$s newline</item>
+        <item quantity="other">%1$s newlines</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="one">%1$s newline in local chat</item>
+        <item quantity="other">%1$s newlines in local chat</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="one">%1$s newline in IM</item>
+        <item quantity="other">%1$s newlines in IM</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="one">%1$s offer/%2$s</item>
+        <item quantity="other">%1$s offers/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="one">%1$s sprite</item>
@@ -14738,9 +14877,17 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$s sprite (%2$s%% budget)</item>
         <item quantity="other">%1$s sprites (%2$s%% budget)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="one">%1$s dialog/%2$s</item>
+        <item quantity="other">%1$s dialogs/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="one">%1$s trigger/%2$s</item>
         <item quantity="other">%1$s triggers/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="one">%1$s lure/%2$s</item>
+        <item quantity="other">%1$s lures/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$ss</string>
     <string name="world_grief_guard_incidents_empty">No auto-quarantined sources in this session.</string>
@@ -14751,9 +14898,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_grief_guard_panic_toggle_title">Grief Panic Shield</string>
     <string name="world_grief_guard_quarantine_banner_title">Auto-quarantined %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">Attachment burst</string>
+    <string name="world_grief_guard_reason_chat_flood">Chat flood</string>
     <string name="world_grief_guard_reason_crasher_arc">Crasher avatar (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">IM flood</string>
+    <string name="world_grief_guard_reason_newline_flood">Newline flood</string>
+    <string name="world_grief_guard_reason_offer_flood">Inventory offer flood</string>
     <string name="world_grief_guard_reason_particle_flood">Particle flood</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">Script dialog flood</string>
     <string name="world_grief_guard_reason_sound_spam">Sound spam</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">Teleport lure flood</string>
     <string name="world_grief_guard_status_permanent">Blacklisted permanently</string>
     <string name="world_grief_guard_status_restored">Restored (session exempt)</string>
     <string name="world_grief_guard_status_temporary">Temporarily quarantined</string>
@@ -15165,6 +15318,21 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_discard_keep">Keep editing</string>
     <string name="world_lsl_script_editor_discard_title">Discard unsaved changes?</string>
     <string name="world_lsl_script_editor_download_failed">Download failed: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_bound">XP: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_cd">Experience binding: %1$s. Toggle Experience options.</string>
+    <string name="world_lsl_script_editor_experience_chip_error">XP: Error</string>
+    <string name="world_lsl_script_editor_experience_chip_loading">XP: …</string>
+    <string name="world_lsl_script_editor_experience_chip_none">XP: None</string>
+    <string name="world_lsl_script_editor_experience_metadata_error">Could not verify this script’s Experience binding (%1$s). Saving is blocked to prevent losing an existing Experience.</string>
+    <string name="world_lsl_script_editor_experience_none_available">No authorized Experiences available for your account.</string>
+    <string name="world_lsl_script_editor_experience_profile">Profile</string>
+    <string name="world_lsl_script_editor_experience_profile_cd">View Experience profile for %1$s</string>
+    <string name="world_lsl_script_editor_experience_retry">Retry</string>
+    <string name="world_lsl_script_editor_experience_select_cd">Selected Experience: %1$s. Open Experience menu.</string>
+    <string name="world_lsl_script_editor_experience_select_placeholder">Select Experience</string>
+    <string name="world_lsl_script_editor_experience_unauthorized_warning">Bound to “%1$s”, which you are not authorized to compile for. Uncheck Use Experience to unbind before saving.</string>
+    <string name="world_lsl_script_editor_experience_use_cd">Use Experience for this script</string>
+    <string name="world_lsl_script_editor_experience_use_label">Use Experience</string>
     <string name="world_lsl_script_editor_file_load">Load from file…</string>
     <string name="world_lsl_script_editor_file_load_binary">File appears to contain binary data and cannot be loaded as a script.</string>
     <string name="world_lsl_script_editor_file_load_failed">Failed to load file: %1$s</string>

@@ -363,6 +363,8 @@
     <string name="avatar_render_settings_open_button">아바타 렌더링 설정</string>
     <string name="avatar_render_settings_open_button_with_count">아바타 렌더링 설정 (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">거주자 이름 또는 UUID 검색</string>
+    <string name="avatar_render_settings_show_friends_only_summary">자신, 친구, 월드는 유지한 채 친구가 아닌 아바타와 부착물을 숨깁니다.</string>
+    <string name="avatar_render_settings_show_friends_only_title">친구만 표시</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="other">%1$d일 전 업데이트됨</item>
     </plurals>
@@ -6215,6 +6217,20 @@
         <item quantity="other">RLVa 활성화됨 (%1$d개 제한)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa 비활성화됨</string>
+    <string name="settings_anti_spam_enabled_summary_off">도배 및 줄바꿈 폭탄 보호가 일시 중지되었습니다</string>
+    <string name="settings_anti_spam_enabled_summary_on">채팅, IM, 스크립트 대화상자, 제안 및 텔레포트 초대 도배를 자동 격리합니다</string>
+    <string name="settings_anti_spam_enabled_title">스팸 방지 보호 사용</string>
+    <string name="settings_anti_spam_event_threshold_label">연속 이벤트 한도</string>
+    <string name="settings_anti_spam_event_threshold_summary">한 시간 창 내에서 이 횟수 이상의 메시지, 대화상자 또는 제안이 오면 격리합니다</string>
+    <string name="settings_anti_spam_newline_cap_label">메시지당 최대 줄바꿈 수</string>
+    <string name="settings_anti_spam_newline_cap_summary">이 줄바꿈 수를 초과하는 채팅 또는 IM 메시지를 차단합니다</string>
+    <string name="settings_anti_spam_own_objects_summary_off">내가 소유한 오브젝트는 스팸 방지 제한에서 제외됩니다</string>
+    <string name="settings_anti_spam_own_objects_summary_on">HUD가 아닌 내가 소유한 오브젝트에도 스팸 방지 제한을 적용합니다</string>
+    <string name="settings_anti_spam_own_objects_title">내 오브젝트도 검사</string>
+    <string name="settings_anti_spam_section_title">스팸 방지 보호</string>
+    <string name="settings_anti_spam_unblock_all_button">모든 스팸 차단 해제</string>
+    <string name="settings_anti_spam_window_seconds_label">감지 시간 창(초)</string>
+    <string name="settings_anti_spam_window_seconds_summary">빠른 도배를 계산하는 롤링 시간 창</string>
     <string name="settings_appearance_badge_crt_off">CRT 꺼짐</string>
     <string name="settings_appearance_badge_crt_on">CRT 켜짐</string>
     <string name="settings_appearance_badge_crt_paused">CRT 일시 중지</string>
@@ -7074,8 +7090,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s 밀리초</string>
     <string name="settings_estate_pathfinding_character_owner">소유자: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">반환</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">반환</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">%2$s 소유의 “%1$s”을(를) 소유자의 인벤토리로 반환하시겠습니까?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">패스파인딩 캐릭터 반환</string>
     <string name="settings_estate_pathfinding_character_returned">%1$s 반환을 요청했습니다</string>
     <string name="settings_estate_pathfinding_character_take">가져오기</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">가져오기</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">%2$s 소유의 “%1$s”을(를) 내 인벤토리로 가져오시겠습니까?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">패스파인딩 캐릭터 가져오기</string>
     <string name="settings_estate_pathfinding_character_taken">%1$s 가져오기를 요청했습니다</string>
     <string name="settings_estate_pathfinding_character_teleported">%1$s(으)로 텔레포트 중</string>
     <string name="settings_estate_pathfinding_character_tp">텔레포트</string>
@@ -7100,6 +7122,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s 업데이트됨(내비메시 다시 굽기 대기 중)</string>
     <string name="settings_estate_pathfinding_linksets_empty">일치하는 패스파인딩 링크셋이 없습니다.</string>
     <string name="settings_estate_pathfinding_rebake_btn">리전 다시 굽기</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">리전 다시 굽기</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">지금 리전 내비메시를 다시 구축하시겠습니까? 보류 중인 패스파인딩 변경 사항이 리전 전체에 적용됩니다.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">리전 내비메시 다시 굽기</string>
     <string name="settings_estate_pathfinding_rebake_failed">내비메시 다시 굽기를 시작할 수 없습니다.</string>
     <string name="settings_estate_pathfinding_rebake_started">내비메시 다시 굽기를 요청했습니다.</string>
     <string name="settings_estate_pathfinding_rebaking_status">내비메시 다시 굽기 요청 중…</string>
@@ -8269,6 +8294,7 @@
     <string name="settings_privacy_system_search_summary_off">꺼짐. 인덱싱된 모든 랜드마크, 친구, 의상이 Android 시스템 검색에서 삭제됩니다.</string>
     <string name="settings_privacy_system_search_summary_on">저장된 랜드마크, 친구, 의상을 Android 시스템 검색에 인덱싱합니다. 채팅 내용과 자격 증명은 절대 인덱싱되지 않습니다.</string>
     <string name="settings_privacy_system_search_title">시스템 검색 인덱싱</string>
+    <string name="settings_proxy_apply_running">프록시 구성 적용 중…</string>
     <string name="settings_proxy_auth_label">인증</string>
     <string name="settings_proxy_auth_none">없음</string>
     <string name="settings_proxy_auth_user_pass">사용자 이름 및 비밀번호</string>
@@ -8285,6 +8311,7 @@
     <string name="settings_proxy_other_summary">로그인, 기능 및 에셋 다운로드 연결 방식을 선택합니다</string>
     <string name="settings_proxy_password_label">비밀번호</string>
     <string name="settings_proxy_port_label">포트</string>
+    <string name="settings_proxy_rebind_failed_banner">프록시 설정이 저장되었지만 활성 시뮬레이터 연결을 다시 바인딩하지 못했습니다. 실시간 트래픽은 이전 전송 경로에 유지되었습니다.</string>
     <string name="settings_proxy_row_title">프록시 설정</string>
     <string name="settings_proxy_save_apply">저장 및 적용</string>
     <string name="settings_proxy_saved_banner">프록시 구성이 저장 및 적용되었습니다</string>
@@ -9042,6 +9069,7 @@
     <string name="shell_desktop_shortcut_preferences">환경 설정</string>
     <string name="shell_desktop_shortcut_radar">레이더</string>
     <string name="shell_desktop_shortcut_search">검색</string>
+    <string name="shell_desktop_shortcut_show_friends_only">친구만 표시 전환</string>
     <string name="shell_desktop_shortcut_sit_stand">앉기 / 서기</string>
     <string name="shell_desktop_shortcut_take_snapshot">스냅샷 찍기</string>
     <string name="shell_desktop_shortcut_teleport">텔레포트</string>
@@ -9751,6 +9779,7 @@
     <string name="snapshot_preview_description_label">의 특징</string>
     <string name="snapshot_preview_dest_device">기기</string>
     <string name="snapshot_preview_dest_device_name">기기 저장소</string>
+    <string name="snapshot_preview_dest_flickr">Flickr</string>
     <string name="snapshot_preview_dest_inventory">인벤토리</string>
     <string name="snapshot_preview_dest_postcard">엽서</string>
     <string name="snapshot_preview_dest_postcard_name">이메일 엽서</string>
@@ -9763,6 +9792,43 @@
     <string name="snapshot_preview_fee_paid">지불: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">요금: 견적</string>
     <string name="snapshot_preview_fee_quoted">요금: L$%1$d</string>
+    <string name="snapshot_preview_flickr_api_key_label">Flickr API 키</string>
+    <string name="snapshot_preview_flickr_api_keys_action">API 키</string>
+    <string name="snapshot_preview_flickr_api_secret_label">Flickr API 시크릿</string>
+    <string name="snapshot_preview_flickr_auth_failed">Flickr에 연결할 수 없습니다: %1$s</string>
+    <string name="snapshot_preview_flickr_browser_fallback">브라우저에서 Flickr를 열고 아래에 9자리 인증 코드를 입력하세요.</string>
+    <string name="snapshot_preview_flickr_browser_opened">브라우저에서 Linkpoint를 승인하여 연결을 완료하거나 아래에 9자리 코드를 입력하세요.</string>
+    <string name="snapshot_preview_flickr_connect_action">Flickr 연결</string>
+    <string name="snapshot_preview_flickr_connect_summary">Flickr 계정을 연결하여 SLURL과 태그가 포함된 스냅샷을 바로 게시하세요.</string>
+    <string name="snapshot_preview_flickr_connected_as">%1$s(으)로 연결됨</string>
+    <string name="snapshot_preview_flickr_connected_banner">Flickr 계정 %1$s이(가) 연결되었습니다.</string>
+    <string name="snapshot_preview_flickr_connecting">Flickr에 연결 중…</string>
+    <string name="snapshot_preview_flickr_copy_link_action">사진 링크 복사</string>
+    <string name="snapshot_preview_flickr_credentials_missing">연결하려면 Flickr API 키와 시크릿을 입력하세요.</string>
+    <string name="snapshot_preview_flickr_description_placeholder">설명이나 이야기를 추가하세요…</string>
+    <string name="snapshot_preview_flickr_disconnect_action">연결 해제</string>
+    <string name="snapshot_preview_flickr_disconnected_banner">Flickr 계정 연결이 해제되었습니다.</string>
+    <string name="snapshot_preview_flickr_failed">Flickr에 게시할 수 없습니다: %1$s</string>
+    <string name="snapshot_preview_flickr_include_location_summary">maps.secondlife.com SLURL 및 지역 태그를 추가합니다</string>
+    <string name="snapshot_preview_flickr_link_clip_label">Flickr 사진 링크</string>
+    <string name="snapshot_preview_flickr_link_copied">Flickr 사진 링크를 복사했습니다.</string>
+    <string name="snapshot_preview_flickr_post_action">Flickr에 게시</string>
+    <string name="snapshot_preview_flickr_posted_banner">스냅샷을 Flickr에 게시했습니다.</string>
+    <string name="snapshot_preview_flickr_posting">Flickr에 게시 중…</string>
+    <string name="snapshot_preview_flickr_safety_label">안전 등급</string>
+    <string name="snapshot_preview_flickr_safety_moderate">보통</string>
+    <string name="snapshot_preview_flickr_safety_restricted">제한됨</string>
+    <string name="snapshot_preview_flickr_safety_safe">안전</string>
+    <string name="snapshot_preview_flickr_tags_label">태그</string>
+    <string name="snapshot_preview_flickr_tags_placeholder">secondlife, 가상사진, 노을</string>
+    <string name="snapshot_preview_flickr_title_label">제목</string>
+    <string name="snapshot_preview_flickr_title_placeholder">Bellisseria 부두의 노을</string>
+    <string name="snapshot_preview_flickr_token_expired">Flickr 인증이 만료되었습니다. 계정을 다시 연결해 주세요.</string>
+    <string name="snapshot_preview_flickr_verifier_hint">자동으로 돌아오지 않았나요? 9자리 Flickr 인증 코드를 입력하세요.</string>
+    <string name="snapshot_preview_flickr_verifier_label">인증 코드</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_required">Flickr 인증 코드를 입력하세요.</string>
+    <string name="snapshot_preview_flickr_verify_action">로그인 완료</string>
     <string name="snapshot_preview_freeze_frame_label">화면 정지</string>
     <string name="snapshot_preview_freeze_frame_summary">구도를 잡는 동안 주변 아바타, 파티클, 물, 날씨 움직임을 일시 정지합니다</string>
     <string name="snapshot_preview_hide_hud_label">캡처하기 전에 HUD 숨기기</string>
@@ -12800,6 +12866,14 @@
     <string name="world_build_edit_kind_shape">모양</string>
     <string name="world_build_edit_kind_texture">텍스처</string>
     <string name="world_build_edit_kind_transform">변환</string>
+    <string name="world_build_foliage_grass">풀</string>
+    <string name="world_build_foliage_grass_catalog_hint">6종의 풀 또는 무작위</string>
+    <string name="world_build_foliage_rez_grass">풀 생성 (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">나무 생성 (%1$s)</string>
+    <string name="world_build_foliage_species_label">종류</string>
+    <string name="world_build_foliage_species_random">무작위</string>
+    <string name="world_build_foliage_tree">나무</string>
+    <string name="world_build_foliage_tree_catalog_hint">21종의 나무 또는 무작위</string>
     <string name="world_build_import_oxp_linkset">링크셋 가져오기 (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">아이템을 인벤토리로 이동</string>
     <string name="world_build_redo_kind_applied">%1$s 편집을 다시 실행함</string>
@@ -12978,6 +13052,7 @@
     <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
         <item quantity="other">시뮬레이터에서 링크셋 %1$d개의 연결이 확인되지 않았습니다.</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">린든 식물 (전방 2m)</string>
     <string name="world_build_section_multiselect_linking">다중 선택 및 연결</string>
     <string name="world_build_section_prim_flags">프림 플래그</string>
     <string name="world_build_section_prim_type_preset">프림 유형 프리셋</string>
@@ -13015,6 +13090,35 @@
     <string name="world_build_studio_blank">퀵메뉴</string>
     <string name="world_build_studio_blank_texture_name">빈 텍스처</string>
     <string name="world_build_studio_browse">팟캐스트</string>
+    <string name="world_build_studio_bulk_content_perms_all">전체</string>
+    <string name="world_build_studio_bulk_content_perms_apply">일치하는 항목에 적용</string>
+    <string name="world_build_studio_bulk_content_perms_asset_animation">애니메이션</string>
+    <string name="world_build_studio_bulk_content_perms_asset_body_part">신체 부위</string>
+    <string name="world_build_studio_bulk_content_perms_asset_clothing">의상</string>
+    <string name="world_build_studio_bulk_content_perms_asset_gesture">제스처</string>
+    <string name="world_build_studio_bulk_content_perms_asset_landmark">랜드마크</string>
+    <string name="world_build_studio_bulk_content_perms_asset_notecard">노트카드</string>
+    <string name="world_build_studio_bulk_content_perms_asset_object">오브젝트</string>
+    <string name="world_build_studio_bulk_content_perms_asset_script">스크립트</string>
+    <string name="world_build_studio_bulk_content_perms_asset_settings">환경 설정</string>
+    <string name="world_build_studio_bulk_content_perms_asset_sound">사운드</string>
+    <string name="world_build_studio_bulk_content_perms_asset_texture">텍스처</string>
+    <string name="world_build_studio_bulk_content_perms_asset_types">에셋 유형</string>
+    <string name="world_build_studio_bulk_content_perms_clear">지우기</string>
+    <string name="world_build_studio_bulk_content_perms_fetching">프림 인벤토리 불러오는 중 (%1$d/%2$d)…</string>
+    <string name="world_build_studio_bulk_content_perms_hint">다음 소유자 권한은 내 권한을 초과할 수 없으며 복사 또는 양도 중 하나를 유지해야 합니다.</string>
+    <plurals name="world_build_studio_bulk_content_perms_modifiable_prims">
+        <item quantity="other">수정 가능한 프림 %1$d개</item>
+    </plurals>
+    <string name="world_build_studio_bulk_content_perms_permissions">권한</string>
+    <string name="world_build_studio_bulk_content_perms_progress">일치하는 항목 %1$d/%2$d 업데이트 중 · %3$d건 건너뜀</string>
+    <string name="world_build_studio_bulk_content_perms_scope_label">범위</string>
+    <string name="world_build_studio_bulk_content_perms_scope_linkset">전체 링크셋</string>
+    <string name="world_build_studio_bulk_content_perms_scope_selected">선택한 프림</string>
+    <string name="world_build_studio_bulk_content_perms_short">일괄 권한</string>
+    <string name="world_build_studio_bulk_content_perms_summary">업데이트 %1$d · 건너뜀 %2$d · 실패 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">취소됨 · 업데이트 %1$d · 건너뜀 %2$d · 실패 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_title">콘텐츠 권한 조정</string>
     <string name="world_build_studio_bumpiness">요철</string>
     <string name="world_build_studio_bumpiness_bark">나무껍질</string>
     <string name="world_build_studio_bumpiness_bricks">벽돌</string>
@@ -13546,6 +13650,7 @@
     <string name="world_build_studio_scripts_recompile_status_failed">실패</string>
     <string name="world_build_studio_scripts_recompile_status_failed_fallback">컴파일 실패</string>
     <string name="world_build_studio_scripts_recompile_status_queued">대기 중</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_experience_unauthorized">건너뜀 · 권한 없는 경험</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_language">건너뜀 · 대상 언어 불일치</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">건너뜀 · 수정 권한 없음</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_permissions">건너뜀 · 권한 부족</string>
@@ -13601,6 +13706,18 @@
     <string name="world_build_studio_shape_copied_status">모양 매개변수를 복사했습니다</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">스컬프 모양을 복사하기 전에 올바른 스컬프 맵 UUID를 입력하세요</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">업로드된 메시 오브젝트에서는 모양 매개변수를 복사할 수 없습니다</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">수생 식물</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">관목</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">침엽수</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">활엽수</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">지피 식물</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">수관 스타일</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">야자수</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">린든 풀</string>
+    <string name="world_build_studio_shape_foliage_kind_label">오브젝트 유형</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">린든 나무</string>
+    <string name="world_build_studio_shape_foliage_read_only">린든 식물 종류는 생성 시 설정됩니다. 기하학적 프림 형태 매개변수는 적용되지 않습니다.</string>
+    <string name="world_build_studio_shape_foliage_title">린든 식물</string>
     <string name="world_build_studio_shape_mesh_read_only">업로드된 메시 객체의 형상 지오메트리는 읽기 전용이므로 여기에서 수정할 수 없습니다.</string>
     <string name="world_build_studio_shape_pasted_status">모양 매개변수를 붙여넣었습니다</string>
     <string name="world_build_studio_shininess">광택</string>
@@ -13653,7 +13770,10 @@
     <string name="world_build_studio_status_multi_select_on">다중 선택 켜짐: 뷰포트에서 프림을 탭하세요(마지막으로 탭한 것이 루트)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없음</string>
     <string name="world_build_studio_status_removed_item">%1$s 제거됨</string>
+    <string name="world_build_studio_status_rezzed_foliage">%1$s 생성됨</string>
     <string name="world_build_studio_status_rezzed_preset">전방 2m에 %1$s 레즈됨</string>
+    <string name="world_build_studio_status_rezzed_random_grass">무작위 풀 생성됨</string>
+    <string name="world_build_studio_status_rezzed_random_tree">무작위 나무 생성됨</string>
     <string name="world_build_studio_status_saved_object_info">오브젝트 정보 저장됨</string>
     <string name="world_build_studio_status_sent_shape_update">모양 업데이트 전송됨</string>
     <string name="world_build_studio_status_updated_everyone_perms">모든 사용자 권한 업데이트됨</string>
@@ -13980,6 +14100,8 @@
     <string name="world_fly_parcel_restricted_cd">비행 (구획에서 비행이 제한됨)</string>
     <string name="world_focus_mode_hint_hud">HUD 모드 · 메뉴로 이동 전환</string>
     <string name="world_focus_mode_hint_move">이동 모드 · 메뉴/뒤로 HUD 전환</string>
+    <string name="world_friends_only_banner_show_all">모두 표시</string>
+    <string name="world_friends_only_banner_title">친구만 표시 활성화됨</string>
     <string name="world_frozen_banner_label">월드 정지됨</string>
     <string name="world_frozen_banner_resume">재개</string>
     <string name="world_frozen_banner_resume_cd">월드 움직임 재개</string>
@@ -14181,12 +14303,31 @@
     <string name="world_grief_guard_action_report_abuse">악용 신고</string>
     <string name="world_grief_guard_action_restore">복원</string>
     <string name="world_grief_guard_action_turn_off">끄기</string>
+    <string name="world_grief_guard_action_unblock_all">모두 차단 해제</string>
     <string name="world_grief_guard_action_undo">실행 취소</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="other">부착물 %1$s개</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="other">메시지 %1$s건/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="other">ARC %1$s (부착물 %2$s개)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="other">IM %1$s건/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="other">줄바꿈 %1$s줄</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="other">로컬 채팅 줄바꿈 %1$s줄</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="other">IM 줄바꿈 %1$s줄</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="other">제안 %1$s건/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="other">스프라이트 %1$s개</item>
@@ -14194,8 +14335,14 @@
     <plurals name="world_grief_guard_detail_particle_flood_budget">
         <item quantity="other">스프라이트 %1$s개 (한도의 %2$s%%)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="other">대화상자 %1$s건/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="other">%1$s회 재생/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="other">초대 %1$s건/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s초</string>
     <string name="world_grief_guard_incidents_empty">이 세션에서 자동 격리된 항목이 없습니다.</string>
@@ -14206,9 +14353,15 @@
     <string name="world_grief_guard_panic_toggle_title">그리프 패닉 실드</string>
     <string name="world_grief_guard_quarantine_banner_title">자동 격리됨: %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">부착물 급증</string>
+    <string name="world_grief_guard_reason_chat_flood">채팅 도배</string>
     <string name="world_grief_guard_reason_crasher_arc">크래셔 아바타 (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">IM 도배</string>
+    <string name="world_grief_guard_reason_newline_flood">줄바꿈 도배</string>
+    <string name="world_grief_guard_reason_offer_flood">인벤토리 제안 도배</string>
     <string name="world_grief_guard_reason_particle_flood">파티클 폭주</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">스크립트 대화상자 도배</string>
     <string name="world_grief_guard_reason_sound_spam">사운드 스팸</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">텔레포트 초대 도배</string>
     <string name="world_grief_guard_status_permanent">영구 차단됨</string>
     <string name="world_grief_guard_status_restored">복원됨 (세션 예외)</string>
     <string name="world_grief_guard_status_temporary">임시 격리됨</string>
@@ -14606,6 +14759,21 @@
     <string name="world_lsl_script_editor_discard_keep">관련 기사</string>
     <string name="world_lsl_script_editor_discard_title">unsaved 변경을 취소?</string>
     <string name="world_lsl_script_editor_download_failed">다운로드 실패: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_bound">경험: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_cd">경험 연결: %1$s. 경험 옵션을 전환합니다.</string>
+    <string name="world_lsl_script_editor_experience_chip_error">경험: 오류</string>
+    <string name="world_lsl_script_editor_experience_chip_loading">경험: …</string>
+    <string name="world_lsl_script_editor_experience_chip_none">경험: 없음</string>
+    <string name="world_lsl_script_editor_experience_metadata_error">이 스크립트의 경험 연결을 확인할 수 없습니다(%1$s). 기존 경험이 유실되지 않도록 저장이 차단되었습니다.</string>
+    <string name="world_lsl_script_editor_experience_none_available">계정에 사용 가능한 승인된 경험이 없습니다.</string>
+    <string name="world_lsl_script_editor_experience_profile">프로필</string>
+    <string name="world_lsl_script_editor_experience_profile_cd">%1$s 경험 프로필 보기</string>
+    <string name="world_lsl_script_editor_experience_retry">다시 시도</string>
+    <string name="world_lsl_script_editor_experience_select_cd">선택된 경험: %1$s. 경험 메뉴를 엽니다.</string>
+    <string name="world_lsl_script_editor_experience_select_placeholder">경험 선택</string>
+    <string name="world_lsl_script_editor_experience_unauthorized_warning">컴파일 권한이 없는 “%1$s”에 연결되어 있습니다. 저장하기 전에 경험 사용을 해제하여 연결을 끊으세요.</string>
+    <string name="world_lsl_script_editor_experience_use_cd">이 스크립트에 경험 사용</string>
+    <string name="world_lsl_script_editor_experience_use_label">경험 사용</string>
     <string name="world_lsl_script_editor_file_load">파일에서 불러오기…</string>
     <string name="world_lsl_script_editor_file_load_binary">파일에 바이너리 데이터가 포함되어 있어 스크립트로 불러올 수 없습니다.</string>
     <string name="world_lsl_script_editor_file_load_failed">파일을 불러오지 못했습니다: %1$s</string>
@@ -15186,7 +15354,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">이 리전에서는 LandResources를 사용할 수 없습니다 — 프림 수와 상주 GPU VRAM 추정치를 표시합니다.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">이 리전에서는 GetObjectCost를 사용할 수 없습니다 — 프림 수와 상주 GPU VRAM 추정치를 표시합니다.</string>
+    <string name="world_parcel_budget_cost_scan_error">오브젝트 랜드 임팩트 비용을 불러오지 못했습니다. 캐시된 수와 VRAM 추정치를 표시합니다.</string>
     <string name="world_parcel_budget_empty">이 토지 구획에서 아직 배치된 오브젝트가 발견되지 않았습니다.</string>
+    <string name="world_parcel_budget_land_resources_error">토지 구획 스크립트 지표를 불러오지 못했습니다. 스크립트 합계가 불완전할 수 있습니다.</string>
     <string name="world_parcel_budget_metric_combined">통합</string>
     <string name="world_parcel_budget_metric_land_impact">랜드 임팩트</string>
     <string name="world_parcel_budget_metric_script_kb">스크립트 KB</string>
@@ -15196,6 +15366,9 @@
     <string name="world_parcel_budget_refresh">새로고침</string>
     <string name="world_parcel_budget_return_confirm_message">“%1$s”을(를) 소유자의 분실물 보관함으로 반환하시겠습니까?</string>
     <string name="world_parcel_budget_return_confirm_title">오브젝트를 반환하시겠습니까?</string>
+    <string name="world_parcel_budget_return_error">오브젝트를 반환하지 못했습니다. 다시 시도해 주세요.</string>
+    <string name="world_parcel_budget_return_sent">“%1$s” 반환 요청을 보냈습니다.</string>
+    <string name="world_parcel_budget_return_unauthorized">이 토지 구획에서 오브젝트를 반환할 권한이 없습니다.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="other">LI %1$s · %2$d 프림</item>
     </plurals>

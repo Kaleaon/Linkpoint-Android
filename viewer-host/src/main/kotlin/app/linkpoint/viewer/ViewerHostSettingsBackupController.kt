@@ -20,6 +20,11 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.data.alwaysShowFriends
+import app.linkpoint.viewer.data.antiSpamEnabled
+import app.linkpoint.viewer.data.antiSpamEventThreshold
+import app.linkpoint.viewer.data.antiSpamIncludeOwnObjects
+import app.linkpoint.viewer.data.antiSpamNewlineCap
+import app.linkpoint.viewer.data.antiSpamWindowSeconds
 import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.autoAcceptFriendTp
@@ -137,6 +142,7 @@ import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.radarAlertToast
 import app.linkpoint.viewer.data.radialPieMenuEnabled
 import app.linkpoint.viewer.data.reduceMotionEnabled
+import app.linkpoint.viewer.data.renderFriendsOnly
 import app.linkpoint.viewer.data.resetDebugSetting
 import app.linkpoint.viewer.data.resetSettingsCategories
 import app.linkpoint.viewer.data.resolveChatTranslationTargetLanguage
@@ -295,6 +301,7 @@ class ViewerHostSettingsBackupController(
         host.showLandOwners.value = prefs.showLandOwners
         host.banLineMode.value = prefs.banLineMode
         host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
+            renderFriendsOnly = prefs.renderFriendsOnly,
             showPropertyLines = prefs.showPropertyLines,
             showLandOwners = prefs.showLandOwners,
             banLineMode = prefs.banLineMode,
@@ -309,6 +316,7 @@ class ViewerHostSettingsBackupController(
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
         host.avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
         host.alwaysShowFriends.value = prefs.alwaysShowFriends
+        host.renderFriendsOnly.value = prefs.renderFriendsOnly
         val reloadedAvatarOverrides = prefs.loadAvatarOverrideRecords(activeGridScope)
         host.avatarOverrideRecords.value = reloadedAvatarOverrides
         host.avatarOverrides.value = reloadedAvatarOverrides.mapValues { it.value.override }
@@ -443,6 +451,12 @@ class ViewerHostSettingsBackupController(
         host.notifyGroupChat.value = prefs.notifyGroupChat
         host.notifyLocalChat.value = prefs.notifyLocalChat
         host.notifyInventoryOffers.value = prefs.notifyInventoryOffers
+        host.antiSpamEnabled.value = prefs.antiSpamEnabled
+        host.antiSpamEventThreshold.value = prefs.antiSpamEventThreshold
+        host.antiSpamWindowSeconds.value = prefs.antiSpamWindowSeconds
+        host.antiSpamNewlineCap.value = prefs.antiSpamNewlineCap
+        host.antiSpamIncludeOwnObjects.value = prefs.antiSpamIncludeOwnObjects
+        host.syncAntiSpamConfigToGriefGuard()
         host.notifyWorldAlerts.value = prefs.notifyWorldAlerts
         host.notifyRadarAlerts.value = prefs.notifyRadarAlerts
         host.notifyMcpApprovals.value = prefs.notifyMcpApprovals

@@ -69,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -132,22 +133,28 @@ internal fun resolveMacAquaButtonGelStyle(
     primary: Color,
     scrim: Color,
     specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
     foreground: Color? = null,
     alternateForeground: Color? = null,
-    minContrastRatio: Double = ColorContrast.WCAG_AA_TEXT,
     pressed: Boolean = false,
     cornerRadius: Dp = 999.dp,
 ): MacAquaButtonGelStyle {
+    val effectiveContainer = if (policy.forceOpaqueContainer && containerColor != Color.Transparent) {
+        containerColor.copy(alpha = 1f)
+    } else {
+        containerColor
+    }
     val resolved = resolveMacAquaGelStyle(
-        containerColor = containerColor,
+        containerColor = effectiveContainer,
         primary = primary,
         scrim = scrim,
         specularHighlight = specularHighlight,
         foreground = foreground,
         alternateForeground = alternateForeground,
-        minContrastRatio = minContrastRatio,
+        minContrastRatio = policy.textFloor,
         pressed = pressed,
         cornerRadius = cornerRadius,
+        allowSpecular = policy.allowGelSpecular,
     )
     return MacAquaButtonGelStyle(
         base = resolved.base,
@@ -322,6 +329,7 @@ fun ThemedButton(
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
             foreground = resolvedColors.contentColor,
             alternateForeground = cs.onSurface,
             pressed = isPressed,
@@ -1013,6 +1021,7 @@ fun ThemedFilledTonalIconButton(
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
             foreground = resolvedColors.contentColor,
             alternateForeground = cs.onSurface,
             pressed = isPressed,
@@ -1231,34 +1240,47 @@ fun ThemedLinearProgressIndicator(
     trackColor: Color = LocalLinkpoint.current.trackFill,
 ) {
     val look = LocalLinkpointLook.current
-    if (look.retroControlBevel.enabled) {
-        SkinRetroLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-    } else {
-        val progressStyle = resolveThemedLinearProgressStyle(look.progressTrackShape)
-        val gapSize = progressStyle.gapSize
-        if (progressStyle.suppressStopIndicator && gapSize != null) {
-            LinearProgressIndicator(
+    when {
+        look.retroControlBevel.enabled -> {
+            SkinRetroLinearProgressIndicator(
                 progress = progress,
-                modifier = modifier.clip(look.progressTrackShape),
+                modifier = modifier,
                 color = color,
                 trackColor = trackColor,
-                strokeCap = progressStyle.strokeCap,
-                gapSize = gapSize,
-                drawStopIndicator = {},
             )
-        } else {
-            LinearProgressIndicator(
+        }
+
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+            SkinMacAquaLinearProgressIndicator(
                 progress = progress,
-                modifier = modifier.clip(look.progressTrackShape),
+                modifier = modifier,
                 color = color,
                 trackColor = trackColor,
-                strokeCap = progressStyle.strokeCap,
             )
+        }
+
+        else -> {
+            val progressStyle = resolveThemedLinearProgressStyle(look.progressTrackShape)
+            val gapSize = progressStyle.gapSize
+            if (progressStyle.suppressStopIndicator && gapSize != null) {
+                LinearProgressIndicator(
+                    progress = progress,
+                    modifier = modifier.clip(look.progressTrackShape),
+                    color = color,
+                    trackColor = trackColor,
+                    strokeCap = progressStyle.strokeCap,
+                    gapSize = gapSize,
+                    drawStopIndicator = {},
+                )
+            } else {
+                LinearProgressIndicator(
+                    progress = progress,
+                    modifier = modifier.clip(look.progressTrackShape),
+                    color = color,
+                    trackColor = trackColor,
+                    strokeCap = progressStyle.strokeCap,
+                )
+            }
         }
     }
 }
@@ -1268,10 +1290,12 @@ fun ThemedLinearProgressIndicator(
  *
  * When [ResolvedLook.retroControlBevel] is enabled (`NavChrome.WIN95_CLASSIC` /
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
- * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). Otherwise
- * delegates to Material 3 [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape]
- * and semantic color tokens, using [StrokeCap.Butt] and `0.dp` gap on sharp [RectangleShape] and
- * chamfered [CutCornerShape] tracks.
+ * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). When
+ * [ResolvedLook.surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN], delegates to
+ * [SkinMacAquaLinearProgressIndicator] for a recessed capsule track with diagonal-stripe Aqua gel
+ * fill. Otherwise delegates to Material 3 [LinearProgressIndicator] styled with
+ * [ResolvedLook.progressTrackShape] and semantic color tokens, using [StrokeCap.Butt] and `0.dp`
+ * gap on sharp [RectangleShape] and chamfered [CutCornerShape] tracks.
  */
 @Composable
 fun ThemedLinearProgressIndicator(
@@ -1280,31 +1304,44 @@ fun ThemedLinearProgressIndicator(
     trackColor: Color = LocalLinkpoint.current.trackFill,
 ) {
     val look = LocalLinkpointLook.current
-    if (look.retroControlBevel.enabled) {
-        SkinRetroLinearProgressIndicator(
-            progress = null,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-    } else {
-        val progressStyle = resolveThemedLinearProgressStyle(look.progressTrackShape)
-        val gapSize = progressStyle.gapSize
-        if (gapSize != null) {
-            LinearProgressIndicator(
-                modifier = modifier.clip(look.progressTrackShape),
+    when {
+        look.retroControlBevel.enabled -> {
+            SkinRetroLinearProgressIndicator(
+                progress = null,
+                modifier = modifier,
                 color = color,
                 trackColor = trackColor,
-                strokeCap = progressStyle.strokeCap,
-                gapSize = gapSize,
             )
-        } else {
-            LinearProgressIndicator(
-                modifier = modifier.clip(look.progressTrackShape),
+        }
+
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+            SkinMacAquaLinearProgressIndicator(
+                progress = null,
+                modifier = modifier,
                 color = color,
                 trackColor = trackColor,
-                strokeCap = progressStyle.strokeCap,
             )
+        }
+
+        else -> {
+            val progressStyle = resolveThemedLinearProgressStyle(look.progressTrackShape)
+            val gapSize = progressStyle.gapSize
+            if (gapSize != null) {
+                LinearProgressIndicator(
+                    modifier = modifier.clip(look.progressTrackShape),
+                    color = color,
+                    trackColor = trackColor,
+                    strokeCap = progressStyle.strokeCap,
+                    gapSize = gapSize,
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = modifier.clip(look.progressTrackShape),
+                    color = color,
+                    trackColor = trackColor,
+                    strokeCap = progressStyle.strokeCap,
+                )
+            }
         }
     }
 }
@@ -1313,8 +1350,10 @@ fun ThemedLinearProgressIndicator(
  * Theme-adapted indeterminate circular progress indicator for compact loading states.
  *
  * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
- * with stepped retro segments via [SkinRetroCircularProgressIndicator]. Otherwise delegates to
- * Material 3 [CircularProgressIndicator] with semantic color tokens.
+ * with stepped retro segments via [SkinRetroCircularProgressIndicator]. When
+ * [ResolvedLook.surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN], delegates to
+ * [SkinMacAquaCircularProgressIndicator] for a recessed porcelain ring with a smooth Aqua chasing
+ * spinner. Otherwise delegates to Material 3 [CircularProgressIndicator] with semantic color tokens.
  */
 @Composable
 fun ThemedCircularProgressIndicator(
@@ -1324,21 +1363,35 @@ fun ThemedCircularProgressIndicator(
     strokeWidth: Dp = 4.dp,
 ) {
     val look = LocalLinkpointLook.current
-    if (look.retroControlBevel.enabled) {
-        SkinRetroCircularProgressIndicator(
-            progress = null,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-            strokeWidth = strokeWidth,
-        )
-    } else {
-        MaterialCircularProgressIndicator(
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-            strokeWidth = strokeWidth,
-        )
+    when {
+        look.retroControlBevel.enabled -> {
+            SkinRetroCircularProgressIndicator(
+                progress = null,
+                modifier = modifier,
+                color = color,
+                trackColor = trackColor,
+                strokeWidth = strokeWidth,
+            )
+        }
+
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+            SkinMacAquaCircularProgressIndicator(
+                progress = null,
+                modifier = modifier,
+                color = color,
+                trackColor = trackColor,
+                strokeWidth = strokeWidth,
+            )
+        }
+
+        else -> {
+            MaterialCircularProgressIndicator(
+                modifier = modifier,
+                color = color,
+                trackColor = trackColor,
+                strokeWidth = strokeWidth,
+            )
+        }
     }
 }
 
@@ -1346,8 +1399,10 @@ fun ThemedCircularProgressIndicator(
  * Theme-adapted determinate circular progress indicator.
  *
  * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
- * with stepped retro segments via [SkinRetroCircularProgressIndicator]. Otherwise delegates to
- * Material 3 [CircularProgressIndicator] with semantic color tokens.
+ * with stepped retro segments via [SkinRetroCircularProgressIndicator]. When
+ * [ResolvedLook.surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN], delegates to
+ * [SkinMacAquaCircularProgressIndicator] for a recessed porcelain ring with a gel-shaded active arc.
+ * Otherwise delegates to Material 3 [CircularProgressIndicator] with semantic color tokens.
  */
 @Composable
 fun ThemedCircularProgressIndicator(
@@ -1358,22 +1413,36 @@ fun ThemedCircularProgressIndicator(
     strokeWidth: Dp = 4.dp,
 ) {
     val look = LocalLinkpointLook.current
-    if (look.retroControlBevel.enabled) {
-        SkinRetroCircularProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-            strokeWidth = strokeWidth,
-        )
-    } else {
-        MaterialCircularProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-            strokeWidth = strokeWidth,
-        )
+    when {
+        look.retroControlBevel.enabled -> {
+            SkinRetroCircularProgressIndicator(
+                progress = progress,
+                modifier = modifier,
+                color = color,
+                trackColor = trackColor,
+                strokeWidth = strokeWidth,
+            )
+        }
+
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+            SkinMacAquaCircularProgressIndicator(
+                progress = progress,
+                modifier = modifier,
+                color = color,
+                trackColor = trackColor,
+                strokeWidth = strokeWidth,
+            )
+        }
+
+        else -> {
+            MaterialCircularProgressIndicator(
+                progress = progress,
+                modifier = modifier,
+                color = color,
+                trackColor = trackColor,
+                strokeWidth = strokeWidth,
+            )
+        }
     }
 }
 

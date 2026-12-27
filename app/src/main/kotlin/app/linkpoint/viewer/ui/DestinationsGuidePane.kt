@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -74,7 +75,11 @@ internal fun ColumnScope.DestinationsGuidePane(
             .fillMaxWidth()
             .testTag(paneTestTag),
     ) {
-        val useOwnVerticalScroll = !unifiedScroll && (fontScale >= 1.5f || maxHeight < 460.dp)
+        val useOwnVerticalScroll = shouldUseOwnDestinationsScroll(
+            unifiedScroll = unifiedScroll,
+            availableHeight = maxHeight,
+            effectiveFontScale = fontScale,
+        )
         val fixedWebViewHeight = unifiedScroll || useOwnVerticalScroll
         Column(
             modifier = Modifier
@@ -159,7 +164,7 @@ internal fun ColumnScope.DestinationsGuidePane(
                 ),
                 appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
                 onSlurlSelected = onSlurlSelected,
-                modifier = (if (fixedWebViewHeight) Modifier.height(200.dp) else Modifier.weight(1f))
+                modifier = (if (fixedWebViewHeight) Modifier.heightIn(min = 200.dp, max = 240.dp) else Modifier.weight(1f))
                     .fillMaxWidth()
                     .testTag(webViewTestTag),
             )

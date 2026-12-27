@@ -23,7 +23,7 @@ import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 internal fun resolveRadialPieButtonBorder(
     look: ResolvedLook,
     fallbackColor: Color,
-): BorderStroke? = if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (look.usesRetroBevelChrome() || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
     null
 } else {
     look.borderStroke(color = fallbackColor, width = 1.dp)

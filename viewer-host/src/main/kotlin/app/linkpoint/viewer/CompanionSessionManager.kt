@@ -437,8 +437,10 @@ class CompanionSessionManager(
     }
 
     /**
-     * Wakes all scheduled companion [AutoReconnectController] backoffs concurrently and awaits
-     * exit from `Scheduled` up to [timeoutMs]. Returns `true` if at least one companion woke.
+     * Wakes due scheduled companion [AutoReconnectController] backoffs (whose
+     * `scheduledDeadlineElapsedMs` has elapsed) concurrently and awaits exit from `Scheduled` up
+     * to [timeoutMs], leaving controllers with remaining backoff time in `Scheduled`. Returns
+     * `true` if at least one companion woke.
      */
     suspend fun wakeScheduledAutoReconnectsAndAwait(
         timeoutMs: Long = AutoReconnectController.DEFAULT_WAKE_AWAIT_TIMEOUT_MS,

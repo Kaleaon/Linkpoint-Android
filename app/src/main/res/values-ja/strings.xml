@@ -363,6 +363,8 @@
     <string name="avatar_render_settings_open_button">アバター描画設定</string>
     <string name="avatar_render_settings_open_button_with_count">アバター描画設定 (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">住人名または UUID を検索</string>
+    <string name="avatar_render_settings_show_friends_only_summary">自分・フレンド・ワールドを表示したまま、フレンド以外のアバターと装着物を非表示にします。</string>
+    <string name="avatar_render_settings_show_friends_only_title">フレンドのみ表示</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="other">%1$d 日前に更新</item>
     </plurals>
@@ -6215,6 +6217,20 @@
         <item quantity="other">RLVa 有効 (%1$d 件の制限)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa 無効</string>
+    <string name="settings_anti_spam_enabled_summary_off">連投および大量改行スパム保護が一時停止中です</string>
+    <string name="settings_anti_spam_enabled_summary_on">チャット、IM、スクリプトダイアログ、オファー、テレポート招待の連投を自動隔離します</string>
+    <string name="settings_anti_spam_enabled_title">アンチスパム保護を有効にする</string>
+    <string name="settings_anti_spam_event_threshold_label">連投上限（件数）</string>
+    <string name="settings_anti_spam_event_threshold_summary">1つの時間枠内にこの件数以上のメッセージや通知を送った送信元を隔離します</string>
+    <string name="settings_anti_spam_newline_cap_label">メッセージあたりの最大改行数</string>
+    <string name="settings_anti_spam_newline_cap_summary">この改行数を超えるチャットまたはIMメッセージをブロックします</string>
+    <string name="settings_anti_spam_own_objects_summary_off">自分が所有するオブジェクトはアンチスパム制限の対象外です</string>
+    <string name="settings_anti_spam_own_objects_summary_on">HUD以外の自分の所有オブジェクトにもアンチスパム制限を適用します</string>
+    <string name="settings_anti_spam_own_objects_title">自分のオブジェクトも対象にする</string>
+    <string name="settings_anti_spam_section_title">アンチスパム保護</string>
+    <string name="settings_anti_spam_unblock_all_button">スパム隔離をすべて解除</string>
+    <string name="settings_anti_spam_window_seconds_label">検出時間枠（秒）</string>
+    <string name="settings_anti_spam_window_seconds_summary">短時間の連投をカウントするローリング時間枠</string>
     <string name="settings_appearance_badge_crt_off">CRT オフ</string>
     <string name="settings_appearance_badge_crt_on">CRT オン</string>
     <string name="settings_appearance_badge_crt_paused">CRT 一時停止</string>
@@ -7074,8 +7090,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s ミリ秒</string>
     <string name="settings_estate_pathfinding_character_owner">所有者: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">返却</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">返却</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">%2$s 所有の「%1$s」を所有者のインベントリに返却しますか？</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">パスファインディングキャラクターを返却</string>
     <string name="settings_estate_pathfinding_character_returned">%1$s の返却をリクエストしました</string>
     <string name="settings_estate_pathfinding_character_take">取得</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">取得</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">%2$s 所有の「%1$s」を自分のインベントリに取得しますか？</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">パスファインディングキャラクターを取得</string>
     <string name="settings_estate_pathfinding_character_taken">%1$s の取得をリクエストしました</string>
     <string name="settings_estate_pathfinding_character_teleported">%1$s へテレポート中</string>
     <string name="settings_estate_pathfinding_character_tp">テレポート</string>
@@ -7100,6 +7122,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s を更新しました（ナビメッシュの再ベイク待ち）</string>
     <string name="settings_estate_pathfinding_linksets_empty">一致するパスファインディングリンクセットがありません。</string>
     <string name="settings_estate_pathfinding_rebake_btn">リージョンを再ベイク</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">リージョンを再ベイク</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">リージョンのナビメッシュを今すぐ再構築しますか？これにより、保留中のパスファインディング変更がリージョン全体に適用されます。</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">リージョンナビメッシュを再ベイク</string>
     <string name="settings_estate_pathfinding_rebake_failed">ナビメッシュの再ベイクを開始できませんでした。</string>
     <string name="settings_estate_pathfinding_rebake_started">ナビメッシュの再ベイクをリクエストしました。</string>
     <string name="settings_estate_pathfinding_rebaking_status">ナビメッシュの再ベイクをリクエスト中…</string>
@@ -8269,6 +8294,7 @@
     <string name="settings_privacy_system_search_summary_off">オフ。インデックス済みのランドマーク、フレンド、アウトフィットはAndroidシステム検索から削除されます。</string>
     <string name="settings_privacy_system_search_summary_on">保存済みのランドマーク、フレンド、アウトフィットをAndroidシステム検索に登録します。チャット本文や認証情報は登録されません。</string>
     <string name="settings_privacy_system_search_title">システム検索のインデックス作成</string>
+    <string name="settings_proxy_apply_running">プロキシ設定を適用しています…</string>
     <string name="settings_proxy_auth_label">認証</string>
     <string name="settings_proxy_auth_none">なし</string>
     <string name="settings_proxy_auth_user_pass">ユーザー名とパスワード</string>
@@ -8285,6 +8311,7 @@
     <string name="settings_proxy_other_summary">ログイン、ケイパビリティ、アセットのダウンロードの接続方法を選択します</string>
     <string name="settings_proxy_password_label">パスワード</string>
     <string name="settings_proxy_port_label">ポート</string>
+    <string name="settings_proxy_rebind_failed_banner">プロキシ設定を保存しましたが、アクティブなシミュレーター接続の再バインドに失敗しました。ライブトラフィックは以前のトランスポートのまま維持されています。</string>
     <string name="settings_proxy_row_title">プロキシ設定</string>
     <string name="settings_proxy_save_apply">保存して適用</string>
     <string name="settings_proxy_saved_banner">プロキシ設定を保存して適用しました</string>
@@ -9042,6 +9069,7 @@
     <string name="shell_desktop_shortcut_preferences">環境設定</string>
     <string name="shell_desktop_shortcut_radar">レーダー</string>
     <string name="shell_desktop_shortcut_search">検索</string>
+    <string name="shell_desktop_shortcut_show_friends_only">フレンドのみ表示を切り替え</string>
     <string name="shell_desktop_shortcut_sit_stand">座る / 立つ</string>
     <string name="shell_desktop_shortcut_take_snapshot">スナップショットを撮る</string>
     <string name="shell_desktop_shortcut_teleport">テレポート</string>
@@ -9751,6 +9779,7 @@
     <string name="snapshot_preview_description_label">説明:</string>
     <string name="snapshot_preview_dest_device">端末</string>
     <string name="snapshot_preview_dest_device_name">端末ストレージ</string>
+    <string name="snapshot_preview_dest_flickr">Flickr</string>
     <string name="snapshot_preview_dest_inventory">インベントリ</string>
     <string name="snapshot_preview_dest_postcard">ポストカード</string>
     <string name="snapshot_preview_dest_postcard_name">メールポストカード</string>
@@ -9763,6 +9792,43 @@
     <string name="snapshot_preview_fee_paid">有料: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">参加費: アップロードの見積もり</string>
     <string name="snapshot_preview_fee_quoted">料金:L$%1$d</string>
+    <string name="snapshot_preview_flickr_api_key_label">Flickr API キー</string>
+    <string name="snapshot_preview_flickr_api_keys_action">API キー</string>
+    <string name="snapshot_preview_flickr_api_secret_label">Flickr API シークレット</string>
+    <string name="snapshot_preview_flickr_auth_failed">Flickr に接続できませんでした: %1$s</string>
+    <string name="snapshot_preview_flickr_browser_fallback">ブラウザで Flickr を開き、下の欄に 9 桁の確認コードを入力してください。</string>
+    <string name="snapshot_preview_flickr_browser_opened">ブラウザで Linkpoint を承認して接続を完了するか、下の欄に 9 桁のコードを入力してください。</string>
+    <string name="snapshot_preview_flickr_connect_action">Flickr を接続</string>
+    <string name="snapshot_preview_flickr_connect_summary">Flickr アカウントを接続すると、SLURL とタグ付きでスナップショットを直接投稿できます。</string>
+    <string name="snapshot_preview_flickr_connected_as">%1$s として接続済み</string>
+    <string name="snapshot_preview_flickr_connected_banner">Flickr アカウント %1$s を接続しました。</string>
+    <string name="snapshot_preview_flickr_connecting">Flickr に接続中…</string>
+    <string name="snapshot_preview_flickr_copy_link_action">写真リンクをコピー</string>
+    <string name="snapshot_preview_flickr_credentials_missing">接続するには Flickr API キーとシークレットを入力してください。</string>
+    <string name="snapshot_preview_flickr_description_placeholder">キャプションやストーリーを追加…</string>
+    <string name="snapshot_preview_flickr_disconnect_action">切断</string>
+    <string name="snapshot_preview_flickr_disconnected_banner">Flickr アカウントの接続を解除しました。</string>
+    <string name="snapshot_preview_flickr_failed">Flickr への投稿に失敗しました: %1$s</string>
+    <string name="snapshot_preview_flickr_include_location_summary">maps.secondlife.com の SLURL とリージョンタグを追加します</string>
+    <string name="snapshot_preview_flickr_link_clip_label">Flickr 写真リンク</string>
+    <string name="snapshot_preview_flickr_link_copied">Flickr 写真リンクをコピーしました。</string>
+    <string name="snapshot_preview_flickr_post_action">Flickr に投稿</string>
+    <string name="snapshot_preview_flickr_posted_banner">スナップショットを Flickr に投稿しました。</string>
+    <string name="snapshot_preview_flickr_posting">Flickr に投稿中…</string>
+    <string name="snapshot_preview_flickr_safety_label">セーフティレベル</string>
+    <string name="snapshot_preview_flickr_safety_moderate">モデレート</string>
+    <string name="snapshot_preview_flickr_safety_restricted">制限付き</string>
+    <string name="snapshot_preview_flickr_safety_safe">セーフ</string>
+    <string name="snapshot_preview_flickr_tags_label">タグ</string>
+    <string name="snapshot_preview_flickr_tags_placeholder">secondlife, バーチャル写真, 夕焼け</string>
+    <string name="snapshot_preview_flickr_title_label">タイトル</string>
+    <string name="snapshot_preview_flickr_title_placeholder">Bellisseria 桟橋の夕焼け</string>
+    <string name="snapshot_preview_flickr_token_expired">Flickr の認証期限が切れました。アカウントを再接続してください。</string>
+    <string name="snapshot_preview_flickr_verifier_hint">自動で戻りませんでしたか？9 桁の Flickr 確認コードを入力してください。</string>
+    <string name="snapshot_preview_flickr_verifier_label">確認コード</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_required">Flickr の確認コードを入力してください。</string>
+    <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
     <string name="snapshot_preview_freeze_frame_summary">構図調整中に周囲のアバター、パーティクル、水面、天候を一時停止します</string>
     <string name="snapshot_preview_hide_hud_label">キャプチャの前にHUDを隠す</string>
@@ -12800,6 +12866,14 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">テクスチャ</string>
     <string name="world_build_edit_kind_transform">変形</string>
+    <string name="world_build_foliage_grass">草</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 種類の草またはランダム</string>
+    <string name="world_build_foliage_rez_grass">草をレズ (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">木をレズ (%1$s)</string>
+    <string name="world_build_foliage_species_label">種類</string>
+    <string name="world_build_foliage_species_random">ランダム</string>
+    <string name="world_build_foliage_tree">木</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 種類の木またはランダム</string>
     <string name="world_build_import_oxp_linkset">リンクセットをインポート (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">アイテムをインベントリへ移動</string>
     <string name="world_build_redo_kind_applied">%1$s の編集をやり直しました</string>
@@ -12978,6 +13052,7 @@
     <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
         <item quantity="other">シミュレーターで %1$d 個のリンクセットのリンクが確認されませんでした。</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">リンデン植物 (2m 前方)</string>
     <string name="world_build_section_multiselect_linking">複数選択とリンク</string>
     <string name="world_build_section_prim_flags">プリムフラグ</string>
     <string name="world_build_section_prim_type_preset">プリム形状プリセット</string>
@@ -13015,6 +13090,35 @@
     <string name="world_build_studio_blank">パンフレット</string>
     <string name="world_build_studio_blank_texture_name">空白テクスチャ</string>
     <string name="world_build_studio_browse">ブラウザ</string>
+    <string name="world_build_studio_bulk_content_perms_all">すべて</string>
+    <string name="world_build_studio_bulk_content_perms_apply">一致するアイテムに適用</string>
+    <string name="world_build_studio_bulk_content_perms_asset_animation">アニメーション</string>
+    <string name="world_build_studio_bulk_content_perms_asset_body_part">ボディパーツ</string>
+    <string name="world_build_studio_bulk_content_perms_asset_clothing">衣類</string>
+    <string name="world_build_studio_bulk_content_perms_asset_gesture">ジェスチャー</string>
+    <string name="world_build_studio_bulk_content_perms_asset_landmark">ランドマーク</string>
+    <string name="world_build_studio_bulk_content_perms_asset_notecard">ノートカード</string>
+    <string name="world_build_studio_bulk_content_perms_asset_object">オブジェクト</string>
+    <string name="world_build_studio_bulk_content_perms_asset_script">スクリプト</string>
+    <string name="world_build_studio_bulk_content_perms_asset_settings">環境設定</string>
+    <string name="world_build_studio_bulk_content_perms_asset_sound">サウンド</string>
+    <string name="world_build_studio_bulk_content_perms_asset_texture">テクスチャ</string>
+    <string name="world_build_studio_bulk_content_perms_asset_types">アセット種別</string>
+    <string name="world_build_studio_bulk_content_perms_clear">クリア</string>
+    <string name="world_build_studio_bulk_content_perms_fetching">プリムの中身を取得中 (%1$d / %2$d)…</string>
+    <string name="world_build_studio_bulk_content_perms_hint">次の所有者の権限は自分の権限を超えられず、コピーまたは譲渡のいずれかが必要です。</string>
+    <plurals name="world_build_studio_bulk_content_perms_modifiable_prims">
+        <item quantity="other">編集可能なプリム %1$d 個</item>
+    </plurals>
+    <string name="world_build_studio_bulk_content_perms_permissions">権限</string>
+    <string name="world_build_studio_bulk_content_perms_progress">%1$d / %2$d 件の一致アイテムを更新中 · %3$d 件スキップ</string>
+    <string name="world_build_studio_bulk_content_perms_scope_label">対象範囲</string>
+    <string name="world_build_studio_bulk_content_perms_scope_linkset">リンクセット全体</string>
+    <string name="world_build_studio_bulk_content_perms_scope_selected">選択中のプリム</string>
+    <string name="world_build_studio_bulk_content_perms_short">一括権限</string>
+    <string name="world_build_studio_bulk_content_perms_summary">更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">キャンセル · 更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_title">コンテンツ権限を調整</string>
     <string name="world_build_studio_bumpiness">凹凸</string>
     <string name="world_build_studio_bumpiness_bark">樹皮</string>
     <string name="world_build_studio_bumpiness_bricks">レンガ</string>
@@ -13546,6 +13650,7 @@
     <string name="world_build_studio_scripts_recompile_status_failed">失敗</string>
     <string name="world_build_studio_scripts_recompile_status_failed_fallback">コンパイルに失敗しました</string>
     <string name="world_build_studio_scripts_recompile_status_queued">待機中</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_experience_unauthorized">スキップ · 権限のないエクスペリエンス</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_language">スキップ · 対象言語が一致しません</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">スキップ · 変更権限がありません</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_permissions">スキップ · 権限が不足しています</string>
@@ -13601,6 +13706,18 @@
     <string name="world_build_studio_shape_copied_status">シェイプパラメーターをコピーしました</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">スカルプトシェイプをコピーする前に有効なスカルプトマップ UUID を入力してください</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">アップロードされたメッシュオブジェクトからシェイプパラメーターはコピーできません</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">水生植物</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">低木</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">針葉樹</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">広葉樹</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">地被植物</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">樹冠スタイル</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">ヤシ</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">リンデンの草</string>
+    <string name="world_build_studio_shape_foliage_kind_label">オブジェクト種別</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">リンデンの木</string>
+    <string name="world_build_studio_shape_foliage_read_only">リンデン植物の種類は作成時に設定されます。プリム形状パラメータは適用されません。</string>
+    <string name="world_build_studio_shape_foliage_title">リンデン植物</string>
     <string name="world_build_studio_shape_mesh_read_only">アップロードされたメッシュオブジェクトの形状ジオメトリは読み取り専用で、ここでは変更できません。</string>
     <string name="world_build_studio_shape_pasted_status">シェイプパラメーターを貼り付けました</string>
     <string name="world_build_studio_shininess">光沢</string>
@@ -13653,7 +13770,10 @@
     <string name="world_build_studio_status_multi_select_on">複数選択オン：ビューポートでプリムをタップ（最後にタップしたものがルート）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
     <string name="world_build_studio_status_removed_item">%1$sを削除しました</string>
+    <string name="world_build_studio_status_rezzed_foliage">%1$s をレズしました</string>
     <string name="world_build_studio_status_rezzed_preset">2m前方に%1$sをレズしました</string>
+    <string name="world_build_studio_status_rezzed_random_grass">ランダムな草をレズしました</string>
+    <string name="world_build_studio_status_rezzed_random_tree">ランダムな木をレズしました</string>
     <string name="world_build_studio_status_saved_object_info">オブジェクト情報を保存しました</string>
     <string name="world_build_studio_status_sent_shape_update">形状の更新を送信しました</string>
     <string name="world_build_studio_status_updated_everyone_perms">全員の権限を更新しました</string>
@@ -13980,6 +14100,8 @@
     <string name="world_fly_parcel_restricted_cd">飛行（区画で飛行が制限されています）</string>
     <string name="world_focus_mode_hint_hud">HUDモード・メニューで移動</string>
     <string name="world_focus_mode_hint_move">移動モード・メニュー/戻るでHUD</string>
+    <string name="world_friends_only_banner_show_all">すべて表示</string>
+    <string name="world_friends_only_banner_title">フレンドのみ表示が有効</string>
     <string name="world_frozen_banner_label">ワールド一時停止中</string>
     <string name="world_frozen_banner_resume">再開</string>
     <string name="world_frozen_banner_resume_cd">ワールドの動きを再開</string>
@@ -14181,12 +14303,31 @@
     <string name="world_grief_guard_action_report_abuse">不正行為を報告</string>
     <string name="world_grief_guard_action_restore">復元</string>
     <string name="world_grief_guard_action_turn_off">オフにする</string>
+    <string name="world_grief_guard_action_unblock_all">すべて解除</string>
     <string name="world_grief_guard_action_undo">元に戻す</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="other">アタッチメント %1$s 件</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="other">%1$s件のメッセージ/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="other">ARC %1$s（アタッチメント %2$s 件）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="other">%1$s件のIM/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="other">%1$s行の改行</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="other">ローカルチャットで%1$s行の改行</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="other">IMで%1$s行の改行</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="other">%1$s件のオファー/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="other">スプライト %1$s 個</item>
@@ -14194,8 +14335,14 @@
     <plurals name="world_grief_guard_detail_particle_flood_budget">
         <item quantity="other">スプライト %1$s 個（上限の %2$s%%）</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="other">%1$s件のダイアログ/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="other">再生 %1$s 回/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="other">%1$s件の招待/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">このセッションで自動隔離されたソースはありません。</string>
@@ -14206,9 +14353,15 @@
     <string name="world_grief_guard_panic_toggle_title">グリーフパニックシールド</string>
     <string name="world_grief_guard_quarantine_banner_title">自動隔離: %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">アタッチメント急増</string>
+    <string name="world_grief_guard_reason_chat_flood">チャット連投</string>
     <string name="world_grief_guard_reason_crasher_arc">クラッシャーアバター (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">IM連投</string>
+    <string name="world_grief_guard_reason_newline_flood">大量改行スパム</string>
+    <string name="world_grief_guard_reason_offer_flood">インベントリ提供連投</string>
     <string name="world_grief_guard_reason_particle_flood">パーティクル大量発生</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">スクリプトダイアログ連投</string>
     <string name="world_grief_guard_reason_sound_spam">サウンドスパム</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">テレポート招待連投</string>
     <string name="world_grief_guard_status_permanent">永久ブラックリスト登録済み</string>
     <string name="world_grief_guard_status_restored">復元済み (セッション除外)</string>
     <string name="world_grief_guard_status_temporary">一時隔離中</string>
@@ -14606,6 +14759,21 @@
     <string name="world_lsl_script_editor_discard_keep">編集を続けます</string>
     <string name="world_lsl_script_editor_discard_title">未保存の変更を捨てる?</string>
     <string name="world_lsl_script_editor_download_failed">ダウンロードが失敗しました: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_bound">体験: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_cd">エクスペリエンスの関連付け: %1$s。エクスペリエンス設定を切り替えます。</string>
+    <string name="world_lsl_script_editor_experience_chip_error">体験: エラー</string>
+    <string name="world_lsl_script_editor_experience_chip_loading">体験: …</string>
+    <string name="world_lsl_script_editor_experience_chip_none">体験: なし</string>
+    <string name="world_lsl_script_editor_experience_metadata_error">このスクリプトのエクスペリエンス関連付けを確認できませんでした (%1$s)。既存のエクスペリエンスが失われないよう保存をブロックしています。</string>
+    <string name="world_lsl_script_editor_experience_none_available">このアカウントで利用できる承認済みエクスペリエンスはありません。</string>
+    <string name="world_lsl_script_editor_experience_profile">プロフィール</string>
+    <string name="world_lsl_script_editor_experience_profile_cd">%1$s のエクスペリエンスプロフィールを表示</string>
+    <string name="world_lsl_script_editor_experience_retry">再試行</string>
+    <string name="world_lsl_script_editor_experience_select_cd">選択中のエクスペリエンス: %1$s。エクスペリエンスメニューを開きます。</string>
+    <string name="world_lsl_script_editor_experience_select_placeholder">エクスペリエンスを選択</string>
+    <string name="world_lsl_script_editor_experience_unauthorized_warning">コンパイル権限のない「%1$s」に関連付けられています。保存前に「エクスペリエンスを使用」をオフにして関連付けを解除してください。</string>
+    <string name="world_lsl_script_editor_experience_use_cd">このスクリプトでエクスペリエンスを使用</string>
+    <string name="world_lsl_script_editor_experience_use_label">エクスペリエンスを使用</string>
     <string name="world_lsl_script_editor_file_load">ファイルから読み込み…</string>
     <string name="world_lsl_script_editor_file_load_binary">ファイルにバイナリデータが含まれているため、スクリプトとして読み込めません。</string>
     <string name="world_lsl_script_editor_file_load_failed">ファイルの読み込みに失敗しました: %1$s</string>
@@ -15186,7 +15354,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">このリージョンでは LandResources を利用できません — プリム数と常駐 GPU VRAM の推定値を表示しています。</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">このリージョンでは GetObjectCost を利用できません — プリム数と常駐 GPU VRAM の推定値を表示しています。</string>
+    <string name="world_parcel_budget_cost_scan_error">オブジェクトのランドインパクトコストを読み込めませんでした。キャッシュ済みのカウントと VRAM 推定値を表示しています。</string>
     <string name="world_parcel_budget_empty">この区画にはまだ配置されたオブジェクトがありません。</string>
+    <string name="world_parcel_budget_land_resources_error">区画のスクリプト指標を読み込めませんでした。スクリプト合計が不完全な場合があります。</string>
     <string name="world_parcel_budget_metric_combined">総合</string>
     <string name="world_parcel_budget_metric_land_impact">ランドインパクト</string>
     <string name="world_parcel_budget_metric_script_kb">スクリプト KB</string>
@@ -15196,6 +15366,9 @@
     <string name="world_parcel_budget_refresh">更新</string>
     <string name="world_parcel_budget_return_confirm_message">「%1$s」を所有者の遺失物フォルダに返却しますか？</string>
     <string name="world_parcel_budget_return_confirm_title">オブジェクトを返却しますか？</string>
+    <string name="world_parcel_budget_return_error">オブジェクトを返却できませんでした。もう一度お試しください。</string>
+    <string name="world_parcel_budget_return_sent">「%1$s」の返却リクエストを送信しました。</string>
+    <string name="world_parcel_budget_return_unauthorized">この区画のオブジェクトを返却する権限がありません。</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="other">LI %1$s · %2$d プリム</item>
     </plurals>

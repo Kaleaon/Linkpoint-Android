@@ -66,7 +66,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -134,6 +133,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
@@ -331,18 +331,19 @@ internal object MinimapAccessibility {
         onPanSouth: (() -> Unit)? = null,
         onPanEast: (() -> Unit)? = null,
         onPanWest: (() -> Unit)? = null,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = description
         stateDescription = state
         customActions = buildList {
             add(
-                CustomAccessibilityAction(labels.walkToCenter) {
+                audioCustomAccessibilityAction(labels.walkToCenter, performUiAudio) {
                     onWalkToCenter()
                     true
                 },
             )
             add(
-                CustomAccessibilityAction(labels.teleportToCenter) {
+                audioCustomAccessibilityAction(labels.teleportToCenter, performUiAudio) {
                     onTeleportToCenter()
                     true
                 },
@@ -355,7 +356,7 @@ internal object MinimapAccessibility {
                 }
                 if (onSelectNearest != null) {
                     add(
-                        CustomAccessibilityAction(labels.formatInspectTarget(targetName)) {
+                        audioCustomAccessibilityAction(labels.formatInspectTarget(targetName), performUiAudio) {
                             onSelectNearest(nearestPip)
                             true
                         },
@@ -363,7 +364,7 @@ internal object MinimapAccessibility {
                 }
                 if (onWalkToNearest != null) {
                     add(
-                        CustomAccessibilityAction(labels.formatWalkTarget(targetName)) {
+                        audioCustomAccessibilityAction(labels.formatWalkTarget(targetName), performUiAudio) {
                             onWalkToNearest(nearestPip)
                             true
                         },
@@ -371,7 +372,7 @@ internal object MinimapAccessibility {
                 }
                 if (onTeleportToNearest != null) {
                     add(
-                        CustomAccessibilityAction(labels.formatTeleportTarget(targetName)) {
+                        audioCustomAccessibilityAction(labels.formatTeleportTarget(targetName), performUiAudio) {
                             onTeleportToNearest(nearestPip)
                             true
                         },
@@ -380,7 +381,7 @@ internal object MinimapAccessibility {
             }
             if (onPanNorth != null) {
                 add(
-                    CustomAccessibilityAction(panNorthLabel) {
+                    audioCustomAccessibilityAction(panNorthLabel, performUiAudio) {
                         onPanNorth()
                         true
                     },
@@ -388,7 +389,7 @@ internal object MinimapAccessibility {
             }
             if (onPanSouth != null) {
                 add(
-                    CustomAccessibilityAction(panSouthLabel) {
+                    audioCustomAccessibilityAction(panSouthLabel, performUiAudio) {
                         onPanSouth()
                         true
                     },
@@ -396,7 +397,7 @@ internal object MinimapAccessibility {
             }
             if (onPanEast != null) {
                 add(
-                    CustomAccessibilityAction(panEastLabel) {
+                    audioCustomAccessibilityAction(panEastLabel, performUiAudio) {
                         onPanEast()
                         true
                     },
@@ -404,7 +405,7 @@ internal object MinimapAccessibility {
             }
             if (onPanWest != null) {
                 add(
-                    CustomAccessibilityAction(panWestLabel) {
+                    audioCustomAccessibilityAction(panWestLabel, performUiAudio) {
                         onPanWest()
                         true
                     },
@@ -773,7 +774,7 @@ fun WorldMinimapOverlay(
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = look.densityTokens,
         isPanned = state.isPanned,
-        topStripHeightDp = LookResolver.toolPanelChromeTokensFor(LocalLinkpointLayout.current.navChrome).topStripHeight,
+        topStripHeightDp = LookResolver.toolPanelChromeFor(LocalLinkpointLayout.current.navChrome).topStripHeight,
     )
     val widthModifier = Modifier.width(overlayWidthDp)
     val heightConstraintModifier = if (maxHeightDp.isSpecified) Modifier.heightIn(max = maxHeightDp) else Modifier
@@ -1080,6 +1081,7 @@ fun WorldMinimapOverlay(
                                 onPanSouth = onPanSouth,
                                 onPanEast = onPanEast,
                                 onPanWest = onPanWest,
+                                performUiAudio = { currentPerformUiAudio(it) },
                             ).invoke(this)
                         }
                         .pointerInput(Unit) {

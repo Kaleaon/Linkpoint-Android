@@ -363,6 +363,8 @@
     <string name="avatar_render_settings_open_button">化身渲染设置</string>
     <string name="avatar_render_settings_open_button_with_count">化身渲染设置（%1$d）</string>
     <string name="avatar_render_settings_search_placeholder">搜索居民名称或 UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">隐藏非好友虚拟形象及其附件，同时保持自己、好友和世界可见。</string>
+    <string name="avatar_render_settings_show_friends_only_title">仅显示好友</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="other">%1$d 天前更新</item>
     </plurals>
@@ -6215,6 +6217,20 @@
         <item quantity="other">RLVa 已启用 (%1$d 项限制)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa 已禁用</string>
+    <string name="settings_anti_spam_enabled_summary_off">聊天刷屏和换行炸弹保护已暂停</string>
+    <string name="settings_anti_spam_enabled_summary_on">自动隔离聊天、私信、脚本弹窗、物品赠送和传送邀请刷屏</string>
+    <string name="settings_anti_spam_enabled_title">启用防刷屏保护</string>
+    <string name="settings_anti_spam_event_threshold_label">突发上限（事件数）</string>
+    <string name="settings_anti_spam_event_threshold_summary">单个时间窗口内达到此数量的消息、弹窗或赠送时隔离来源</string>
+    <string name="settings_anti_spam_newline_cap_label">单条消息最大换行数</string>
+    <string name="settings_anti_spam_newline_cap_summary">拦截超过此换行次数的聊天或私信消息</string>
+    <string name="settings_anti_spam_own_objects_summary_off">你拥有的物品默认免受防刷屏频率限制</string>
+    <string name="settings_anti_spam_own_objects_summary_on">对你拥有的非 HUD 物品应用防刷屏频率限制</string>
+    <string name="settings_anti_spam_own_objects_title">检查自己的物品</string>
+    <string name="settings_anti_spam_section_title">防刷屏保护</string>
+    <string name="settings_anti_spam_unblock_all_button">解除全部刷屏屏蔽</string>
+    <string name="settings_anti_spam_window_seconds_label">检测窗口（秒）</string>
+    <string name="settings_anti_spam_window_seconds_summary">用于统计高频通信突发的滚动时间窗口</string>
     <string name="settings_appearance_badge_crt_off">CRT 关闭</string>
     <string name="settings_appearance_badge_crt_on">CRT 开启</string>
     <string name="settings_appearance_badge_crt_paused">CRT 已暂停</string>
@@ -7074,8 +7090,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s 毫秒</string>
     <string name="settings_estate_pathfinding_character_owner">所有者：%1$s</string>
     <string name="settings_estate_pathfinding_character_return">退回</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">退回</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">将 %2$s 拥有的“%1$s”退回至其所有者的库存吗？</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">退回寻路角色</string>
     <string name="settings_estate_pathfinding_character_returned">已请求退回 %1$s</string>
     <string name="settings_estate_pathfinding_character_take">收入囊中</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">收入囊中</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">将 %2$s 拥有的“%1$s”收入你的库存吗？</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">获取寻路角色</string>
     <string name="settings_estate_pathfinding_character_taken">已请求收入 %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">正在传送至 %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">传送至</string>
@@ -7100,6 +7122,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">已更新 %1$s（等待重新烘焙导航网格）</string>
     <string name="settings_estate_pathfinding_linksets_empty">没有匹配的寻路链接组。</string>
     <string name="settings_estate_pathfinding_rebake_btn">重新烘焙区域</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">重新烘焙区域</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">立即重建区域导航网格吗？这会将待处理的寻路更改应用到整个区域。</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">重新烘焙区域导航网格</string>
     <string name="settings_estate_pathfinding_rebake_failed">无法启动导航网格重新烘焙。</string>
     <string name="settings_estate_pathfinding_rebake_started">已请求重新烘焙导航网格。</string>
     <string name="settings_estate_pathfinding_rebaking_status">正在请求重新烘焙导航网格…</string>
@@ -8269,6 +8294,7 @@
     <string name="settings_privacy_system_search_summary_off">已关闭。所有已索引的地标、好友和服装将从 Android 系统搜索中清除。</string>
     <string name="settings_privacy_system_search_summary_on">为已保存的地标、好友和服装建立 Android 系统搜索索引。绝不会索引聊天正文或账号凭据。</string>
     <string name="settings_privacy_system_search_title">系统搜索索引</string>
+    <string name="settings_proxy_apply_running">正在应用代理配置…</string>
     <string name="settings_proxy_auth_label">身份验证</string>
     <string name="settings_proxy_auth_none">无</string>
     <string name="settings_proxy_auth_user_pass">用户名和密码</string>
@@ -8285,6 +8311,7 @@
     <string name="settings_proxy_other_summary">选择登录、功能接口和资产下载的连接方式</string>
     <string name="settings_proxy_password_label">密码</string>
     <string name="settings_proxy_port_label">端口</string>
+    <string name="settings_proxy_rebind_failed_banner">代理设置已保存，但重新绑定活动模拟器连接失败。实时流量仍保留在之前的传输通道上。</string>
     <string name="settings_proxy_row_title">代理设置</string>
     <string name="settings_proxy_save_apply">保存并应用</string>
     <string name="settings_proxy_saved_banner">代理配置已保存并应用</string>
@@ -9042,6 +9069,7 @@
     <string name="shell_desktop_shortcut_preferences">偏好设置</string>
     <string name="shell_desktop_shortcut_radar">雷达</string>
     <string name="shell_desktop_shortcut_search">搜索</string>
+    <string name="shell_desktop_shortcut_show_friends_only">切换仅显示好友</string>
     <string name="shell_desktop_shortcut_sit_stand">坐下 / 站起</string>
     <string name="shell_desktop_shortcut_take_snapshot">拍摄快照</string>
     <string name="shell_desktop_shortcut_teleport">远程传送</string>
@@ -9751,6 +9779,7 @@
     <string name="snapshot_preview_description_label">说明</string>
     <string name="snapshot_preview_dest_device">设备</string>
     <string name="snapshot_preview_dest_device_name">设备存储</string>
+    <string name="snapshot_preview_dest_flickr">Flickr</string>
     <string name="snapshot_preview_dest_inventory">库存</string>
     <string name="snapshot_preview_dest_postcard">明信片</string>
     <string name="snapshot_preview_dest_postcard_name">电子邮件明信片</string>
@@ -9763,6 +9792,43 @@
     <string name="snapshot_preview_fee_paid">支付:%1$d美元</string>
     <string name="snapshot_preview_fee_pending">收费: 上传时引用</string>
     <string name="snapshot_preview_fee_quoted">收费:%1$d</string>
+    <string name="snapshot_preview_flickr_api_key_label">Flickr API 密钥</string>
+    <string name="snapshot_preview_flickr_api_keys_action">API 密钥</string>
+    <string name="snapshot_preview_flickr_api_secret_label">Flickr API 密钥密文</string>
+    <string name="snapshot_preview_flickr_auth_failed">无法连接 Flickr：%1$s</string>
+    <string name="snapshot_preview_flickr_browser_fallback">请在浏览器中打开 Flickr，并在下方输入 9 位验证码。</string>
+    <string name="snapshot_preview_flickr_browser_opened">请在浏览器中授权 Linkpoint 以完成连接，或在下方输入 9 位验证码。</string>
+    <string name="snapshot_preview_flickr_connect_action">连接 Flickr</string>
+    <string name="snapshot_preview_flickr_connect_summary">连接您的 Flickr 账号，即可直接发布附带 SLURL 和标签的快照。</string>
+    <string name="snapshot_preview_flickr_connected_as">已连接为 %1$s</string>
+    <string name="snapshot_preview_flickr_connected_banner">已连接 Flickr 账号 %1$s。</string>
+    <string name="snapshot_preview_flickr_connecting">正在连接 Flickr…</string>
+    <string name="snapshot_preview_flickr_copy_link_action">复制照片链接</string>
+    <string name="snapshot_preview_flickr_credentials_missing">请输入 Flickr API 密钥和密文以进行连接。</string>
+    <string name="snapshot_preview_flickr_description_placeholder">添加说明或故事…</string>
+    <string name="snapshot_preview_flickr_disconnect_action">断开连接</string>
+    <string name="snapshot_preview_flickr_disconnected_banner">已断开 Flickr 账号连接。</string>
+    <string name="snapshot_preview_flickr_failed">无法发布到 Flickr：%1$s</string>
+    <string name="snapshot_preview_flickr_include_location_summary">添加 maps.secondlife.com SLURL 和区域标签</string>
+    <string name="snapshot_preview_flickr_link_clip_label">Flickr 照片链接</string>
+    <string name="snapshot_preview_flickr_link_copied">已复制 Flickr 照片链接。</string>
+    <string name="snapshot_preview_flickr_post_action">发布到 Flickr</string>
+    <string name="snapshot_preview_flickr_posted_banner">已将快照发布到 Flickr。</string>
+    <string name="snapshot_preview_flickr_posting">正在发布到 Flickr…</string>
+    <string name="snapshot_preview_flickr_safety_label">安全分级</string>
+    <string name="snapshot_preview_flickr_safety_moderate">中等</string>
+    <string name="snapshot_preview_flickr_safety_restricted">受限</string>
+    <string name="snapshot_preview_flickr_safety_safe">安全</string>
+    <string name="snapshot_preview_flickr_tags_label">标签</string>
+    <string name="snapshot_preview_flickr_tags_placeholder">secondlife, 虚拟摄影, 日落</string>
+    <string name="snapshot_preview_flickr_title_label">标题</string>
+    <string name="snapshot_preview_flickr_title_placeholder">Bellisseria 码头日落</string>
+    <string name="snapshot_preview_flickr_token_expired">Flickr 授权已过期。请重新连接您的账号。</string>
+    <string name="snapshot_preview_flickr_verifier_hint">未自动返回？请输入 9 位 Flickr 验证码。</string>
+    <string name="snapshot_preview_flickr_verifier_label">验证码</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_required">请输入来自 Flickr 的验证码。</string>
+    <string name="snapshot_preview_flickr_verify_action">完成登录</string>
     <string name="snapshot_preview_freeze_frame_label">定格画面</string>
     <string name="snapshot_preview_freeze_frame_summary">构图时暂停本地虚拟化身、粒子、水面与天气动态</string>
     <string name="snapshot_preview_hide_hud_label">抓取前隐藏 HUD</string>
@@ -12800,6 +12866,14 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">贴图</string>
     <string name="world_build_edit_kind_transform">变换</string>
+    <string name="world_build_foliage_grass">草丛</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 种草丛或随机</string>
+    <string name="world_build_foliage_rez_grass">创建草丛 (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">创建树木 (%1$s)</string>
+    <string name="world_build_foliage_species_label">品种</string>
+    <string name="world_build_foliage_species_random">随机</string>
+    <string name="world_build_foliage_tree">树木</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 种树木或随机</string>
     <string name="world_build_import_oxp_linkset">导入链接组 (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
     <string name="world_build_redo_kind_applied">已重做%1$s编辑</string>
@@ -12978,6 +13052,7 @@
     <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
         <item quantity="other">模拟器未确认 %1$d 个链接集的链接。</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">林登植被（前方 2 米）</string>
     <string name="world_build_section_multiselect_linking">多选与链接</string>
     <string name="world_build_section_prim_flags">基本体标志</string>
     <string name="world_build_section_prim_type_preset">基本体类型预设</string>
@@ -13015,6 +13090,35 @@
     <string name="world_build_studio_blank">空白</string>
     <string name="world_build_studio_blank_texture_name">空白纹理</string>
     <string name="world_build_studio_browse">浏览</string>
+    <string name="world_build_studio_bulk_content_perms_all">全选</string>
+    <string name="world_build_studio_bulk_content_perms_apply">应用到匹配项</string>
+    <string name="world_build_studio_bulk_content_perms_asset_animation">动画</string>
+    <string name="world_build_studio_bulk_content_perms_asset_body_part">身体部位</string>
+    <string name="world_build_studio_bulk_content_perms_asset_clothing">服装</string>
+    <string name="world_build_studio_bulk_content_perms_asset_gesture">动作手势</string>
+    <string name="world_build_studio_bulk_content_perms_asset_landmark">地标</string>
+    <string name="world_build_studio_bulk_content_perms_asset_notecard">记事卡</string>
+    <string name="world_build_studio_bulk_content_perms_asset_object">物体</string>
+    <string name="world_build_studio_bulk_content_perms_asset_script">脚本</string>
+    <string name="world_build_studio_bulk_content_perms_asset_settings">环境设置</string>
+    <string name="world_build_studio_bulk_content_perms_asset_sound">声音</string>
+    <string name="world_build_studio_bulk_content_perms_asset_texture">纹理</string>
+    <string name="world_build_studio_bulk_content_perms_asset_types">资源类型</string>
+    <string name="world_build_studio_bulk_content_perms_clear">清除</string>
+    <string name="world_build_studio_bulk_content_perms_fetching">正在获取元件内容 (%1$d/%2$d)…</string>
+    <string name="world_build_studio_bulk_content_perms_hint">下一位所有者的权限不能超过你的权限，且必须保留复制或转让。</string>
+    <plurals name="world_build_studio_bulk_content_perms_modifiable_prims">
+        <item quantity="other">%1$d 个可修改元件</item>
+    </plurals>
+    <string name="world_build_studio_bulk_content_perms_permissions">权限</string>
+    <string name="world_build_studio_bulk_content_perms_progress">正在更新 %1$d/%2$d 个匹配项 · 已跳过 %3$d 个</string>
+    <string name="world_build_studio_bulk_content_perms_scope_label">范围</string>
+    <string name="world_build_studio_bulk_content_perms_scope_linkset">整个链接组</string>
+    <string name="world_build_studio_bulk_content_perms_scope_selected">所选元件</string>
+    <string name="world_build_studio_bulk_content_perms_short">批量权限</string>
+    <string name="world_build_studio_bulk_content_perms_summary">已更新 %1$d · 已跳过 %2$d · 失败 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">已取消 · 已更新 %1$d · 已跳过 %2$d · 失败 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_title">调整内容权限</string>
     <string name="world_build_studio_bumpiness">凹凸感</string>
     <string name="world_build_studio_bumpiness_bark">树皮</string>
     <string name="world_build_studio_bumpiness_bricks">砖块</string>
@@ -13546,6 +13650,7 @@
     <string name="world_build_studio_scripts_recompile_status_failed">失败</string>
     <string name="world_build_studio_scripts_recompile_status_failed_fallback">编译失败</string>
     <string name="world_build_studio_scripts_recompile_status_queued">排队中</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_experience_unauthorized">已跳过 · 无权访问体验</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_language">已跳过 · 目标语言不匹配</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">已跳过 · 无修改权限</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_permissions">已跳过 · 权限不足</string>
@@ -13601,6 +13706,18 @@
     <string name="world_build_studio_shape_copied_status">已复制形状参数</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">复制雕塑形状前请输入有效的雕塑贴图 UUID</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">无法从上传的网格对象复制形状参数</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">水生植物</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">灌木</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">针叶林</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">阔叶林</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">地被植物</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">树冠类型</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">棕榈</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">林登草丛</string>
+    <string name="world_build_studio_shape_foliage_kind_label">对象类型</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">林登树木</string>
+    <string name="world_build_studio_shape_foliage_read_only">林登植被品种在创建时确定，几何基本体形状参数不适用。</string>
+    <string name="world_build_studio_shape_foliage_title">林登植被</string>
     <string name="world_build_studio_shape_mesh_read_only">已上传的网格对象的形状几何体为只读，无法在此修改。</string>
     <string name="world_build_studio_shape_pasted_status">已粘贴形状参数</string>
     <string name="world_build_studio_shininess">光泽度</string>
@@ -13653,7 +13770,10 @@
     <string name="world_build_studio_status_multi_select_on">多选已开启：在视口中点按 prim（最后点按的为根）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">物体 UUID 不可用</string>
     <string name="world_build_studio_status_removed_item">已移除 %1$s</string>
+    <string name="world_build_studio_status_rezzed_foliage">已创建 %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">已在前方 2 米处生成 %1$s</string>
+    <string name="world_build_studio_status_rezzed_random_grass">已创建随机草丛</string>
+    <string name="world_build_studio_status_rezzed_random_tree">已创建随机树木</string>
     <string name="world_build_studio_status_saved_object_info">已保存物体信息</string>
     <string name="world_build_studio_status_sent_shape_update">已发送形状更新</string>
     <string name="world_build_studio_status_updated_everyone_perms">已更新所有人权限</string>
@@ -13980,6 +14100,8 @@
     <string name="world_fly_parcel_restricted_cd">飞行（地块限制飞行）</string>
     <string name="world_focus_mode_hint_hud">HUD 模式 · 按菜单键移动</string>
     <string name="world_focus_mode_hint_move">移动模式 · 按菜单/返回键切到 HUD</string>
+    <string name="world_friends_only_banner_show_all">显示全部</string>
+    <string name="world_friends_only_banner_title">仅显示好友已开启</string>
     <string name="world_frozen_banner_label">世界已定格</string>
     <string name="world_frozen_banner_resume">恢复</string>
     <string name="world_frozen_banner_resume_cd">恢复世界动态</string>
@@ -14181,12 +14303,31 @@
     <string name="world_grief_guard_action_report_abuse">举报滥用</string>
     <string name="world_grief_guard_action_restore">恢复</string>
     <string name="world_grief_guard_action_turn_off">关闭</string>
+    <string name="world_grief_guard_action_unblock_all">全部解除屏蔽</string>
     <string name="world_grief_guard_action_undo">撤销</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="other">%1$s 个附件</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="other">%1$s 条消息/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="other">ARC %1$s（%2$s 个附件）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="other">%1$s 条私信/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="other">含 %1$s 个换行</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="other">本地聊天中含 %1$s 个换行</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="other">私信中含 %1$s 个换行</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="other">%1$s 次赠送/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="other">%1$s 个粒子精灵</item>
@@ -14194,8 +14335,14 @@
     <plurals name="world_grief_guard_detail_particle_flood_budget">
         <item quantity="other">%1$s 个粒子精灵（占上限 %2$s%%）</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="other">%1$s 个弹窗/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="other">%1$s 次触发/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="other">%1$s 次传送邀请/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">本次会话暂无自动隔离的来源。</string>
@@ -14206,9 +14353,15 @@
     <string name="world_grief_guard_panic_toggle_title">反骚扰紧急护盾</string>
     <string name="world_grief_guard_quarantine_banner_title">已自动隔离 %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">附件突发</string>
+    <string name="world_grief_guard_reason_chat_flood">聊天刷屏</string>
     <string name="world_grief_guard_reason_crasher_arc">崩溃虚拟形象 (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">私信刷屏</string>
+    <string name="world_grief_guard_reason_newline_flood">换行符刷屏</string>
+    <string name="world_grief_guard_reason_offer_flood">物品赠送刷屏</string>
     <string name="world_grief_guard_reason_particle_flood">粒子洪泛</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">脚本弹窗刷屏</string>
     <string name="world_grief_guard_reason_sound_spam">音频刷屏</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">传送邀请刷屏</string>
     <string name="world_grief_guard_status_permanent">已永久拉黑</string>
     <string name="world_grief_guard_status_restored">已恢复（本次会话豁免）</string>
     <string name="world_grief_guard_status_temporary">临时隔离中</string>
@@ -14606,6 +14759,21 @@
     <string name="world_lsl_script_editor_discard_keep">继续编辑</string>
     <string name="world_lsl_script_editor_discard_title">丢弃未保存的更改 ?</string>
     <string name="world_lsl_script_editor_download_failed">下载失败: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_bound">体验：%1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_cd">体验绑定：%1$s。切换体验选项。</string>
+    <string name="world_lsl_script_editor_experience_chip_error">体验：错误</string>
+    <string name="world_lsl_script_editor_experience_chip_loading">体验：…</string>
+    <string name="world_lsl_script_editor_experience_chip_none">体验：无</string>
+    <string name="world_lsl_script_editor_experience_metadata_error">无法验证此脚本的体验绑定（%1$s）。已阻止保存以防止丢失现有体验。</string>
+    <string name="world_lsl_script_editor_experience_none_available">您的账号没有可用的已授权体验。</string>
+    <string name="world_lsl_script_editor_experience_profile">资料</string>
+    <string name="world_lsl_script_editor_experience_profile_cd">查看 %1$s 的体验资料</string>
+    <string name="world_lsl_script_editor_experience_retry">重试</string>
+    <string name="world_lsl_script_editor_experience_select_cd">已选体验：%1$s。打开体验菜单。</string>
+    <string name="world_lsl_script_editor_experience_select_placeholder">选择体验</string>
+    <string name="world_lsl_script_editor_experience_unauthorized_warning">已绑定到“%1$s”，但您无权为此体验编译。保存前请取消勾选“使用体验”以解除绑定。</string>
+    <string name="world_lsl_script_editor_experience_use_cd">为此脚本使用体验</string>
+    <string name="world_lsl_script_editor_experience_use_label">使用体验</string>
     <string name="world_lsl_script_editor_file_load">从文件加载…</string>
     <string name="world_lsl_script_editor_file_load_binary">文件似乎包含二进制数据，无法作为脚本加载。</string>
     <string name="world_lsl_script_editor_file_load_failed">加载文件失败：%1$s</string>
@@ -15186,7 +15354,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">此区域不支持 LandResources — 仅显示图元数量和常驻 GPU 显存估算值。</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">此区域不支持 GetObjectCost — 仅显示图元数量和常驻 GPU 显存估算值。</string>
+    <string name="world_parcel_budget_cost_scan_error">无法加载物体的土地影响成本。当前显示缓存计数和显存估算值。</string>
     <string name="world_parcel_budget_empty">此地块上尚未发现已放置的物体。</string>
+    <string name="world_parcel_budget_land_resources_error">无法加载地块脚本指标。脚本总计可能不完整。</string>
     <string name="world_parcel_budget_metric_combined">综合</string>
     <string name="world_parcel_budget_metric_land_impact">土地影响</string>
     <string name="world_parcel_budget_metric_script_kb">脚本 KB</string>
@@ -15196,6 +15366,9 @@
     <string name="world_parcel_budget_refresh">刷新</string>
     <string name="world_parcel_budget_return_confirm_message">将“%1$s”退回至其所有者的失物招领文件夹吗？</string>
     <string name="world_parcel_budget_return_confirm_title">退回物体吗？</string>
+    <string name="world_parcel_budget_return_error">无法退回物体。请重试。</string>
+    <string name="world_parcel_budget_return_sent">已发送“%1$s”的退回请求。</string>
+    <string name="world_parcel_budget_return_unauthorized">您无权退回此地块上的物体。</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="other">土地影响 %1$s · %2$d 个图元</item>
     </plurals>

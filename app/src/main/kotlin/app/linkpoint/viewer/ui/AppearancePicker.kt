@@ -41,8 +41,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -516,9 +514,11 @@ fun AppearanceBottomSheet(
                     },
                 )
                 val isCompactStudioViewport = rememberIsCompactViewport()
-                val density = LocalDensity.current
-                val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-                val compactTabLayout = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 360.dp
+                val windowClass = currentLinkpointWindowClass()
+                val compactTabLayout = shouldUseCompactThemeStudioTabs(
+                    windowClass = windowClass,
+                    effectiveFontScale = currentEffectiveFontScale(),
+                )
                 ThemedSegmentedSelector(
                     options = ThemeStudioTab.entries.map { tab ->
                         ThemedSegmentedOption(
@@ -2291,7 +2291,7 @@ internal fun resolvePresetGroupCardBorder(
     containsActive: Boolean,
     isExpanded: Boolean,
     groupAccent: Color,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL || (!containsActive && !isExpanded)) {
+): BorderStroke? = if ((look.look.card == CardStyle.TONAL && !look.highContrast) || (!containsActive && !isExpanded)) {
     null
 } else {
     look.borderStroke(
@@ -2305,7 +2305,7 @@ internal fun resolveLayoutPackTileBorder(
     look: ResolvedLook,
     selected: Boolean,
     colorScheme: ColorScheme,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
     val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
@@ -2316,7 +2316,7 @@ internal fun resolveMaterialYouPaletteTileBorder(
     look: ResolvedLook,
     selected: Boolean,
     colorScheme: ColorScheme,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
     val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
@@ -2331,7 +2331,7 @@ internal fun resolvePaletteRowBorder(
     look: ResolvedLook,
     selected: Boolean,
     groupAccent: Color,
-): BorderStroke? = if (!selected || look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (!selected || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
     null
 } else {
     look.borderStroke(

@@ -28,7 +28,6 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.qr.ResidentPassSheet
@@ -315,7 +314,7 @@ internal fun FriendDetailSheetContent(
                         ),
                         onClick = {
                             val now = System.currentTimeMillis()
-                            val name = friend.name ?: return@ThemedHudChip
+                            val name = friend.name ?: return@ThemedChip
                             host.saveContact(Contact(friend.id.toString(), name, savedAt = now, updatedAt = now))
                         },
                         modifier = Modifier.testTagForPersonId("friend_save_contact", friend.id),

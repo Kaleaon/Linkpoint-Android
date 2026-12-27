@@ -364,7 +364,10 @@ internal fun LoginResponsiveLayout(
             )
             val splitMode = loginWindowClass.splitMode
             val wideLayout = loginWindowClass.allowLoginSplit && splitMode == SplitCockpitMode.WIDE_HORIZONTAL
-            val wrapTopBar = effectiveScale >= 1.3f || maxWidth < 480.dp
+            val wrapTopBar = shouldWrapLoginTopBar(
+                containerWidth = maxWidth,
+                effectiveFontScale = effectiveScale,
+            )
             val wideContentMaxWidth = effectiveResponsiveMaxWidth(
                 maxWidth = LOGIN_WIDE_MAX_WIDTH,
                 lookMeasure = look.measure,
@@ -507,8 +510,10 @@ internal fun LoginResponsiveLayout(
                                 .fillMaxWidth()
                                 .selectableGroup(),
                         ) {
-                            val wrapLoginTabs =
-                                maxWidth < 340.dp || currentEffectiveFontScale() >= 1.5f
+                            val wrapLoginTabs = shouldUseSingleColumnLayout(
+                                containerWidth = maxWidth,
+                                effectiveFontScale = currentEffectiveFontScale(),
+                            )
                             val signInIcon = LinkpointIcons.System.Login
                             val splashIcon = LinkpointIcons.World.Compass
                             if (wrapLoginTabs) {

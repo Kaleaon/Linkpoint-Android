@@ -94,12 +94,14 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.chatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -2035,7 +2037,12 @@ fun WorldChatBar(
                 WorldChatDictationStatusBanner(listeningState = listeningState)
             }
 
-            WorldQuickSoundboardStripHost(host, barMinHeight, recessed, suppressed = suppressAccessoryStrips)
+            WorldQuickSoundboardStripHost(
+                host = host,
+                barMinHeight = barMinHeight,
+                recessed = recessed,
+                suppressed = suppressAccessoryStrips,
+            )
 
             WorldChatBarBanners(
                 commandError = commandError,
@@ -3419,6 +3426,12 @@ internal fun NearbyChatOverlayStrip(
                             containerColor = pillContainerColor,
                             colorScheme = cs,
                             extra = lp,
+                            policy = MacAquaAccessibilityPolicy.from(
+                                highContrast = highContrast || look.highContrast,
+                                glassEnabled = glassEnabled,
+                                textFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else look.textFloor,
+                                chromeFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else look.chromeFloor,
+                            ),
                             cornerRadius = pack.cornerMedium,
                         )
                         Modifier.macAquaGel(

@@ -77,6 +77,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -2106,8 +2107,7 @@ fun AssetUploadScreen(
                 .padding(LocalLinkpointDensity.current.cardPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val isWide =
-                windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection) && maxWidth >= 820.dp
+            val isWide = windowLayoutClass.canUseWideMeshUploadSplitInPane(maxWidth, splitSelection)
             val isBulkMode = bulkController.queue.isNotEmpty()
             val currentFolderDisplayName = remember(initialFolderId, inventory) {
                 initialFolderId?.let { inventory.folders[it]?.name }
@@ -2443,14 +2443,13 @@ private fun AssetUploadFilePickerControls(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Row(
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = onPickPhoto,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("upload_pick_photo_btn"),
                     ) {
@@ -2460,8 +2459,7 @@ private fun AssetUploadFilePickerControls(
                     }
                     ThemedButton(
                         onClick = onCaptureCamera,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("upload_capture_camera_btn"),
                         variant = ThemedButtonVariant.OUTLINED,

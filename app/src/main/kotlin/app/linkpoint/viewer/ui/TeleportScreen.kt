@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,9 +43,11 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.PlacesInventorySnapshot
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
@@ -77,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -131,8 +135,31 @@ internal fun resolveTeleportLandmarkBlock(
     inv: InventoryState,
     resolvedLandmarks: Map<UUID, ResolvedLandmark>,
     mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+): MapBlockInfo? = resolveTeleportLandmarkBlockForTarget(
+    item = item,
+    target = inv.resolveItem(item),
+    resolvedLandmarks = resolvedLandmarks,
+    mapBlocks = mapBlocks,
+)
+
+internal fun resolveTeleportLandmarkBlock(
+    item: InventoryItem,
+    placesSnapshot: PlacesInventorySnapshot,
+    resolvedLandmarks: Map<UUID, ResolvedLandmark>,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+): MapBlockInfo? = resolveTeleportLandmarkBlockForTarget(
+    item = item,
+    target = placesSnapshot.resolvedTarget(item),
+    resolvedLandmarks = resolvedLandmarks,
+    mapBlocks = mapBlocks,
+)
+
+private fun resolveTeleportLandmarkBlockForTarget(
+    item: InventoryItem,
+    target: InventoryItem,
+    resolvedLandmarks: Map<UUID, ResolvedLandmark>,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
 ): MapBlockInfo? {
-    val target = inv.resolveItem(item)
     val resolved = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id] ?: return null
     val gx = resolved.gridX
     val gy = resolved.gridY
@@ -187,10 +214,10 @@ internal fun TeleportScreen(
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TELEPORT] ?: "landmark"
 
+    LocalRecompositionObserver.current?.invoke("TeleportScreen")
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val currentRegion by host.session.region.collectAsStateWithLifecycle()
-    val currentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
     val teleportState by host.session.teleportSession.collectAsStateWithLifecycle()
     val accountMaturity by host.session.accountMaturity.collectAsStateWithLifecycle()
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
@@ -198,7 +225,7 @@ internal fun TeleportScreen(
         host.hopItineraryController.canSkipAndRetryLater(teleportState)
     }
 
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val placesSnapshot by host.session.placesInventorySnapshot.collectAsStateWithLifecycle()
     val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
     val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
@@ -255,16 +282,9 @@ internal fun TeleportScreen(
     val pendingMsg = stringResource(R.string.world_places_landmark_pending)
     val unresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
 
-    val favoriteTargetIds = remember(favorites, inv) {
-        buildSet {
-            favorites.forEach { fav ->
-                add(fav.id)
-                add(inv.resolveItem(fav).id)
-            }
-        }
-    }
-    val landmarkTree = remember(inv) { inv.extractLandmarkFolderTree() }
-    val folderNamesByItemId = remember(landmarkTree) { landmarkTree.folderPathByItemId }
+    val favoriteTargetIds = placesSnapshot.favoriteTargetIds
+    val landmarkTree = placesSnapshot.landmarkTree
+    val folderNamesByItemId = landmarkTree.folderPathByItemId
     val categoryPills = remember(landmarkTree) {
         buildList {
             add(CATEGORY_ALL to null)
@@ -277,13 +297,13 @@ internal fun TeleportScreen(
             }
         }
     }
-    val displayedLandmarks = remember(allLandmarks, favorites, favoriteTargetIds, selectedCategory, folderNamesByItemId, inv) {
+    val displayedLandmarks = remember(allLandmarks, favorites, placesSnapshot, selectedCategory, folderNamesByItemId) {
         when (selectedCategory) {
             CATEGORY_ALL -> allLandmarks
 
             CATEGORY_FAVORITES -> favorites.ifEmpty {
                 allLandmarks.filter { item ->
-                    item.id in favoriteTargetIds || inv.resolveItem(item).id in favoriteTargetIds
+                    item.id in favoriteTargetIds || placesSnapshot.resolvedTarget(item).id in favoriteTargetIds
                 }
             }
 
@@ -299,6 +319,7 @@ internal fun TeleportScreen(
     }
 
     fun copyLandmarkSlurl(item: InventoryItem) {
+        val inv = host.session.inventory.value
         val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
         val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
         val immediate = PlacesUiLogic.formatLandmarkSlurl(cached, fallbackItem = null)
@@ -314,7 +335,7 @@ internal fun TeleportScreen(
         scope.launch {
             val resolved = PlacesUiLogic.resolveLandmarkDestination(
                 item = item,
-                inv = inv,
+                inv = host.session.inventory.value,
                 resolvedLandmarks = resolvedLandmarks,
                 mapBlocks = mapBlocks,
                 currentRegion = currentRegion,
@@ -333,6 +354,7 @@ internal fun TeleportScreen(
     }
 
     fun previewLandmarkOnMap(item: InventoryItem) {
+        val inv = host.session.inventory.value
         val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
         val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
         val cachedRegion = cached?.regionName?.takeIf { it.isNotBlank() }
@@ -344,7 +366,7 @@ internal fun TeleportScreen(
         scope.launch {
             val resolved = PlacesUiLogic.resolveLandmarkDestination(
                 item = item,
-                inv = inv,
+                inv = host.session.inventory.value,
                 resolvedLandmarks = resolvedLandmarks,
                 mapBlocks = mapBlocks,
                 currentRegion = currentRegion,
@@ -408,9 +430,7 @@ internal fun TeleportScreen(
             item(key = "teleport_resolver_card") {
                 TeleportSlurlResolverCard(
                     currentRegionName = currentRegion?.name,
-                    currentX = currentPosition?.x?.toInt(),
-                    currentY = currentPosition?.y?.toInt(),
-                    currentZ = currentPosition?.z?.toInt(),
+                    agentPosition = host.session.agentPosition,
                     hideLocation = hideLocation,
                     canTeleportHome = canTeleportHome,
                     canSetHome = canSaveHere,
@@ -630,18 +650,18 @@ internal fun TeleportScreen(
                     ) { item ->
                         val resolved = PlacesUiLogic.resolveCachedLandmarkDestination(
                             item = item,
-                            inv = inv,
+                            placesSnapshot = placesSnapshot,
                             resolvedLandmarks = resolvedLandmarks,
                         )
-                        val block = resolveTeleportLandmarkBlock(item, inv, resolvedLandmarks, mapBlocks)
+                        val block = resolveTeleportLandmarkBlock(item, placesSnapshot, resolvedLandmarks, mapBlocks)
                         val metadata = resolveTeleportLandmarkMetadata(
                             block = block,
                             fetchedAtMs = mapBlocksFetchedAtMs,
                             deviceTier = deviceTier,
                         )
-                        val targetItem = inv.resolveItem(item)
+                        val targetItem = placesSnapshot.resolvedTarget(item)
                         val isPinned = item.id in favoriteTargetIds || targetItem.id in favoriteTargetIds
-                        val canTogglePin = isConnected && PlacesUiLogic.canToggleLandmarkFavorite(item, inv)
+                        val canTogglePin = isConnected && placesSnapshot.canToggleFavorite(item)
                         val assetId = targetItem.assetId ?: item.assetId
 
                         TeleportLandmarkCard(
@@ -713,11 +733,28 @@ internal fun TeleportScreen(
 }
 
 @Composable
+private fun TeleportCurrentCoordsText(
+    agentPosition: StateFlow<Vec3?>,
+    monoFont: FontFamily,
+) {
+    val coords by collectIntRegionCoordsAsState(agentPosition)
+    val current = coords ?: return
+    Text(
+        text = "<${current.x}, ${current.y}, ${current.z}>",
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontFamily = monoFont,
+        ),
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.testTag("teleport_current_coords"),
+    )
+}
+
+@Composable
 private fun TeleportSlurlResolverCard(
     currentRegionName: String?,
-    currentX: Int?,
-    currentY: Int?,
-    currentZ: Int?,
+    agentPosition: StateFlow<Vec3?>,
     hideLocation: Boolean,
     canTeleportHome: Boolean,
     canSetHome: Boolean,
@@ -741,11 +778,6 @@ private fun TeleportSlurlResolverCard(
         stringResource(R.string.teleport_screen_location_masked)
     } else {
         currentRegionName?.takeIf { it.isNotBlank() } ?: "—"
-    }
-    val coordsDisplay = if (hideLocation || currentX == null || currentY == null || currentZ == null) {
-        null
-    } else {
-        "<$currentX, $currentY, $currentZ>"
     }
 
     ThemedSurface(
@@ -776,16 +808,10 @@ private fun TeleportSlurlResolverCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("teleport_current_region"),
                 )
-                if (coordsDisplay != null) {
-                    Text(
-                        text = coordsDisplay,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = monoFont,
-                        ),
-                        color = cs.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("teleport_current_coords"),
+                if (!hideLocation) {
+                    TeleportCurrentCoordsText(
+                        agentPosition = agentPosition,
+                        monoFont = monoFont,
                     )
                 }
             }

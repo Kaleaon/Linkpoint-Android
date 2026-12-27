@@ -25,11 +25,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.input.WorldInput
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -171,7 +172,7 @@ internal fun BuildStudioLegacyDiffuseAlphaSection(
 internal fun BuildStudioLegacyMapCard(
     title: String,
     tagPrefix: String,
-    worldInput: WorldInput? = null,
+    worldInput: WorldInputController? = null,
     enabled: Boolean,
     supportsInventoryBrowse: Boolean,
     uuidStr: String,
@@ -254,17 +255,15 @@ internal fun BuildStudioLegacyMapCard(
                 },
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = density.listSpacing,
+            ) { buttonModifier ->
                 if (supportsInventoryBrowse) {
                     ThemedButton(
                         onClick = onBrowseInventory,
                         enabled = enabled,
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("${tagPrefix}_map_browse"),
                     ) {
@@ -275,8 +274,7 @@ internal fun BuildStudioLegacyMapCard(
                     onClick = onClear,
                     enabled = enabled && uuidStr.isNotBlank(),
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("${tagPrefix}_map_clear"),
                 ) {
@@ -311,7 +309,7 @@ internal fun BuildStudioLegacyMapCard(
 internal fun BuildStudioLegacyUvCard(
     title: String,
     tagPrefix: String,
-    worldInput: WorldInput? = null,
+    worldInput: WorldInputController? = null,
     enabled: Boolean,
     repU: String,
     repV: String,

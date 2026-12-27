@@ -679,7 +679,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val minimapLargeTypeEnabled = LocalLargeTypeEnabled.current
                 val minimapDensityTokens = LocalLinkpointLook.current.densityTokens
                 val minimapTopStripHeightDp = LookResolver
-                    .toolPanelChromeTokensFor(LocalLinkpointLayout.current.navChrome)
+                    .toolPanelChromeFor(LocalLinkpointLayout.current.navChrome)
                     .topStripHeight
                 val (desktopCameraHudPlacement, desktopCameraHudObstacles) = resolveDesktopCameraHudPlacementAndObstacles(
                     maxWidth = maxWidth,
@@ -950,7 +950,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val inlineGfxStripMode = resolveWorldInlineGfxStripMode(
                     availableVerticalClearanceDp = availableInlineVerticalClearance,
                 )
-                val showInlineSubViewOverlay = !(maxWidth < 340.dp && maxHeight < 420.dp) &&
+                val showInlineSubViewOverlay = !isCompactWorldOverlayViewport(maxWidth, maxHeight) &&
                     shouldShowWorldInlineSubViewOverlay(
                         showInlineCamGfxOverlay = hudVisibility.showInlineCamGfxOverlay,
                         zenMode = zenMode,

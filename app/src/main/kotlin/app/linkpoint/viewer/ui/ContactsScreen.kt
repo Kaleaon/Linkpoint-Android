@@ -193,7 +193,7 @@ internal fun ContactsScreen(
     val density = LocalLinkpointLook.current.densityTokens
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val activeLocale = LocalConfiguration.current.locales.get(0)
-        ?: LocaleFormatters.activeLocale()
+        ?: Locale.getDefault()
 
     Box(Modifier.fillMaxSize()) {
         ResponsiveScreenContainer(

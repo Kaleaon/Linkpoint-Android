@@ -290,7 +290,7 @@ private fun MeshLodTierRow(
         verticalArrangement = Arrangement.spacedBy(density.microSpacing),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val useCompactStack = maxWidth < 360.dp || fontScale >= 1.5f
+            val useCompactStack = !shouldUseExpandedInlineRow(maxWidth, fontScale)
             if (useCompactStack) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -649,7 +649,7 @@ private fun MeshPhysicsTabContent(
     ) {
         // Physics Source row
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val useCompactStack = maxWidth < 360.dp || fontScale >= 1.5f
+            val useCompactStack = !shouldUseExpandedInlineRow(maxWidth, fontScale)
             if (useCompactStack) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -965,7 +965,7 @@ private fun MeshOptionsTabContent(
     ) {
         // Scale multiplier stepper
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val useCompactStack = maxWidth < 360.dp || fontScale >= 1.5f
+            val useCompactStack = !shouldUseExpandedInlineRow(maxWidth, fontScale)
             if (useCompactStack) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),

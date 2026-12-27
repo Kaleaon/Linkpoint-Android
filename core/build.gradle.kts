@@ -1,12 +1,15 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS
 import app.linkpoint.buildlogic.LiveLatencyReportDirArgProvider
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
+import app.linkpoint.buildlogic.configureUnitTestMethodTimeoutWatchdog
 import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
+import app.linkpoint.buildlogic.resolveConfiguredUnitTestMethodTimeoutSeconds
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
@@ -216,6 +219,9 @@ dependencies {
     api(project(":wear-contract"))
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
+    if (hasTestFixtures) {
+        "testFixturesApi"(libs.junit)
+    }
     if (hasUnitTestSources) {
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
@@ -249,6 +255,11 @@ val configuredCoreTestForkEvery =
         defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
     )
 val coreUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 15L)
+val coreUnitTestMethodTimeoutSeconds =
+    resolveConfiguredUnitTestMethodTimeoutSeconds(
+        providers = providers,
+        defaultSeconds = DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+    )
 val coreTestMaxHeapSize =
     providers
         .gradleProperty("linkpoint.coreTestMaxHeapSize")
@@ -271,6 +282,10 @@ tasks.test {
     maxHeapSize = coreTestMaxHeapSize
     configureAdaptiveMaxParallelForks(this, configuredCoreTestMaxParallelForks, coreTestDefaultMaxForksCap)
     timeout.set(Duration.ofMinutes(coreUnitTestTimeoutMinutes))
+    configureUnitTestMethodTimeoutWatchdog(
+        test = this,
+        thresholdSeconds = coreUnitTestMethodTimeoutSeconds,
+    )
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
         exceptionFormat = TestExceptionFormat.FULL

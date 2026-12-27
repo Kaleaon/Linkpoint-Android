@@ -18,8 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -153,7 +151,7 @@ internal fun DiagnosticPickModeBanner(
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = if (look.look.card == CardStyle.TONAL) {
+        border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             null
         } else {
             look.borderStroke(
@@ -223,12 +221,12 @@ internal fun RenderFallbackModeBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val density = LocalDensity.current
-    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val containerHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val compactBanner = currentEffectiveFontScale() >= 1.5f ||
-        containerWidthDp < 340.dp ||
-        (containerHeightDp > 0.dp && containerHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT)
+    val windowClass = currentLinkpointWindowClass()
+    val compactBanner = shouldUseCompactWorldBanner(
+        windowClass = windowClass,
+        effectiveFontScale = currentEffectiveFontScale(),
+        shortViewportMaxHeight = HUD_SHORT_VIEWPORT_MAX_HEIGHT,
+    )
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     val dismissButton: @Composable () -> Unit = {
         ThemedIconButton(

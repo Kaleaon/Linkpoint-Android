@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 const val READER_TYPOGRAPHY_TOGGLE_TEST_TAG: String = "reader_typography_toggle"
@@ -52,6 +54,11 @@ fun ReaderTypographyToggle(
     val cs = MaterialTheme.colorScheme
     val shape = look.chipShape
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed = if (look.usesRetroBevelChrome() || look.usesSkeuomorphTactileBevel()) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
     val labelText = stringResource(
         if (largeText) {
             R.string.shell_reader_typography_large
@@ -107,11 +114,15 @@ fun ReaderTypographyToggle(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = look.borderStroke(borderColor, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
+        border = if (LookResolver.isSharpBevel(look)) {
+            null
+        } else {
+            look.borderStroke(borderColor, width = look.controlBorderWidth.coerceAtLeast(1.dp))
+        },
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        bevelRaised = !largeText,
+        bevelRaised = !largeText && !isPressed,
         enabled = enabled,
     ) {
         Box(

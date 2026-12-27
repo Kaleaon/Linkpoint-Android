@@ -888,7 +888,11 @@ class GlesWorldRenderer(
         } else {
             MouselookSelfVisibility.HIDE_ALL
         }
-        renderDebugFilter = RenderDebugFilter(mouselookSelfVisibility = keepMouselook)
+        val keepFriendsOnly = if (preserveMouselookPref) renderDebugFilter.renderFriendsOnly else false
+        renderDebugFilter = RenderDebugFilter(
+            mouselookSelfVisibility = keepMouselook,
+            renderFriendsOnly = keepFriendsOnly,
+        )
         if (prevHighlight || prevMouselookVis != keepMouselook || prevWireframe) {
             retainedDrawCache.invalidate()
         }
