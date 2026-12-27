@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -550,7 +548,7 @@ internal fun GroupsChat(
                                 R.string.social_voice_start_call_cd,
                                 LocaleFormatters.isolateBidi(resolvedGroupName),
                             ),
-                            icon = Icons.Filled.Call,
+                            icon = LinkpointIcons.Comms.VoiceCall,
                             enabled = !groupCallController.isBusy,
                             onClick = groupCallController.requestAndStart,
                             testTag = "group_voice_call_button",

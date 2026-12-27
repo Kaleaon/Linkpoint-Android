@@ -555,6 +555,8 @@ class Materials(
     internal val failedInstancedTintMaterials = HashSet<String>()
     internal val lazyProjectorMaterials = HashMap<String, Material>()
     internal val failedLazyProjectorMaterials = HashSet<String>()
+    internal var depthOnlyMaterial: Material? = null
+    internal var depthOnlyLoadFailed: Boolean = false
 
     /** True when a valid planar mirror reflection texture, matrix, and active mirror ID are currently bound. */
     val hasBoundPlanarMirror: Boolean get() = mirrorBindingState.hasBoundMirror
@@ -1555,9 +1557,13 @@ class Materials(
         pulsePhase: Float,
     ) = updateAvatarSilhouetteInstanceImpl(mi, revealHeight, lightweightMode, normalOffset, pulsePhase)
 
+    /** Lazily load `depth_only` and return its shared [MaterialInstance], or `null` on failure. */
+    fun getOrLoadDepthOnlyInstance(): MaterialInstance? = getOrLoadDepthOnlyInstanceImpl()
+
     fun destroy() = destroyImpl()
 
     companion object {
+        const val MATERIAL_DEPTH_ONLY: String = "depth_only"
         const val MATERIAL_PRIM_LIT: String = "prim_lit"
         const val MATERIAL_PRIM_LIT_LOW: String = "prim_lit_low"
         const val MATERIAL_PRIM_LIT_MASK: String = "prim_lit_mask"
@@ -1574,11 +1580,17 @@ class Materials(
         const val MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED: String = "prim_lit_mask_low_instanced"
         const val MATERIAL_PRIM_LIT_BLEND_INSTANCED: String = "prim_lit_blend_instanced"
         const val MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED: String = "prim_lit_blend_2pass_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_INSTANCED: String = "prim_lit_ext_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED: String = "prim_lit_ext_mask_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED: String = "prim_lit_ext_probe_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED: String = "prim_lit_ext_probe_mask_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED: String = "prim_lit_ext_proj_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED: String = "prim_lit_ext_proj_mask_instanced"
 
         /**
-         * Resolve the dedicated lazy-loaded `*_instanced` asset name for a canonical core prim
-         * material name and [deviceTier], or `null` when [baseName] does not have an instanced-tint
-         * variant (e.g., extended PBR, refractive, mirror, or avatar subsurface shaders).
+         * Resolve the dedicated lazy-loaded `*_instanced` asset name for a canonical core prim or
+         * opaque/masked extended PBR material name and [deviceTier], or `null` when [baseName] has
+         * no instanced-tint variant (e.g., blended extended PBR, refractive, mirror, or avatar SSS).
          */
         fun resolveInstancedTintMaterialName(baseName: String, deviceTier: DeviceTier): String? = resolveInstancedTintMaterialNameImpl(baseName, deviceTier)
 

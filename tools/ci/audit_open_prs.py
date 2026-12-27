@@ -112,12 +112,12 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
 
 DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 
-SENSITIVE_PATH_GATE_CHECK = "Sensitive Path Gate"
+SENSITIVE_PATH_GATE_CHECK = "sensitive-path-gate / Sensitive Path Gate"
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
     SENSITIVE_PATH_GATE_CHECK,
     "verify / Verify Gate",
-    "OpenSim Live Gate",
+    "opensim-live / OpenSim Live Gate",
 )
 
 DEFAULT_MERGE_METHOD = "MERGE"
@@ -877,6 +877,17 @@ def _has_active_checks(check_contexts: Sequence[dict[str, Any]]) -> bool:
     return False
 
 
+def _is_skipped_check_run(ctx: dict[str, Any] | None) -> bool:
+    """Return True when a check context is a completed CheckRun with conclusion SKIPPED."""
+    if ctx is None:
+        return False
+    if ctx.get("__typename", "") == "StatusContext":
+        return False
+    status = str(ctx.get("status") or "").upper()
+    conclusion = str(ctx.get("conclusion") or "").upper()
+    return status == "COMPLETED" and conclusion == "SKIPPED"
+
+
 def evaluate_required_checks_detailed(
     required_checks: Sequence[str],
     check_contexts: Sequence[dict[str, Any]],
@@ -885,7 +896,8 @@ def evaluate_required_checks_detailed(
 
     Returns ``(passing, failing, active_pending, missing)`` where ``active_pending``
     contains checks with an existing non-terminal context and ``missing`` contains
-    checks with no context (``ctx is None``).
+    checks with no context (``ctx is None``) or a latest ``COMPLETED`` ``SKIPPED``
+    CheckRun.
     """
     latest_by_name = _latest_check_contexts_by_name(check_contexts)
 
@@ -916,6 +928,8 @@ def evaluate_required_checks_detailed(
                 active_pending.append(check_name)
             elif conclusion == "SUCCESS":
                 passing.append(check_name)
+            elif conclusion == "SKIPPED":
+                missing.append(check_name)
             else:
                 failing.append(check_name)
 
@@ -2042,8 +2056,11 @@ def classify_pr(
         (SENSITIVE_PATH_GATE_CHECK,),
         pr.check_contexts,
     )
-    latest_gate_context = _latest_check_contexts_by_name(pr.check_contexts).get(
-        SENSITIVE_PATH_GATE_CHECK
+    latest_check_contexts = _latest_check_contexts_by_name(pr.check_contexts)
+    latest_gate_context = latest_check_contexts.get(SENSITIVE_PATH_GATE_CHECK)
+    has_skipped_required_check = any(
+        _is_skipped_check_run(latest_check_contexts.get(check_name))
+        for check_name in required_checks
     )
     sensitive_path_gate_passed = (
         bool(pr.head_ref_oid.strip())
@@ -2194,6 +2211,7 @@ def classify_pr(
         and pr.unresolved_thread_count == 0
         and not has_blocking_review
         and not failing_checks
+        and not has_skipped_required_check
         and bool(pending_checks)
     )
     is_auto_merge_safe = (
@@ -2632,12 +2650,22 @@ def is_zero_check_stalled_pr(
     recover_stalled: bool = False,
     allow_auto_recover: bool = False,
 ) -> bool:
-    """Return True if a PR has zero check contexts and qualifies for manual or automatic recovery."""
-    if not (
+    """Return True if a PR has zero check contexts or only unrun/skipped required checks and qualifies for recovery."""
+    has_zero_check_contexts = (
         len(pr.check_contexts) == 0
         and pr.check_contexts_complete
         and not _has_active_checks(pr.check_contexts)
-    ):
+    )
+    has_only_unrun_required_checks = (
+        not pr.is_draft
+        and pr.check_contexts_complete
+        and not _has_active_checks(pr.check_contexts)
+        and not decision.passing_checks
+        and not decision.failing_checks
+        and not decision.active_pending_checks
+        and bool(decision.missing_checks)
+    )
+    if not (has_zero_check_contexts or has_only_unrun_required_checks):
         return False
     if not decision.is_stale and (pr.behind_by is None or pr.behind_by <= 0):
         return False

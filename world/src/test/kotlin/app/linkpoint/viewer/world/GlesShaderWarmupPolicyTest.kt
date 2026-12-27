@@ -9,7 +9,10 @@ import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesShaderWarmupPolicy
 import app.linkpoint.viewer.world.gles.resolveGlesOffscreenPostProgram
+import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowPrograms
+import app.linkpoint.viewer.world.gles.shouldRunGlesShaderWarmup
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -489,5 +492,121 @@ class GlesShaderWarmupPolicyTest {
         assertTrue("Expected deferred warmup to run across at least 1 frame", frames > 0)
         assertEquals(expectedScheduled, lib.warmedVariantCount)
         assertEquals(expectedScheduled, lib.scheduledWarmupCount)
+    }
+
+    @Test
+    fun `CONSTRAINED hardware GPU compiles at most 1 shader per frame across on-demand and warmup paths`() {
+        val caps = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = false,
+            maxTextureSize = 4096,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertTrue(caps.allowShaderWarmup)
+        assertEquals(1, caps.maxShaderCompilesPerFrame)
+
+        val (lib, compiled) = createTrackingLibrary(
+            preferEs3 = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            shadowDetail = 0,
+        )
+        lib.compileCore()
+        val coreCount = compiled.size
+
+        // Frame 1: on-demand compile of WATER consumes the single-compile budget, leaving 0 for warmup.
+        lib.beginFrame(caps.maxShaderCompilesPerFrame)
+        assertNotNull(lib[GlesShaderProgramId.WATER])
+        assertNull("Second on-demand compile must wait for next frame on CONSTRAINED", lib[GlesShaderProgramId.RIGGED_MESH])
+        assertTrue(shouldRunGlesShaderWarmup(allowShaderWarmup = caps.allowShaderWarmup))
+        assertEquals(0, lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME))
+        assertEquals(0, lib.warmUpInstancedNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME))
+        assertEquals(listOf(GlesShaderProgramId.WATER), compiled.drop(coreCount))
+
+        // Calm idle frames warm up 1 eligible deferred shader per frame until all eligible programs are ready.
+        val idleFrames = drainWarmup(
+            lib = lib,
+            frameBudget = caps.maxShaderCompilesPerFrame,
+            warmupPerFrame = GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME,
+        )
+        assertEquals(4, idleFrames)
+        assertFalse(lib.hasPendingDeferredPrograms)
+        assertEquals(
+            listOf(
+                GlesShaderProgramId.WATER,
+                GlesShaderProgramId.RIGGED_MESH,
+                GlesShaderProgramId.HUD,
+                GlesShaderProgramId.PARTICLE,
+                GlesShaderProgramId.AVATAR_SILHOUETTE,
+            ),
+            compiled.drop(coreCount),
+        )
+    }
+
+    @Test
+    fun `paused speculative warmup still allows on-demand compilation within frame budget across all guards`() {
+        val blockedGuardCases = listOf(
+            "pointerGestureActive" to shouldRunGlesShaderWarmup(allowShaderWarmup = true, pointerGestureActive = true),
+            "capturingCubemap" to shouldRunGlesShaderWarmup(allowShaderWarmup = true, capturingCubemap = true),
+            "gpuOverloaded" to shouldRunGlesShaderWarmup(allowShaderWarmup = true, gpuOverloaded = true),
+            "thermalThrottling" to shouldRunGlesShaderWarmup(allowShaderWarmup = true, thermalThrottling = true),
+            "batterySaverEnabled" to shouldRunGlesShaderWarmup(allowShaderWarmup = true, batterySaverEnabled = true),
+            "CONSERVE" to shouldRunGlesShaderWarmup(allowShaderWarmup = true, budgetTier = BudgetTier.CONSERVE),
+        )
+
+        for ((label, allowWarmup) in blockedGuardCases) {
+            assertFalse("Guard $label must block speculative warmup", allowWarmup)
+            val caps = resolveGlesSoftwareRendererCapabilities(
+                isSoftwareRenderer = false,
+                maxTextureSize = 4096,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            val (lib, compiled) = createTrackingLibrary(
+                preferEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                shadowDetail = 0,
+            )
+            lib.compileCore()
+            val coreCount = compiled.size
+
+            // On-demand compilation for visible geometry still succeeds, while speculative warmup is skipped.
+            lib.beginFrame(caps.maxShaderCompilesPerFrame)
+            assertNotNull("On-demand shader must still compile under $label", lib[GlesShaderProgramId.WATER])
+            val warmed = if (allowWarmup) {
+                lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)
+            } else {
+                0
+            }
+            assertEquals("Speculative warmup must compile 0 shaders under $label", 0, warmed)
+            assertEquals(listOf(GlesShaderProgramId.WATER), compiled.drop(coreCount))
+        }
+    }
+
+    @Test
+    fun `STANDARD and HIGH_END hardware GPUs keep 2-compile frame budget for on-demand plus idle warmup`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val caps = resolveGlesSoftwareRendererCapabilities(
+                isSoftwareRenderer = false,
+                maxTextureSize = 4096,
+                deviceTier = tier,
+            )
+            assertTrue(caps.allowShaderWarmup)
+            assertEquals(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET, caps.maxShaderCompilesPerFrame)
+
+            val (lib, compiled) = createTrackingLibrary(
+                preferEs3 = true,
+                deviceTier = tier,
+                shadowDetail = 0,
+            )
+            lib.compileCore()
+            val coreCount = compiled.size
+
+            lib.beginFrame(caps.maxShaderCompilesPerFrame)
+            assertNotNull(lib[GlesShaderProgramId.WATER])
+            assertTrue(shouldRunGlesShaderWarmup(allowShaderWarmup = caps.allowShaderWarmup))
+            assertEquals(1, lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME))
+            assertEquals(
+                listOf(GlesShaderProgramId.WATER, GlesShaderProgramId.RIGGED_MESH),
+                compiled.drop(coreCount),
+            )
+        }
     }
 }

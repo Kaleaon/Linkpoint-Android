@@ -504,6 +504,26 @@ def validate_opensim_workload_candidate(
             require_max_spread=True,
             require_renderer_trace_baselines=False,
         )
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        manifest = report_benchmarks.load_canonical_workloads(manifest_path)
+        expected_suites = tuple(tier["id"] for tier in manifest["tiers"])
+        present_suites = {
+            str(entry.get("suite") or "").strip()
+            for entry in validated["benchmarks"].values()
+            if isinstance(entry, dict)
+        }
+        missing_suites = [suite for suite in expected_suites if suite not in present_suites]
+        if missing_suites:
+            raise ValueError(
+                f"OpenSim workload candidate {str(candidate_path)!r} is missing canonical workload "
+                f"suite(s): {', '.join(missing_suites)} (required: {', '.join(expected_suites)})"
+            )
+        report_benchmarks.validate_workload_contract(
+            validated.get("workloadContract"),
+            manifest_path=manifest_path,
+            allow_pending_calibration=False,
+            source=str(candidate_path),
+        )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["opensim_workload"]
         if workflow_path.is_file():
             alignment_source = (

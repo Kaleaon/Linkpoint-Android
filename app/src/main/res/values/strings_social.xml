@@ -1824,6 +1824,7 @@
     <string name="social_rlva_log_status_applied">Applied</string>
     <string name="social_rlva_log_status_blocked_policy">Blocked by policy</string>
     <string name="social_rlva_log_status_rejected_owner">Rejected owner</string>
+    <string name="social_rlva_log_status_unsupported">Unsupported</string>
     <string name="social_rlva_log_trust_owner">Trust Owner</string>
     <string name="social_rlva_object_fallback">Object</string>
     <string name="social_rlva_owner_public_furniture">Owner: Public Object · Allowed by Furniture Safe</string>
