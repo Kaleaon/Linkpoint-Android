@@ -1390,7 +1390,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "wear": True,
                         "filament_matc": False,
                         "app_build": True,
-                        "app_instrumentation": False,
+                        "app_instrumentation": True,
                         "import_build": True,
                         "benchmarks": True,
                         "opensim": False,
@@ -1422,6 +1422,13 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "opensim": False,
             },
         )
+        self.assertFalse(test_flags["app_instrumentation"])
+
+        doc_flags = detector.classify_changed_files(["wear-contract/README.md"])
+        self.assertEqual(doc_flags, detector.ALL_FALSE_FLAGS)
+
+        non_gradle_flags = detector.classify_changed_files(["wear-contract/build.gradle.bak"])
+        self.assertFalse(non_gradle_flags["app_instrumentation"])
 
     def test_format_job_summary_for_wear_test_and_lint(self) -> None:
         enabled_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
@@ -2552,8 +2559,14 @@ class SensitivePathGateTest(unittest.TestCase):
     def test_sensitive_path_gate_workflow_is_standalone_and_fails_closed(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
         gate_workflow_path = repo_root / ".github/workflows/sensitive-path-gate.yml"
+        reusable_gate_workflow_path = repo_root / ".github/workflows/reusable-sensitive-path-gate.yml"
         self.assertTrue(gate_workflow_path.is_file(), "Expected dedicated .github/workflows/sensitive-path-gate.yml")
+        self.assertTrue(
+            reusable_gate_workflow_path.is_file(),
+            "Expected reusable .github/workflows/reusable-sensitive-path-gate.yml",
+        )
         gate_text = gate_workflow_path.read_text(encoding="utf-8")
+        reusable_gate_text = reusable_gate_workflow_path.read_text(encoding="utf-8")
         self.assertIn("pull_request:", gate_text)
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", gate_text)
         self.assertIn("pull_request_review:", gate_text)
@@ -2563,16 +2576,22 @@ class SensitivePathGateTest(unittest.TestCase):
         self.assertIn("github.event.label.name != 'duplicate-pr'", gate_text)
         self.assertIn("format('sensitive-path-gate-{0}', github.event.pull_request.number || github.ref)", gate_text)
         self.assertIn("cancel-in-progress: true", gate_text)
+        self.assertIn("uses: ./.github/workflows/reusable-sensitive-path-gate.yml", gate_text)
+        self.assertIn(
+            "if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed' && (github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr'))",
+            gate_text,
+        )
+        self.assertIn("workflow_call:", reusable_gate_text)
         self.assertIn(
             "if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed')",
-            gate_text,
+            reusable_gate_text,
         )
-        self.assertIn("if: steps.changes.outputs.sensitive == 'false'", gate_text)
+        self.assertIn("if: steps.changes.outputs.sensitive == 'false'", reusable_gate_text)
         self.assertIn(
             "if: steps.changes.outputs.sensitive != 'false' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')",
-            gate_text,
+            reusable_gate_text,
         )
-        self.assertNotIn("steps.changes.outputs.sensitive != 'true'", gate_text)
+        self.assertNotIn("steps.changes.outputs.sensitive != 'true'", reusable_gate_text)
 
         reusable_verify_text = (repo_root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
         self.assertNotIn("sensitive-path-gate:", reusable_verify_text)
@@ -3098,7 +3117,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         return json.loads(ruby_extract.stdout)
 
     def _run_opensim_decision_step(self, env_overrides: dict[str, str], *, cwd: Path | None = None) -> dict[str, str]:
-        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        workflow = self._load_workflow_yaml(".github/workflows/reusable-opensim-live.yml")
         jobs = workflow.get("jobs", {})
         self.assertIsInstance(jobs, dict)
         gate_job = jobs["opensim-live-gate"]
@@ -3132,26 +3151,33 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_live_workflow_consolidated_single_job_and_draft_guard(self) -> None:
         wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
+        reusable_text = (self.REPO_ROOT / ".github/workflows/reusable-opensim-live.yml").read_text(encoding="utf-8")
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", wf_text)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr' || github.event.label.name == 'run-opensim-benchmarks'))",
             wf_text,
         )
-        self.assertIn("name: OpenSim Live Gate", wf_text)
-        self.assertNotIn("\n  changes:\n", wf_text)
-        self.assertNotIn("\n  opensim-live:\n", wf_text)
+        self.assertIn("uses: ./.github/workflows/reusable-opensim-live.yml", wf_text)
+        self.assertIn(
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            reusable_text,
+        )
+        self.assertIn("name: OpenSim Live Gate", reusable_text)
+        self.assertNotIn("\n  changes:\n", reusable_text)
+        self.assertNotIn("\n  opensim-live:\n", reusable_text)
         self.assertNotIn("\n    paths:\n", wf_text)
         self.assertIn("pull-requests: read", wf_text)
-        self.assertNotIn("SecondLifeLiveTest", wf_text.split("jobs:", 1)[1])
+        self.assertIn("pull-requests: read", reusable_text)
+        self.assertNotIn("SecondLifeLiveTest", reusable_text.split("jobs:", 1)[1])
 
         # Workflow must delegate path classification to tools/ci/detect_ci_changes.py
         # with no duplicated inline OPENSIM_RE / DOC_ONLY_RE regexes.
-        self.assertNotIn("OPENSIM_RE", wf_text)
-        self.assertNotIn("DOC_ONLY_RE", wf_text)
-        self.assertNotIn("needs_fallback_detect", wf_text)
+        self.assertNotIn("OPENSIM_RE", reusable_text)
+        self.assertNotIn("DOC_ONLY_RE", reusable_text)
+        self.assertNotIn("needs_fallback_detect", reusable_text)
 
-        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
-        opensim_concurrency = workflow.get("concurrency") or {}
+        caller_workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        opensim_concurrency = caller_workflow.get("concurrency") or {}
         opensim_group = str(opensim_concurrency.get("group") or "")
         self.assertIn("format('opensim-live-noop-{0}', github.run_id)", opensim_group)
         self.assertIn("github.event.label.name != 'duplicate-pr'", opensim_group)
@@ -3164,8 +3190,25 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             opensim_concurrency.get("cancel-in-progress"),
             "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
         )
-        # A skipped required job may count as successful. Every open, non-draft PR
-        # label event must still run the gate; workload benchmark labels are gated separately.
+        caller_job = caller_workflow["jobs"]["opensim-live"]
+        self.assertEqual(caller_job.get("uses"), "./.github/workflows/reusable-opensim-live.yml")
+        self.assertEqual(
+            caller_job.get("with"),
+            {
+                "workload_profile": "${{ inputs.workload_profile || 'all' }}",
+                "big_oar": "${{ inputs.big_oar == true }}",
+            },
+        )
+        caller_if = str(caller_job.get("if") or "")
+        self.assertIn("github.event.action != 'labeled'", caller_if)
+        self.assertIn("github.event.action != 'unlabeled'", caller_if)
+        self.assertIn("github.event.label.name == 'duplicate-pr'", caller_if)
+        self.assertIn("github.event.label.name == 'run-opensim-benchmarks'", caller_if)
+
+        workflow = self._load_workflow_yaml(".github/workflows/reusable-opensim-live.yml")
+        # Inside the reusable workflow, the required gate job itself must not skip
+        # labeled/unlabeled/duplicate-pr events at job if; unrelated labels are
+        # filtered at the caller job so no check run is emitted.
         self.assertEqual(
             workflow["jobs"]["opensim-live-gate"]["if"],
             "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
@@ -3229,7 +3272,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
 
     def _run_opensim_workload_select_step(self, env_overrides: dict[str, str]) -> dict[str, str]:
-        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        workflow = self._load_workflow_yaml(".github/workflows/reusable-opensim-live.yml")
         workload_job = workflow["jobs"]["opensim-workload-benchmarks"]
         select_steps = [step for step in workload_job.get("steps", []) if step.get("id") == "select"]
         self.assertEqual(len(select_steps), 1, "Expected a single 'select' step in opensim-workload-benchmarks")
@@ -3295,10 +3338,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 self.assertEqual(out, {"run_profile": expected})
 
     def test_opensim_live_workflow_opt_in_pr_workload_job_guards_and_baseline_check(self) -> None:
-        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
-        triggers = workflow.get("on") or workflow.get("true") or workflow.get(True) or {}
+        caller_workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        triggers = caller_workflow.get("on") or caller_workflow.get("true") or caller_workflow.get(True) or {}
         dispatch_inputs = triggers.get("workflow_dispatch", {}).get("inputs", {})
         self.assertNotIn("refresh_baseline", dispatch_inputs)
+        workflow = self._load_workflow_yaml(".github/workflows/reusable-opensim-live.yml")
         self.assertNotIn("opensim-workload-baseline-refresh", workflow["jobs"])
         self.assertNotIn("opensim-workload-pr", workflow["jobs"])
 
@@ -3799,7 +3843,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     "-rjson",
                     "-e",
                     'puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), permitted_classes: [Symbol], aliases: true))',
-                    str(self.REPO_ROOT / ".github/workflows/sensitive-path-gate.yml"),
+                    str(self.REPO_ROOT / ".github/workflows/reusable-sensitive-path-gate.yml"),
                 ],
                 text=True,
             )
@@ -4517,6 +4561,7 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             cls.REPO_ROOT / "viewer-data/src/main/kotlin",
             cls.REPO_ROOT / "media-audio/src/main/kotlin",
             cls.REPO_ROOT / "viewer-host/src/main/kotlin",
+            cls.REPO_ROOT / "wear-contract/src/main/kotlin",
         )
         return cls._index_kotlin_roots(kotlin_roots)
 
@@ -4657,6 +4702,36 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
     _STABILITY_FILE_ARG_RE = re.compile(
         r"((?:(?:isolated\s*\.\s*)?rootProject\s*\.\s*|rootProjectDir\s*\.\s*))?(?:(?:layout\s*\.\s*)?projectDirectory\s*\.\s*)?file\s*\(\s*\"([^\"]+)\"\s*\)",
     )
+    _RUNTIME_PROJECT_DEP_RE = re.compile(
+        r'\b(?:api|implementation|runtimeOnly)\s*\(\s*project\(\s*":([a-z0-9-]+)"\s*\)\s*\)',
+    )
+    _GRADLE_TOKEN_RE = re.compile(
+        r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*',
+    )
+
+    @classmethod
+    def _collect_transitive_runtime_modules(cls, root_module: str) -> set[str]:
+        discovered: set[str] = set()
+        queue: list[str] = [root_module]
+        visited: set[str] = set()
+        while queue:
+            module = queue.pop(0)
+            if module in visited:
+                continue
+            visited.add(module)
+            gradle_file = cls.REPO_ROOT / module / "build.gradle.kts"
+            if not gradle_file.is_file():
+                continue
+            text = cls._GRADLE_TOKEN_RE.sub(
+                lambda match: "" if match.group(0).startswith(("//", "/*")) else match.group(0),
+                gradle_file.read_text(encoding="utf-8"),
+            )
+            for match in cls._RUNTIME_PROJECT_DEP_RE.finditer(text):
+                dep_module = match.group(1)
+                if dep_module not in discovered:
+                    discovered.add(dep_module)
+                    queue.append(dep_module)
+        return discovered
 
     @classmethod
     def _extract_balanced_call_body(cls, text: str, open_paren_index: int) -> str:
@@ -4894,6 +4969,31 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
         )
         self.assertEqual(proc_flag.returncode, 0, msg=proc_flag.stderr)
         self.assertEqual(proc_flag.stdout.strip(), "true")
+
+    def test_transitive_app_runtime_library_modules_trigger_app_instrumentation(self) -> None:
+        runtime_modules = self._collect_transitive_runtime_modules("app")
+        self.assertIn("core", runtime_modules)
+        self.assertIn("wear-contract", runtime_modules)
+
+        for module in sorted(runtime_modules):
+            build_script_path = f"{module}/build.gradle.kts"
+            with self.subTest(module=module, path=build_script_path):
+                flags = detector.classify_changed_files([build_script_path])
+                self.assertTrue(
+                    flags["app_instrumentation"],
+                    f"Expected {build_script_path} to set app_instrumentation=True; got {flags}",
+                )
+
+            if module == "core":
+                main_sample_path = "core/src/main/kotlin/app/linkpoint/core/Example.kt"
+            else:
+                main_sample_path = f"{module}/src/main/kotlin/Example.kt"
+            with self.subTest(module=module, path=main_sample_path):
+                flags = detector.classify_changed_files([main_sample_path])
+                self.assertTrue(
+                    flags["app_instrumentation"],
+                    f"Expected {main_sample_path} to set app_instrumentation=True; got {flags}",
+                )
 
 
 if __name__ == "__main__":

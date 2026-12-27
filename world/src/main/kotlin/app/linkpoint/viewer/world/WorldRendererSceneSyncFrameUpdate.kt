@@ -71,6 +71,8 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             minMeters = session.rlva.minCameraDistanceMeters(),
             maxMeters = session.rlva.maxCameraDistanceMeters(),
             allowCameraUnlock = session.rlva.canUnlockCamera(),
+            minZoomFactor = session.rlva.minCameraZoomFactor(),
+            maxZoomFactor = session.rlva.maxCameraZoomFactor(),
         )
         val seatTransform = cameraRig.updateSitFrame(
             scene = session.scene,
@@ -602,6 +604,9 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                     val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
                     if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second)) {
                         projectorShadowSceneMotionDirty = true
+                        if (staticInstancePool.needsSpatialCellRelocation(localId, wt.first)) {
+                            forceSync = true
+                        }
                         val currentMeshLod = staticInstancePool.meshLodFor(localId)
                         if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && currentMeshLod != null) {
                             val dx = wt.first.x - camPos[0]
