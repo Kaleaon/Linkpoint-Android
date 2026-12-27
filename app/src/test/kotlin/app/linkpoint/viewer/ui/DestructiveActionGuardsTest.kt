@@ -238,13 +238,13 @@ class DestructiveActionGuardsTest {
         )
 
         val session = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSession.kt")
-        val updatePropsDelegate =
-            session
-                .substringAfter("fun updateParcelProperties(")
-                .substringBefore("fun setParcelForSale(")
+        val updatePropsDelegatePattern =
+            Regex(
+                """fun\s+updateParcelProperties\([\s\S]*?\):\s*Boolean\s*=\s*updateParcelPropertiesInternal\(""",
+            )
         assertTrue(
             "ViewerSession.updateParcelProperties must delegate to updateParcelPropertiesInternal",
-            updatePropsDelegate.contains("updateParcelPropertiesInternal("),
+            updatePropsDelegatePattern.find(session) != null,
         )
         val domainExtensions = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSessionDomainExtensions.kt")
         val updatePropsFn =
