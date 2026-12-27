@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -195,7 +195,7 @@ class ChatDisplayPreferencesComposeRobolectricTest {
 
         val bodyNode = composeRule.onNodeWithText("Meet by the fountain.").fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
-        bodyNode.config[SemanticsProperties.GetTextLayoutResult].action?.invoke(layouts)
+        val _ = bodyNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         assertTrue("Expected text layout result for message body", layouts.isNotEmpty())
         assertEquals(baseBodySp * ChatFontSize.HUGE.scale, layouts.first().layoutInput.style.fontSize.value, 0.05f)
     }

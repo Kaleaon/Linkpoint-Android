@@ -70,6 +70,6 @@ class ShowFriendsOnlyUiTest {
 
     @Test
     fun quickPrefsCatalogIncludesRenderFriendsOnlyToggle() {
-        assertNotNull(QuickPrefsCatalog.byKey("render_friends_only"))
+        assertNotNull(QuickPrefsCatalog.findByPrefKey("render_friends_only"))
     }
 }

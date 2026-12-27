@@ -600,7 +600,7 @@ class LcarsChromeTokensTest {
         val typo = Typography()
         val samplePacks = listOf(
             LayoutPacks.LCARS, // solid
-            LayoutPacks.ORBITAL_HUD, // frosted
+            LayoutPacks.ORBITAL, // frosted
             LayoutPacks.FRUTIGER_AERO, // gloss
             LayoutPacks.METRO, // solid with topStripHeight > 0
             LayoutPacks.PIP_BOY, // solid with topStripHeight > 0
