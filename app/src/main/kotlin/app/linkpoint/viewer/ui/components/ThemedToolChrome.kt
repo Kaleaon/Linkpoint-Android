@@ -581,6 +581,7 @@ internal fun panelChromeStyle(
             else -> ThemedDividerStyle.SINGLE
         },
         surfaceColor = containerColor,
+        highContrast = resolved.highContrast,
     )
 
     return PanelChromeStyle(
@@ -636,7 +637,11 @@ internal fun panelChromeStyle(
         subtitleSingleLine = pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.MAC_AQUA,
         subtitleBelowPadding = PaddingValues(horizontal = bodyPad, vertical = 4.dp),
         divider = divider,
-        dividerThickness = if (look.card == CardStyle.CHAMFER) 1.25.dp else resolvedDivider.thickness,
+        dividerThickness = if (look.card == CardStyle.CHAMFER) {
+            1.25.dp.coerceAtLeast(resolvedDivider.thickness)
+        } else {
+            resolvedDivider.thickness
+        },
         dividerColor = resolvedDivider.color,
         closeStyle = closeStyle,
         closeIconTint = closeIconTint,

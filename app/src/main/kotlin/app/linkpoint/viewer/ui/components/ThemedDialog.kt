@@ -332,17 +332,12 @@ internal fun modalChromeTokens(
             minRatio = chromeFloor,
         )
     }
-    val baseBorderWidth = when (pack.look.card) {
-        CardStyle.CHAMFER -> 1.25.dp
+    val borderWidth = when (pack.look.card) {
+        CardStyle.CHAMFER -> 1.25.dp.coerceAtLeast(resolved.controlBorderWidth)
 
         CardStyle.BOX, CardStyle.CRT, CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS,
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
-        -> pack.borderWidth.coerceAtLeast(1.dp)
-    }
-    val borderWidth = if (resolved.highContrast) {
-        baseBorderWidth.coerceAtLeast(resolved.controlBorderWidth)
-    } else {
-        baseBorderWidth
+        -> pack.borderWidth.coerceAtLeast(1.dp).coerceAtLeast(resolved.controlBorderWidth)
     }
     val border: BorderStroke? = when {
         isFrostedGlass ||
