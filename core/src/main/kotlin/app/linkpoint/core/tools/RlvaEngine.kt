@@ -215,14 +215,15 @@ data class RlvaVisionSphereState(
 /** Action produced by the RLVa engine when an incoming `@command` requires a viewer response. */
 sealed class RlvaEffect {
     data class ReplyOnChannel(val channel: Int, val message: String) : RlvaEffect()
-    data class ForceSit(val targetId: UUID) : RlvaEffect()
-    data object ForceSitGround : RlvaEffect()
-    data object ForceUnsit : RlvaEffect()
+    data class ForceSit(val targetId: UUID, val sourceObjectId: UUID? = null) : RlvaEffect()
+    data class ForceSitGround(val sourceObjectId: UUID? = null) : RlvaEffect()
+    data class ForceUnsit(val sourceObjectId: UUID? = null) : RlvaEffect()
     data class ForceTeleport(
         val regionHandle: Long,
         val localX: Float,
         val localY: Float,
         val localZ: Float,
+        val sourceObjectId: UUID? = null,
     ) : RlvaEffect()
     data class ForceYaw(val yawRadians: Float) : RlvaEffect()
     data class QuerySharedFolder(val channel: Int, val subPath: String, val includeWornState: Boolean) : RlvaEffect()
@@ -447,7 +448,7 @@ class RlvaEngine(
                 "sit" -> {
                     if (param.equals("force", ignoreCase = true) && option.isNotEmpty()) {
                         runCatching { UUID.fromString(option) }.getOrNull()?.let { target ->
-                            effects += RlvaEffect.ForceSit(target)
+                            effects += RlvaEffect.ForceSit(target, sourceObjectId = objectId)
                         }
                     } else {
                         applyRestriction(objectId, behaviour, option, param)
@@ -456,7 +457,7 @@ class RlvaEngine(
 
                 "sitground" -> {
                     if (param.equals("force", ignoreCase = true)) {
-                        effects += RlvaEffect.ForceSitGround
+                        effects += RlvaEffect.ForceSitGround(sourceObjectId = objectId)
                     } else {
                         applyRestriction(objectId, behaviour, option, param)
                     }
@@ -464,7 +465,7 @@ class RlvaEngine(
 
                 "unsit" -> {
                     if (param.equals("force", ignoreCase = true)) {
-                        effects += RlvaEffect.ForceUnsit
+                        effects += RlvaEffect.ForceUnsit(sourceObjectId = objectId)
                     } else {
                         applyRestriction(objectId, behaviour, option, param)
                     }
@@ -489,7 +490,7 @@ class RlvaEngine(
                                 val localX = (globalX % 256.0).toFloat().coerceIn(0f, 256f)
                                 val localY = (globalY % 256.0).toFloat().coerceIn(0f, 256f)
                                 val localZ = globalZ.toFloat().coerceIn(0f, 4096f)
-                                effects += RlvaEffect.ForceTeleport(regionHandle, localX, localY, localZ)
+                                effects += RlvaEffect.ForceTeleport(regionHandle, localX, localY, localZ, sourceObjectId = objectId)
                             }
                         }
                     }
@@ -898,12 +899,28 @@ class RlvaEngine(
     fun canSit(): Boolean = !isRestricted("sit")
     fun canSitGround(): Boolean = !isRestricted("sitground")
     fun canUnsit(): Boolean = !isRestricted("unsit")
+
+    /**
+     * True if a force-unsit / force-sit / force-teleport command issued by [issuerObjectId]
+     * is allowed under active `@unsit=n` locks (returns true when RLVa is disabled or when
+     * no object other than [issuerObjectId] holds `"unsit"`).
+     */
+    fun canForceUnsitBy(issuerObjectId: UUID?): Boolean {
+        if (!enabled) return true
+        return store.objectIdsHoldingRestrictionKey("unsit").none { it != issuerObjectId }
+    }
+
     fun requiresStandTeleport(): Boolean = isRestricted("standtp")
     fun canAlwaysRun(): Boolean = !isRestricted("alwaysrun")
     fun canTempRun(): Boolean = !isRestricted("temprun")
     fun canTeleportLandmark(): Boolean = !isRestricted("tplm")
     fun canTeleportLocation(): Boolean = !isRestricted("tploc")
-    fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = canPerformExceptable("tplure", senderId)
+
+    /** True if incoming teleport lures from [senderId] should be auto-accepted via `@accepttp`. */
+    fun shouldAutoAcceptTeleportLure(senderId: UUID): Boolean = enabled && (isRestricted("accepttp") || hasException("accepttp", senderId.toString()))
+
+    fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = canPerformExceptable("tplure", senderId) ||
+        (senderId != null && shouldAutoAcceptTeleportLure(senderId))
     fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else true
     fun canReceiveChat(): Boolean = !isRestricted("recvchat")
     fun canSendIm(targetId: UUID? = null): Boolean = canPerformExceptable("sendim", targetId)

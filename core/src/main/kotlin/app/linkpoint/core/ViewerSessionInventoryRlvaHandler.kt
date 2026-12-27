@@ -498,15 +498,24 @@ internal class ViewerSessionInventoryRlvaHandler(
                     is RlvaEffect.ReplyOnChannel -> c.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
 
                     is RlvaEffect.ForceSit -> {
-                        requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
+                        val blockedByUnsit = synchronized(sitStateLock) {
+                            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                            (_isSeated.value || parented || pendingGroundSitAfterStand) &&
+                                !rlva.canForceUnsitBy(eff.sourceObjectId)
+                        }
+                        if (!blockedByUnsit) {
+                            requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
+                        }
                     }
 
-                    RlvaEffect.ForceSitGround -> {
-                        val _ = sitOnGroundInternal(rlvaForced = true)
+                    is RlvaEffect.ForceSitGround -> {
+                        val _ = sitOnGroundInternal(rlvaForced = true, rlvaSourceObjectId = eff.sourceObjectId)
                     }
 
-                    RlvaEffect.ForceUnsit -> {
-                        val _ = standUpInternal()
+                    is RlvaEffect.ForceUnsit -> {
+                        if (rlva.canForceUnsitBy(eff.sourceObjectId)) {
+                            val _ = standUpInternal()
+                        }
                     }
 
                     is RlvaEffect.ForceYaw -> {
@@ -515,11 +524,12 @@ internal class ViewerSessionInventoryRlvaHandler(
                     }
 
                     is RlvaEffect.ForceTeleport -> {
-                        val _ = forceTeleportByRegionHandle(
+                        val _ = mapLandmarkHandler.forceTeleportByRegionHandle(
                             regionHandle = eff.regionHandle,
                             localX = eff.localX,
                             localY = eff.localY,
                             localZ = eff.localZ,
+                            sourceObjectId = eff.sourceObjectId,
                         )
                     }
 
@@ -2025,7 +2035,13 @@ internal class ViewerSessionInventoryRlvaHandler(
             sendAgentUpdate()
             agentUpdateWake.trySend(Unit)
             if (standTpEffect != null) {
-                dispatchRlvaEffects(listOf(standTpEffect))
+                val _ = mapLandmarkHandler.forceTeleportByRegionHandle(
+                    regionHandle = standTpEffect.regionHandle,
+                    localX = standTpEffect.localX,
+                    localY = standTpEffect.localY,
+                    localZ = standTpEffect.localZ,
+                    bypassUnsitCheck = true,
+                )
                 return true
             }
             return false
@@ -2183,7 +2199,7 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
-    fun sitOnGroundInternal(rlvaForced: Boolean): Boolean {
+    fun sitOnGroundInternal(rlvaForced: Boolean, rlvaSourceObjectId: UUID? = null): Boolean {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return false
             if (!rlvaForced && !rlva.canSit()) {
@@ -2199,7 +2215,13 @@ internal class ViewerSessionInventoryRlvaHandler(
             var airborne = false
             synchronized(sitStateLock) {
                 val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                if (!rlvaForced && (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()) {
+                val isSeatedNow = _isSeated.value || parented || pendingGroundSitAfterStand
+                val unsitBlocked = isSeatedNow && if (rlvaForced) {
+                    !rlva.canForceUnsitBy(rlvaSourceObjectId)
+                } else {
+                    !rlva.canUnsit()
+                }
+                if (unsitBlocked) {
                     blockedByUnsit = true
                     return@synchronized
                 }
@@ -2218,7 +2240,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                 beginGroundSitLatch()
             }
             if (blockedByUnsit) {
-                _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+                if (!rlvaForced) {
+                    _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+                }
                 return false
             }
             if (stoodUpForGroundSit) return true
