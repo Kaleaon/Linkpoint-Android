@@ -2529,8 +2529,10 @@
     <string name="snapshot_preview_uploaded_banner">Uploaded to %1$s (Asset %2$s)</string>
     <string name="snapshot_preview_uploading">Uploading snapshot to Photo Album…</string>
     <string name="social_identity_alt_of_badge">Alt of %1$s</string>
-    <string name="social_identity_alt_single_badge">1 linked alt</string>
-    <string name="social_identity_alts_count_badge">%1$d linked alts</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d linked alt</item>
+        <item quantity="other">%1$d linked alts</item>
+    </plurals>
     <string name="social_identity_encounter_history_section">Encounter history</string>
     <string name="social_identity_link_alt_action">Link Alt</string>
     <string name="social_identity_link_alt_dialog_title">Link Alt to %1$s</string>
@@ -2544,11 +2546,20 @@
     <string name="social_identity_shared_note_label">Shared from linked alt: %1$s</string>
     <string name="social_identity_unlink_alt_action">Unlink</string>
     <string name="social_identity_unlink_alt_cd">Unlink %1$s</string>
-    <string name="social_recent_encounter_count_only">Met %1$d times</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Met %1$d time</item>
+        <item quantity="other">Met %1$d times</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Met at %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Met at %1$s, %2$s · %3$d times</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Met at %1$s, %2$s · %3$d time</item>
+        <item quantity="other">Met at %1$s, %2$s · %3$d times</item>
+    </plurals>
     <string name="social_recent_encounter_region">Met in %1$s</string>
-    <string name="social_recent_encounter_region_count">Met in %1$s · %2$d times</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Met in %1$s · %2$d time</item>
+        <item quantity="other">Met in %1$s · %2$d times</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Radar Presence</string>
     <string name="sound_spoken_readout_channel_group_chat">Group &amp; Conference</string>

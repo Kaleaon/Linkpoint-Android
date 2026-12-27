@@ -2618,8 +2618,11 @@
     <string name="snapshot_preview_uploaded_banner">Caricata in %1$s (Risorsa %2$s)</string>
     <string name="snapshot_preview_uploading">Caricamento istantanea nell\'Album foto…</string>
     <string name="social_identity_alt_of_badge">Alt di %1$s</string>
-    <string name="social_identity_alt_single_badge">1 alt collegato</string>
-    <string name="social_identity_alts_count_badge">%1$d alt collegati</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d alt collegato</item>
+        <item quantity="many">%1$d alt collegati</item>
+        <item quantity="other">%1$d alt collegati</item>
+    </plurals>
     <string name="social_identity_encounter_history_section">Cronologia incontri</string>
     <string name="social_identity_link_alt_action">Collega alt</string>
     <string name="social_identity_link_alt_dialog_title">Collega alt a %1$s</string>
@@ -2633,11 +2636,23 @@
     <string name="social_identity_shared_note_label">Condivisa da un alt collegato: %1$s</string>
     <string name="social_identity_unlink_alt_action">Scollega</string>
     <string name="social_identity_unlink_alt_cd">Scollega %1$s</string>
-    <string name="social_recent_encounter_count_only">Incontrato %1$d volte</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Incontrato %1$d volta</item>
+        <item quantity="many">Incontrato %1$d volte</item>
+        <item quantity="other">Incontrato %1$d volte</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Incontrato a %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Incontrato a %1$s, %2$s · %3$d volte</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Incontrato a %1$s, %2$s · %3$d volta</item>
+        <item quantity="many">Incontrato a %1$s, %2$s · %3$d volte</item>
+        <item quantity="other">Incontrato a %1$s, %2$s · %3$d volte</item>
+    </plurals>
     <string name="social_recent_encounter_region">Incontrato in %1$s</string>
-    <string name="social_recent_encounter_region_count">Incontrato in %1$s · %2$d volte</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Incontrato in %1$s · %2$d volta</item>
+        <item quantity="many">Incontrato in %1$s · %2$d volte</item>
+        <item quantity="other">Incontrato in %1$s · %2$d volte</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Arrivi e partenze di avatar rilevati dal radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Presenza radar</string>
     <string name="sound_spoken_readout_channel_group_chat">Gruppi e conferenze</string>

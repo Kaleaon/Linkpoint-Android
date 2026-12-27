@@ -2430,8 +2430,9 @@
     <string name="snapshot_preview_uploaded_banner">已上传到 %1$s( Asset %2$s)</string>
     <string name="snapshot_preview_uploading">正在上传快照到相册…</string>
     <string name="social_identity_alt_of_badge">%1$s 的小号</string>
-    <string name="social_identity_alt_single_badge">1 个关联小号</string>
-    <string name="social_identity_alts_count_badge">%1$d 个关联小号</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="other">%1$d 个关联小号</item>
+    </plurals>
     <string name="social_identity_encounter_history_section">相遇记录</string>
     <string name="social_identity_link_alt_action">关联小号</string>
     <string name="social_identity_link_alt_dialog_title">为 %1$s 关联小号</string>
@@ -2445,11 +2446,17 @@
     <string name="social_identity_shared_note_label">来自关联小号的共享备注：%1$s</string>
     <string name="social_identity_unlink_alt_action">取消关联</string>
     <string name="social_identity_unlink_alt_cd">取消关联 %1$s</string>
-    <string name="social_recent_encounter_count_only">相遇 %1$d 次</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="other">相遇 %1$d 次</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">相遇于 %1$s，%2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">相遇于 %1$s，%2$s · %3$d 次</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="other">相遇于 %1$s，%2$s · %3$d 次</item>
+    </plurals>
     <string name="social_recent_encounter_region">相遇于 %1$s</string>
-    <string name="social_recent_encounter_region_count">相遇于 %1$s · %2$d 次</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="other">相遇于 %1$s · %2$d 次</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">雷达检测到的虚拟人物进出</string>
     <string name="sound_notif_channel_radar_alerts_title">雷达出现提醒</string>
     <string name="sound_spoken_readout_channel_group_chat">群组与会议</string>

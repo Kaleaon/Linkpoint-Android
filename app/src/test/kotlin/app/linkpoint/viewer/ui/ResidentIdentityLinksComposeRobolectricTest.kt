@@ -1,8 +1,26 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
+import android.os.LocaleList
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -12,6 +30,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
+import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.linkContactAlt
 import app.linkpoint.viewer.setContactNote
@@ -24,6 +44,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -168,5 +189,145 @@ class ResidentIdentityLinksComposeRobolectricTest {
         val resolved = app.host.resolveContactSet(mayaId)
         assertEquals("Met at Builders Brewery", resolved.privateNote)
         assertTrue(mayaAltId in resolved.linkedAlts)
+    }
+
+    @Composable
+    private fun LocalizedIdentityContent(languageTag: String, content: @Composable () -> Unit) {
+        val baseContext = LocalContext.current
+        val baseConfig = LocalConfiguration.current
+        val locale = remember(languageTag) { Locale.forLanguageTag(languageTag) }
+        val localizedConfig = remember(baseConfig, locale) {
+            Configuration(baseConfig).apply { setLocales(LocaleList(locale)) }
+        }
+        val localizedContext = remember(baseContext, localizedConfig) {
+            baseContext.createConfigurationContext(localizedConfig)
+        }
+        CompositionLocalProvider(
+            LocalConfiguration provides localizedConfig,
+            LocalContext provides localizedContext,
+        ) {
+            LinkpointTheme(palette = Palettes.ALL.first(), content = content)
+        }
+    }
+
+    @Test
+    fun socialIdentityCountsInflectAcrossEnglishRussianAndArabicPlurals() {
+        var activeLocale by mutableStateOf("en")
+        var activeCount by mutableIntStateOf(1)
+        val now = 1_700_000_000_000L
+
+        composeRule.setContent {
+            LocalizedIdentityContent(activeLocale) {
+                val altIds = List(activeCount) { idx ->
+                    UUID(0L, 1_000L + idx.toLong())
+                }
+                val resolved = ResolvedContactSetInfo(
+                    linkedAlts = altIds,
+                    primaryAltId = mayaId,
+                )
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("linked_alt_badge_container"),
+                    ) {
+                        LinkedAltBadge(
+                            residentId = mayaId,
+                            resolved = resolved,
+                            contactSetState = ContactSetState.EMPTY,
+                            knownNames = emptyMap(),
+                        )
+                    }
+                    Text(
+                        text = formatEncounterContextSubtitle(
+                            RecentPerson(
+                                id = mayaId,
+                                name = "Maya Sterling",
+                                source = RecentInteractionSource.LOCAL_CHAT,
+                                lastSeenAtMs = now,
+                                lastRegionName = "Ahern",
+                                lastParcelName = "Welcome Plaza",
+                                encounterCount = activeCount,
+                            ),
+                        ).orEmpty(),
+                        modifier = Modifier.testTag("encounter_parcel_region"),
+                    )
+                    Text(
+                        text = formatEncounterContextSubtitle(
+                            RecentPerson(
+                                id = mayaId,
+                                name = "Maya Sterling",
+                                source = RecentInteractionSource.IM,
+                                lastSeenAtMs = now,
+                                lastRegionName = "Babbage",
+                                lastParcelName = null,
+                                encounterCount = activeCount,
+                            ),
+                        ).orEmpty(),
+                        modifier = Modifier.testTag("encounter_region_only"),
+                    )
+                    Text(
+                        text = formatEncounterContextSubtitle(
+                            RecentPerson(
+                                id = mayaId,
+                                name = "Maya Sterling",
+                                source = RecentInteractionSource.NEARBY,
+                                lastSeenAtMs = now,
+                                lastRegionName = null,
+                                lastParcelName = null,
+                                encounterCount = activeCount,
+                            ),
+                        ).orEmpty(),
+                        modifier = Modifier.testTag("encounter_count_only"),
+                    )
+                }
+            }
+        }
+
+        data class PluralExpectation(
+            val locale: String,
+            val count: Int,
+            val badge: String,
+            val parcelRegion: String,
+            val regionOnly: String,
+            val countOnly: String,
+        )
+
+        val expectations = listOf(
+            PluralExpectation("en", 1, "1 linked alt", "Met at Welcome Plaza, Ahern", "Met in Babbage", ""),
+            PluralExpectation("en", 2, "2 linked alts", "Met at Welcome Plaza, Ahern · 2 times", "Met in Babbage · 2 times", "Met 2 times"),
+            PluralExpectation("en", 3, "3 linked alts", "Met at Welcome Plaza, Ahern · 3 times", "Met in Babbage · 3 times", "Met 3 times"),
+            PluralExpectation("en", 5, "5 linked alts", "Met at Welcome Plaza, Ahern · 5 times", "Met in Babbage · 5 times", "Met 5 times"),
+            PluralExpectation("en", 11, "11 linked alts", "Met at Welcome Plaza, Ahern · 11 times", "Met in Babbage · 11 times", "Met 11 times"),
+            PluralExpectation("en", 21, "21 linked alts", "Met at Welcome Plaza, Ahern · 21 times", "Met in Babbage · 21 times", "Met 21 times"),
+            PluralExpectation("ru", 1, "1 связанный альт", "Встретились в Welcome Plaza, Ahern", "Встретились в Babbage", ""),
+            PluralExpectation("ru", 2, "2 связанных альта", "Встретились в Welcome Plaza, Ahern · 2 раза", "Встретились в Babbage · 2 раза", "Встречались 2 раза"),
+            PluralExpectation("ru", 3, "3 связанных альта", "Встретились в Welcome Plaza, Ahern · 3 раза", "Встретились в Babbage · 3 раза", "Встречались 3 раза"),
+            PluralExpectation("ru", 5, "5 связанных альтов", "Встретились в Welcome Plaza, Ahern · 5 раз", "Встретились в Babbage · 5 раз", "Встречались 5 раз"),
+            PluralExpectation("ru", 11, "11 связанных альтов", "Встретились в Welcome Plaza, Ahern · 11 раз", "Встретились в Babbage · 11 раз", "Встречались 11 раз"),
+            PluralExpectation("ru", 21, "21 связанный альт", "Встретились в Welcome Plaza, Ahern · 21 раз", "Встретились в Babbage · 21 раз", "Встречались 21 раз"),
+            PluralExpectation("ar", 1, "حساب بديل واحد مرتبط (1)", "اللقاء في Welcome Plaza، Ahern", "اللقاء في Babbage", ""),
+            PluralExpectation("ar", 2, "حسابان بديلان مرتبطان (2)", "اللقاء في Welcome Plaza، Ahern · مرتين (2)", "اللقاء في Babbage · مرتين (2)", "اللقاء مرتين (2)"),
+            PluralExpectation("ar", 3, "3 حسابات بديلة مرتبطة", "اللقاء في Welcome Plaza، Ahern · 3 مرات", "اللقاء في Babbage · 3 مرات", "اللقاء 3 مرات"),
+            PluralExpectation("ar", 5, "5 حسابات بديلة مرتبطة", "اللقاء في Welcome Plaza، Ahern · 5 مرات", "اللقاء في Babbage · 5 مرات", "اللقاء 5 مرات"),
+            PluralExpectation("ar", 11, "11 حساباً بديلاً مرتبطاً", "اللقاء في Welcome Plaza، Ahern · 11 مرةً", "اللقاء في Babbage · 11 مرةً", "اللقاء 11 مرةً"),
+            PluralExpectation("ar", 21, "21 حساباً بديلاً مرتبطاً", "اللقاء في Welcome Plaza، Ahern · 21 مرةً", "اللقاء في Babbage · 21 مرةً", "اللقاء 21 مرةً"),
+        )
+
+        for (expected in expectations) {
+            composeRule.runOnIdle {
+                activeLocale = expected.locale
+                activeCount = expected.count
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("linked_alt_badge_container")
+                .assertTextEquals(expected.badge)
+            val _ = composeRule.onNodeWithTag("encounter_parcel_region")
+                .assertTextEquals(expected.parcelRegion)
+            val _ = composeRule.onNodeWithTag("encounter_region_only")
+                .assertTextEquals(expected.regionOnly)
+            val _ = composeRule.onNodeWithTag("encounter_count_only")
+                .assertTextEquals(expected.countOnly)
+        }
     }
 }

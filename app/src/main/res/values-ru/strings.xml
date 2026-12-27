@@ -2712,8 +2712,12 @@
     <string name="snapshot_preview_uploaded_banner">Загружено в %1$s (Ресурс %2$s)</string>
     <string name="snapshot_preview_uploading">Загрузка снимка в Фотоальбом…</string>
     <string name="social_identity_alt_of_badge">Альт %1$s</string>
-    <string name="social_identity_alt_single_badge">1 связанный альт</string>
-    <string name="social_identity_alts_count_badge">Связанных альтов: %1$d</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d связанный альт</item>
+        <item quantity="few">%1$d связанных альта</item>
+        <item quantity="many">%1$d связанных альтов</item>
+        <item quantity="other">%1$d связанных альтов</item>
+    </plurals>
     <string name="social_identity_encounter_history_section">История встреч</string>
     <string name="social_identity_link_alt_action">Связать альта</string>
     <string name="social_identity_link_alt_dialog_title">Связать альта с %1$s</string>
@@ -2727,11 +2731,26 @@
     <string name="social_identity_shared_note_label">Общая от связанного альта: %1$s</string>
     <string name="social_identity_unlink_alt_action">Отвязать</string>
     <string name="social_identity_unlink_alt_cd">Отвязать %1$s</string>
-    <string name="social_recent_encounter_count_only">Встречались %1$d раз</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Встречались %1$d раз</item>
+        <item quantity="few">Встречались %1$d раза</item>
+        <item quantity="many">Встречались %1$d раз</item>
+        <item quantity="other">Встречались %1$d раз</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Встретились в %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Встретились в %1$s, %2$s · %3$d раз</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Встретились в %1$s, %2$s · %3$d раз</item>
+        <item quantity="few">Встретились в %1$s, %2$s · %3$d раза</item>
+        <item quantity="many">Встретились в %1$s, %2$s · %3$d раз</item>
+        <item quantity="other">Встретились в %1$s, %2$s · %3$d раз</item>
+    </plurals>
     <string name="social_recent_encounter_region">Встретились в %1$s</string>
-    <string name="social_recent_encounter_region_count">Встретились в %1$s · %2$d раз</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Встретились в %1$s · %2$d раз</item>
+        <item quantity="few">Встретились в %1$s · %2$d раза</item>
+        <item quantity="many">Встретились в %1$s · %2$d раз</item>
+        <item quantity="other">Встретились в %1$s · %2$d раз</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Появление и уход аватаров на радаре</string>
     <string name="sound_notif_channel_radar_alerts_title">Присутствие на радаре</string>
     <string name="sound_spoken_readout_channel_group_chat">Группы и конференции</string>

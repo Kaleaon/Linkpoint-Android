@@ -5841,11 +5841,11 @@ class UiLocalizationCoverageTest {
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|groups?|layers?|linksets?|notices?|overrides?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|wearables?)\b""",
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:alts?|assets?|bytes?|faces?|groups?|layers?|linksets?|notices?|overrides?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|times?|wearables?)\b""",
             RegexOption.IGNORE_CASE,
         )
         val unsuppressedIntegerCountPluralRegex = Regex(
-            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|linksets|notices|overrides|prims|seconds|sliders|slots|steps|swatches|wearables)\b""",
+            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:alts|assets|bytes|faces|groups|layers|linksets|notices|overrides|prims|seconds|sliders|slots|steps|swatches|times|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(

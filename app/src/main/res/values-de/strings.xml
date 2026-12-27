@@ -2524,8 +2524,10 @@
     <string name="snapshot_preview_uploaded_banner">Hochgeladen auf %1$s (Asset %2$s)</string>
     <string name="snapshot_preview_uploading">Snapshot zum Fotoalbum hochladen…</string>
     <string name="social_identity_alt_of_badge">Alt von %1$s</string>
-    <string name="social_identity_alt_single_badge">1 verknüpfter Alt</string>
-    <string name="social_identity_alts_count_badge">%1$d verknüpfte Alts</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d verknüpfter Alt</item>
+        <item quantity="other">%1$d verknüpfte Alts</item>
+    </plurals>
     <string name="social_identity_encounter_history_section">Begegnungsverlauf</string>
     <string name="social_identity_link_alt_action">Alt verknüpfen</string>
     <string name="social_identity_link_alt_dialog_title">Alt mit %1$s verknüpfen</string>
@@ -2539,11 +2541,20 @@
     <string name="social_identity_shared_note_label">Geteilt von verknüpftem Alt: %1$s</string>
     <string name="social_identity_unlink_alt_action">Trennen</string>
     <string name="social_identity_unlink_alt_cd">%1$s trennen</string>
-    <string name="social_recent_encounter_count_only">%1$d-mal getroffen</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">%1$d-mal getroffen</item>
+        <item quantity="other">%1$d-mal getroffen</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Getroffen in %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Getroffen in %1$s, %2$s · %3$d-mal</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Getroffen in %1$s, %2$s · %3$d-mal</item>
+        <item quantity="other">Getroffen in %1$s, %2$s · %3$d-mal</item>
+    </plurals>
     <string name="social_recent_encounter_region">Getroffen in %1$s</string>
-    <string name="social_recent_encounter_region_count">Getroffen in %1$s · %2$d-mal</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Getroffen in %1$s · %2$d-mal</item>
+        <item quantity="other">Getroffen in %1$s · %2$d-mal</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Radar-Präsenz</string>
     <string name="sound_spoken_readout_channel_group_chat">Gruppen &amp; Konferenzen</string>

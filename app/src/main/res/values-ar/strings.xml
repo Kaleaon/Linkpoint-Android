@@ -2900,8 +2900,14 @@
     <string name="snapshot_preview_uploaded_banner">حمولة إلى %1$s (Asset %2$s)</string>
     <string name="snapshot_preview_uploading">تحميل طلقات سريعة إلى فوتو ألبوم…</string>
     <string name="social_identity_alt_of_badge">حساب بديل لـ %1$s</string>
-    <string name="social_identity_alt_single_badge">حساب بديل واحد مرتبط</string>
-    <string name="social_identity_alts_count_badge">%1$d حسابات بديلة مرتبطة</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="zero">لا توجد حسابات بديلة مرتبطة (%1$d)</item>
+        <item quantity="one">حساب بديل واحد مرتبط (%1$d)</item>
+        <item quantity="two">حسابان بديلان مرتبطان (%1$d)</item>
+        <item quantity="few">%1$d حسابات بديلة مرتبطة</item>
+        <item quantity="many">%1$d حساباً بديلاً مرتبطاً</item>
+        <item quantity="other">%1$d حساب بديل مرتبط</item>
+    </plurals>
     <string name="social_identity_encounter_history_section">سجل اللقاءات</string>
     <string name="social_identity_link_alt_action">ربط حساب بديل</string>
     <string name="social_identity_link_alt_dialog_title">ربط حساب بديل بـ %1$s</string>
@@ -2915,11 +2921,32 @@
     <string name="social_identity_shared_note_label">مشتركة من حساب بديل مرتبط: %1$s</string>
     <string name="social_identity_unlink_alt_action">إلغاء الربط</string>
     <string name="social_identity_unlink_alt_cd">إلغاء ربط %1$s</string>
-    <string name="social_recent_encounter_count_only">اللقاء %1$d مرات</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="zero">اللقاء %1$d مرة</item>
+        <item quantity="one">اللقاء مرة واحدة (%1$d)</item>
+        <item quantity="two">اللقاء مرتين (%1$d)</item>
+        <item quantity="few">اللقاء %1$d مرات</item>
+        <item quantity="many">اللقاء %1$d مرةً</item>
+        <item quantity="other">اللقاء %1$d مرة</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">اللقاء في %1$s، %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">اللقاء في %1$s، %2$s · %3$d مرات</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="zero">اللقاء في %1$s، %2$s · %3$d مرة</item>
+        <item quantity="one">اللقاء في %1$s، %2$s · مرة واحدة (%3$d)</item>
+        <item quantity="two">اللقاء في %1$s، %2$s · مرتين (%3$d)</item>
+        <item quantity="few">اللقاء في %1$s، %2$s · %3$d مرات</item>
+        <item quantity="many">اللقاء في %1$s، %2$s · %3$d مرةً</item>
+        <item quantity="other">اللقاء في %1$s، %2$s · %3$d مرة</item>
+    </plurals>
     <string name="social_recent_encounter_region">اللقاء في %1$s</string>
-    <string name="social_recent_encounter_region_count">اللقاء في %1$s · %2$d مرات</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="zero">اللقاء في %1$s · %2$d مرة</item>
+        <item quantity="one">اللقاء في %1$s · مرة واحدة (%2$d)</item>
+        <item quantity="two">اللقاء في %1$s · مرتين (%2$d)</item>
+        <item quantity="few">اللقاء في %1$s · %2$d مرات</item>
+        <item quantity="many">اللقاء في %1$s · %2$d مرةً</item>
+        <item quantity="other">اللقاء في %1$s · %2$d مرة</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">وصول ومغادرة الصور الرمزية المكتشفة بالرادار</string>
     <string name="sound_notif_channel_radar_alerts_title">حضور الرادار</string>
     <string name="sound_spoken_readout_channel_group_chat">المجموعات والمؤتمرات</string>
