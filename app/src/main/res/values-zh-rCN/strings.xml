@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">已捕获控件。使用方向键调整，按返回键退出。</string>
     <string name="a11y_state_collapsed">已折叠</string>
     <string name="a11y_state_expanded">已展开</string>
@@ -2411,7 +2411,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr 授权已过期。请重新连接您的账号。</string>
     <string name="snapshot_preview_flickr_verifier_hint">未自动返回？请输入 9 位 Flickr 验证码。</string>
     <string name="snapshot_preview_flickr_verifier_label">验证码</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
     <string name="snapshot_preview_flickr_verifier_required">请输入来自 Flickr 的验证码。</string>
     <string name="snapshot_preview_flickr_verify_action">完成登录</string>
     <string name="snapshot_preview_freeze_frame_label">定格画面</string>
@@ -2473,7 +2473,6 @@
     <string name="social_identity_alt_of_badge">%1$s 的小号</string>
     <string name="social_identity_alt_single_badge">1 个关联小号</string>
     <string name="social_identity_alts_count_badge">%1$d 个关联小号</string>
-    <string name="social_identity_encounter_history_section">相遇记录</string>
     <string name="social_identity_link_alt_action">关联小号</string>
     <string name="social_identity_link_alt_dialog_title">为 %1$s 关联小号</string>
     <string name="social_identity_link_alt_empty">没有可关联的匹配居民。</string>
@@ -3044,7 +3043,6 @@
     <string name="world_quick_prefs_catalog_subtitle">将精选的查看器控件固定到快捷偏好顶部。</string>
     <string name="world_quick_prefs_catalog_title">添加设置</string>
     <string name="world_quick_prefs_catalog_type_choice">选项</string>
-    <string name="world_quick_prefs_catalog_type_slider">滑块</string>
     <string name="world_quick_prefs_catalog_type_slider_range">滑块 · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">开关</string>
     <string name="world_quick_prefs_edit_add_setting">添加设置</string>

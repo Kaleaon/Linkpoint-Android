@@ -188,9 +188,12 @@ class ViewerHostTeardownAndCacheClearTest {
         )
         assertNotNull(getLandmarkCacheEntry(cache, assetId))
 
-        val method = ViewerHost::class.java.getDeclaredMethod("clearInMemoryAssetCaches", Boolean::class.javaPrimitiveType)
+        val extClass = Class.forName("app.linkpoint.viewer.ViewerHostCacheTopologyExtensionsKt")
+        val method = extClass.declaredMethods.first {
+            it.name.startsWith("clearInMemoryAssetCaches") && it.parameterCount == 2
+        }
         method.isAccessible = true
-        val _ = method.invoke(host, false)
+        val _ = method.invoke(null, host, false)
 
         assertNull(getLandmarkCacheEntry(cache, assetId))
     }

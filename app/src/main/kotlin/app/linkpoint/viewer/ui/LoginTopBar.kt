@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -146,7 +147,8 @@ internal fun LoginTopBar(
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("login_proxy_button"),
+                .testTag("login_proxy_button")
+                .semantics { selected = proxyConfig.isAnyProxyEnabled },
         ) {
             Icon(
                 imageVector = LinkpointIcons.World.GridNetwork,

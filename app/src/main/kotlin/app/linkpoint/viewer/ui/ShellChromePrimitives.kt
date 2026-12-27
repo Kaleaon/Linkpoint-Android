@@ -683,14 +683,16 @@ internal fun AdaptiveCompactNavBar(
                         }
                     }
                     return if (isScrollable) {
-                        defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(initialScrollSnap.trackSelected(selected))
-                            .bringIntoViewRequester(bringIntoViewRequester)
-                            .onFocusChanged { focusState ->
-                                if (focusState.hasFocus) {
-                                    val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
+                        with(initialScrollSnap) {
+                            defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                                .trackSelected(selected)
+                                .bringIntoViewRequester(bringIntoViewRequester)
+                                .onFocusChanged { focusState ->
+                                    if (focusState.hasFocus) {
+                                        val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
+                                    }
                                 }
-                            }
+                        }
                     } else {
                         with(rowScope) {
                             weight(1f).defaultMinSize(minHeight = 48.dp)
@@ -819,15 +821,17 @@ internal fun <T> AdaptiveCompactNavBar(
                         }
                     }
                     val baseSlotModifier = if (isScrollable) {
-                        Modifier
-                            .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(initialScrollSnap.trackSelected(isSelected))
-                            .bringIntoViewRequester(bringIntoViewRequester)
-                            .onFocusChanged { focusState ->
-                                if (focusState.hasFocus) {
-                                    val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
+                        with(initialScrollSnap) {
+                            Modifier
+                                .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                                .trackSelected(isSelected)
+                                .bringIntoViewRequester(bringIntoViewRequester)
+                                .onFocusChanged { focusState ->
+                                    if (focusState.hasFocus) {
+                                        val _ = scope.launch { bringIntoViewRequester.bringIntoView() }
+                                    }
                                 }
-                            }
+                        }
                     } else {
                         Modifier
                             .weight(1f)

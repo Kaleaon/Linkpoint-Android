@@ -48,7 +48,8 @@ internal fun resolveBookLeadingPaneHorizontalSafeAreaSides(
  * clamping is active).
  */
 @Composable
-internal fun BoxScope.bookLeadingPaneOverlayHost(
+internal fun Modifier.bookLeadingPaneOverlayHost(
+    boxScope: BoxScope,
     bookLeadingPaneWidthDp: Dp?,
     bookAlignment: Alignment,
     defaultAlignment: Alignment,
@@ -75,10 +76,12 @@ internal fun BoxScope.bookLeadingPaneOverlayHost(
         verticalSafeAreaSide != null -> verticalSafeAreaSide
         else -> horizontalSafeAreaSides
     }
-    return Modifier
-        .align(if (isBookClamped) bookAlignment else defaultAlignment)
-        .then(if (bookLeadingPaneWidthDp != null) Modifier.widthIn(max = bookLeadingPaneWidthDp) else Modifier)
-        .then(if (startOffsetDp > 0.dp) Modifier.padding(start = startOffsetDp) else Modifier)
-        .then(if (onSizeChanged != null) Modifier.onSizeChanged(onSizeChanged) else Modifier)
-        .then(if (safeAreaSides != null) Modifier.safeAreaChromePadding(safeAreaSides) else Modifier)
+    return with(boxScope) {
+        this@bookLeadingPaneOverlayHost
+            .align(if (isBookClamped) bookAlignment else defaultAlignment)
+            .then(if (bookLeadingPaneWidthDp != null) Modifier.widthIn(max = bookLeadingPaneWidthDp) else Modifier)
+            .then(if (startOffsetDp > 0.dp) Modifier.padding(start = startOffsetDp) else Modifier)
+            .then(if (onSizeChanged != null) Modifier.onSizeChanged(onSizeChanged) else Modifier)
+            .then(if (safeAreaSides != null) Modifier.safeAreaChromePadding(safeAreaSides) else Modifier)
+    }
 }

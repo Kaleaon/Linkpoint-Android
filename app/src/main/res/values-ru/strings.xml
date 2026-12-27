@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Элемент управления захвачен. Используйте стрелки для настройки и «Назад» для выхода.</string>
     <string name="a11y_state_collapsed">Свёрнуто</string>
     <string name="a11y_state_expanded">Развёрнуто</string>
@@ -2693,7 +2693,7 @@
     <string name="snapshot_preview_flickr_token_expired">Срок авторизации Flickr истёк. Подключите аккаунт заново.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Не вернулись автоматически? Введите 9-значный код подтверждения Flickr.</string>
     <string name="snapshot_preview_flickr_verifier_label">Код подтверждения</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
     <string name="snapshot_preview_flickr_verifier_required">Введите код подтверждения от Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Завершить вход</string>
     <string name="snapshot_preview_freeze_frame_label">Стоп-кадр</string>
@@ -2755,7 +2755,6 @@
     <string name="social_identity_alt_of_badge">Альт %1$s</string>
     <string name="social_identity_alt_single_badge">1 связанный альт</string>
     <string name="social_identity_alts_count_badge">Связанных альтов: %1$d</string>
-    <string name="social_identity_encounter_history_section">История встреч</string>
     <string name="social_identity_link_alt_action">Связать альта</string>
     <string name="social_identity_link_alt_dialog_title">Связать альта с %1$s</string>
     <string name="social_identity_link_alt_empty">Нет подходящих резидентов для связывания.</string>
@@ -3362,7 +3361,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Закрепляйте выбранные элементы управления вверху быстрых настроек.</string>
     <string name="world_quick_prefs_catalog_title">Добавить настройку</string>
     <string name="world_quick_prefs_catalog_type_choice">Выбор</string>
-    <string name="world_quick_prefs_catalog_type_slider">Ползунок</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Ползунок · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Переключатель</string>
     <string name="world_quick_prefs_edit_add_setting">Добавить настройку</string>

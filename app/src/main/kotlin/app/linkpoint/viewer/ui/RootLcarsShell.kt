@@ -400,13 +400,11 @@ internal fun LcarsSplitFrameShell(
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .clip(navShape)
                                                 .background(pillBg)
-                                                .then(
-                                                    lcarsActivePrimaryBorderModifier(
-                                                        look = look,
-                                                        blockColors = blockColors,
-                                                        active = active,
-                                                        shape = navShape,
-                                                    ),
+                                                .lcarsActivePrimaryBorder(
+                                                    look = look,
+                                                    blockColors = blockColors,
+                                                    active = active,
+                                                    shape = navShape,
                                                 )
                                                 .shellTabSelectable(
                                                     selected = active,
@@ -856,13 +854,11 @@ internal fun LcarsSplitFrameShell(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(bg)
-                                            .then(
-                                                lcarsActivePrimaryBorderModifier(
-                                                    look = look,
-                                                    blockColors = blockColors,
-                                                    active = active,
-                                                    shape = navShape,
-                                                ),
+                                            .lcarsActivePrimaryBorder(
+                                                look = look,
+                                                blockColors = blockColors,
+                                                active = active,
+                                                shape = navShape,
                                             )
                                             .shellTabSelectable(
                                                 selected = active,
@@ -1171,7 +1167,7 @@ internal fun LcarsSplitFrameShell(
 private val LCARS_DUAL_RING_SEPARATOR_WIDTH = 1.5.dp
 
 @Composable
-private fun lcarsActivePrimaryBorderModifier(
+private fun Modifier.lcarsActivePrimaryBorder(
     look: ResolvedLook,
     blockColors: LcarsRailBlockColors,
     active: Boolean,
@@ -1180,14 +1176,14 @@ private fun lcarsActivePrimaryBorderModifier(
     val hasActiveBorder = active &&
         blockColors.borderColor != Color.Unspecified &&
         blockColors.borderColor.alpha > 0f
-    if (!hasActiveBorder) return Modifier
+    if (!hasActiveBorder) return this
     val outerWidth = look.emphasisBorderWidth()
     val hasSeparator = blockColors.borderSeparatorColor != Color.Unspecified &&
         blockColors.borderSeparatorColor.alpha > 0f
     // Modifier.border draws after drawContent(), so the outer stroke comes first in the chain
     // and paints over the outer half of the wider inner separator stroke.
     return if (hasSeparator) {
-        Modifier
+        this
             .themedBorder(
                 border = look.borderStroke(
                     color = blockColors.borderColor,
@@ -1207,7 +1203,7 @@ private fun lcarsActivePrimaryBorderModifier(
                 enforceContrast = false,
             )
     } else {
-        Modifier.themedBorder(
+        themedBorder(
             border = look.borderStroke(
                 color = blockColors.borderColor,
                 width = outerWidth,

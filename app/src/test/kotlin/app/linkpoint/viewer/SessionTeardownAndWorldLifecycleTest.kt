@@ -100,18 +100,20 @@ class SessionTeardownAndWorldLifecycleTest {
             logoutBody.contains("clearSessionTransientState(userInitiated = true)"),
         )
 
-        val switchStart = hostSrc.indexOf("fun switchToSavedAccount(profile: SavedAccountProfile)")
-        assertTrue("ViewerHost must define fun switchToSavedAccount", switchStart >= 0)
-        val switchEnd = hostSrc.indexOf("fun dismissUnpackProgress()", switchStart)
-        val switchBody = hostSrc.substring(switchStart, switchEnd)
+        val switchStart = hostSrc.indexOf("internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile)")
+        assertTrue("ViewerHost must define switchToSavedAccountImpl", switchStart >= 0)
+        val switchEnd = hostSrc.indexOf("session.logout()", switchStart)
+        assertTrue("switchToSavedAccountImpl must invoke session.logout()", switchEnd > switchStart)
+        val switchBody = hostSrc.substring(switchStart, switchEnd + "session.logout()".length)
         assertTrue(
             "switchToSavedAccount() must invoke clearSessionTransientState(userInitiated = true)",
-            switchBody.contains("clearSessionTransientState(userInitiated = true)"),
+            switchBody.contains("clearSessionTransientState(userInitiated = true)") ||
+                switchBody.contains("clearSessionTransientStateBridge(userInitiated = true)"),
         )
+        val clearIdx = switchBody.indexOf("clearSessionTransientState").takeIf { it >= 0 } ?: -1
         assertTrue(
             "switchToSavedAccount() must call clearSessionTransientState(userInitiated = true) before session.logout()",
-            switchBody.indexOf("clearSessionTransientState(userInitiated = true)") <
-                switchBody.indexOf("session.logout()"),
+            clearIdx in 0 until switchBody.indexOf("session.logout()"),
         )
     }
 
@@ -131,20 +133,24 @@ class SessionTeardownAndWorldLifecycleTest {
             "mcpApprovalNotifications.cancelForSessionReset()",
             "if (!willAutoReconnect) {",
             "backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds)",
-            "clearSessionTransientState(userInitiated = false)",
         )) {
             assertTrue(
                 "ConnectionState.DISCONNECTED handler must invoke `$requiredStatement`",
                 disconnectedBody.contains(requiredStatement),
             )
         }
+        assertTrue(
+            "ConnectionState.DISCONNECTED handler must invoke clearSessionTransientState(userInitiated = false)",
+            disconnectedBody.contains("clearSessionTransientState(userInitiated = false)") ||
+                disconnectedBody.contains("clearSessionTransientStateBridge(userInitiated = false)"),
+        )
         assertFalse(
             "ConnectionState.DISCONNECTED handler must not clear lastDisconnectNotice directly",
             disconnectedBody.contains("lastDisconnectNotice.value = null"),
         )
         assertTrue(
             "Unexpected disconnect notice guard must remain gated on !userInitiatedLogout",
-            hostSrc.contains("if (!userInitiatedLogout) {\n                            lastDisconnectNotice.value = DisconnectNotice("),
+            Regex("""if\s*\(!userInitiatedLogout\)\s*\{\s*lastDisconnectNotice\.value\s*=\s*DisconnectNotice\(""").containsMatchIn(hostSrc),
         )
     }
 
@@ -344,15 +350,19 @@ class SessionTeardownAndWorldLifecycleTest {
 
         val switchBody = sliceBetween(
             hostSrc,
-            "suspend fun switchActiveGridCache(",
-            "private fun clearInMemoryAssetCaches(",
+            "internal suspend fun ViewerHost.switchActiveGridCacheLocked(",
+            "internal fun ViewerHost.clearInMemoryAssetCaches(",
         )
 
+        assertTrue(
+            "switchActiveGridCache must synchronize under gridCacheMutex.withLock",
+            hostSrc.contains("suspend fun switchActiveGridCache(") &&
+                hostSrc.contains("gridCacheMutex.withLock"),
+        )
         for (requiredSync in listOf(
-            "gridCacheMutex.withLock",
             "updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD",
-            "if (updateLindenSession) {\n            session.setActiveGrid(grid)\n        }",
-            "clearSessionTransientState(userInitiated = false)",
+            "if (updateLindenSession) {\n        session.setActiveGrid(grid)\n    }",
+            "clearSessionTransientStateBridge(userInitiated = false)",
             "backgroundCache.resetPendingWrites()",
             "chatTranslationController.resetSessionState()",
             "mcpPolicy.resetSessionState(reason = \"grid_switch\", clearAuditLog = true)",
@@ -387,15 +397,15 @@ class SessionTeardownAndWorldLifecycleTest {
         val blocks = listOf(
             "clearInMemoryAssetCaches" to sliceBetween(
                 hostSrc,
-                "private fun clearInMemoryAssetCaches(",
-                "fun setCacheLocationExternal(",
+                "internal fun ViewerHost.clearInMemoryAssetCaches(",
+                "internal fun ViewerHost.setCacheLocationExternalImpl(",
             ),
             "clearCacheBucket(CacheBucket.MESHES_ASSETS)" to sliceBetween(
                 hostSrc,
                 // Anchor on the clearCacheBucket branch body: cacheBucketLabel earlier in
                 // ViewerHost also has a "CacheBucket.MESHES_ASSETS ->" label arm, and slicing
                 // from that first occurrence never reaches the cache-clearing branch.
-                "CacheBucket.MESHES_ASSETS -> {\n                                meshes.clear()",
+                "CacheBucket.MESHES_ASSETS -> {",
                 "CacheBucket.GLTF_ASSETS ->",
             ),
         )

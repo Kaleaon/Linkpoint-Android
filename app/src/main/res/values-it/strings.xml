@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Controllo acquisito. Usa le frecce per regolare e Indietro per uscire.</string>
     <string name="a11y_state_collapsed">Compresso</string>
     <string name="a11y_state_expanded">Espanso</string>
@@ -2599,7 +2599,7 @@
     <string name="snapshot_preview_flickr_token_expired">Autorizzazione Flickr scaduta. Riconnetti il tuo account.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Non sei tornato automaticamente? Inserisci il codice di verifica Flickr a 9 cifre.</string>
     <string name="snapshot_preview_flickr_verifier_label">Codice di verifica</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
     <string name="snapshot_preview_flickr_verifier_required">Inserisci il codice di verifica di Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Completa accesso</string>
     <string name="snapshot_preview_freeze_frame_label">Fermo immagine</string>
@@ -2661,7 +2661,6 @@
     <string name="social_identity_alt_of_badge">Alt di %1$s</string>
     <string name="social_identity_alt_single_badge">1 alt collegato</string>
     <string name="social_identity_alts_count_badge">%1$d alt collegati</string>
-    <string name="social_identity_encounter_history_section">Cronologia incontri</string>
     <string name="social_identity_link_alt_action">Collega alt</string>
     <string name="social_identity_link_alt_dialog_title">Collega alt a %1$s</string>
     <string name="social_identity_link_alt_empty">Nessun residente corrispondente disponibile da collegare.</string>
@@ -3256,7 +3255,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Fissa i controlli del viewer selezionati in cima alle Preferenze rapide.</string>
     <string name="world_quick_prefs_catalog_title">Aggiungi impostazione</string>
     <string name="world_quick_prefs_catalog_type_choice">Scelta</string>
-    <string name="world_quick_prefs_catalog_type_slider">Cursore</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Cursore · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Interruttore</string>
     <string name="world_quick_prefs_edit_add_setting">Aggiungi impostazione</string>

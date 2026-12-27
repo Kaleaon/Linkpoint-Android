@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">コントロールを操作中です。矢印キーで調整し、戻るキーで終了します。</string>
     <string name="a11y_state_collapsed">折りたたみ</string>
     <string name="a11y_state_expanded">展開中</string>
@@ -2411,7 +2411,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr の認証期限が切れました。アカウントを再接続してください。</string>
     <string name="snapshot_preview_flickr_verifier_hint">自動で戻りませんでしたか？9 桁の Flickr 確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verifier_label">確認コード</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
     <string name="snapshot_preview_flickr_verifier_required">Flickr の確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
@@ -2473,7 +2473,6 @@
     <string name="social_identity_alt_of_badge">%1$s のサブ垢</string>
     <string name="social_identity_alt_single_badge">リンク済みサブ垢 1件</string>
     <string name="social_identity_alts_count_badge">リンク済みサブ垢 %1$d件</string>
-    <string name="social_identity_encounter_history_section">遭遇履歴</string>
     <string name="social_identity_link_alt_action">サブ垢をリンク</string>
     <string name="social_identity_link_alt_dialog_title">%1$s にサブ垢をリンク</string>
     <string name="social_identity_link_alt_empty">リンク可能な一致する住人がいません。</string>
@@ -3044,7 +3043,6 @@
     <string name="world_quick_prefs_catalog_subtitle">厳選されたビューアー操作をクイック設定の上部にピン留めします。</string>
     <string name="world_quick_prefs_catalog_title">設定を追加</string>
     <string name="world_quick_prefs_catalog_type_choice">選択</string>
-    <string name="world_quick_prefs_catalog_type_slider">スライダー</string>
     <string name="world_quick_prefs_catalog_type_slider_range">スライダー · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">トグル</string>
     <string name="world_quick_prefs_edit_add_setting">設定を追加</string>

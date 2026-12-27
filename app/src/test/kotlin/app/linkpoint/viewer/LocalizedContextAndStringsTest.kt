@@ -658,6 +658,7 @@ class LocalizedContextAndStringsTest {
     fun auditedUiScreenStringKeysExistInAllSupportedLocales() {
         val repoRoot = resolveRepoRoot()
         val mainSrc = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer")
+        val uiStateSrc = File(repoRoot, "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer")
         val resDir = File(repoRoot, "app/src/main/res")
 
         val baseXml = loadLocaleStringsXml(File(resDir, "values"))
@@ -669,7 +670,8 @@ class LocalizedContextAndStringsTest {
 
         val missing = mutableListOf<String>()
         for (relPath in AUDITED_UI_SCREEN_FILES) {
-            val src = readSource(File(mainSrc, relPath))
+            val targetFile = File(mainSrc, relPath).takeIf { it.isFile } ?: File(uiStateSrc, relPath)
+            val src = readSource(targetFile)
             val referencedKeys = extractMatches(STRING_REF_PATTERN, src)
             for (key in referencedKeys) {
                 for (folder in SUPPORTED_LOCALE_FOLDERS) {

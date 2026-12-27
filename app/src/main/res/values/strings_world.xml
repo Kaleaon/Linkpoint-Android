@@ -1025,7 +1025,7 @@
     <string name="texture_console_state_stream">STREAM</string>
     <string name="texture_console_subtitle_format">%1$s resident · %2$s queued</string>
     <string name="texture_console_title">Texture Console</string>
-    <string name="texture_console_truncated_notice">Showing top %1$d of %2$d textures</string>
+    <string name="texture_console_truncated_notice" tools:ignore="PluralsCandidate">Showing top %1$d of %2$d textures</string>
     <string name="texture_console_vram_summary">VRAM %1$s / %2$s MB (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="one">Accepted from %1$s (%2$d item); delivery not yet confirmed — check your inventory.</item>
@@ -1846,7 +1846,7 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Invalid or unreadable .pfs studio project archive.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Invalid .pfs studio plan JSON.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A local texture entry is missing a valid localTextureId UUID.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Studio plan contains %1$d prims, exceeding the maximum allowed limit of %2$d prims.</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded" tools:ignore="PluralsCandidate">Studio plan contains %1$d prims, exceeding the maximum allowed limit of %2$d prims.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">Root prim index %1$d is out of range for %2$d prim.</item>
         <item quantity="other">Root prim index %1$d is out of range for %2$d prims.</item>
@@ -1976,7 +1976,7 @@
         <item quantity="other">%1$d modifiable prims</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Permissions</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Updating %1$d of %2$d matching items · %3$d skipped</string>
+    <string name="world_build_studio_bulk_content_perms_progress" tools:ignore="PluralsCandidate">Updating %1$d of %2$d matching items · %3$d skipped</string>
     <string name="world_build_studio_bulk_content_perms_scope_label">Scope</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Entire Linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Selected Prim</string>

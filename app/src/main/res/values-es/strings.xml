@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Control capturado. Usa las flechas para ajustar y Atrás para salir.</string>
     <string name="a11y_state_collapsed">Contraído</string>
     <string name="a11y_state_expanded">Expandido</string>
@@ -2599,7 +2599,7 @@
     <string name="snapshot_preview_flickr_token_expired">La autorización de Flickr ha caducado. Vuelve a conectar tu cuenta.</string>
     <string name="snapshot_preview_flickr_verifier_hint">¿No regresó automáticamente? Introduce el código de verificación de 9 dígitos de Flickr.</string>
     <string name="snapshot_preview_flickr_verifier_label">Código de verificación</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
     <string name="snapshot_preview_flickr_verifier_required">Introduce el código de verificación de Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Completar inicio de sesión</string>
     <string name="snapshot_preview_freeze_frame_label">Congelar cuadro</string>
@@ -2661,7 +2661,6 @@
     <string name="social_identity_alt_of_badge">Alt de %1$s</string>
     <string name="social_identity_alt_single_badge">1 alt vinculado</string>
     <string name="social_identity_alts_count_badge">%1$d alts vinculados</string>
-    <string name="social_identity_encounter_history_section">Historial de encuentros</string>
     <string name="social_identity_link_alt_action">Vincular alt</string>
     <string name="social_identity_link_alt_dialog_title">Vincular alt a %1$s</string>
     <string name="social_identity_link_alt_empty">No hay residentes coincidentes disponibles para vincular.</string>
@@ -3256,7 +3255,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Fija controles seleccionados del visor en la parte superior de Preferencias rápidas.</string>
     <string name="world_quick_prefs_catalog_title">Añadir ajuste</string>
     <string name="world_quick_prefs_catalog_type_choice">Opción</string>
-    <string name="world_quick_prefs_catalog_type_slider">Control deslizante</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Control deslizante · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Interruptor</string>
     <string name="world_quick_prefs_edit_add_setting">Añadir ajuste</string>

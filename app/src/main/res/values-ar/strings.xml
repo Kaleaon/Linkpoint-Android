@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">تم التقاط عنصر التحكم. استخدم الأسهم للضبط وزر الرجوع للخروج.</string>
     <string name="a11y_state_collapsed">مطوي</string>
     <string name="a11y_state_expanded">موسّع</string>
@@ -2881,7 +2881,7 @@
     <string name="snapshot_preview_flickr_token_expired">انتهت صلاحية تفويض Flickr. يُرجى إعادة ربط حسابك.</string>
     <string name="snapshot_preview_flickr_verifier_hint">لم يتم الرجوع تلقائيًا؟ أدخل رمز تحقق Flickr المكوّن من 9 أرقام.</string>
     <string name="snapshot_preview_flickr_verifier_label">رمز التحقق</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
     <string name="snapshot_preview_flickr_verifier_required">أدخل رمز التحقق من Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">إكمال تسجيل الدخول</string>
     <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
@@ -2943,7 +2943,6 @@
     <string name="social_identity_alt_of_badge">حساب بديل لـ %1$s</string>
     <string name="social_identity_alt_single_badge">حساب بديل واحد مرتبط</string>
     <string name="social_identity_alts_count_badge">%1$d حسابات بديلة مرتبطة</string>
-    <string name="social_identity_encounter_history_section">سجل اللقاءات</string>
     <string name="social_identity_link_alt_action">ربط حساب بديل</string>
     <string name="social_identity_link_alt_dialog_title">ربط حساب بديل بـ %1$s</string>
     <string name="social_identity_link_alt_empty">لا يوجد مقيمون مطابقون متاحون للربط.</string>
@@ -3574,7 +3573,6 @@
     <string name="world_quick_prefs_catalog_subtitle">ثبّت عناصر تحكم العارض المختارة أعلى التفضيلات السريعة.</string>
     <string name="world_quick_prefs_catalog_title">إضافة إعداد</string>
     <string name="world_quick_prefs_catalog_type_choice">اختيار</string>
-    <string name="world_quick_prefs_catalog_type_slider">شريط تمرير</string>
     <string name="world_quick_prefs_catalog_type_slider_range">شريط تمرير · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">مفتاح تبديل</string>
     <string name="world_quick_prefs_edit_add_setting">إضافة إعداد</string>

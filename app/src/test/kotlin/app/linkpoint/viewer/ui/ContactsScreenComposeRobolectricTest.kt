@@ -59,9 +59,18 @@ class ContactsScreenComposeRobolectricTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionFlow(session: Any, fieldName: String, value: T) {
-        val field = session.javaClass.getDeclaredField(fieldName)
-        field.isAccessible = true
-        val flow = field.get(session) as MutableStateFlow<T>
+        val flow = try {
+            val field = session.javaClass.getDeclaredField(fieldName)
+            field.isAccessible = true
+            field.get(session) as MutableStateFlow<T>
+        } catch (_: NoSuchFieldException) {
+            val socialField = session.javaClass.getDeclaredField("socialState")
+            socialField.isAccessible = true
+            val socialState = socialField.get(session)
+            val field = socialState.javaClass.getDeclaredField(fieldName)
+            field.isAccessible = true
+            field.get(socialState) as MutableStateFlow<T>
+        }
         flow.value = value
     }
 

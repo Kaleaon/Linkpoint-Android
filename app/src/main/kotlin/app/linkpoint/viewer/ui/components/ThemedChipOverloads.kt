@@ -36,7 +36,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 
-internal fun buildThemedChipFrostedModifier(
+internal fun Modifier.themedChipFrosted(
     frostedChipSurface: FrostedControlSurfaceSpec?,
     enabled: Boolean,
     isActiveVisual: Boolean,
@@ -47,7 +47,7 @@ internal fun buildThemedChipFrostedModifier(
     stateTokens: ThemedControlStateTokens,
     resolvedShape: Shape,
 ): Modifier {
-    if (frostedChipSurface == null) return Modifier
+    if (frostedChipSurface == null) return this
     val chipRimColor = when {
         !enabled && isActiveVisual -> stateTokens.chipDisabledSelectedBorderColor
         !enabled -> stateTokens.chipDisabledBorderColor
@@ -60,8 +60,7 @@ internal fun buildThemedChipFrostedModifier(
         ?: layout.cornerSmall.coerceAtLeast(10.dp)
     val frostedBottomCornerRadius = chipCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
         ?: frostedCornerRadius
-    return Modifier
-        .clip(resolvedShape)
+    return clip(resolvedShape)
         .liquidGlassSurface(
             tint = frostedChipSurface.effectiveTint,
             accent = cs.primary,
@@ -95,7 +94,7 @@ internal fun resolveThemedChipAccentLook(
     )
 }
 
-internal fun resolveThemedChipSemanticsModifier(
+internal fun Modifier.themedChipSemantics(
     contentDescription: String?,
     accessibilityLabel: String?,
     stateDescription: String?,
@@ -111,9 +110,9 @@ internal fun resolveThemedChipSemanticsModifier(
     }
     val includeToggleState = includeRoleAndToggleState && checked != null
     if (effectiveCd == null && stateDescription == null && resolvedRole == null && !includeToggleState) {
-        return Modifier
+        return this
     }
-    return Modifier.semantics(mergeDescendants = effectiveCd != null || stateDescription != null) {
+    return semantics(mergeDescendants = effectiveCd != null || stateDescription != null) {
         if (effectiveCd != null) this.contentDescription = effectiveCd
         if (stateDescription != null) this.stateDescription = stateDescription
         if (resolvedRole != null) this.role = resolvedRole

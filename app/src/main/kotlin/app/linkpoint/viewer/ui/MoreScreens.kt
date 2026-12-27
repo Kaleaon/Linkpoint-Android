@@ -469,7 +469,7 @@ fun MoreScreen(
     host: ViewerHost,
     returnDestination: NavDestination? = null,
     onReturnToDestination: (NavDestination) -> Unit = {},
-    visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    visibleNavDestinations: List<NavDestination>? = null,
     onSelectNavDestination: (NavDestination) -> Unit = {},
 ) {
     var backStack by rememberSaveable(
@@ -684,8 +684,9 @@ fun MoreScreen(
                 }
 
                 MoreSection.entries.forEachIndexed { sectionIndex, section ->
-                    val sectionItems = resolveMoreSectionScreens(section, visibleNavDestinations)
-                    val hiddenPrimaryItems = resolveHiddenPrimaryDestinationsForSection(section, visibleNavDestinations)
+                    val effectiveVisibleNavDestinations = visibleNavDestinations ?: NavDestination.COMPACT_ITEMS
+                    val sectionItems = resolveMoreSectionScreens(section, effectiveVisibleNavDestinations)
+                    val hiddenPrimaryItems = resolveHiddenPrimaryDestinationsForSection(section, effectiveVisibleNavDestinations)
                     val hasPendingOutbox = section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()
                     val visibleItemCount = sectionItems.size + hiddenPrimaryItems.size + if (hasPendingOutbox) 1 else 0
                     val sectionExpanded = section !in collapsedSections

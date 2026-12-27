@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Steuerelement erfasst. Mit Pfeiltasten anpassen, mit Zurück beenden.</string>
     <string name="a11y_state_collapsed">Eingeklappt</string>
     <string name="a11y_state_expanded">Ausgeklappt</string>
@@ -2505,7 +2505,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr-Autorisierung abgelaufen. Bitte verbinde dein Konto erneut.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Nicht automatisch zurückgekehrt? Gib den 9-stelligen Flickr-Bestätigungscode ein.</string>
     <string name="snapshot_preview_flickr_verifier_label">Bestätigungscode</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
     <string name="snapshot_preview_flickr_verifier_required">Gib den Bestätigungscode von Flickr ein.</string>
     <string name="snapshot_preview_flickr_verify_action">Anmeldung abschließen</string>
     <string name="snapshot_preview_freeze_frame_label">Standbild</string>
@@ -2567,7 +2567,6 @@
     <string name="social_identity_alt_of_badge">Alt von %1$s</string>
     <string name="social_identity_alt_single_badge">1 verknüpfter Alt</string>
     <string name="social_identity_alts_count_badge">%1$d verknüpfte Alts</string>
-    <string name="social_identity_encounter_history_section">Begegnungsverlauf</string>
     <string name="social_identity_link_alt_action">Alt verknüpfen</string>
     <string name="social_identity_link_alt_dialog_title">Alt mit %1$s verknüpfen</string>
     <string name="social_identity_link_alt_empty">Keine passenden Bewohner zum Verknüpfen gefunden.</string>
@@ -3150,7 +3149,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Ausgewählte Viewer-Steuerelemente oben in den Schnelleinstellungen anpinnen.</string>
     <string name="world_quick_prefs_catalog_title">Einstellung hinzufügen</string>
     <string name="world_quick_prefs_catalog_type_choice">Auswahl</string>
-    <string name="world_quick_prefs_catalog_type_slider">Schieberegler</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Schieberegler · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Schalter</string>
     <string name="world_quick_prefs_edit_add_setting">Einstellung hinzufügen</string>

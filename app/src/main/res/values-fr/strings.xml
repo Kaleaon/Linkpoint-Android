@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Contrôle capturé. Utilisez les flèches pour ajuster et Retour pour quitter.</string>
     <string name="a11y_state_collapsed">Replié</string>
     <string name="a11y_state_expanded">Déplié</string>
@@ -2599,7 +2599,7 @@
     <string name="snapshot_preview_flickr_token_expired">L\'autorisation Flickr a expiré. Veuillez reconnecter votre compte.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Pas de retour automatique ? Saisissez le code de vérification Flickr à 9 chiffres.</string>
     <string name="snapshot_preview_flickr_verifier_label">Code de vérification</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
     <string name="snapshot_preview_flickr_verifier_required">Saisissez le code de vérification provenant de Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Terminer la connexion</string>
     <string name="snapshot_preview_freeze_frame_label">Arrêt sur image</string>
@@ -2661,7 +2661,6 @@
     <string name="social_identity_alt_of_badge">Alt de %1$s</string>
     <string name="social_identity_alt_single_badge">1 alt associé</string>
     <string name="social_identity_alts_count_badge">%1$d alts associés</string>
-    <string name="social_identity_encounter_history_section">Historique des rencontres</string>
     <string name="social_identity_link_alt_action">Associer un alt</string>
     <string name="social_identity_link_alt_dialog_title">Associer un alt à %1$s</string>
     <string name="social_identity_link_alt_empty">Aucun résident correspondant disponible à associer.</string>
@@ -3256,7 +3255,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Épinglez des contrôles du viewer en haut des Préférences rapides.</string>
     <string name="world_quick_prefs_catalog_title">Ajouter un paramètre</string>
     <string name="world_quick_prefs_catalog_type_choice">Choix</string>
-    <string name="world_quick_prefs_catalog_type_slider">Curseur</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Curseur · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Interrupteur</string>
     <string name="world_quick_prefs_edit_add_setting">Ajouter un paramètre</string>

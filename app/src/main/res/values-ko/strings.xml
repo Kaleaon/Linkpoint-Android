@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">컨트롤이 캡처되었습니다. 방향키로 조정하고 뒤로 가기로 종료하세요.</string>
     <string name="a11y_state_collapsed">접힘</string>
     <string name="a11y_state_expanded">펼쳐짐</string>
@@ -2411,7 +2411,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr 인증이 만료되었습니다. 계정을 다시 연결해 주세요.</string>
     <string name="snapshot_preview_flickr_verifier_hint">자동으로 돌아오지 않았나요? 9자리 Flickr 인증 코드를 입력하세요.</string>
     <string name="snapshot_preview_flickr_verifier_label">인증 코드</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
     <string name="snapshot_preview_flickr_verifier_required">Flickr 인증 코드를 입력하세요.</string>
     <string name="snapshot_preview_flickr_verify_action">로그인 완료</string>
     <string name="snapshot_preview_freeze_frame_label">화면 정지</string>
@@ -2473,7 +2473,6 @@
     <string name="social_identity_alt_of_badge">%1$s의 부계정</string>
     <string name="social_identity_alt_single_badge">연결된 부계정 1개</string>
     <string name="social_identity_alts_count_badge">연결된 부계정 %1$d개</string>
-    <string name="social_identity_encounter_history_section">만남 기록</string>
     <string name="social_identity_link_alt_action">부계정 연결</string>
     <string name="social_identity_link_alt_dialog_title">%1$s에 부계정 연결</string>
     <string name="social_identity_link_alt_empty">연결할 수 있는 일치하는 주민이 없습니다.</string>
@@ -3044,7 +3043,6 @@
     <string name="world_quick_prefs_catalog_subtitle">엄선된 뷰어 컨트롤을 빠른 설정 상단에 고정합니다.</string>
     <string name="world_quick_prefs_catalog_title">설정 추가</string>
     <string name="world_quick_prefs_catalog_type_choice">선택</string>
-    <string name="world_quick_prefs_catalog_type_slider">슬라이더</string>
     <string name="world_quick_prefs_catalog_type_slider_range">슬라이더 · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">토글</string>
     <string name="world_quick_prefs_edit_add_setting">설정 추가</string>

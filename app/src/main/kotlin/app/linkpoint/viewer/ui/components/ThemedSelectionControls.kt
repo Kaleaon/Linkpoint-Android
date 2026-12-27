@@ -200,7 +200,7 @@ fun ThemedChip(
     } else {
         null
     }
-    val frostedChipModifier = buildThemedChipFrostedModifier(
+    val frostedChipModifier = Modifier.themedChipFrosted(
         frostedChipSurface = frostedChipSurface,
         enabled = enabled,
         isActiveVisual = isActiveVisual,
@@ -342,14 +342,14 @@ fun ThemedChip(
             horizontalPadding = if (compactHairline) densityTokens.hudChipHorizontalPadding else densityTokens.menuItemHorizontalPadding,
             verticalPadding = if (compactHairline) densityTokens.menuItemVerticalPadding else densityTokens.controlVerticalPadding,
             trailingContent = trailingContent,
-            semanticsModifier = resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, false),
+            semanticsModifier = Modifier.themedChipSemantics(contentDescription, accessibilityLabel, stateDescription, role, checked, false),
             checked = checked,
             role = role,
         )
         return
     }
 
-    val chipSemanticsModifier = resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, true)
+    val chipSemanticsModifier = Modifier.themedChipSemantics(contentDescription, accessibilityLabel, stateDescription, role, checked, true)
     val chipTrailingIcon = wrapThemedChipTrailingContent(trailingContent)
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (effectiveSelected != null) {
