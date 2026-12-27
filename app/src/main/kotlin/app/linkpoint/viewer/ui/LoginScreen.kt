@@ -31,6 +31,7 @@ import app.linkpoint.viewer.security.LoginCredentialPolicy
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.update.LoginUpdateStatusRow
 
 internal enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 internal enum class CompactLoginPane { SIGN_IN, SPLASH }
@@ -595,7 +596,10 @@ fun LoginScreen(host: ViewerHost) {
         onOpenOfflineBuildStudio = { startupOverlay = StartupOverlay.OFFLINE_BUILD_STUDIO },
     )
     val loginFormCard: @Composable (Modifier) -> Unit = { containerMod ->
-        LoginFormCard(host = host, state = formViewState, callbacks = formCallbacks, modifier = containerMod)
+        Column(containerMod) {
+            LoginFormCard(host = host, state = formViewState, callbacks = formCallbacks, modifier = Modifier.fillMaxWidth())
+            LoginUpdateStatusRow(host = host)
+        }
     }
     LoginResponsiveLayout(
         host = host, grid = grid, selectedDest = selectedDest, paletteKey = paletteKey,

@@ -480,6 +480,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
             avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
             animeshCullRadiusLookup = if (animeshCullRadii.isEmpty()) null else animeshCullRadiusLookup,
+            deviceTier = deviceTier,
         )
         frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
     }
