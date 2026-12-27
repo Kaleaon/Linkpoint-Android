@@ -848,7 +848,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
                         onApplyLocalTexture = { true },
                         onPromoteToUpload = {},
                         onDismiss = {},
-                        host = null,
                     )
                 }
             }

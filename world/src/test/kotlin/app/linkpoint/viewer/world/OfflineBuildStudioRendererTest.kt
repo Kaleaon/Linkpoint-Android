@@ -26,18 +26,21 @@ import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoAxis
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
@@ -4815,5 +4818,361 @@ class OfflineBuildStudioRendererTest {
             assertNull(controller.colorTexture(evictedId))
             assertFalse(evictedId in controller.attemptedTextureIds)
         }
+    }
+
+    @Test
+    fun buildOfflineStudioPrimFacesAppliesPlanarUvProjectionForPrimsMeshesSculptsAndFlex() {
+        val planarAppearance = FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        val planarTextures = TextureEntry(default = planarAppearance, faces = emptyMap())
+        val primScale = Vec3(4f, 2f, 3f)
+
+        // 1. Standard prim
+        val primObj = SimObject(
+            localId = 101L,
+            pcode = PCode.PRIM,
+            scale = primScale,
+            textures = planarTextures,
+        )
+        val primFaces = buildOfflineStudioPrimFaces(obj = primObj, worldRot = Quat.IDENTITY)
+        val expectedPrimFaces = PlanarUvProjector.applyIfNeeded(
+            PrimVolume.build(primObj.params).faces,
+            primScale,
+            planarTextures,
+        )
+        assertEquals(expectedPrimFaces.size, primFaces.size)
+        primFaces.zip(expectedPrimFaces).forEach { (actual, expected) ->
+            assertEquals(expected.uvs.size, actual.uvs.size)
+            for (i in expected.uvs.indices) {
+                assertEquals(expected.uvs[i], actual.uvs[i], 1e-6f)
+            }
+        }
+
+        // 2. Mesh prim
+        val meshId = UUID.randomUUID()
+        val rawMeshFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                -0.5f, -0.5f, 0.5f,
+                0.5f, -0.5f, 0.5f,
+                0.5f, 0.5f, 0.5f,
+            ),
+            normals = floatArrayOf(
+                0f, 0f, 1f,
+                0f, 0f, 1f,
+                0f, 0f, 1f,
+            ),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f),
+            indices = intArrayOf(0, 1, 2),
+        )
+        val decodedMesh = LlMesh.Decoded(lod = "high_lod", faces = listOf(rawMeshFace), hasSkin = false)
+        val meshObj = SimObject(
+            localId = 102L,
+            pcode = PCode.PRIM,
+            scale = primScale,
+            sculpt = SculptInfo(assetId = meshId, type = 5),
+            textures = planarTextures,
+        )
+        val meshFaces = buildOfflineStudioPrimFaces(
+            obj = meshObj,
+            worldRot = Quat.IDENTITY,
+            peekMesh = { id, _ -> if (id == meshId) decodedMesh else null },
+        )
+        val expectedMeshFaces = PlanarUvProjector.applyIfNeeded(listOf(rawMeshFace), primScale, planarTextures)
+        assertEquals(expectedMeshFaces.size, meshFaces.size)
+        for (i in expectedMeshFaces.single().uvs.indices) {
+            assertEquals(expectedMeshFaces.single().uvs[i], meshFaces.single().uvs[i], 1e-6f)
+        }
+
+        // 3. Sculpt prim
+        val sculptId = UUID.randomUUID()
+        val sculptImage = J2kImage(
+            width = 4,
+            height = 4,
+            components = 3,
+            data = ByteArray(4 * 4 * 3) { i -> ((i * 23) and 0xFF).toByte() },
+        )
+        val sculptObj = SimObject(
+            localId = 103L,
+            pcode = PCode.PRIM,
+            scale = primScale,
+            sculpt = SculptInfo(assetId = sculptId, type = 1),
+            textures = planarTextures,
+        )
+        val sculptFaces = buildOfflineStudioPrimFaces(
+            obj = sculptObj,
+            worldRot = Quat.IDENTITY,
+            peekSculpt = { id -> if (id == sculptId) sculptImage else null },
+            sculptGridSize = 8,
+        )
+        val expectedSculptFaces = PlanarUvProjector.applyIfNeeded(
+            listOf(Sculpt.build(sculptImage, 1, maxGrid = 8)),
+            primScale,
+            planarTextures,
+        )
+        assertEquals(expectedSculptFaces.size, sculptFaces.size)
+        for (i in expectedSculptFaces.single().uvs.indices) {
+            assertEquals(expectedSculptFaces.single().uvs[i], sculptFaces.single().uvs[i], 1e-6f)
+        }
+
+        // 4. Flexible prim with negative scale and planar UVs stays compatible
+        val flex = FlexibleParams(
+            softness = 2,
+            gravity = 3f,
+            drag = 1f,
+            wind = 0f,
+            tension = 1f,
+            force = Vec3(1f, 0f, 0f),
+        )
+        val flexPlanarObj = SimObject(
+            localId = 104L,
+            pcode = PCode.PRIM,
+            scale = Vec3(-2f, 1.5f, 3f),
+            textures = planarTextures,
+            flexible = flex,
+        )
+        val unprojectedFlex = buildOfflineStudioUnprojectedPrimFaces(obj = flexPlanarObj, worldRot = Quat.IDENTITY)
+        val projectedFlex = buildOfflineStudioPrimFaces(obj = flexPlanarObj, worldRot = Quat.IDENTITY)
+        val expectedFlex = PlanarUvProjector.applyIfNeeded(unprojectedFlex, flexPlanarObj.scale, planarTextures)
+        assertEquals(expectedFlex.size, projectedFlex.size)
+        projectedFlex.zip(expectedFlex).forEach { (actual, expected) ->
+            for (i in expected.uvs.indices) {
+                assertEquals(expected.uvs[i], actual.uvs[i], 1e-6f)
+            }
+        }
+    }
+
+    @Test
+    fun buildOfflineStudioPrimFacesMirrorsVerticesNormalsAndWindingAcrossOneTwoAndThreeAxes() {
+        val meshId = UUID.randomUUID()
+        val rawFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                0.1f, 0.2f, 0.3f,
+                0.4f, 0.2f, 0.3f,
+                0.1f, 0.5f, 0.3f,
+            ),
+            normals = floatArrayOf(
+                0.2f, 0.3f, 0.9f,
+                0.2f, 0.3f, 0.9f,
+                0.2f, 0.3f, 0.9f,
+            ),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+        )
+        val decoded = LlMesh.Decoded(lod = "high_lod", faces = listOf(rawFace), hasSkin = false)
+
+        data class MirrorCase(val scale: Vec3, val sx: Float, val sy: Float, val sz: Float, val expectFlippedWinding: Boolean)
+        val cases = listOf(
+            MirrorCase(Vec3(-1f, 2f, 3f), -1f, 1f, 1f, expectFlippedWinding = true),
+            MirrorCase(Vec3(-1f, -2f, 3f), -1f, -1f, 1f, expectFlippedWinding = false),
+            MirrorCase(Vec3(-1f, -2f, -3f), -1f, -1f, -1f, expectFlippedWinding = true),
+        )
+        for (c in cases) {
+            val obj = SimObject(
+                localId = 200L,
+                pcode = PCode.PRIM,
+                scale = c.scale,
+                sculpt = SculptInfo(assetId = meshId, type = 5),
+            )
+            val face = buildOfflineStudioPrimFaces(
+                obj = obj,
+                worldRot = Quat.IDENTITY,
+                peekMesh = { id, _ -> if (id == meshId) decoded else null },
+            ).single()
+
+            for (v in 0 until rawFace.vertexCount) {
+                val base = v * 3
+                assertEquals(rawFace.positions[base] * c.sx, face.positions[base], 1e-6f)
+                assertEquals(rawFace.positions[base + 1] * c.sy, face.positions[base + 1], 1e-6f)
+                assertEquals(rawFace.positions[base + 2] * c.sz, face.positions[base + 2], 1e-6f)
+                assertEquals(rawFace.normals[base] * c.sx, face.normals[base], 1e-6f)
+                assertEquals(rawFace.normals[base + 1] * c.sy, face.normals[base + 1], 1e-6f)
+                assertEquals(rawFace.normals[base + 2] * c.sz, face.normals[base + 2], 1e-6f)
+            }
+            val expectedIndices = if (c.expectFlippedWinding) intArrayOf(0, 2, 1) else intArrayOf(0, 1, 2)
+            assertEquals(expectedIndices.toList(), face.indices.toList())
+        }
+    }
+
+    @Test
+    fun composeOfflineStudioPrimTransformUsesPositiveAbsoluteScaleAndPositiveDeterminant() {
+        val pos = Vec3(3f, -2f, 1.5f)
+        val rot = Quat(0f, 0f, 0.38268343f, 0.9238795f) // 45 deg around Z
+        val negativeScales = listOf(
+            Vec3(-2f, 3f, 4f),
+            Vec3(-2f, -3f, 4f),
+            Vec3(-2f, -3f, -4f),
+        )
+        val expected = composeTrsMatrix(pos, rot, 2f, 3f, 4f)
+        for (scale in negativeScales) {
+            val actual = composeOfflineStudioPrimTransform(pos, rot, scale)
+            for (i in expected.indices) {
+                assertEquals(expected[i], actual[i], 1e-6f)
+            }
+            // Column-major 3x3 upper-left determinant
+            val det = actual[0] * (actual[5] * actual[10] - actual[6] * actual[9]) -
+                actual[4] * (actual[1] * actual[10] - actual[2] * actual[9]) +
+                actual[8] * (actual[1] * actual[6] - actual[2] * actual[5])
+            assertTrue("Expected positive determinant for scale $scale, got $det", det > 0f)
+            assertEquals(24f, det, 1e-4f)
+        }
+    }
+
+    @Test
+    fun syncUploadedStudioPrimsInPlaceUpdatesPlanarUvsIncrementallyAndRebuildsOnlyMirroredPrim() {
+        val planarAppearance = FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        val planarTextures = TextureEntry(default = planarAppearance, faces = emptyMap())
+        val defaultTextures = TextureEntry(
+            default = FaceAppearance(
+                textureId = FaceAppearance.NULL_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_DEFAULT,
+            ),
+            faces = emptyMap(),
+        )
+
+        val scene = SceneStore()
+        val planarObjInitial = SimObject(
+            localId = 1L,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 1f),
+            scale = Vec3(1f, 1f, 1f),
+            textures = planarTextures,
+        )
+        val nonPlanarObjInitial = SimObject(
+            localId = 2L,
+            pcode = PCode.PRIM,
+            position = Vec3(3f, 0f, 1f),
+            scale = Vec3(1f, 1f, 1f),
+            textures = defaultTextures,
+        )
+        scene.putObject(planarObjInitial)
+        scene.putObject(nonPlanarObjInitial)
+
+        val uploaded = LinkedHashMap<Long, UploadedStudioPrim<String>>()
+        val planarUnprojected = buildOfflineStudioUnprojectedPrimFaces(planarObjInitial, Quat.IDENTITY)
+        uploaded[1L] = UploadedStudioPrim(
+            localId = 1L,
+            mirrorMask = Geometry.mirrorMask(1f, 1f, 1f),
+            planarUvCacheKey = PlanarUvProjector.cacheKey(planarTextures, planarObjInitial.scale),
+            faces = planarUnprojected.mapIndexed { idx, face ->
+                UploadedStudioPrimFace(
+                    entity = 100 + idx,
+                    gpuFace = "planar-face-$idx",
+                    faceIndex = face.faceIndex,
+                    unprojectedFace = face,
+                )
+            },
+        )
+        val nonPlanarFaces = buildOfflineStudioUnprojectedPrimFaces(nonPlanarObjInitial, Quat.IDENTITY)
+        uploaded[2L] = UploadedStudioPrim(
+            localId = 2L,
+            mirrorMask = Geometry.mirrorMask(1f, 1f, 1f),
+            planarUvCacheKey = null,
+            faces = nonPlanarFaces.mapIndexed { idx, face ->
+                UploadedStudioPrimFace(
+                    entity = 200 + idx,
+                    gpuFace = "default-face-$idx",
+                    faceIndex = face.faceIndex,
+                    unprojectedFace = null,
+                )
+            },
+        )
+
+        // 1. Scale drag on planar prim (same mirrorMask) -> incremental UV update, no rebuilds, non-planar stays matrix-only.
+        val scaledPlanar = planarObjInitial.copy(scale = Vec3(4f, 2f, 1f))
+        val scaledNonPlanar = nonPlanarObjInitial.copy(scale = Vec3(2f, 2f, 2f))
+        scene.putObject(scaledPlanar)
+        scene.putObject(scaledNonPlanar)
+
+        val updatedGpuFaces = LinkedHashMap<String, MeshFace>()
+        val updatedEntityTransforms = LinkedHashMap<Int, FloatArray>()
+        val rebuiltIds = ArrayList<Long>()
+
+        val summary1 = syncUploadedStudioPrimsInPlace(
+            uploadedPrimsByLocalId = uploaded,
+            getObject = scene::get,
+            worldTransformOf = { obj -> obj.position to obj.rotation },
+            setEntityTransform = { entity, matrix -> updatedEntityTransforms[entity] = matrix },
+            updateFaceVertices = { gpuFace, projected ->
+                updatedGpuFaces[gpuFace] = projected
+                true
+            },
+            rebuildSinglePrim = { localId, _, _, _ -> val _ = rebuiltIds.add(localId) },
+        )
+
+        assertEquals(1, summary1.planarUpdatedInPlaceCount)
+        assertEquals(1, summary1.matrixOnlyCount)
+        assertEquals(0, summary1.rebuiltPrimCount)
+        assertTrue(rebuiltIds.isEmpty())
+        assertEquals(planarUnprojected.size, updatedGpuFaces.size)
+        planarUnprojected.forEachIndexed { idx, baseFace ->
+            val expectedProjected = PlanarUvProjector.projectFace(baseFace, scaledPlanar.scale)
+            val actualProjected = updatedGpuFaces["planar-face-$idx"]
+            assertNotNull(actualProjected)
+            for (i in expectedProjected.uvs.indices) {
+                assertEquals(expectedProjected.uvs[i], actualProjected!!.uvs[i], 1e-6f)
+            }
+        }
+        assertEquals(PlanarUvProjector.cacheKey(planarTextures, scaledPlanar.scale), uploaded[1L]!!.planarUvCacheKey)
+        assertTrue(updatedEntityTransforms.containsKey(100))
+        assertTrue(updatedEntityTransforms.containsKey(200))
+
+        // 2. Vertex-count mismatch on planar prim falls back to rebuilding only that prim.
+        val rescaledPlanar = scaledPlanar.copy(scale = Vec3(5f, 2f, 1f))
+        scene.putObject(rescaledPlanar)
+        val rebuiltOnMismatch = ArrayList<Long>()
+        val summary2 = syncUploadedStudioPrimsInPlace(
+            uploadedPrimsByLocalId = uploaded,
+            getObject = scene::get,
+            worldTransformOf = { obj -> obj.position to obj.rotation },
+            setEntityTransform = { _, _ -> },
+            updateFaceVertices = { _, _ -> false },
+            rebuildSinglePrim = { localId, _, _, _ -> val _ = rebuiltOnMismatch.add(localId) },
+        )
+        assertEquals(1, summary2.rebuiltPrimCount)
+        assertEquals(1, summary2.matrixOnlyCount)
+        assertEquals(0, summary2.planarUpdatedInPlaceCount)
+        assertEquals(listOf(1L), rebuiltOnMismatch)
+
+        // 3. Sign flip on prim 2 (mirrorMask change) rebuilds ONLY prim 2 while prim 1 stays untouched.
+        // Restore prim 1 scale to match its tracked cache key so prim 1 stays matrix-only.
+        scene.putObject(scaledPlanar)
+        scene.putObject(scaledNonPlanar.copy(scale = Vec3(-2f, 2f, 2f)))
+        val rebuiltOnMirrorFlip = ArrayList<Long>()
+        val uvUpdatesOnMirrorFlip = ArrayList<String>()
+        val summary3 = syncUploadedStudioPrimsInPlace(
+            uploadedPrimsByLocalId = uploaded,
+            getObject = scene::get,
+            worldTransformOf = { obj -> obj.position to obj.rotation },
+            setEntityTransform = { _, _ -> },
+            updateFaceVertices = { gpuFace, _ ->
+                val _ = uvUpdatesOnMirrorFlip.add(gpuFace)
+                true
+            },
+            rebuildSinglePrim = { localId, _, _, _ -> val _ = rebuiltOnMirrorFlip.add(localId) },
+        )
+        assertEquals(1, summary3.matrixOnlyCount)
+        assertEquals(0, summary3.planarUpdatedInPlaceCount)
+        assertEquals(1, summary3.rebuiltPrimCount)
+        assertEquals(listOf(2L), rebuiltOnMirrorFlip)
+        assertTrue(uvUpdatesOnMirrorFlip.isEmpty())
     }
 }

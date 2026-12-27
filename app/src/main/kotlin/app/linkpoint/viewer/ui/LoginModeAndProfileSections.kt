@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,14 +34,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
+import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -52,6 +58,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.logo.LinkpointLogo
 
 internal const val LOGIN_MODE_GRID = "grid"
 internal const val LOGIN_MODE_OFFLINE = "offline"
@@ -355,5 +363,42 @@ internal fun ColumnScope.LoginSavedAccountsSection(
                 Text(stringResource(R.string.shell_login_remove_profile))
             }
         }
+    }
+}
+
+@Composable
+internal fun LoginBrandLockup(
+    brandHeader: String,
+) {
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    AdaptiveCompactLeadingMediaRow(
+        horizontalSpacing = look.densityTokens.sectionSpacing,
+        leading = { LinkpointLogo(modifier = Modifier.size(78.dp)) },
+    ) {
+        val context = LocalContext.current
+        val appVersion = remember(context) { AppVersion.read(context) }
+        val typography = MaterialTheme.typography
+        val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
+        Text(
+            text = brandHeader,
+            style = if (isEditorialHeader) {
+                LayoutPacks.editorialMastheadTitleStyle(layout, typography)
+            } else {
+                typography.headlineMedium
+            },
+            color = cs.primary,
+            modifier = Modifier.linkpointHeading(),
+        )
+        Text(
+            text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
+            style = if (isEditorialHeader) {
+                LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
+            } else {
+                typography.labelMedium
+            },
+            color = cs.onSurfaceVariant,
+        )
     }
 }

@@ -225,7 +225,7 @@ class BuildStudioLegacyMaterialComposeRobolectricTest {
                         onRecordLegacyMaterialEdit = { _, _, _, _ -> },
                         onStatus = { _, _ -> },
                         onClose = {},
-                        host = host,
+                        materialEnv = rememberLiveBuildMaterialEnvironment(host),
                     )
                 }
             }
