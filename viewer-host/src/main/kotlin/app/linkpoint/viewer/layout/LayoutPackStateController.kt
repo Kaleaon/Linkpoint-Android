@@ -22,106 +22,108 @@ class LayoutPackStateController(
 ) {
     private val lock = Any()
     private var hasUnpersistedChanges = false
-    private var viewportMeasured = initialViewport != null
-    private val canonicalFloatRects = LinkedHashMap<String, LpRect>()
-
-    private val _layoutState = MutableStateFlow(
-        switcher.loadForPack(
-            stored = loadOverrides(),
-            packKey = initialPackKey,
-            viewport = initialViewport ?: DEFAULT_PHONE_VIEWPORT,
-            currentPaletteKey = initialPaletteKey,
-        ).also { initialState ->
-            resetCanonicalFloatRectsLocked(initialState)
-        },
+    private var liveViewport: LpViewport = initialViewport?.let { LpViewport(it.width, it.height) } ?: DEFAULT_PHONE_VIEWPORT
+    private var liveHeaderHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP
+    private var canonicalState: LpLayoutState = switcher.loadCanonicalForPack(
+        stored = loadOverrides(),
+        packKey = initialPackKey,
+        viewport = liveViewport,
+        currentPaletteKey = initialPaletteKey,
     )
-
-    /** Live [LpLayoutState] for the currently active layout pack. */
-    val layoutState: StateFlow<LpLayoutState> = _layoutState.asStateFlow()
 
     private val _shadedPanels = MutableStateFlow<Set<String>>(emptySet())
 
     /** Set of panel IDs currently rolled up (shaded) to their header bar in desktop floaters mode. */
     val shadedPanels: StateFlow<Set<String>> = _shadedPanels.asStateFlow()
 
+    private val _layoutState = MutableStateFlow(
+        projectLocked(canonicalState, liveViewport, emptySet(), liveHeaderHeightDp),
+    )
+
+    /** Live projected [LpLayoutState] for the currently active layout pack and viewport. */
+    val layoutState: StateFlow<LpLayoutState> = _layoutState.asStateFlow()
+
+    private fun projectLocked(
+        state: LpLayoutState = canonicalState,
+        viewport: LpViewport = liveViewport,
+        shaded: Set<String> = _shadedPanels.value,
+        headerHeightDp: Int = liveHeaderHeightDp,
+    ): LpLayoutState = LpLayoutModel.projectToViewport(
+        canonical = state,
+        viewport = viewport,
+        shadedPanels = shaded,
+        headerHeightDp = headerHeightDp,
+    )
+
     /**
-     * Switches to [requestedKey] via [LpLayoutPackSwitcher.switchPack], first merging
-     * current pack edits into the store and then persisting the target pack's merged state.
+     * Switches to [requestedKey] via [LpLayoutPackSwitcher.switchPackCanonical], first merging
+     * current pack canonical edits into the store and then persisting the target pack's canonical
+     * state while publishing the viewport-clamped projection.
      */
     fun switchPack(
         requestedKey: String,
         paletteKey: String = _layoutState.value.paletteKey,
     ): LpLayoutPackSwitcher.SwitchOutcome = synchronized(lock) {
-        val current = _layoutState.value
         val storedWithCurrent = switcher.mergeSave(
             loadOverrides(),
-            canonicalStateForPersistenceLocked(current),
+            canonicalState,
         )
-        val outcome = switcher.switchPack(
-            current = current,
+        val canonicalOutcome = switcher.switchPackCanonical(
+            current = canonicalState,
             requestedKey = requestedKey,
             stored = storedWithCurrent,
-            viewport = current.viewport,
+            viewport = liveViewport,
             paletteKey = paletteKey,
         )
-        val candidateCanonical = if (outcome.switched) {
-            collectCanonicalFloatRects(outcome.state)
-        } else {
-            canonicalFloatRects
-        }
         val persisted = switcher.mergeSave(
             storedWithCurrent,
-            canonicalStateForPersistenceLocked(outcome.state, candidateCanonical),
+            canonicalOutcome.state,
         )
         saveOverrides(persisted)
-        if (outcome.switched) {
-            canonicalFloatRects.clear()
-            canonicalFloatRects.putAll(candidateCanonical)
-        }
+        canonicalState = canonicalOutcome.state
         hasUnpersistedChanges = false
-        if (outcome.switched) {
-            _shadedPanels.value = _shadedPanels.value.filterNotTo(mutableSetOf()) {
+        val nextShaded = if (canonicalOutcome.switched) {
+            _shadedPanels.value.filterNotTo(mutableSetOf()) {
                 LpLayoutModel.isSecondaryInventoryPanelId(it)
             }
+        } else {
+            _shadedPanels.value
         }
-        _layoutState.value = outcome.state
-        outcome
+        _shadedPanels.value = nextShaded
+        val projected = projectLocked(canonicalState, liveViewport, nextShaded, liveHeaderHeightDp)
+        _layoutState.value = projected
+        canonicalOutcome.copy(state = projected)
     }
 
     /**
-     * Applies [transform] to the active [LpLayoutState]. When [persist] is true, persists the
-     * result via [LpLayoutPackSwitcher.mergeSave] without clobbering other packs' stored overrides;
-     * when [persist] is false, updates [layoutState] in memory only and marks the state dirty for a
-     * later [commitLayoutState] call.
+     * Applies [transform] to the canonical [LpLayoutState]. When [persist] is true, persists the
+     * canonical result via [LpLayoutPackSwitcher.mergeSave] without clobbering other packs' stored
+     * overrides; when [persist] is false, updates state in memory only and marks the state dirty
+     * for a later [commitLayoutState] call. Always publishes the viewport-projected state to
+     * [layoutState].
      */
     fun updateState(
         persist: Boolean = true,
         transform: (LpLayoutState) -> LpLayoutState,
     ): LpLayoutState = synchronized(lock) {
-        val current = _layoutState.value
+        val current = canonicalState
         val updated = transform(current)
         if (updated != current) {
-            val candidateCanonical = LinkedHashMap(canonicalFloatRects)
-            val synced = syncCanonicalFloatRects(
-                canonical = candidateCanonical,
-                previous = current,
-                updated = updated,
-            )
             if (persist) {
                 // Preserve the existing state if storage fails; only publish saved updates.
-                persistLocked(synced, candidateCanonical)
+                persistLocked(updated)
             } else {
                 hasUnpersistedChanges = true
             }
-            canonicalFloatRects.clear()
-            canonicalFloatRects.putAll(candidateCanonical)
-            _layoutState.value = synced
-            synced
+            canonicalState = updated
+            val projected = projectLocked(updated)
+            _layoutState.value = projected
+            projected
         } else if (persist && hasUnpersistedChanges) {
             persistLocked(current)
-            updated
+            _layoutState.value
         } else {
-            updated
+            _layoutState.value
         }
     }
 
@@ -131,168 +133,47 @@ class LayoutPackStateController(
      */
     fun commitLayoutState() = synchronized(lock) {
         if (!hasUnpersistedChanges) return@synchronized
-        persistLocked(_layoutState.value)
+        persistLocked(canonicalState)
     }
 
-    private fun persistLocked(
-        state: LpLayoutState,
-        canonicalRects: Map<String, LpRect> = canonicalFloatRects,
-    ) {
+    private fun persistLocked(state: LpLayoutState) {
         val persisted = switcher.mergeSave(
             loadOverrides(),
-            canonicalStateForPersistenceLocked(state, canonicalRects),
+            state,
         )
         saveOverrides(persisted)
         hasUnpersistedChanges = false
     }
 
-    private fun collectCanonicalFloatRects(state: LpLayoutState): LinkedHashMap<String, LpRect> {
-        val rects = LinkedHashMap<String, LpRect>()
-        for ((panelId, panelState) in state.panels) {
-            val rect = panelState.floatRectDp
-            if (panelState.open && panelState.slot == LpDockSlot.FLOATING && rect != null) {
-                rects[panelId] = rect
-            }
-        }
-        return rects
-    }
-
-    private fun resetCanonicalFloatRectsLocked(state: LpLayoutState) {
-        canonicalFloatRects.clear()
-        canonicalFloatRects.putAll(collectCanonicalFloatRects(state))
-    }
-
-    private fun syncCanonicalFloatRects(
-        canonical: MutableMap<String, LpRect>,
-        previous: LpLayoutState,
-        updated: LpLayoutState,
-    ): LpLayoutState {
-        var adjustedPanels: MutableMap<String, LpPanelState>? = null
-        val activeIds = updated.panels.keys
-        canonical.keys.retainAll(activeIds)
-        for ((panelId, panelState) in updated.panels) {
-            val prevPanel = previous.panels[panelId]
-            val rect = panelState.floatRectDp
-            if (panelState.open && panelState.slot == LpDockSlot.FLOATING && rect != null) {
-                if (rect != prevPanel?.floatRectDp || panelId !in canonical) {
-                    canonical[panelId] = rect
-                }
-            } else {
-                val canonicalBeforeClose = canonical.remove(panelId)
-                if (
-                    !panelState.open &&
-                    prevPanel?.open == true &&
-                    prevPanel.slot == LpDockSlot.FLOATING &&
-                    canonicalBeforeClose != null &&
-                    panelState.prevFloatRectDp == prevPanel.floatRectDp &&
-                    canonicalBeforeClose != panelState.prevFloatRectDp
-                ) {
-                    val map = adjustedPanels ?: updated.panels.toMutableMap().also { adjustedPanels = it }
-                    map[panelId] = panelState.copy(prevFloatRectDp = canonicalBeforeClose)
-                }
-            }
-        }
-        return adjustedPanels?.let { updated.copy(panels = it) } ?: updated
-    }
-
-    private fun canonicalStateForPersistenceLocked(
-        state: LpLayoutState,
-        canonicalRects: Map<String, LpRect> = canonicalFloatRects,
-    ): LpLayoutState {
-        var changed = false
-        val canonicalPanels = state.panels.mapValues { (panelId, panelState) ->
-            val canonicalRect = canonicalRects[panelId]
-            if (
-                panelState.open &&
-                panelState.slot == LpDockSlot.FLOATING &&
-                canonicalRect != null &&
-                (
-                    panelState.floatRectDp != canonicalRect ||
-                        panelState.widthDp != canonicalRect.widthDp ||
-                        panelState.heightDp != canonicalRect.heightDp
-                    )
-            ) {
-                changed = true
-                panelState.copy(
-                    widthDp = canonicalRect.widthDp,
-                    heightDp = canonicalRect.heightDp,
-                    floatRectDp = canonicalRect,
-                )
-            } else {
-                panelState
-            }
-        }
-        return if (changed) state.copy(panels = canonicalPanels) else state
-    }
-
     /**
-     * Updates the live container [viewport] (in dp) and transiently re-clamps open floating
-     * rectangles from their canonical persisted geometry inside the new bounds via
-     * [LpLayoutModel.clampFloatRect].
-     *
-     * When the controller was constructed without an explicit `initialViewport`, the first
-     * [updateViewport] call re-hydrates raw persisted overrides against the measured viewport so
-     * desktop layouts and `RIGHT`-docked panels are restored without overwriting storage.
-     * Subsequent viewport updates are purely transient and never persist to storage.
+     * Updates the live container [viewport] (in dp) and transiently re-projects [canonicalState]
+     * inside the new bounds via [LpLayoutModel.projectToViewport]. Purely transient: never reads
+     * from or writes to persisted overrides.
      */
     fun updateViewport(
         viewport: LpViewport,
         headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
     ): LpLayoutState = synchronized(lock) {
         val normalized = LpViewport(viewport.width, viewport.height)
-        val current = _layoutState.value
-        if (!viewportMeasured) {
-            viewportMeasured = true
-            if (!hasUnpersistedChanges) {
-                val rehydrated = switcher.loadForPack(
-                    stored = loadOverrides(),
-                    packKey = current.packKey,
-                    viewport = normalized,
-                    currentPaletteKey = current.paletteKey,
-                )
-                resetCanonicalFloatRectsLocked(rehydrated)
-                _layoutState.value = rehydrated
-                return@synchronized rehydrated
-            }
+        if (liveViewport == normalized && liveHeaderHeightDp == headerHeightDp) {
+            return@synchronized _layoutState.value
         }
-        if (current.viewport == normalized) return@synchronized current
-        val shadedIds = _shadedPanels.value
-        val reclampedPanels = current.panels.mapValues { (panelId, panelState) ->
-            val rect = panelState.floatRectDp
-            if (panelState.open && panelState.slot == LpDockSlot.FLOATING && rect != null) {
-                val sourceRect = canonicalFloatRects[panelId] ?: rect
-                val clamped = enforceFloaterRect(
-                    rect = sourceRect,
-                    viewport = normalized,
-                    shaded = panelId in shadedIds,
-                    headerHeightDp = headerHeightDp,
-                )
-                if (clamped != rect) {
-                    panelState.copy(
-                        widthDp = clamped.widthDp,
-                        heightDp = clamped.heightDp,
-                        floatRectDp = clamped,
-                    )
-                } else {
-                    panelState
-                }
-            } else {
-                panelState
-            }
-        }
-        val updated = current.copy(viewport = normalized, panels = reclampedPanels)
-        _layoutState.value = updated
-        updated
+        liveViewport = normalized
+        liveHeaderHeightDp = headerHeightDp
+        val projected = projectLocked(canonicalState, normalized, _shadedPanels.value, headerHeightDp)
+        _layoutState.value = projected
+        projected
     }
 
     /**
      * Floats [panelId] at [rect] (or its existing/default cascaded floating rectangle when null),
      * enforcing minimum floater dimensions ([MIN_FLOATER_WIDTH_DP] x [MIN_FLOATER_HEIGHT_DP]) and
-     * clamping within the live viewport via [LpLayoutModel.clampFloatRect]. Also raises the panel
-     * to the top of the z-order stack when newly floated or opened.
+     * clamping within the live viewport via [LpLayoutModel.enforceFloaterRect]. Also raises the
+     * panel to the top of the z-order stack when newly floated or opened.
      *
-     * Pass `persist = false` during continuous drag/resize gestures and invoke [commitLayoutState]
-     * when the gesture finishes or cancels.
+     * Only [panelId] is modified in canonical state; all untouched panels keep their canonical
+     * desktop rectangles and dock slots. Pass `persist = false` during continuous drag/resize
+     * gestures and invoke [commitLayoutState] when the gesture finishes or cancels.
      */
     fun floatPanel(
         panelId: String,
@@ -300,65 +181,70 @@ class LayoutPackStateController(
         persist: Boolean = true,
         headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
     ): LpLayoutState = synchronized(lock) {
-        val state = _layoutState.value
-        val panelDef = LpLayoutModel.def(panelId) ?: return@synchronized state
-        if (!panelDef.canFloat || panelDef.id == "world_3d") return@synchronized state
+        val state = canonicalState
+        val panelDef = LpLayoutModel.def(panelId) ?: return@synchronized _layoutState.value
+        if (!panelDef.canFloat || panelDef.id == "world_3d") return@synchronized _layoutState.value
         val current = state.panels[panelId]
         if (current == null && !LpLayoutModel.isSecondaryInventoryPanelId(panelId)) {
-            return@synchronized state
+            return@synchronized _layoutState.value
         }
-        val existingCanonical = canonicalFloatRects[panelId]
-        val targetRect = rect ?: existingCanonical ?: current?.floatRectDp ?: current?.prevFloatRectDp ?: defaultCascadedFloatRect(
-            state = state,
-            panelId = panelId,
-        )
         val isShaded = panelId in _shadedPanels.value
-        val clamped = enforceFloaterRect(
-            rect = targetRect,
-            viewport = state.viewport,
-            shaded = isShaded,
-            headerHeightDp = headerHeightDp,
-        )
-        val effectiveHeightDp = if (isShaded) headerHeightDp.coerceAtLeast(1) else clamped.heightDp
-        val floated = LpLayoutModel.floatPanel(
-            state = state,
-            id = panelId,
-            rect = clamped,
-            effectiveHeightDp = effectiveHeightDp,
-        )
-        val unminimised = if (floated.panels[panelId]?.minimised == true) {
-            LpLayoutModel.unminimisePanel(floated, panelId)
+        val nextCanonicalRect = if (rect != null) {
+            enforceFloaterRect(
+                rect = rect,
+                viewport = liveViewport,
+                shaded = isShaded,
+                headerHeightDp = headerHeightDp,
+            )
         } else {
-            floated
+            current?.floatRectDp
+                ?: current?.prevFloatRectDp
+                ?: defaultCascadedFloatRect(
+                    state = state,
+                    viewport = liveViewport,
+                    panelId = panelId,
+                )
         }
-        val updated = raisePanelStackIndex(unminimised, panelId)
-        val canonicalChanged = rect != null && existingCanonical != clamped
-        val shouldUpdateCanonical = rect != null || existingCanonical == null
-        if (updated != state || canonicalChanged) {
+        val basePanel = current ?: LpPanelState(
+            open = false,
+            slot = LpDockSlot.HIDDEN,
+            widthDp = nextCanonicalRect.widthDp,
+            heightDp = nextCanonicalRect.heightDp,
+            floatRectDp = null,
+            stackIndex = 0,
+        )
+        val floated = state.copy(
+            panels = state.panels + (
+                panelId to basePanel.copy(
+                    open = true,
+                    slot = LpDockSlot.FLOATING,
+                    widthDp = nextCanonicalRect.widthDp,
+                    heightDp = nextCanonicalRect.heightDp,
+                    floatRectDp = nextCanonicalRect,
+                    minimised = false,
+                    prevSlot = null,
+                    prevFloatRectDp = null,
+                )
+                ),
+        )
+        val updated = raisePanelStackIndex(floated, panelId)
+        if (updated != state) {
             if (persist) {
                 // Preserve the existing state if storage fails; only publish saved updates.
-                val candidateCanonical = if (shouldUpdateCanonical) {
-                    LinkedHashMap(canonicalFloatRects).apply { put(panelId, clamped) }
-                } else {
-                    canonicalFloatRects
-                }
-                persistLocked(updated, candidateCanonical)
+                persistLocked(updated)
             } else {
                 hasUnpersistedChanges = true
             }
-            if (shouldUpdateCanonical) {
-                canonicalFloatRects[panelId] = clamped
-            }
-            _layoutState.value = updated
+            canonicalState = updated
+            val projected = projectLocked(updated, liveViewport, _shadedPanels.value, headerHeightDp)
+            _layoutState.value = projected
+            projected
         } else if (persist && hasUnpersistedChanges) {
             persistLocked(state)
-            if (shouldUpdateCanonical) {
-                canonicalFloatRects[panelId] = clamped
-            }
-        } else if (shouldUpdateCanonical) {
-            canonicalFloatRects[panelId] = clamped
+            _layoutState.value
+        } else {
+            _layoutState.value
         }
-        updated
     }
 
     /**
@@ -366,29 +252,45 @@ class LayoutPackStateController(
      * enforcing [LpLayoutModel.MAX_INVENTORY_FLOATERS]. Returns the opened panel id, or
      * `null` if the maximum number of concurrent inventory floaters is already open.
      */
-    fun openNewInventoryFloater(): String? {
-        var openedId: String? = null
-        updateState { state ->
-            val primaryOpen = state.panels[LpLayoutModel.INVENTORY_PANEL_ID]?.let {
-                it.open && it.slot != LpDockSlot.HIDDEN
-            } == true
-            val targetId = if (!primaryOpen) {
-                LpLayoutModel.INVENTORY_PANEL_ID
-            } else {
-                LpLayoutModel.nextSecondaryInventoryPanelId(state)
-            } ?: return@updateState state
-            openedId = targetId
-            val targetRect = defaultInventoryFloaterRect(state, targetId)
-            val clamped = enforceFloaterRect(targetRect, state.viewport)
-            val floated = LpLayoutModel.floatPanel(state, targetId, clamped)
-            val unminimised = if (floated.panels[targetId]?.minimised == true) {
-                LpLayoutModel.unminimisePanel(floated, targetId)
-            } else {
-                floated
-            }
-            raisePanelStackIndex(unminimised, targetId)
-        }
-        return openedId
+    fun openNewInventoryFloater(): String? = synchronized(lock) {
+        val state = canonicalState
+        val primaryOpen = state.panels[LpLayoutModel.INVENTORY_PANEL_ID]?.let {
+            it.open && it.slot != LpDockSlot.HIDDEN
+        } == true
+        val targetId = if (!primaryOpen) {
+            LpLayoutModel.INVENTORY_PANEL_ID
+        } else {
+            LpLayoutModel.nextSecondaryInventoryPanelId(state)
+        } ?: return@synchronized null
+        val targetRect = defaultInventoryFloaterRect(state, liveViewport, targetId)
+        val clamped = enforceFloaterRect(targetRect, liveViewport)
+        val basePanel = state.panels[targetId] ?: LpPanelState(
+            open = false,
+            slot = LpDockSlot.HIDDEN,
+            widthDp = clamped.widthDp,
+            heightDp = clamped.heightDp,
+            floatRectDp = null,
+            stackIndex = 0,
+        )
+        val floated = state.copy(
+            panels = state.panels + (
+                targetId to basePanel.copy(
+                    open = true,
+                    slot = LpDockSlot.FLOATING,
+                    widthDp = clamped.widthDp,
+                    heightDp = clamped.heightDp,
+                    floatRectDp = clamped,
+                    minimised = false,
+                    prevSlot = null,
+                    prevFloatRectDp = null,
+                )
+                ),
+        )
+        val updated = raisePanelStackIndex(floated, targetId)
+        persistLocked(updated)
+        canonicalState = updated
+        _layoutState.value = projectLocked(updated)
+        targetId
     }
 
     /**
@@ -444,21 +346,23 @@ class LayoutPackStateController(
     }
 
     /** Docks [panelId] into [slot] via [LpLayoutModel.dockPanel] and clears any transient shade state. */
-    fun dockPanel(panelId: String, slot: LpDockSlot): LpLayoutState {
+    fun dockPanel(panelId: String, slot: LpDockSlot): LpLayoutState = synchronized(lock) {
         val updated = updateState { state -> LpLayoutModel.dockPanel(state, panelId, slot) }
-        synchronized(lock) {
-            _shadedPanels.value = _shadedPanels.value - panelId
+        if (panelId in _shadedPanels.value) {
+            val nextShaded = _shadedPanels.value - panelId
+            _shadedPanels.value = nextShaded
+            val projected = projectLocked(canonicalState, liveViewport, nextShaded, liveHeaderHeightDp)
+            _layoutState.value = projected
+            return@synchronized projected
         }
-        return updated
+        updated
     }
 
     /** Sets whether [panelId] is rolled up (shaded) to its titlebar strip. */
     fun setPanelShaded(panelId: String, shaded: Boolean): Boolean = synchronized(lock) {
         val next = if (shaded) _shadedPanels.value + panelId else _shadedPanels.value - panelId
-        if (!shaded) {
-            reclampPanelForUnshadeLocked(panelId)
-        }
         _shadedPanels.value = next
+        _layoutState.value = projectLocked(canonicalState, liveViewport, next, liveHeaderHeightDp)
         shaded
     }
 
@@ -466,33 +370,9 @@ class LayoutPackStateController(
     fun togglePanelShaded(panelId: String): Boolean = synchronized(lock) {
         val nextShaded = panelId !in _shadedPanels.value
         val next = if (nextShaded) _shadedPanels.value + panelId else _shadedPanels.value - panelId
-        if (!nextShaded) {
-            reclampPanelForUnshadeLocked(panelId)
-        }
         _shadedPanels.value = next
+        _layoutState.value = projectLocked(canonicalState, liveViewport, next, liveHeaderHeightDp)
         nextShaded
-    }
-
-    private fun reclampPanelForUnshadeLocked(panelId: String) {
-        val current = _layoutState.value
-        val panelState = current.panels[panelId] ?: return
-        val rect = panelState.floatRectDp ?: return
-        if (!panelState.open || panelState.slot != LpDockSlot.FLOATING) return
-        val sourceRect = canonicalFloatRects[panelId] ?: rect
-        val clamped = enforceFloaterRect(sourceRect, current.viewport, shaded = false)
-        if (clamped == rect) return
-        val updated = current.copy(
-            panels = current.panels + (
-                panelId to panelState.copy(
-                    widthDp = clamped.widthDp,
-                    heightDp = clamped.heightDp,
-                    floatRectDp = clamped,
-                )
-                ),
-        )
-        // Shading is transient. Refit the expanded window only in the live viewport;
-        // do not replace desktop canonical geometry or flush unrelated pending edits.
-        _layoutState.value = updated
     }
 
     fun isPanelShaded(panelId: String): Boolean = panelId in _shadedPanels.value
@@ -514,21 +394,22 @@ class LayoutPackStateController(
 
     /**
      * Discards in-memory layout state and reloads [packKey] and [paletteKey] directly from the
-     * persisted override store (used after settings backup restore or reset).
+     * persisted override store (used after settings backup restore or reset), preserving canonical
+     * desktop geometry regardless of the live viewport.
      */
     fun reloadFromStore(packKey: String, paletteKey: String): LpLayoutState = synchronized(lock) {
-        val current = _layoutState.value
-        val reloaded = switcher.loadForPack(
+        val reloadedCanonical = switcher.loadCanonicalForPack(
             stored = loadOverrides(),
             packKey = packKey,
-            viewport = current.viewport,
+            viewport = liveViewport,
             currentPaletteKey = paletteKey,
         )
+        canonicalState = reloadedCanonical
         hasUnpersistedChanges = false
         _shadedPanels.value = emptySet()
-        resetCanonicalFloatRectsLocked(reloaded)
-        _layoutState.value = reloaded
-        reloaded
+        val projected = projectLocked(reloadedCanonical, liveViewport, emptySet(), liveHeaderHeightDp)
+        _layoutState.value = projected
+        projected
     }
 
     private fun raisePanelStackIndex(state: LpLayoutState, panelId: String): LpLayoutState {
@@ -543,7 +424,11 @@ class LayoutPackStateController(
         )
     }
 
-    private fun defaultInventoryFloaterRect(state: LpLayoutState, panelId: String): LpRect {
+    private fun defaultInventoryFloaterRect(
+        state: LpLayoutState,
+        viewport: LpViewport,
+        panelId: String,
+    ): LpRect {
         val geometry = LpLayoutModel.geometryFor(state.packKey)
         val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP)
         val defaultH = geometry.floatingDefaultHeightDp.coerceAtLeast(MIN_FLOATER_HEIGHT_DP)
@@ -552,14 +437,14 @@ class LayoutPackStateController(
             val existing = state.panels[panelId]
             return existing?.floatRectDp
                 ?: existing?.prevFloatRectDp
-                ?: defaultCascadedFloatRect(state = state, panelId = panelId)
+                ?: defaultCascadedFloatRect(state = state, viewport = viewport, panelId = panelId)
         }
         val primaryRect = state.panels[LpLayoutModel.INVENTORY_PANEL_ID]?.floatRectDp
         val offsetIndex = instanceNumber - 1
         val candidate = if (primaryRect != null) {
             // Place Inventory #2 side-by-side when viewport width allows; otherwise stagger.
             val sideBySideX = primaryRect.xDp + primaryRect.widthDp + 16
-            if (instanceNumber == 2 && sideBySideX + primaryRect.widthDp <= state.viewport.width) {
+            if (instanceNumber == 2 && sideBySideX + primaryRect.widthDp <= viewport.width) {
                 LpRect(
                     xDp = sideBySideX,
                     yDp = primaryRect.yDp,
@@ -584,10 +469,14 @@ class LayoutPackStateController(
                 heightDp = defaultH,
             )
         }
-        return enforceFloaterRect(candidate, state.viewport)
+        return enforceFloaterRect(candidate, viewport)
     }
 
-    private fun defaultCascadedFloatRect(state: LpLayoutState, panelId: String): LpRect {
+    private fun defaultCascadedFloatRect(
+        state: LpLayoutState,
+        viewport: LpViewport,
+        panelId: String,
+    ): LpRect {
         val geometry = LpLayoutModel.geometryFor(state.packKey)
         val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP)
         val defaultH = geometry.floatingDefaultHeightDp.coerceAtLeast(MIN_FLOATER_HEIGHT_DP)
@@ -598,7 +487,7 @@ class LayoutPackStateController(
         val baseY = 32 + step
         return enforceFloaterRect(
             LpRect(xDp = baseX, yDp = baseY, widthDp = defaultW, heightDp = defaultH),
-            state.viewport,
+            viewport,
         )
     }
 
@@ -607,13 +496,13 @@ class LayoutPackStateController(
         val DEFAULT_PHONE_VIEWPORT = LpViewport(widthDp = 412, heightDp = 915)
 
         /** Minimum floating window width in dp (Desktop window-manager contract). */
-        const val MIN_FLOATER_WIDTH_DP = 216
+        const val MIN_FLOATER_WIDTH_DP = LpLayoutModel.MIN_FLOATER_WIDTH_DP
 
         /** Minimum floating window height in dp (Desktop window-manager contract). */
-        const val MIN_FLOATER_HEIGHT_DP = 96
+        const val MIN_FLOATER_HEIGHT_DP = LpLayoutModel.MIN_FLOATER_HEIGHT_DP
 
         /** Default shaded title bar height in dp (matches `DesktopAdaptation.DEFAULT`). */
-        const val DEFAULT_SHADED_HEADER_HEIGHT_DP = 26
+        const val DEFAULT_SHADED_HEADER_HEIGHT_DP = LpLayoutModel.DEFAULT_SHADED_HEADER_HEIGHT_DP
 
         /**
          * Enforces minimum floater dimensions ([MIN_FLOATER_WIDTH_DP] x [MIN_FLOATER_HEIGHT_DP],
@@ -626,15 +515,11 @@ class LayoutPackStateController(
             viewport: LpViewport,
             shaded: Boolean = false,
             headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
-        ): LpRect {
-            val minW = MIN_FLOATER_WIDTH_DP.coerceAtMost(viewport.width)
-            val minH = MIN_FLOATER_HEIGHT_DP.coerceAtMost(viewport.height)
-            val sized = rect.copy(
-                widthDp = rect.widthDp.coerceAtLeast(minW),
-                heightDp = rect.heightDp.coerceAtLeast(minH),
-            )
-            val effectiveHeightDp = if (shaded) headerHeightDp.coerceAtLeast(1) else sized.heightDp
-            return LpLayoutModel.clampFloatRect(sized, viewport, effectiveHeightDp = effectiveHeightDp)
-        }
+        ): LpRect = LpLayoutModel.enforceFloaterRect(
+            rect = rect,
+            viewport = viewport,
+            shaded = shaded,
+            headerHeightDp = headerHeightDp,
+        )
     }
 }
