@@ -212,6 +212,10 @@ jobs:
             :media-audio:compileReleaseKotlin \
             :viewer-host:compileDebugUnitTestKotlin \
             :viewer-host:compileReleaseKotlin \
+            :viewer-theme:compileDebugUnitTestKotlin \
+            :viewer-theme:compileReleaseKotlin \
+            :viewer-ui-state:compileDebugUnitTestKotlin \
+            :viewer-ui-state:compileReleaseKotlin \
             :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
@@ -275,6 +279,10 @@ jobs:
             :media-audio:compileReleaseKotlin \
             :viewer-host:compileDebugUnitTestKotlin \
             :viewer-host:compileReleaseKotlin \
+            :viewer-theme:compileDebugUnitTestKotlin \
+            :viewer-theme:compileReleaseKotlin \
+            :viewer-ui-state:compileDebugUnitTestKotlin \
+            :viewer-ui-state:compileReleaseKotlin \
             :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \

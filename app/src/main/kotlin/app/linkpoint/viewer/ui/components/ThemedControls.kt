@@ -145,7 +145,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
-import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -190,14 +189,6 @@ internal fun resolveThemedContainerContrastColor(
     colorScheme.tertiaryContainer -> colorScheme.onTertiaryContainer
     colorScheme.errorContainer -> colorScheme.onErrorContainer
     else -> null
-}
-
-/** Semantic visual emphasis variants for [ThemedButton]. */
-enum class ThemedButtonVariant {
-    PRIMARY,
-    TONAL,
-    OUTLINED,
-    TEXT,
 }
 
 @Immutable
@@ -2711,92 +2702,6 @@ fun ThemedCheckbox(
 }
 
 /**
- * Visual rule style for [ThemedHorizontalDivider] and [ThemedVerticalDivider].
- *
- * - [SINGLE]: Standard structural separator using the active pack's resolved `controlBorderWidth`
- *   (`1.dp` or `1.5.dp`) and WCAG-verified `headerDividerColor`.
- * - [DOUBLE_EDITORIAL]: Dual-rule editorial separator pairing a primary heavy rule with a
- *   secondary hairline rule (`0.5.dp`) separated by a `2.dp` gap, matching editorial headers.
- * - [SUBTLE]: Hairline-weight subtle divider preserving WCAG AA chrome contrast (`>= 3.0:1`)
- *   while stepping thickness down proportionally to the active pack's border weight.
- */
-enum class ThemedDividerStyle {
-    SINGLE,
-    DOUBLE_EDITORIAL,
-    SUBTLE,
-}
-
-@Immutable
-internal data class ResolvedThemedDividerStyle(
-    val color: Color,
-    val thickness: Dp,
-    val secondaryColor: Color,
-    val secondaryThickness: Dp,
-    val doubleRuleGap: Dp = 2.dp,
-    val isEtchedBevel: Boolean = false,
-)
-
-private const val HIGH_CONTRAST_DIVIDER_CHROME_FLOOR = 4.5
-
-internal fun resolveThemedDividerStyle(
-    look: ResolvedLook,
-    style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
-    surfaceColor: Color = look.cardSurface,
-    highContrast: Boolean = false,
-): ResolvedThemedDividerStyle {
-    val chromeFloor = if (highContrast) HIGH_CONTRAST_DIVIDER_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
-    val bgRef = when {
-        surfaceColor == Color.Transparent || surfaceColor == Color.Unspecified || surfaceColor.alpha <= 0f ->
-            look.cardContrastSurface.copy(alpha = 1f)
-
-        surfaceColor.alpha < 1f ->
-            ColorContrast.blend(look.panelSurface.copy(alpha = 1f), surfaceColor, surfaceColor.alpha)
-
-        else -> surfaceColor
-    }
-    val verifiedColor = ColorContrast.ensureMinContrast(
-        look.headerDividerColor,
-        bgRef,
-        chromeFloor,
-    )
-    val baseThickness = look.controlBorderWidth
-    return when (style) {
-        ThemedDividerStyle.SINGLE -> ResolvedThemedDividerStyle(
-            color = verifiedColor,
-            thickness = baseThickness,
-            secondaryColor = verifiedColor,
-            secondaryThickness = baseThickness,
-            isEtchedBevel = look.usesRetroBevelChrome(),
-        )
-
-        ThemedDividerStyle.DOUBLE_EDITORIAL -> {
-            val primaryColor = ColorContrast.ensureMinContrast(
-                look.cardContentColor,
-                bgRef,
-                chromeFloor,
-            )
-            ResolvedThemedDividerStyle(
-                color = primaryColor,
-                thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),
-                secondaryColor = verifiedColor,
-                secondaryThickness = 0.5.dp,
-                doubleRuleGap = 2.dp,
-            )
-        }
-
-        ThemedDividerStyle.SUBTLE -> {
-            val subtleThickness = (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
-            ResolvedThemedDividerStyle(
-                color = verifiedColor,
-                thickness = subtleThickness,
-                secondaryColor = verifiedColor,
-                secondaryThickness = subtleThickness,
-            )
-        }
-    }
-}
-
-/**
  * Pack-tokenized horizontal divider driven by [LocalLinkpointLook] for border thickness
  * (`controlBorderWidth`, `1.dp` or `1.5.dp`) and WCAG-verified `headerDividerColor`,
  * supporting [ThemedDividerStyle.SINGLE], [ThemedDividerStyle.DOUBLE_EDITORIAL], and
@@ -3415,232 +3320,6 @@ fun ThemedTab(
         interactionSource = interactionSource,
         sound = sound,
     )
-}
-
-/**
- * Semantic container role for [ThemedSurface], mapping to [ResolvedLook] shape, surface color,
- * border, and elevation tokens without imposing `ColumnScope` or card accent bars.
- */
-enum class ThemedSurfaceRole {
-    CARD,
-    TILE,
-    BADGE,
-    PANEL,
-    VIEWPORT_OVERLAY,
-}
-
-@Immutable
-internal data class ThemedSurfaceStyle(
-    val shape: Shape,
-    val containerColor: Color,
-    val contentColor: Color,
-    val border: BorderStroke?,
-    val tonalElevation: Dp,
-    val shadowElevation: Dp,
-) {
-    val elevation: Dp
-        get() = shadowElevation
-}
-
-@Immutable
-internal data class ThemedButtonGlossStyle(
-    val highlightColor: Color,
-    val sheenPeak: Float,
-    val sheenFloor: Float,
-    val topEdgeAlpha: Float,
-)
-
-internal fun resolveThemedButtonGlossStyle(
-    glossBase: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    glassEnabled: Boolean = true,
-): ThemedButtonGlossStyle {
-    val highlightColor = ColorContrast.specularHighlightFor(colorScheme, extra)
-    val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(glossBase))
-    val sheenPeak = if (glassEnabled) upperPeak else upperPeak * 0.75f
-    val sheenFloor = sheenPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
-    val topEdgeAlpha = (sheenPeak * 1.8f).coerceAtMost(ColorContrast.AERO_GLOSS_LIGHT_PEAK * 1.8f)
-    return ThemedButtonGlossStyle(
-        highlightColor = highlightColor,
-        sheenPeak = sheenPeak,
-        sheenFloor = sheenFloor,
-        topEdgeAlpha = topEdgeAlpha,
-    )
-}
-
-internal fun resolveThemedSurfaceStyle(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
-    shape: Shape? = null,
-    containerColor: Color? = null,
-    contentColor: Color? = null,
-    border: BorderStroke? = null,
-    borderColor: Color? = null,
-    useDefaultBorder: Boolean = true,
-    elevation: Dp? = null,
-    tonalElevation: Dp? = null,
-    shadowElevation: Dp? = null,
-    allowSurfaceTreatment: Boolean = true,
-    allowRuleBorderRouting: Boolean = true,
-    allowNeutralCardFillNormalization: Boolean = true,
-): ThemedSurfaceStyle {
-    val resolvedShape = shape ?: when (role) {
-        ThemedSurfaceRole.CARD -> look.cardShape
-        ThemedSurfaceRole.TILE -> look.tileShape
-        ThemedSurfaceRole.BADGE -> look.badgeShape
-        ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.panelShape
-    }
-    val resolvedContainer = resolveThemedSurfaceContainerColor(
-        look = look,
-        colorScheme = colorScheme,
-        role = role,
-        containerColor = containerColor,
-        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
-    )
-    val usesDefaultCardSurface = role == ThemedSurfaceRole.CARD &&
-        (containerColor == null || resolvedContainer != containerColor)
-    val contrastBg = when {
-        resolvedContainer == Color.Transparent -> colorScheme.surface
-        resolvedContainer.alpha < 1f -> resolvedContainer.compositeOver(colorScheme.surface)
-        else -> resolvedContainer
-    }
-    val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS && resolvedContainer != Color.Transparent
-    val resolvedContent = contentColor ?: if (isGloss) {
-        val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
-        ColorContrast.bestOnGlossedColor(
-            base = contrastBg,
-            highlight = glossHighlight,
-            preferred = if (usesDefaultCardSurface) {
-                look.cardContentColor
-            } else {
-                colorScheme.onSurface
-            },
-            alternate = colorScheme.onBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    } else if (usesDefaultCardSurface) {
-        look.cardContentColor
-    } else {
-        ColorContrast.ensureMinContrast(
-            colorScheme.onSurface,
-            contrastBg,
-            ColorContrast.WCAG_AA_TEXT,
-        )
-    }
-    val defaultBorder = when (role) {
-        ThemedSurfaceRole.PANEL -> look.panelBorder
-        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlayBorder
-        ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
-    }
-    val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
-        look = look,
-        role = role,
-        useDefaultBorder = useDefaultBorder,
-        border = border,
-        allowRuleBorderRouting = allowRuleBorderRouting,
-        containerColor = resolvedContainer,
-        allowSurfaceTreatment = allowSurfaceTreatment,
-    )
-    val effectiveBorder = if (suppressCallerBorder) {
-        null
-    } else {
-        border?.let { stroke ->
-            val solidColor = (stroke.brush as? SolidColor)?.value
-            if (solidColor != null) {
-                val clampedColor = look.resolveInteractiveBorderColor(
-                    color = solidColor,
-                    containerColor = contrastBg,
-                    clampOpaque = true,
-                )
-                if (clampedColor != solidColor) BorderStroke(stroke.width, clampedColor) else stroke
-            } else {
-                stroke
-            }
-        } ?: borderColor?.let {
-            look.borderStroke(
-                color = it,
-                containerColor = contrastBg,
-                clampOpaque = true,
-            )
-        }
-    }
-    val resolvedBorder = effectiveBorder ?: if (useDefaultBorder) defaultBorder else null
-    val resolvedTonalElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
-        0.dp
-    } else {
-        tonalElevation ?: elevation ?: when (role) {
-            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.cardTonalElevation
-
-            ThemedSurfaceRole.TILE -> if (
-                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                look.surfaceTreatment == SurfaceTreatment.GLOSS ||
-                look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-            ) {
-                look.cardTonalElevation
-            } else {
-                0.dp
-            }
-
-            ThemedSurfaceRole.BADGE -> 0.dp
-        }
-    }
-    val resolvedShadowElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
-        0.dp
-    } else {
-        shadowElevation ?: elevation ?: when (role) {
-            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.cardShadowElevation
-
-            ThemedSurfaceRole.TILE -> if (
-                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                look.surfaceTreatment == SurfaceTreatment.GLOSS ||
-                look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-            ) {
-                look.cardShadowElevation
-            } else {
-                0.dp
-            }
-
-            ThemedSurfaceRole.BADGE -> 0.dp
-        }
-    }
-    return ThemedSurfaceStyle(
-        shape = resolvedShape,
-        containerColor = resolvedContainer,
-        contentColor = resolvedContent,
-        border = resolvedBorder,
-        tonalElevation = resolvedTonalElevation,
-        shadowElevation = resolvedShadowElevation,
-    )
-}
-
-internal fun bevelThicknessFor(look: ResolvedLook, layout: LayoutPack): Dp = when {
-    look.retroControlBevel.enabled -> look.retroControlBevel.thickness
-    LookResolver.isSharpBevel(layout) -> 2.dp
-    else -> 1.5.dp
-}
-
-internal fun resolveThemedSurfaceTonalElevation(
-    look: ResolvedLook,
-    styleElevation: Dp = look.cardTonalElevation,
-    tonalElevation: Dp? = null,
-    useShaderBackdrop: Boolean = false,
-): Dp = when {
-    useShaderBackdrop -> 0.dp
-    look.overlayShadowPolicy == ShadowPolicy.NONE -> 0.dp
-    else -> tonalElevation ?: styleElevation
-}
-
-internal fun resolveThemedSurfaceShadowElevation(
-    look: ResolvedLook,
-    styleElevation: Dp = look.cardShadowElevation,
-    shadowElevation: Dp? = null,
-    useShaderBackdrop: Boolean = false,
-): Dp = when {
-    useShaderBackdrop -> 0.dp
-    look.overlayShadowPolicy == ShadowPolicy.NONE -> 0.dp
-    else -> shadowElevation ?: styleElevation
 }
 
 @Immutable
@@ -4835,7 +4514,7 @@ fun ThemedIconButton(
             } else if (containerStyle.borderColor != null) {
                 Modifier.border(
                     1.dp,
-                    containerStyle.borderColor,
+                    containerStyle.borderColor ?: Color.Transparent,
                     buttonShape,
                 )
             } else {

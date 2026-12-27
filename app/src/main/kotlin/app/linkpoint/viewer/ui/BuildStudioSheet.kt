@@ -815,18 +815,6 @@ fun BuildStudioSheet(
     LaunchedEffect(posSizeDecimals, rotDecimals) {
         transformFields.reformatDecimals(posSizeDecimals = posSizeDecimals, rotDecimals = rotDecimals)
     }
-    SyncExternalBuildTransformEffect(selectedObjectId, externalTransformSyncRevision, session.scene::get, transformFields, batchPositionHistory) { canUndo ->
-        batchHistoryRevision += 1
-        if (canUndo) lastEditWasBatch = true
-        val synced = selectedObjectId?.let(session.scene::get)
-        if (synced != null) {
-            extendedFields.lastAppliedSnapshot = extendedFields.lastAppliedSnapshot?.copy(
-                position = synced.position,
-                scale = synced.scale,
-                rotationEulerDeg = synced.rotation.toEulerDegrees(),
-            )
-        }
-    }
     var shapeParams by remember(selectedObjectId) {
         mutableStateOf(
             initialBuildStudioShapeParams(
@@ -849,6 +837,18 @@ fun BuildStudioSheet(
             baselineObject = baselineObject,
             inspectInfo = inspectInfo,
         )
+    }
+    SyncExternalBuildTransformEffect(selectedObjectId, externalTransformSyncRevision, session.scene::get, transformFields, batchPositionHistory) { canUndo ->
+        batchHistoryRevision += 1
+        if (canUndo) lastEditWasBatch = true
+        val synced = selectedObjectId?.let(session.scene::get)
+        if (synced != null) {
+            extendedFields.lastAppliedSnapshot = extendedFields.lastAppliedSnapshot?.copy(
+                position = synced.position,
+                scale = synced.scale,
+                rotationEulerDeg = synced.rotation.toEulerDegrees(),
+            )
+        }
     }
     val inspectSaleType = inspectInfo?.saleType
     val inspectSalePrice = inspectInfo?.salePrice

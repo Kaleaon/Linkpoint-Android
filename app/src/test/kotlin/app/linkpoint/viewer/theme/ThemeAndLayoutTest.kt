@@ -1238,26 +1238,31 @@ class ThemeAndLayoutTest {
             val shadows = effects!!.shadows
             assertTrue("${palette.key} shadows.elevation >= 0", shadows.elevation >= 0f)
             assertTrue("${palette.key} shadows.blur >= 0", shadows.blur >= 0f)
-            if (effects.metallic != null) {
+            val metallic = effects.metallic
+            if (metallic != null) {
                 metallicCount++
-                assertTrue("${palette.key} metallic intensity in [0, 1]", effects.metallic.intensity in 0f..1f)
+                assertTrue("${palette.key} metallic intensity in [0, 1]", metallic.intensity in 0f..1f)
             }
-            if (effects.blur != null) {
+            val blur = effects.blur
+            if (blur != null) {
                 blurCount++
-                assertTrue("${palette.key} blur radius >= 0", effects.blur.radius >= 0f)
+                assertTrue("${palette.key} blur radius >= 0", blur.radius >= 0f)
             }
-            if (effects.gradients != null) {
+            val gradients = effects.gradients
+            if (gradients != null) {
                 gradientCount++
-                assertTrue("${palette.key} gradients stops non-empty", effects.gradients.stops.isNotEmpty())
+                assertTrue("${palette.key} gradients stops non-empty", gradients.stops.isNotEmpty())
             }
-            if (effects.overlays != null) {
+            val overlays = effects.overlays
+            if (overlays != null) {
                 overlayCount++
-                assertTrue("${palette.key} overlay opacity in [0, 1]", effects.overlays.opacity in 0f..1f)
-                assertTrue("${palette.key} overlay blendMode non-blank", effects.overlays.blendMode.isNotBlank())
+                assertTrue("${palette.key} overlay opacity in [0, 1]", overlays.opacity in 0f..1f)
+                assertTrue("${palette.key} overlay blendMode non-blank", overlays.blendMode.isNotBlank())
             }
-            if (effects.shimmer != null) {
+            val shimmer = effects.shimmer
+            if (shimmer != null) {
                 shimmerCount++
-                assertTrue("${palette.key} shimmer intensity in [0, 1]", effects.shimmer.intensity in 0f..1f)
+                assertTrue("${palette.key} shimmer intensity in [0, 1]", shimmer.intensity in 0f..1f)
             }
         }
         assertTrue("Expected metallic effects across canonical palettes", metallicCount >= 33)

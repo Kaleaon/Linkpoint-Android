@@ -107,21 +107,6 @@ internal fun resolveDesktopScreenMode(screenId: String): DesktopScreenMode = whe
     else -> DesktopScreenMode.FLOATER
 }
 
-/** Maps a shell [NavDestination] to its corresponding `LpLayoutModel` desktop floater panel ID. */
-internal fun NavDestination.toDesktopFloaterPanelId(): String? = when (this) {
-    NavDestination.CHAT -> "chat"
-    NavDestination.FRIENDS -> "friends"
-    NavDestination.RADAR -> "radar"
-    NavDestination.MAP -> "map"
-    NavDestination.INVENTORY -> "inventory"
-    NavDestination.OUTFITS -> "outfits"
-    NavDestination.OBJECTS -> "objects"
-    NavDestination.PARCEL -> "parcel"
-    NavDestination.TRANSACTIONS -> "transactions"
-    NavDestination.MUTE_LIST -> "mute_list"
-    NavDestination.WORLD, NavDestination.MORE -> null
-}
-
 /**
  * Maps a `More` subscreen route key (such as `"SETTINGS"`, `"AREA_SEARCH"`, or `"CACHE"`) to its
  * dedicated desktop floater panel ID, or returns `null` when it should open inside the desktop

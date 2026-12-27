@@ -17,6 +17,8 @@ from typing import Mapping, Sequence
 
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
+VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
+THEME_KOTLIN_REL_PATHS = (THEME_KOTLIN_REL_PATH, VIEWER_THEME_KOTLIN_REL_PATH)
 WIDGETS_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/widgets")
 CORE_MAIN_KOTLIN_REL_PATH = Path("core/src/main/kotlin")
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
@@ -2755,14 +2757,17 @@ def check_ui_semantic_token_invariants(
                 find_hardcoded_color_violations(kt_file.read_text(encoding="utf-8"), display)
             )
 
-    # --- Theme directory: LookResolver, LCARS branch checks, FontWeight > 700, isolation, NavChrome when ---
-    theme_dir = repo_root / THEME_KOTLIN_REL_PATH
-    if theme_dir.is_dir():
+    # --- Theme directories: LookResolver, LCARS branch checks, FontWeight > 700, isolation, NavChrome when ---
+    for theme_rel_path in THEME_KOTLIN_REL_PATHS:
+        theme_dir = repo_root / theme_rel_path
+        theme_prefix = theme_rel_path.as_posix() + "/"
+        if not theme_dir.is_dir():
+            continue
         for kt_file in sorted(theme_dir.rglob("*.kt")):
             if not kt_file.is_file():
                 continue
             rel_theme = kt_file.relative_to(theme_dir).as_posix()
-            display = _THEME_PREFIX + rel_theme
+            display = theme_prefix + rel_theme
             source = kt_file.read_text(encoding="utf-8")
             raw_lines = source.splitlines()
             masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
@@ -2891,7 +2896,7 @@ def check_ui_semantic_token_invariants(
         ):
             if req_ui not in ui_sources:
                 violations.append(f"{_UI_PREFIX}{req_ui}:1: missing expected UI guardrail target file")
-        if not (repo_root / THEME_KOTLIN_REL_PATH / "LookResolver.kt").is_file():
+        if not any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS):
             violations.append(f"{_THEME_PREFIX}LookResolver.kt:1: missing expected LookResolver.kt")
 
     # --- Exact-count ratchet for pre-existing tracked live regressions on main ---

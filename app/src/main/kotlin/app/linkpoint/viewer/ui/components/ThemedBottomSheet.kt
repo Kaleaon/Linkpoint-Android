@@ -1082,7 +1082,7 @@ private fun ThemedBottomSheetImpl(
                                                         },
                                                     )
                                                     .then(
-                                                        if (constraints.hasBoundedHeight &&
+                                                        if (this@BoxWithConstraints.constraints.hasBoundedHeight &&
                                                             !useCompactUnifiedScroll &&
                                                             currentScrollableBody
                                                         ) {

@@ -2396,7 +2396,7 @@ class ViewerSession(
     val isTearingDown: Boolean get() = teardownDepth.get() > 0
 
     internal val agentId: UUID get() = checkNotNull(agentIdBacking) { "agentId accessed while disconnected" }
-    internal val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
+    val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
     internal fun snapshotSessionIdentity(): SessionIdentity? {
         val agent = agentIdBacking ?: return null
@@ -4746,9 +4746,9 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int? = null,
     ): UUID = notificationMuteHandler.uploadWearableAsset(name, wearable, description, targetFolderId, nextOwnerMask)
+
     /** Whether a one-time quote still belongs to this connected session/circuit. */
-    fun isAssetUploadQuoteCurrent(quote: AssetUploadQuote): Boolean =
-        notificationMuteHandler.isAssetUploadQuoteCurrent(quote)
+    fun isAssetUploadQuoteCurrent(quote: AssetUploadQuote): Boolean = notificationMuteHandler.isAssetUploadQuoteCurrent(quote)
 
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
@@ -6551,6 +6551,5 @@ class ViewerSession(
     ): BudgetEviction? = messageSyncHandler.enforceGlobalGroupAndConferenceChatBudget(protectedGroupId, protectedConferenceId)
     internal fun addChat(e: ChatEntry, trackUnread: Boolean = true) = messageSyncHandler.addChat(e, trackUnread)
 
-    internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
-        messageSyncHandler.appendLiveChat(trackUnread, create)
+    internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long = messageSyncHandler.appendLiveChat(trackUnread, create)
 }

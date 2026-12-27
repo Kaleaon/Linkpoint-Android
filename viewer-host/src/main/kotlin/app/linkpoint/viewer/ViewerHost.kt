@@ -12234,12 +12234,11 @@ class ViewerHost(
         )
     }
 
-    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession =
-        liveBuildStudioSwatchRegistry.bind(
-            activeDirectReplySessionScope().takeIf {
-                session.state.value == ConnectionState.CONNECTED && session.selfId != null
-            },
-        )
+    fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(
+        activeDirectReplySessionScope().takeIf {
+            session.state.value == ConnectionState.CONNECTED && session.selfId != null
+        },
+    )
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(

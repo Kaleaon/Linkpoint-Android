@@ -31,6 +31,8 @@ PRODUCTION_KOTLIN_ROOTS = (
     Path("viewer-data/src/main/kotlin"),
     Path("media-audio/src/main/kotlin"),
     Path("viewer-host/src/main/kotlin"),
+    Path("viewer-theme/src/main/kotlin"),
+    Path("viewer-ui-state/src/main/kotlin"),
     Path("wear/src/main/kotlin"),
     Path("mockgrid/src/main/kotlin"),
 )

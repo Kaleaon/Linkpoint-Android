@@ -863,32 +863,6 @@ private fun parseTeleportCommandArg(argText: String): SlashCommandAction? {
 }
 
 /**
- * Structured outcome returned by [dispatchChatOrSlashCommand] so callers can announce valid
- * slash-command confirmations politely (`LiveRegionMode.Polite`), announce unmatched resident
- * queries or errors assertively (`LiveRegionMode.Assertive`), and preserve input text on error.
- */
-sealed class SlashCommandDispatchResult {
-    abstract val clearInput: Boolean
-
-    data object Ignored : SlashCommandDispatchResult() {
-        override val clearInput: Boolean = false
-    }
-
-    data object ChatSent : SlashCommandDispatchResult() {
-        override val clearInput: Boolean = true
-    }
-
-    data class Status(val message: String) : SlashCommandDispatchResult() {
-        override val clearInput: Boolean = true
-    }
-
-    data class Error(
-        val message: String,
-        override val clearInput: Boolean = false,
-    ) : SlashCommandDispatchResult()
-}
-
-/**
  * Executes a parsed [SlashCommandAction] against [host] and returns a structured
  * [SlashCommandDispatchResult] for polite/assertive TalkBack announcements and input clearing.
  */
@@ -2895,8 +2869,6 @@ fun WorldChatBar(
         }
     }
 }
-
-internal val COMPACT_CHAT_BAR_MIN_INPUT_WIDTH: Dp = 160.dp
 
 /**
  * Returns `true` when compact [WorldChatBar] controls would squeeze the text input below

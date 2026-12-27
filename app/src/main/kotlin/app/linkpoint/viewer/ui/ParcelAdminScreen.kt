@@ -238,15 +238,6 @@ internal data class ParcelPassValidation(
         get() = priceErrorRes == null && hoursErrorRes == null
 }
 
-internal fun formatParcelPassHoursInput(passHours: Float): String {
-    if (!passHours.isFinite() || passHours <= 0f) return "0"
-    return if (passHours % 1f == 0f) {
-        passHours.toInt().toString()
-    } else {
-        passHours.toString()
-    }
-}
-
 internal fun validateParcelPassInput(
     sellPasses: Boolean,
     priceText: String,
@@ -2871,8 +2862,6 @@ private fun ParcelAdminScreenState.ConfirmationDialogs(
     }
 }
 
-internal const val PARCEL_GRID_MIN_ZOOM = 1f
-internal const val PARCEL_GRID_MAX_ZOOM = 4f
 private const val PARCEL_GRID_ZOOM_STEP = 0.5f
 
 internal fun parcelCanvasPointToRegionMeters(

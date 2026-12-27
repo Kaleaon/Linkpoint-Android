@@ -3009,8 +3009,9 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
             Text(if (layout.uppercaseHeaders) rawSubmitLabel.uppercase() else rawSubmitLabel)
         }
         submitBlocker?.let { blocker ->
-            val blockerText = if (blocker.formatArg != null) {
-                stringResource(blocker.messageRes, blocker.formatArg)
+            val formatArg = blocker.formatArg
+            val blockerText = if (formatArg != null) {
+                stringResource(blocker.messageRes, formatArg)
             } else {
                 stringResource(blocker.messageRes)
             }

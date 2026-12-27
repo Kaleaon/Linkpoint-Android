@@ -16,6 +16,8 @@ val LOCAL_TEST_SUITE_MARKER_PATHS: List<String> =
         "viewer-data/src/test",
         "media-audio/src/test",
         "viewer-host/src/test",
+        "viewer-theme/src/test",
+        "viewer-ui-state/src/test",
         "core/src/test",
         "mockgrid",
     )

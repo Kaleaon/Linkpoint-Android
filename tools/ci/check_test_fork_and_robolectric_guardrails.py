@@ -47,6 +47,8 @@ KNOWN_UNIT_TEST_MODULES = frozenset(
         "viewer-contracts",
         "viewer-data",
         "viewer-host",
+        "viewer-theme",
+        "viewer-ui-state",
         "wear",
         "world",
     }

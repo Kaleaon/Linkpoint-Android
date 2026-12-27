@@ -435,8 +435,10 @@ internal fun BuildStudioTextureTab(
             onPickFace = { onStartFaceDropper?.invoke() },
             onSaveCurrentFace = {
                 if (backend.isLiveSession &&
-                    (host?.liveBuildStudioSwatches() !== swatchSession ||
-                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                    (
+                        host?.liveBuildStudioSwatches() !== swatchSession ||
+                            BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
+                        )
                 ) {
                     onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
                     return@BuildStudioMaterialSwatchTray
@@ -479,8 +481,10 @@ internal fun BuildStudioTextureTab(
             },
             onApplySwatch = { swatch ->
                 if (backend.isLiveSession &&
-                    (host?.liveBuildStudioSwatches() !== swatchSession ||
-                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                    (
+                        host?.liveBuildStudioSwatches() !== swatchSession ||
+                            BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
+                        )
                 ) {
                     onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
                     return@BuildStudioMaterialSwatchTray
@@ -528,7 +532,7 @@ internal fun BuildStudioTextureTab(
                                         R.string.world_build_studio_swatch_object_uuid_unavailable,
                                     )
 
-                                    !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage
+                                    !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage.orEmpty()
 
                                     else -> resources.getString(R.string.world_build_studio_swatch_apply_failed)
                                 }

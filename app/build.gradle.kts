@@ -822,6 +822,8 @@ dependencies {
     implementation(project(":viewer-data"))
     implementation(project(":media-audio"))
     implementation(project(":viewer-host"))
+    implementation(project(":viewer-theme"))
+    implementation(project(":viewer-ui-state"))
     add("appFunctionsGeneratorClasspath", project(path = ":core", configuration = "mcpSchemaRuntimeElements"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -950,16 +952,16 @@ val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-toke
 val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
 val iconRegistrySnapshot = layout.projectDirectory.file("src/main/design-tokens/icon-registry.v1.json")
 val generatedLayoutPacksKt =
-    layout.projectDirectory.file(
-        "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
     )
 val generatedPalettesKt =
-    layout.projectDirectory.file(
-        "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
     )
 val generatedIconsKt =
-    layout.projectDirectory.file(
-        "src/main/kotlin/app/linkpoint/viewer/theme/LinkpointIcons.kt",
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LinkpointIcons.kt",
     )
 
 val generateDesignTokens =

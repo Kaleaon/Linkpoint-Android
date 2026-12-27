@@ -906,31 +906,33 @@ class BannerAndForegroundContrastGuardrailTest {
                     enabled = false,
                     surface = cs.surface,
                 )
+                val disabledGelChipContent = checkNotNull(disabledGelChip.contentColor)
                 checkContrast(
                     failures = failures,
                     label = "$tag macAquaHudChip disabled vs base",
-                    fg = disabledGelChip.contentColor!!,
+                    fg = disabledGelChipContent,
                     bg = disabledGelChip.base,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
                 checkContrast(
                     failures = failures,
                     label = "$tag macAquaHudChip disabled vs specularPeak",
-                    fg = disabledGelChip.contentColor,
+                    fg = disabledGelChipContent,
                     bg = disabledGelChip.specularPeakSurface,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
+                val disabledGelTabContent = checkNotNull(disabledGelTab.contentColor)
                 checkContrast(
                     failures = failures,
                     label = "$tag macAquaSegmentedTab disabled vs base",
-                    fg = disabledGelTab.contentColor!!,
+                    fg = disabledGelTabContent,
                     bg = disabledGelTab.base,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
                 checkContrast(
                     failures = failures,
                     label = "$tag macAquaSegmentedTab disabled vs specularPeak",
-                    fg = disabledGelTab.contentColor,
+                    fg = disabledGelTabContent,
                     bg = disabledGelTab.specularPeakSurface,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )

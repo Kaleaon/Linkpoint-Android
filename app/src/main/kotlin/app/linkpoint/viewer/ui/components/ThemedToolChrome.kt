@@ -126,7 +126,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MetallicEffect
-import app.linkpoint.viewer.theme.MetallicVariant
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
@@ -144,71 +143,6 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-
-private fun preferredAccentForeground(
-    accent: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-): Color = when {
-    accent == colorScheme.primary -> colorScheme.onPrimary
-    accent == colorScheme.secondary -> colorScheme.onSecondary
-    accent == colorScheme.tertiary -> colorScheme.onTertiary
-    accent == colorScheme.error -> colorScheme.onError
-    extra != null && accent == extra.ok -> extra.onOk
-    extra != null && accent == extra.warn -> extra.onWarn
-    extra != null && accent == extra.info -> extra.onInfo
-    extra != null && accent == extra.badge -> extra.onBadge
-    else -> colorScheme.onPrimary
-}
-
-/**
- * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
- * (shared by [ThemedHudChip] and [ThemedToolPanel] sweep headers), preferring the matched
- * semantic on-colour for both Material [ColorScheme] and [LinkpointColors] accent slots.
- */
-internal fun activeAccentForeground(
-    accent: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
-): Color = ColorContrast.bestOnColor(
-    container = accent,
-    preferred = preferredAccentForeground(accent, colorScheme, extra),
-    alternate = colorScheme.onSurface,
-    minRatio = minRatio,
-)
-
-/**
- * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of a Frutiger Aero glossed [accent]
- * fill against both the raw [accent] and [ColorContrast.aeroGlossCompositedSurface].
- */
-internal fun activeGlossedAccentForeground(
-    accent: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
-): Color = ColorContrast.bestOnGlossedColor(
-    base = accent,
-    highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
-    preferred = preferredAccentForeground(accent, colorScheme, extra),
-    alternate = colorScheme.onSurface,
-    minRatio = minRatio,
-)
-
-/**
- * Computes the header title/icon foreground and effective header container background for
- * [ThemedToolPanel] across all [NavChrome] layout packs by delegating to [LookResolver.headerColorsFor].
- */
-internal fun panelHeaderColors(
-    navChrome: NavChrome,
-    accentColor: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    highContrast: Boolean = false,
-): Pair<Color, Color> {
-    val pack = LayoutPacks.ALL.firstOrNull { it.navChrome == navChrome } ?: LayoutPacks.DEFAULT
-    return LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra, highContrast = highContrast)
-}
 
 internal enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
@@ -989,13 +923,6 @@ internal fun resolveChromeSurfaceDecorationKind(
         SurfaceTreatment.STANDARD -> ChromeSurfaceDecorationKind.STANDARD
     }
 }
-
-/**
- * Returns `true` when [SurfaceTreatment] attaches an `onDrawBehind` shader (`FROSTED` or `GLOSS`)
- * that paints its own backdrop fill, requiring the outer `Surface` or `.background()` to remain
- * [Color.Transparent] with zero drop shadow so the shader is neither occluded nor bled through.
- */
-internal fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTreatment.FROSTED || this == SurfaceTreatment.GLOSS
 
 /**
  * Shared shader-backdrop policy for chrome surfaces decorated by [themedChromeSurfaceDecoration].
@@ -4417,11 +4344,9 @@ fun ThemedHudChip(
                     },
                 )
                 .then(
-                    if (chipBorderPolicy.modifierBorder != null) {
-                        Modifier.themedBorder(border = chipBorderPolicy.modifierBorder, shape = resolvedShape)
-                    } else {
-                        Modifier
-                    },
+                    chipBorderPolicy.modifierBorder?.let { modifierBorder ->
+                        Modifier.themedBorder(border = modifierBorder, shape = resolvedShape)
+                    } ?: Modifier,
                 )
                 .then(topPivotBarModifier)
                 .themedInteractiveState(
@@ -4951,129 +4876,6 @@ fun ThemedStackedTrack(
             }
         }
     }
-}
-
-/**
- * Resolved metallic hairline and stepped corner styling for Art Deco chrome.
- *
- * When [useGradient] is `true`, [gradientStops] holds the specular stops derived from
- * [MetallicEffect.gradient]. When reduced motion or high-contrast accessibility mode is
- * active (or the palette has no enabled metallic effect), [useGradient] is `false` and
- * callers render with [solidColor] directly.
- */
-@Immutable
-data class ArtDecoMetallicStyle(
-    val useGradient: Boolean,
-    val solidColor: Color,
-    val subtleColor: Color,
-    val gradientStops: List<Color>,
-    val variant: MetallicVariant?,
-    val intensity: Float,
-) {
-    /** Builds a linear [Brush] across `(0, 0) -> (width, height)` or a [SolidColor] fallback. */
-    fun strokeBrush(size: Size): Brush = if (useGradient && gradientStops.size >= 2) {
-        Brush.linearGradient(
-            colors = gradientStops,
-            start = Offset.Zero,
-            end = Offset(size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f)),
-        )
-    } else {
-        SolidColor(solidColor)
-    }
-
-    /** Builds a horizontal [Brush] across `(0, 0) -> (width, 0)` or a [SolidColor] fallback. */
-    fun horizontalBrush(width: Float): Brush = if (useGradient && gradientStops.size >= 2) {
-        Brush.horizontalGradient(
-            colors = gradientStops,
-            startX = 0f,
-            endX = width.coerceAtLeast(1f),
-        )
-    } else {
-        SolidColor(solidColor)
-    }
-}
-
-/**
- * Pure, JVM-testable resolver translating a palette's [MetallicEffect] into Art Deco chrome
- * colors and gradient stops, degrading gracefully to solid accent gold when [reducedMotion]
- * or [highContrast] is enabled, or to solid [fallbackAccent] when [isFocused] is `false`.
- *
- * When [surfaceBackground] is non-null (and specified), `solidColor`, `subtleColor` (after
- * compositing its preferred alpha over [surfaceBackground]), and every stop in `gradientStops`
- * are calibrated to opaque colors meeting [ColorContrast.WCAG_AA_CHROME] (3.0:1) in standard
- * mode or [ColorContrast.WCAG_AA_TEXT] (4.5:1) when [highContrast] is `true`.
- */
-fun resolveArtDecoMetallicStyle(
-    metallic: MetallicEffect?,
-    fallbackAccent: Color,
-    reducedMotion: Boolean = false,
-    highContrast: Boolean = false,
-    isFocused: Boolean = true,
-    surfaceBackground: Color? = null,
-): ArtDecoMetallicStyle {
-    val calibrationSurface = surfaceBackground?.takeIf { it != Color.Unspecified }?.copy(alpha = 1f)
-    val contrastFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
-    fun calibrate(color: Color): Color = if (calibrationSurface != null) {
-        ColorContrast.ensureMinContrast(
-            fg = ColorContrast.compositeOver(color, calibrationSurface),
-            bg = calibrationSurface,
-            minRatio = contrastFloor,
-        )
-    } else {
-        color
-    }
-
-    val active = metallic?.takeIf { it.enabled && isFocused }
-    if (active == null) {
-        val solidColor = calibrate(fallbackAccent)
-        val rawSubtle = if (highContrast) {
-            fallbackAccent
-        } else {
-            fallbackAccent.copy(alpha = (fallbackAccent.alpha * 0.55f).coerceIn(0f, 1f))
-        }
-        val subtleColor = if (highContrast) solidColor else calibrate(rawSubtle)
-        return ArtDecoMetallicStyle(
-            useGradient = false,
-            solidColor = solidColor,
-            subtleColor = subtleColor,
-            gradientStops = listOf(solidColor),
-            variant = null,
-            intensity = 0f,
-        )
-    }
-
-    val clampedIntensity = active.intensity.coerceIn(0f, 1f)
-    val rawBaseColor = Color(active.gradient.base)
-    val baseColor = calibrate(rawBaseColor)
-    val useGradient = !reducedMotion && !highContrast && clampedIntensity > 0f
-    val stops = if (useGradient) {
-        listOf(
-            calibrate(Color(active.gradient.shadow)),
-            baseColor,
-            calibrate(Color(active.gradient.highlight)),
-            calibrate(Color(active.gradient.shimmer)),
-            baseColor,
-        )
-    } else {
-        listOf(baseColor)
-    }
-    val subtleColor = if (highContrast) {
-        baseColor
-    } else {
-        val preferredSubtle = rawBaseColor.copy(
-            alpha = (0.45f + 0.35f * clampedIntensity).coerceIn(0.45f, 0.85f),
-        )
-        calibrate(preferredSubtle)
-    }
-
-    return ArtDecoMetallicStyle(
-        useGradient = useGradient,
-        solidColor = baseColor,
-        subtleColor = subtleColor,
-        gradientStops = stops,
-        variant = active.variant,
-        intensity = clampedIntensity,
-    )
 }
 
 /**
