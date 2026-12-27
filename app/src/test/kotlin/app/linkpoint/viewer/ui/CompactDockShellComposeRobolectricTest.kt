@@ -228,8 +228,8 @@ class CompactDockShellComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h800dp")
     fun ultraCompactWidthCollapsesTopBarHeaderToSingleLine() {
+        RuntimeEnvironment.setQualifiers("w320dp-h800dp")
         composeRule.setContent {
             var selected by remember { mutableStateOf(NavDestination.WORLD) }
             CompactDockFixture(
