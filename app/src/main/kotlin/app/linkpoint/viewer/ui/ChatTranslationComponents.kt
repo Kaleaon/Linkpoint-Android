@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.delay
 
@@ -300,6 +301,7 @@ internal fun OutgoingTranslationPreviewStrip(
     onPickLanguage: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    surfaceRole: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
 ) {
     val cs = MaterialTheme.colorScheme
     val langName = SupportedTranslationLanguages.displayNameFor(replyLanguageCode)
@@ -317,13 +319,16 @@ internal fun OutgoingTranslationPreviewStrip(
     }
 
     ThemedSurface(
+        role = surfaceRole,
         containerColor = cs.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_outgoing_translation_preview"),
     ) {
         Column(Modifier.fillMaxWidth()) {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            if (surfaceRole != ThemedSurfaceRole.VIEWPORT_OVERLAY) {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
