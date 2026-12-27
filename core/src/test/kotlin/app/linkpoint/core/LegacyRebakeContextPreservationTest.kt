@@ -119,7 +119,7 @@ class LegacyRebakeContextPreservationTest {
                         send(
                             Outgoing(
                                 Msg.LogoutReply,
-                                WireWriter().uuid(agent).uuid(sessionId).u8(0).toByteArray(),
+                                WireWriter().uuid(agent).uuid(sessionId).u8(1).uuid(UUID(0, 0)).toByteArray(),
                                 true,
                             ),
                         )

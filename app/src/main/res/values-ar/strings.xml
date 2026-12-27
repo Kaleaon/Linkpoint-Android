@@ -445,6 +445,7 @@
     <string name="core_notice_rlva_edit_restricted">تعديل الكائنات محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_environment_restricted">قيود RLVa نشطة: لا يمكن تغيير إعدادات البيئة</string>
     <string name="core_notice_rlva_flying_restricted">قيود RLVa نشطة: الطيران معطّل</string>
+    <string name="core_notice_rlva_gesture_restricted">تشغيل الإيماءات محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">الجلوس على الأرض محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_im_restricted">قيود RLVa نشطة: الرسائل الفورية محظورة</string>
     <string name="core_notice_rlva_outfit_restricted">تغيير الأزياء محظور بقيود RLVa.</string>
