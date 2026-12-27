@@ -353,6 +353,7 @@ fun TextureConsoleSheet(
                 .padding(vertical = density.listSpacing),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
+            val fontScale = currentEffectiveFontScale()
             val searchField: @Composable (Modifier) -> Unit = { searchModifier ->
                 ThemedTextField(
                     value = uuidQuery,
@@ -463,10 +464,9 @@ fun TextureConsoleSheet(
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val stackSearchAndSort = shouldStackCardActionRows(
-                    containerWidth = maxWidth,
+                val stackSearchAndSort = shouldStackTextureConsoleSearchAndSort(
+                    availableWidth = maxWidth,
                     effectiveFontScale = fontScale,
-                    minPairWidth = 400.dp,
                 )
                 if (stackSearchAndSort) {
                     Column(
