@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.Immutable
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -224,25 +225,17 @@ internal class BuildStudioSwatchSessionRegistry {
     }
 }
 
-private class LiveBuildStudioHostSwatchState(
-    var generation: Int,
-    val registry: BuildStudioSwatchSessionRegistry = BuildStudioSwatchSessionRegistry(),
-)
-
-private val liveBuildStudioHostSwatches = WeakHashMap<ViewerHost, LiveBuildStudioHostSwatchState>()
+private val liveBuildStudioSwatchRegistries = WeakHashMap<ViewerHost, BuildStudioSwatchSessionRegistry>()
 
 internal fun ViewerHost.liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession {
-    val generation = liveBuildStudioSessionGeneration
-    val state = synchronized(liveBuildStudioHostSwatches) {
-        liveBuildStudioHostSwatches.getOrPut(this) { LiveBuildStudioHostSwatchState(generation) }
+    val registry = synchronized(liveBuildStudioSwatchRegistries) {
+        liveBuildStudioSwatchRegistries.getOrPut(this) { BuildStudioSwatchSessionRegistry() }
     }
-    return synchronized(state) {
-        if (state.generation != generation) {
-            state.generation = generation
-            val _ = state.registry.bind(null)
-        }
-        state.registry.bind(liveBuildStudioScope())
-    }
+    return registry.bind(
+        activeDirectReplySessionScope().takeIf {
+            session.state.value == ConnectionState.CONNECTED && session.selfId != null
+        },
+    )
 }
 
 internal object BuildStudioMaterialSwatchLogic {

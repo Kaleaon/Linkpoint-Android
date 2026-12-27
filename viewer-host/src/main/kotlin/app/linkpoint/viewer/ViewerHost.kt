@@ -1494,7 +1494,6 @@ class ViewerHost(
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
     val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())
-    internal val liveBuildStudioSessionGenerationCounter = java.util.concurrent.atomic.AtomicInteger(0)
 
     private val _streamingCacheGeneration = MutableStateFlow(0L)
 
@@ -3459,7 +3458,10 @@ class ViewerHost(
     }
     val palette: MutableStateFlow<String> = MutableStateFlow(ViewerHostBridge.resolvePaletteKey(prefs.paletteKey))
     val customTheme: MutableStateFlow<CustomTheme?> = MutableStateFlow(
-        CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson, localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER))),
+        CustomThemeJsonCodec.parsePersistedOrNull(
+            prefs.customThemeJson,
+            ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER),
+        ),
     )
     val layout: MutableStateFlow<String> = MutableStateFlow(ViewerHostBridge.resolveLayoutPackKey(prefs.layoutKey))
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
@@ -8790,13 +8792,6 @@ class ViewerHost(
         val sessionLiveOrReconnecting = state == ConnectionState.CONNECTED || canQueueOutboundChat()
         if (!sessionLiveOrReconnecting) return null
         return ChatSessionScope.ofOrNull(gridKey = activeChatSessionGridKey(), accountId = activeChatSessionAccountId())
-    }
-
-    val liveBuildStudioSessionGeneration: Int
-        get() = liveBuildStudioSessionGenerationCounter.get()
-
-    fun liveBuildStudioScope(): ChatSessionScope? = activeDirectReplySessionScope().takeIf {
-        session.state.value == ConnectionState.CONNECTED && session.selfId != null
     }
 
     /**
