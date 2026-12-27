@@ -2407,6 +2407,16 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(48f, pill1x.height.value, 1f)
         assertEquals(48f, camHud1x.height.value, 1f)
         assertEquals(48f, dock1x.height.value, 1f)
+        val menuRow1x = composeRule.onNodeWithTag("desktop_menu_buttons_row").getUnclippedBoundsInRoot()
+        for (trailingTag in listOf("desktop_menu_header_world", "desktop_menu_header_build", "desktop_menu_header_help")) {
+            val headerBounds = composeRule.onNodeWithTag(trailingTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(
+                "Trailing menu $trailingTag right (${headerBounds.right}) must fit inside menu row (${menuRow1x.right}) at 1.0x",
+                headerBounds.right <= menuRow1x.right + 1.dp,
+            )
+        }
+        composeRule.onNodeWithTag("desktop_menu_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_menu_overflow_end").assertDoesNotExist()
 
         // 1.5x font scale keeps bars and controls >= 48dp without clipping or filling the viewport.
         composeRule.runOnIdle { fontScale = 1.5f }
@@ -2419,6 +2429,7 @@ class DesktopChromeComposeRobolectricTest {
         val camHud15x = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
         val dock15x = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
         val headerFile15x = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
+        val menuRow15x = composeRule.onNodeWithTag("desktop_menu_buttons_row").getUnclippedBoundsInRoot()
 
         assertTrue("Menu bar must remain >= 48dp at 1.5x font scale, got ${menu15x.height}", menu15x.height >= 48.dp - 1.dp)
         assertTrue("Menu bar must not expand to viewport height, got ${menu15x.height}", menu15x.height < 160.dp)
@@ -2430,6 +2441,13 @@ class DesktopChromeComposeRobolectricTest {
         assertTrue("Dock button must remain >= 48dp at 1.5x, got ${dock15x.height}", dock15x.height >= 48.dp - 1.dp)
         assertTrue("Menu header must fit inside menu bar at 1.5x", headerFile15x.bottom <= menu15x.bottom + 1.dp)
         assertTrue("Dock button must fit inside taskbar at 1.5x", dock15x.bottom <= taskbar15x.bottom + 1.dp)
+        for (trailingTag in listOf("desktop_menu_header_world", "desktop_menu_header_build", "desktop_menu_header_help")) {
+            val headerBounds = composeRule.onNodeWithTag(trailingTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(
+                "Trailing menu $trailingTag right (${headerBounds.right}) must fit inside menu row (${menuRow15x.right}) at 1.5x",
+                headerBounds.right <= menuRow15x.right + 1.dp,
+            )
+        }
 
         // 2.0x font scale stays non-decreasing and fits cleanly without clipping.
         composeRule.runOnIdle { fontScale = 2.0f }
@@ -4618,7 +4636,8 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selectedDestination)
 
-        // Win95ClassicShell desktop mode renders DesktopMenuTelemetryStrip between menu buttons and header actions
+        // Win95ClassicShell desktop mode renders DesktopMenuTelemetryStrip beside menu buttons
+        // without duplicate HeaderActionIcons (Balance / Theme Studio / Mute) stealing horizontal width.
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertTextContains("L$ 2,500")
@@ -4626,39 +4645,31 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertTextContains("60 FPS")
         val _ = composeRule.onNodeWithTag("desktop_status_clock").assertTextContains("14:25")
         val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_master_mute_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_balance_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
 
         val menuButtonsBounds = composeRule.onNodeWithTag("desktop_menu_buttons_row").getUnclippedBoundsInRoot()
         val telemetryBounds = composeRule.onNodeWithTag("desktop_menu_status_strip").getUnclippedBoundsInRoot()
-        val headerMuteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
         assertTrue(
             "Telemetry strip (${telemetryBounds.left}) must sit to the right of menu buttons (${menuButtonsBounds.right})",
             telemetryBounds.left >= menuButtonsBounds.right - 1.dp,
         )
         assertTrue(
-            "HeaderActionIcons (${headerMuteBounds.left}) must sit to the right of telemetry strip (${telemetryBounds.right})",
-            headerMuteBounds.left >= telemetryBounds.right - 1.dp,
-        )
-        assertTrue(
-            "HeaderActionIcons must not overflow 1024.dp viewport (right=${headerMuteBounds.right})",
-            headerMuteBounds.right <= 1024.dp,
+            "Telemetry strip must not overflow 1024.dp viewport (right=${telemetryBounds.right})",
+            telemetryBounds.right <= 1024.dp,
         )
 
-        // Narrow desktop viewport (840dp): menu buttons remain scrollable while telemetry strip and header actions stay visible without overflow
+        // Narrow desktop viewport (840dp): menu buttons remain visible while telemetry strip stays within bounds
         composeRule.runOnIdle { viewportWidthDp = 840.dp }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_master_mute_button").assertDoesNotExist()
         val narrowTelemetryBounds = composeRule.onNodeWithTag("desktop_menu_status_strip").getUnclippedBoundsInRoot()
-        val narrowHeaderMuteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
         assertTrue(
             "Telemetry strip must not overflow 840.dp viewport (right=${narrowTelemetryBounds.right})",
             narrowTelemetryBounds.right <= 840.dp,
-        )
-        assertTrue(
-            "HeaderActionIcons must not overflow 840.dp viewport (right=${narrowHeaderMuteBounds.right})",
-            narrowHeaderMuteBounds.right <= 840.dp,
         )
     }
 
@@ -7442,6 +7453,263 @@ class DesktopChromeComposeRobolectricTest {
         val width = kotlin.math.round(bounds.width).toInt().coerceIn(1, fullBitmap.width - left)
         val height = kotlin.math.round(bounds.height).toInt().coerceIn(1, fullBitmap.height - top)
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    @Test
+    fun desktopMenuTelemetryLayout_progressivelyCompactsByWidthAndFontScale() {
+        val wide = resolveDesktopMenuTelemetryLayout(menuBarWidth = 1024.dp, fontScale = 1.0f)
+        assertEquals(180.dp, wide.regionMaxWidth)
+        assertTrue(wide.showRegion)
+        assertTrue(wide.showFps)
+        assertTrue(wide.showClock)
+        assertTrue(wide.stargate.showChevronStrip)
+        assertTrue(wide.stargate.showReadout)
+
+        val medium = resolveDesktopMenuTelemetryLayout(menuBarWidth = 840.dp, fontScale = 1.0f)
+        assertTrue("Region max width should narrow below 180dp at 840dp", medium.regionMaxWidth < 180.dp)
+        assertTrue(medium.showRegion)
+        assertTrue(medium.showFps)
+        assertTrue(medium.showClock)
+        assertTrue(medium.stargate.showChevronStrip)
+        assertFalse(medium.stargate.showReadout)
+
+        val scaled15x = resolveDesktopMenuTelemetryLayout(menuBarWidth = 1024.dp, fontScale = 1.5f)
+        assertTrue("Region max width should narrow further at 1024dp 1.5x", scaled15x.regionMaxWidth < medium.regionMaxWidth)
+        assertTrue(scaled15x.showRegion)
+        assertTrue(scaled15x.showFps)
+        assertTrue(scaled15x.showClock)
+        assertTrue(scaled15x.stargate.showChevronStrip)
+        assertFalse(scaled15x.stargate.showReadout)
+
+        val compact = resolveDesktopMenuTelemetryLayout(menuBarWidth = 600.dp, fontScale = 1.0f)
+        assertTrue(compact.showRegion)
+        assertFalse("FPS should hide on compact effective width (600dp)", compact.showFps)
+        assertFalse("Clock should hide on compact effective width (600dp)", compact.showClock)
+        assertTrue(compact.stargate.showChevronStrip)
+        assertFalse(compact.stargate.showReadout)
+
+        val tight20x = resolveDesktopMenuTelemetryLayout(menuBarWidth = 1024.dp, fontScale = 2.0f)
+        assertFalse("Region should collapse on tight effective width (512dp)", tight20x.showRegion)
+        assertFalse("FPS should collapse on tight effective width (512dp)", tight20x.showFps)
+        assertFalse("Clock should collapse on tight effective width (512dp)", tight20x.showClock)
+        assertFalse("Stargate chevron strip should collapse on tight effective width (512dp)", tight20x.stargate.showChevronStrip)
+        assertFalse("Stargate readout should collapse on tight effective width (512dp)", tight20x.stargate.showReadout)
+    }
+
+    @Test
+    fun desktopMenuBar_keepsAllSixMenusUnclippedAt1024dpAt1xAnd15xAcrossStandardWinampAndWin95() {
+        var activeShell by mutableStateOf(NavChrome.BOTTOM_DOCK)
+        var fontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val (palette, layout) = when (activeShell) {
+                NavChrome.WINAMP_CLASSIC -> Palettes.byKey("winamp_classic") to LayoutPacks.WINAMP
+                NavChrome.WIN95_CLASSIC -> Palettes.byKey("win95_classic") to LayoutPacks.WIN95
+                else -> Palettes.ALL.first() to LayoutPacks.DEFAULT
+            }
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = layout,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeShell,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                ),
+                            ),
+                        ) {
+                            Text("Desktop Menu Visibility Viewport")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (shell in listOf(NavChrome.BOTTOM_DOCK, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC)) {
+            for (scale in listOf(1.0f, 1.5f)) {
+                composeRule.runOnIdle {
+                    activeShell = shell
+                    fontScale = scale
+                }
+                composeRule.waitForIdle()
+                val menuRowBounds = composeRule.onNodeWithTag("desktop_menu_buttons_row")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                for (menu in DesktopMenuId.entries) {
+                    val headerBounds = composeRule.onNodeWithTag("desktop_menu_header_${menu.testTagKey}")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "$shell @ ${scale}x: ${menu.testTagKey} left (${headerBounds.left}) clipped outside menu row (${menuRowBounds.left})",
+                        headerBounds.left >= menuRowBounds.left - 1.dp,
+                    )
+                    assertTrue(
+                        "$shell @ ${scale}x: ${menu.testTagKey} right (${headerBounds.right}) clipped outside menu row (${menuRowBounds.right})",
+                        headerBounds.right <= menuRowBounds.right + 1.dp,
+                    )
+                }
+                composeRule.onNodeWithTag("desktop_menu_overflow_start").assertDoesNotExist()
+                composeRule.onNodeWithTag("desktop_menu_overflow_end").assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun desktopMenuButtonsRow_showsThemeAwareOverflowCuesOnHorizontalScrollInLtrAndRtl() {
+        var activePack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var containerWidth by mutableStateOf(520.dp)
+        var fontScale by mutableFloatStateOf(2.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activePack,
+                ) {
+                    Box(Modifier.size(width = containerWidth, height = 160.dp)) {
+                        DesktopMenuBar(
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // At 520dp @ 2.0x font scale, telemetry collapses to essential interactive triggers
+        // and DesktopMenuButtonsRow overflows horizontally with an end chevron + offscreen fade mask.
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_status_fps").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_status_clock").assertDoesNotExist()
+        val endBoundsLtr = composeRule.onNodeWithTag("desktop_menu_overflow_end")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("desktop_menu_overflow_start").assertDoesNotExist()
+
+        val lgRowNode = composeRule.onNodeWithTag("desktop_menu_buttons_row").fetchSemanticsNode()
+        val lgRowModifiers = lgRowNode.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Liquid Glass desktop menu strip must apply offscreen fade mask (BlockGraphicsLayer + DrawWithContent)",
+            lgRowModifiers.any { it.javaClass.name.contains("BlockGraphicsLayer") } &&
+                lgRowModifiers.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+        val menuRowBoundsLtr = composeRule.onNodeWithTag("desktop_menu_buttons_row").getUnclippedBoundsInRoot()
+        val endMidXLtr = (endBoundsLtr.left + endBoundsLtr.right) / 2
+        val rowMidXLtr = (menuRowBoundsLtr.left + menuRowBoundsLtr.right) / 2
+        assertTrue(
+            "In LTR, end overflow chevron ($endMidXLtr) must sit on the right half of the menu row (mid=$rowMidXLtr)",
+            endMidXLtr > rowMidXLtr,
+        )
+
+        // Scroll forward to trailing Help menu -> start overflow chevron appears.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_help").performScrollTo()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_start").assertIsDisplayed()
+
+        // Scroll back to File and switch to Brutalist pack in RTL:
+        // flat wireframe dividers attach to parent Box, offscreen fade mask is skipped, and chevron flips to left edge.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performScrollTo()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.BRUTALIST
+            layoutDirection = LayoutDirection.Rtl
+        }
+        composeRule.waitForIdle()
+        val endBoundsRtl = composeRule.onNodeWithTag("desktop_menu_overflow_end")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val brutalistRowNode = composeRule.onNodeWithTag("desktop_menu_buttons_row").fetchSemanticsNode()
+        val brutalistRowModifiers = brutalistRowNode.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Brutalist desktop menu strip must skip offscreen fade mask",
+            brutalistRowModifiers.none {
+                it.javaClass.name.contains("BlockGraphicsLayer") || it.javaClass.name.contains("DrawWithContent")
+            },
+        )
+        val brutalistContainerModifiers = brutalistRowNode.layoutInfo.parentInfo?.getModifierInfo()?.map { it.modifier }.orEmpty()
+        assertTrue(
+            "Brutalist desktop menu container must attach 1dp vertical edge divider DrawWithContent modifier",
+            brutalistContainerModifiers.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+        val menuRowBoundsRtl = composeRule.onNodeWithTag("desktop_menu_buttons_row").getUnclippedBoundsInRoot()
+        val endMidXRtl = (endBoundsRtl.left + endBoundsRtl.right) / 2
+        val rowMidXRtl = (menuRowBoundsRtl.left + menuRowBoundsRtl.right) / 2
+        assertTrue(
+            "In RTL, end overflow chevron ($endMidXRtl) must sit on the left half of the menu row (mid=$rowMidXRtl)",
+            endMidXRtl < rowMidXRtl,
+        )
+    }
+
+    @Test
+    fun stargateDesktopMenuBar_collapsesReadoutAndChevronStripOnTightWidthBeforeTrailingMenusClip() {
+        val stargatePalette = Palettes.byKey("stargate_sg1")
+        var viewportWidth by mutableStateOf(1024.dp)
+        var fontScale by mutableFloatStateOf(2.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = stargatePalette,
+                    layout = LayoutPacks.STARGATE,
+                ) {
+                    Box(Modifier.size(width = viewportWidth, height = 160.dp)) {
+                        DesktopMenuBar(
+                            state = makeDesktopState(
+                                isWide = true,
+                                selectedDestination = NavDestination.WORLD,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // At 1024dp @ 2.0x (effectiveWidth = 512dp), both Stargate readout and chevron strip collapse
+        // while preserving Balance, Theme Studio, and unclipped trailing menus.
+        composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
+        composeRule.onNodeWithTag("stargate_chevron_strip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+        val menuRowBounds = composeRule.onNodeWithTag("desktop_menu_buttons_row")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        for (trailingTag in listOf("desktop_menu_header_world", "desktop_menu_header_build", "desktop_menu_header_help")) {
+            val headerBounds = composeRule.onNodeWithTag(trailingTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(
+                "Stargate tight width: $trailingTag right (${headerBounds.right}) must fit inside menu row (${menuRowBounds.right})",
+                headerBounds.right <= menuRowBounds.right + 1.dp,
+            )
+        }
     }
 
     private fun readTextStyle(
