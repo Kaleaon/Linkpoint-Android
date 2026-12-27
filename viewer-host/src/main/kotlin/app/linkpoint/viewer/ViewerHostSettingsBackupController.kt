@@ -142,6 +142,7 @@ import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.radarAlertToast
 import app.linkpoint.viewer.data.radialPieMenuEnabled
 import app.linkpoint.viewer.data.reduceMotionEnabled
+import app.linkpoint.viewer.data.renderFriendsOnly
 import app.linkpoint.viewer.data.resetDebugSetting
 import app.linkpoint.viewer.data.resetSettingsCategories
 import app.linkpoint.viewer.data.resolveChatTranslationTargetLanguage
@@ -300,6 +301,7 @@ class ViewerHostSettingsBackupController(
         host.showLandOwners.value = prefs.showLandOwners
         host.banLineMode.value = prefs.banLineMode
         host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
+            renderFriendsOnly = prefs.renderFriendsOnly,
             showPropertyLines = prefs.showPropertyLines,
             showLandOwners = prefs.showLandOwners,
             banLineMode = prefs.banLineMode,
@@ -314,6 +316,7 @@ class ViewerHostSettingsBackupController(
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
         host.avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
         host.alwaysShowFriends.value = prefs.alwaysShowFriends
+        host.renderFriendsOnly.value = prefs.renderFriendsOnly
         val reloadedAvatarOverrides = prefs.loadAvatarOverrideRecords(activeGridScope)
         host.avatarOverrideRecords.value = reloadedAvatarOverrides
         host.avatarOverrides.value = reloadedAvatarOverrides.mapValues { it.value.override }

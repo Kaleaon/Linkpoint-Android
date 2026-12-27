@@ -1486,6 +1486,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_preferences">Preferences</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
     <string name="shell_desktop_shortcut_search">Search</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Toggle Show Friends Only</string>
     <string name="shell_desktop_shortcut_sit_stand">Sit / Stand</string>
     <string name="shell_desktop_shortcut_take_snapshot">Take Snapshot</string>
     <string name="shell_desktop_shortcut_teleport">Teleport</string>

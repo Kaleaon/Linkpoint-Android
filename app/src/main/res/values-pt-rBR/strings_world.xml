@@ -3034,6 +3034,8 @@
     <string name="world_fly_parcel_restricted_cd">Voar (o terreno restringe o voo)</string>
     <string name="world_focus_mode_hint_hud">Modo HUD · Menu para mover</string>
     <string name="world_focus_mode_hint_move">Modo movimento · Menu/Voltar para HUD</string>
+    <string name="world_friends_only_banner_show_all">Mostrar todos</string>
+    <string name="world_friends_only_banner_title">Mostrar apenas amigos ativo</string>
     <string name="world_gesture_editor_action_create">Criar</string>
     <string name="world_gesture_editor_action_preview">Visualizar</string>
     <string name="world_gesture_editor_action_reload">Recarregar</string>

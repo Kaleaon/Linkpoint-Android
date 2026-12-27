@@ -1426,6 +1426,7 @@
     <string name="shell_desktop_shortcut_preferences">環境設定</string>
     <string name="shell_desktop_shortcut_radar">レーダー</string>
     <string name="shell_desktop_shortcut_search">検索</string>
+    <string name="shell_desktop_shortcut_show_friends_only">フレンドのみ表示を切り替え</string>
     <string name="shell_desktop_shortcut_sit_stand">座る / 立つ</string>
     <string name="shell_desktop_shortcut_take_snapshot">スナップショットを撮る</string>
     <string name="shell_desktop_shortcut_teleport">テレポート</string>

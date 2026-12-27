@@ -88,6 +88,7 @@ internal fun AvatarRenderSettingsScreen(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
+    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val overrideRecords by host.avatarOverrideRecords.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
@@ -276,6 +277,24 @@ internal fun AvatarRenderSettingsScreen(
                                 ) {
                                     Text(stringResource(R.string.avatar_render_settings_add_resident))
                                 }
+                            }
+
+                            ThemedCard(
+                                containerColor = cs.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                ThemedSwitchRow(
+                                    title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
+                                    summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
+                                    checked = renderFriendsOnly,
+                                    onCheckedChange = host::setRenderFriendsOnly,
+                                    modifier = Modifier
+                                        .padding(
+                                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                        )
+                                        .testTag("avatar_render_show_friends_only_toggle"),
+                                )
                             }
 
                             ThemedCard(modifier = Modifier.fillMaxWidth()) {

@@ -199,6 +199,182 @@ class SceneDiagnosticsTest {
     }
 
     @Test
+    fun `renderFriendsOnly hides non-friend avatars and body attachments while preserving self friends HUDs world and isolation`() {
+        val off = RenderDebugFilter()
+        assertFalse(off.hasActiveOverrides)
+
+        val friendsOnly = RenderDebugFilter(renderFriendsOnly = true)
+        assertTrue(friendsOnly.hasActiveOverrides)
+
+        // Self avatar and self body attachment remain visible (outside Mouselook)
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+            ),
+        )
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 2L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = false,
+            ),
+        )
+
+        // Friend avatar and friend body attachment remain visible
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 3L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = true,
+            ),
+        )
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 4L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = true,
+            ),
+        )
+
+        // Non-friend avatar and non-friend body attachment are hidden
+        assertFalse(
+            friendsOnly.shouldDrawObject(
+                localId = 5L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+            ),
+        )
+        assertFalse(
+            friendsOnly.shouldDrawObject(
+                localId = 6L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = false,
+            ),
+        )
+
+        // HUD attachments (e.g. HUD Center 2 = 31) are never hidden by renderFriendsOnly
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 7L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = true,
+                isMouselook = false,
+                attachmentPoint = 31,
+                isFriendAvatar = false,
+            ),
+        )
+
+        // World prims/meshes remain visible
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 8L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+            ),
+        )
+
+        // Precedence: isolatedLocalId overrides renderFriendsOnly; showSelfAvatar=false and Mouselook still hide self
+        assertTrue(
+            friendsOnly.copy(isolatedLocalId = 5L).shouldDrawObject(
+                localId = 5L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+            ),
+        )
+        assertFalse(
+            friendsOnly.copy(showSelfAvatar = false).shouldDrawObject(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+            ),
+        )
+        assertFalse(
+            friendsOnly.shouldDrawObject(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+            ),
+        )
+    }
+
+    @Test
     fun `avatar rig classifies mHead and descendants as head-region joints while excluding neck and body`() {
         val expectedHeadJoints = listOf(
             "mHead",

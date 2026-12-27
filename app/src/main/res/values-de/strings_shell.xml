@@ -1482,6 +1482,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_preferences">Einstellungen</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
     <string name="shell_desktop_shortcut_search">Suche</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Nur Freunde anzeigen umschalten</string>
     <string name="shell_desktop_shortcut_sit_stand">Sitzen / Stehen</string>
     <string name="shell_desktop_shortcut_take_snapshot">Schnappschuss aufnehmen</string>
     <string name="shell_desktop_shortcut_teleport">Teleport</string>

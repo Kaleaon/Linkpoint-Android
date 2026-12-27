@@ -152,6 +152,13 @@ internal object DesktopShortcutCatalog {
             floaterId = "parcel",
         ),
         DesktopShortcutEntry(
+            action = DesktopMenuAction.ToggleShowFriendsOnly,
+            labelRes = R.string.avatar_render_settings_show_friends_only_title,
+            chord = KeyChord(KeyEvent.KEYCODE_F, shift = true, ctrl = true, alt = true),
+            sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
+            sheetLabelRes = R.string.shell_desktop_shortcut_show_friends_only,
+        ),
+        DesktopShortcutEntry(
             action = DesktopMenuAction.Logout,
             labelRes = R.string.shell_desktop_menu_item_file_logout,
             chord = KeyChord(KeyEvent.KEYCODE_Q, ctrl = true),

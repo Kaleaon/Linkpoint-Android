@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -123,6 +124,7 @@ fun QuickPrefsDrawer(
     val disableCameraConstraints by host.disableCameraConstraints.collectAsStateWithLifecycle()
     val drawDistance by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
@@ -490,6 +492,23 @@ fun QuickPrefsDrawer(
                                 valueFormatter = { "${(it / 1_000f).roundToInt()}k ARC" },
                                 sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
                             )
+                            ThemedCard(
+                                containerColor = cs.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                ThemedSwitchRow(
+                                    title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
+                                    summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
+                                    checked = renderFriendsOnly,
+                                    onCheckedChange = host::setRenderFriendsOnly,
+                                    modifier = Modifier
+                                        .padding(
+                                            horizontal = LocalLinkpointDensity.current.cardPadding,
+                                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                        )
+                                        .testTag("quick_prefs_show_friends_only"),
+                                )
+                            }
                             val friendsSummary = if (maxComplexity > 0) {
                                 val arcLabel = "${(maxComplexity / 1_000f).roundToInt()}k"
                                 stringResource(R.string.avatar_render_settings_always_show_friends_summary, arcLabel)
