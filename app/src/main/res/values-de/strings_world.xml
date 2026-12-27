@@ -1018,7 +1018,10 @@
     <string name="texture_console_state_stream">LADEN</string>
     <string name="texture_console_subtitle_format">%1$s resident · %2$s wartend</string>
     <string name="texture_console_title">Texturkonsole</string>
-    <string name="texture_console_truncated_notice">Zeige die obersten %1$d von %2$d Texturen</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Zeige die obersten %1$d von %2$d Textur</item>
+        <item quantity="other">Zeige die obersten %1$d von %2$d Texturen</item>
+    </plurals>
     <string name="texture_console_vram_summary">Grafikspeicher %1$s / %2$s MB (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="one">Angenommen von %1$s (%2$d Objekt); Lieferung noch nicht bestätigt — prüfe dein Inventar.</item>
@@ -1839,7 +1842,10 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Ungültiges oder unlesbares .pfs-Studio-Projektarchiv.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Ungültiges JSON im .pfs-Studio-Plan.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Einem lokalen Textureintrag fehlt eine gültige localTextureId-UUID.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Der Studio-Plan enthält %1$d Prims und überschreitet das zulässige Limit von %2$d Prims.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">Der Studio-Plan enthält %1$d Prim und überschreitet das zulässige Limit von %2$d Prims.</item>
+        <item quantity="other">Der Studio-Plan enthält %1$d Prims und überschreitet das zulässige Limit von %2$d Prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">Der Root-Prim-Index %1$d liegt außerhalb des gültigen Bereichs für %2$d Prim.</item>
         <item quantity="other">Der Root-Prim-Index %1$d liegt außerhalb des gültigen Bereichs für %2$d Prims.</item>
@@ -1968,7 +1974,10 @@
         <item quantity="other">%1$d änderbare Prims</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Berechtigungen</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Aktualisiere %1$d von %2$d passenden Elementen · %3$d übersprungen</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Aktualisiere %1$d von %2$d passendem Element · %3$d übersprungen</item>
+        <item quantity="other">Aktualisiere %1$d von %2$d passenden Elementen · %3$d übersprungen</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Bereich</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Gesamtes Linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Ausgewählter Prim</string>
