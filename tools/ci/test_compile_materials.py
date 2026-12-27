@@ -423,8 +423,11 @@ class CompileMaterialsScriptTest(unittest.TestCase):
         # Dec 26, 2026). Every material filtering vsm must therefore be a
         # classified non-caster (castShadows(false) at every bind site);
         # adding vsm to any other material fails here until classified.
+        # depth_only is bound exclusively by SceneDepthPass.kt, which disables
+        # shadowing on the depth-pass view (SceneDepthPass.kt:L361) and restores
+        # every entity's original material in finally (SceneDepthPass.kt:L695-L765).
         non_casters = {
-            "ar_camera_bg", "aurora_sky", "beacon", "clouds", "flat",
+            "ar_camera_bg", "aurora_sky", "beacon", "clouds", "depth_only", "flat",
             "god_rays", "particle", "particle_add", "particle_multiply",
             "particle_screen", "probe_ggx_prefilter", "projector_gobo_blit",
             "sky", "stars", "underwater", "water", "weather_precip",

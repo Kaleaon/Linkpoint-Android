@@ -1040,7 +1040,7 @@ class LegacyRebakeContextPreservationTest {
                 val wearablesReqBefore = sim.wearablesRequests.get()
                 holdNextCacheResponse.set(true)
 
-                val saveBakeCtx = session.outfitAppearanceHandler.launchTrackedLegacyBakeContext(
+                val saveBakeCtx = session.launchTrackedLegacyBakeContext(
                     forcedRebakeIndices = setOf(BakedTextureLayer.UPPER.bakeIndex),
                     visualParamsOverride = customVisualParams,
                     bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,

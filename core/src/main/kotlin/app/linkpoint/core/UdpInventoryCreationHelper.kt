@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.ViewerSession.PendingInventoryCreation
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.SessionNoticeReason
@@ -237,7 +236,7 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
     everyoneMask: Long? = null,
     recordSyntheticItemId: Boolean,
     rejectNullItemId: Boolean,
-): ViewerSessionInventoryRlvaHandler.UdpInventoryCreationOutcome = with(session) {
+): UdpInventoryCreationOutcome = with(session) {
     val startNanos = System.nanoTime()
     val categoryDefaults = defaultCreationPermissions().forAssetTypeCode(assetType)
     val resolvedNextOwnerMask = nextOwnerMask ?: categoryDefaults.nextOwnerMask
@@ -482,7 +481,7 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
     }
     val finalFolderItems = _inventory.value.items[folderId].orEmpty()
     val elapsedMs = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L)
-    ViewerSessionInventoryRlvaHandler.UdpInventoryCreationOutcome(
+    UdpInventoryCreationOutcome(
         item = resultItem,
         elapsedMs = elapsedMs,
         pollAttempts = pollAttemptsExecuted,

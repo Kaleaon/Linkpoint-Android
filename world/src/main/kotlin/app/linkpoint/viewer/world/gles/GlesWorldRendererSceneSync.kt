@@ -854,6 +854,11 @@ internal fun GlesWorldRenderer.syncSceneObjects(
 ) {
     val budget = currentBudget
     val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
+    if (pendingWireframeCacheRefresh && renderDebugFilter.showWireframe) {
+        pendingWireframeCacheRefresh = false
+        invalidateGeometryCachesMissingWireframeIndices()
+        retainedDrawCache.invalidate()
+    }
     val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
     lastSyncedMouselook = isMouselook
     val drawDist = effectiveDrawDistanceMeters()
@@ -1029,13 +1034,17 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             existing.hasOwnedFaces &&
             !isSelfAvatarForMorph &&
             !wantsDedicatedMorphFaces
+        val needsWireframeRebuild = renderDebugFilter.showWireframe &&
+            existing != null &&
+            existing.faces.any { it.wireframeTriangleIndices == null }
         val d =
             DrawnRetentionPolicy.resolveDrawn(
                 existing = existing,
                 signatureMatches = existing != null &&
                     existing.signature == sig &&
                     !needsAvatarMorphOwnershipUpgrade &&
-                    !needsAvatarMorphOwnershipDowngrade,
+                    !needsAvatarMorphOwnershipDowngrade &&
+                    !needsWireframeRebuild,
                 created = created,
                 maxCreatePerSync = budget.maxCreatePerSync,
                 onCapDeferred = { forceSync = true },

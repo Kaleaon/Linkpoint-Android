@@ -375,7 +375,7 @@ fun MyEnvironmentsPickerSheet(
                                         if (onSelectItem != null) {
                                             onSelectItem(resolved)
                                         } else {
-                                            val _ = host.applyInventorySettingsLocally(item)
+                                            val _ = host.auroraWeather.applyInventorySettingsLocally(item)
                                         }
                                     } catch (e: CancellationException) {
                                         throw e
@@ -421,7 +421,7 @@ fun MyEnvironmentsPickerSheet(
                     onClick = {
                         if (envLockedByRlva) return@ThemedButton
                         errorText = null
-                        host.useSharedEnvironment()
+                        host.auroraWeather.useSharedEnvironment()
                     },
                     enabled = !envLockedByRlva && loadingItemId == null,
                     variant = ThemedButtonVariant.OUTLINED,
