@@ -109,11 +109,10 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -747,48 +746,49 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         onRetry = retryAction,
                         testTag = "parcel_admin_status_banner",
                     )
-                    LinkpointLoadingState(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("parcel_admin_loading_state"),
-                        layout = LinkpointLoadingLayout.Block,
-                        label = stringResource(R.string.settings_parcel_admin_waiting_for_parcel_data_from),
-                        boundedAnimation = true,
-                        action = {
-                            ThemedButton(
-                                onClick = {
-                                    val bounds = parcelRetryBoundsForPosition(host.session.agentPosition.value)
-                                    val sent = host.session.requestParcelProperties(
-                                        west = bounds.west,
-                                        south = bounds.south,
-                                        east = bounds.east,
-                                        north = bounds.north,
-                                        snapSelection = false,
-                                        intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        SkeletonDetail(
+                            contentDescription = stringResource(R.string.settings_parcel_admin_waiting_for_parcel_data_from),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        ThemedButton(
+                            onClick = {
+                                val bounds = parcelRetryBoundsForPosition(host.session.agentPosition.value)
+                                val sent = host.session.requestParcelProperties(
+                                    west = bounds.west,
+                                    south = bounds.south,
+                                    east = bounds.east,
+                                    north = bounds.north,
+                                    snapSelection = false,
+                                    intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
+                                )
+                                if (!sent) {
+                                    retryAction = null
+                                    actionFeedback = AsyncActionFeedback.Error(
+                                        ctx.getString(R.string.shell_reconnecting_action_unavailable),
                                     )
-                                    if (!sent) {
-                                        retryAction = null
-                                        actionFeedback = AsyncActionFeedback.Error(
-                                            ctx.getString(R.string.shell_reconnecting_action_unavailable),
-                                        )
-                                    } else {
-                                        actionFeedback = AsyncActionFeedback.Idle
-                                        retryAction = null
-                                    }
-                                },
-                                enabled = isConnected,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(
-                                        minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                        minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                    )
-                                    .testTag("parcel_admin_retry_btn"),
-                            ) {
-                                Text(stringResource(R.string.action_retry))
-                            }
-                        },
-                    )
+                                } else {
+                                    actionFeedback = AsyncActionFeedback.Idle
+                                    retryAction = null
+                                }
+                            },
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(
+                                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                )
+                                .testTag("parcel_admin_retry_btn"),
+                        ) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                    }
                     return@ThemedToolPanel
                 }
 

@@ -93,6 +93,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -846,16 +847,11 @@ private fun OfflineChatLogsTab(
 
             if (initialLoading) {
                 item(key = "offline_hub_chat_loading") {
-                    Box(
+                    SkeletonCardList(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(
-                                vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
-                    }
+                            .padding(vertical = LocalLinkpointDensity.current.listSpacing),
+                    )
                 }
             } else if (window.records.isEmpty()) {
                 item(key = "offline_hub_chat_empty") {
@@ -1118,9 +1114,9 @@ private fun OfflineLandmarksTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.TopStart,
             ) {
-                LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                SkeletonCardList(modifier = Modifier.fillMaxWidth())
             }
         } else if (favorites.isEmpty() && recents.isEmpty()) {
             Box(
@@ -1467,9 +1463,9 @@ private fun OfflineOutfitsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.TopStart,
                 ) {
-                    LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                    SkeletonCardList(modifier = Modifier.fillMaxWidth())
                 }
             }
 

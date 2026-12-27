@@ -1868,7 +1868,7 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
                 "R.string.loading_profile", "AsyncLoadState.Loading(loadingProfileLabel)",
             )),
             (profile_extras, main_sources.get(profile_extras, ""), (
-                "R.string.loading_profile", "LinkpointLoadingState(",
+                "R.string.loading_profile", "SkeletonCardList(", "SkeletonDetail(",
             )),
             (recovery, main_sources.get(recovery, ""), (
                 "LinkpointLoadingState(", "LinkpointLoadingLayout.Inline",

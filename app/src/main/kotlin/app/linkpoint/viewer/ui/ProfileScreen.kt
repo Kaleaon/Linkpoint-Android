@@ -77,9 +77,10 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -686,6 +687,7 @@ internal fun ProfileScreen(
                             LinkpointAsyncStateContainer(
                                 state = currentPicksState,
                                 modifier = Modifier.fillMaxWidth(),
+                                loadingLabel = stringResource(R.string.social_profile_extras_loading_picks),
                                 loadingLayout = LinkpointLoadingLayout.Block,
                                 emptyMessage = picksEmptyMsg,
                                 errorMessage = picksLoadFailedMsg,
@@ -729,6 +731,7 @@ internal fun ProfileScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 loadingLabel = loadingProfileLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingPlaceholder = LinkpointLoadingPlaceholder.Detail,
                                 errorMessage = profileLoadFailedMsg,
                                 onRetry = { profileLoadAttempt++ },
                                 testTagPrefix = "profile_2nd_life",
@@ -1637,12 +1640,17 @@ private fun ProfilePickRowCard(
                 ) {
                     when (pickDetailState) {
                         is AsyncLoadState.Loading -> {
-                            LinkpointLoadingState(
-                                layout = LinkpointLoadingLayout.Inline,
-                                label = pickDetailState.label
-                                    ?: stringResource(R.string.social_profile_pick_loading_details),
-                                modifier = Modifier.testTag("profile_pick_detail_loading"),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("profile_pick_detail_loading"),
+                            ) {
+                                SkeletonDetail(
+                                    contentDescription = pickDetailState.label
+                                        ?: stringResource(R.string.social_profile_pick_loading_details),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
 
                         is AsyncLoadState.Error -> {
