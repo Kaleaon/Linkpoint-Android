@@ -2389,7 +2389,7 @@ class ViewerSession(
     val isTearingDown: Boolean get() = teardownDepth.get() > 0
 
     internal val agentId: UUID get() = checkNotNull(agentIdBacking) { "agentId accessed while disconnected" }
-    internal val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
+    val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
     internal fun snapshotSessionIdentity(): SessionIdentity? {
         val agent = agentIdBacking ?: return null

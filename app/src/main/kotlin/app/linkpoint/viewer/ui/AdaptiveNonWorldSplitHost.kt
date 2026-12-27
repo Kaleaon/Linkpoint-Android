@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -86,6 +87,7 @@ import java.util.Locale
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
 internal const val PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP = 520f
+internal const val PERSISTENT_WIDE_HEADER_MIN_WIDTH_DP = 600f
 internal const val PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP = 180f
 internal const val PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP = 360f
 
@@ -1254,7 +1256,8 @@ internal fun PersistentRadarMapPane(
             .background(paneBackground)
             .testTag("persistent_radar_map_pane"),
     ) {
-        val wideHeader = maxWidth.value >= PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP
+        val wideHeader = maxWidth.value > PERSISTENT_WIDE_HEADER_MIN_WIDTH_DP &&
+            currentEffectiveFontScale() < COMPACT_FONT_SCALE_BREAKPOINT
         val headerTitleBlock: @Composable (Modifier) -> Unit = { titleModifier ->
             val headerCs = MaterialTheme.colorScheme
             Column(
@@ -1463,6 +1466,7 @@ internal fun PersistentRadarMapPane(
                                                 selectedAvatarId = selectionState.selectedRadarAvatarId,
                                                 onSelectAvatar = { avatarId -> selectionState.selectRadarAvatar(avatarId) },
                                                 modifier = Modifier.fillMaxSize(),
+                                                compact = stackHorizontally,
                                             )
                                         }
                                     },
