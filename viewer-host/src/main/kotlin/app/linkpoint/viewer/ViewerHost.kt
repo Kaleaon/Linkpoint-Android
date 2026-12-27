@@ -311,7 +311,6 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
-import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
@@ -375,7 +374,6 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
-import app.linkpoint.viewer.data.chatFontSize
 import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
@@ -385,8 +383,6 @@ import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
 import app.linkpoint.viewer.data.saveProxyConfig
-import app.linkpoint.viewer.data.showChatTimestampSeconds
-import app.linkpoint.viewer.data.showChatTimestamps
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -855,7 +851,7 @@ class ViewerHost(
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     private val mcpController by lazy { ViewerHostMcpController(this) }
-    private val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
+    internal val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
     val scope = CoroutineScope(SupervisorJob() + scopeDispatcher + bugReporter.coroutineExceptionHandler)
     val _deviceHardwareProfile = MutableStateFlow(
         ViewerHostBridge.deviceHardwareProfile(app) ?: DeviceCapabilityProbe.probeHardwareProfile(app),
@@ -3578,15 +3574,7 @@ class ViewerHost(
 
     /** Whether speaking scripted in-world objects also display overhead chat bubbles. */
     val showObjectChatBubbles = MutableStateFlow(prefs.showObjectChatBubbles)
-
-    /** Independent chat text size preset for transcripts and floating chat overlays. */
-    val chatFontSize = MutableStateFlow(prefs.chatFontSize)
-
-    /** Whether chat transcripts display message timestamps (default on). */
-    val showChatTimestamps = MutableStateFlow(prefs.showChatTimestamps)
-
-    /** Whether chat timestamps include seconds when timestamps are visible (default off). */
-    val showChatTimestampSeconds = MutableStateFlow(prefs.showChatTimestampSeconds)
+    val chatDisplayPrefs = ViewerHostChatDisplayPrefs(prefs)
 
     init {
         WorldPicker.configureForTier(deviceTier)
@@ -13157,21 +13145,6 @@ class ViewerHost(
     fun setShowObjectChatBubbles(enabled: Boolean) {
         prefs.showObjectChatBubbles = enabled
         showObjectChatBubbles.value = enabled
-    }
-
-    fun setChatFontSize(size: ChatFontSize) {
-        prefs.chatFontSize = size
-        chatFontSize.value = size
-    }
-
-    fun setShowChatTimestamps(enabled: Boolean) {
-        prefs.showChatTimestamps = enabled
-        showChatTimestamps.value = enabled
-    }
-
-    fun setShowChatTimestampSeconds(enabled: Boolean) {
-        prefs.showChatTimestampSeconds = enabled
-        showChatTimestampSeconds.value = enabled
     }
 
     fun setShowPropertyLines(enabled: Boolean) {

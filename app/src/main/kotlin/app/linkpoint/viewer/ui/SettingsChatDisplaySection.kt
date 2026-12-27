@@ -22,7 +22,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chatFontSize
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.setChatFontSize
+import app.linkpoint.viewer.setShowChatTimestampSeconds
+import app.linkpoint.viewer.setShowChatTimestamps
+import app.linkpoint.viewer.showChatTimestampSeconds
+import app.linkpoint.viewer.showChatTimestamps
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedChip

@@ -21,7 +21,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.chatFontSize
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.setChatFontSize
+import app.linkpoint.viewer.setShowChatTimestampSeconds
+import app.linkpoint.viewer.setShowChatTimestamps
+import app.linkpoint.viewer.showChatTimestampSeconds
+import app.linkpoint.viewer.showChatTimestamps
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes

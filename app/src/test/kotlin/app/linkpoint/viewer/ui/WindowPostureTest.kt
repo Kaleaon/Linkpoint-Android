@@ -1758,7 +1758,24 @@ class WindowPostureTest {
         )
         assertTrue(collapsedIme.showTrailingTabletopBar)
 
-        // Extreme IME shrinkage (< leading + hingeGap): clamps leading so leading + gap <= liveHeight.
+        // Partial hinge overlap clips the visible gap without stealing the leading pane's pixels.
+        val partialIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 400f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomChromeHeightDp = 80f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(preImeGeometry, partialIme.structuralGeometry)
+        assertEquals(390f, requireNotNull(partialIme.effectiveLeadingSizePx), 0.01f)
+        assertEquals(10f, partialIme.effectiveHingeGapPx, 0.01f)
+        assertFalse(partialIme.showTrailingTabletopBar)
+
+        // Extreme IME shrinkage covers the hinge entirely: keep all visible leading content.
         val extremeIme = resolveTabletopSplitLayout(
             posture = centeredHinge,
             density = 1f,
@@ -1771,8 +1788,8 @@ class WindowPostureTest {
             hasTrailingTabletopBar = true,
         )
         assertEquals(preImeGeometry, extremeIme.structuralGeometry)
-        assertEquals(280f, requireNotNull(extremeIme.effectiveLeadingSizePx), 0.01f)
-        assertEquals(20f, extremeIme.effectiveHingeGapPx, 0.01f)
+        assertEquals(300f, requireNotNull(extremeIme.effectiveLeadingSizePx), 0.01f)
+        assertEquals(0f, extremeIme.effectiveHingeGapPx, 0.01f)
         assertFalse(extremeIme.showTrailingTabletopBar)
 
         // Without a valid structural hinge, structuralGeometry remains null so single-pane fallback still works.
@@ -2099,6 +2116,28 @@ class WindowPostureTest {
         )
         assertEquals(preImeGeometry, floatingImeShrunk.structuralGeometry)
         assertFalse(floatingImeShrunk.showTrailingTabletopBar)
+
+        // Floating overlay and keyboard clipping must compose without moving the physical fold.
+        for ((liveHeight, expectedLeading, expectedGap) in listOf(
+            Triple(400f, 390f, 10f),
+            Triple(300f, 300f, 0f),
+        )) {
+            val clipped = resolveTabletopSplitLayout(
+                posture = centeredHinge,
+                density = 1f,
+                containerOriginInWindowYPx = 0f,
+                liveContainerHeightPx = liveHeight,
+                structuralWindowHeightDp = 800f,
+                useWindowLayoutHeight = true,
+                bottomOverlayHeightDp = 92f,
+                showSecondary = true,
+                hasTrailingTabletopBar = true,
+            )
+            assertEquals(preImeGeometry, clipped.structuralGeometry)
+            assertEquals(expectedLeading, requireNotNull(clipped.effectiveLeadingSizePx), 0.01f)
+            assertEquals(expectedGap, clipped.effectiveHingeGapPx, 0.01f)
+            assertFalse(clipped.showTrailingTabletopBar)
+        }
 
         // Low hinge where raw space below hinge is 180dp (>= 120dp) but subtracting 92dp overlay
         // leaves 88dp (< 120dp) rejects structural hinge geometry.

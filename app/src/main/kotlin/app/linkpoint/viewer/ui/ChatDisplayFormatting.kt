@@ -7,7 +7,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chatFontSize
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.showChatTimestampSeconds
+import app.linkpoint.viewer.showChatTimestamps
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.ZoneId
 import java.util.Locale

@@ -1993,7 +1993,7 @@ fun WorldChatBar(
             exit = overlayExit,
         ) {
             val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
-            val chatFontSize by host.chatFontSize.collectAsStateWithLifecycle()
+            val chatFontSize by host.chatDisplayPrefs.chatFontSize.collectAsStateWithLifecycle()
             NearbyChatOverlayStrip(
                 toasts = activeToasts,
                 translationStates = translationStates,
@@ -2014,7 +2014,7 @@ fun WorldChatBar(
             exit = overlayExit,
         ) {
             val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
-            val chatFontSize by host.chatFontSize.collectAsStateWithLifecycle()
+            val chatFontSize by host.chatDisplayPrefs.chatFontSize.collectAsStateWithLifecycle()
             WorldChatMiniFeed(
                 lines = recentLocalLines,
                 translationStates = translationStates,
