@@ -30,7 +30,12 @@ internal fun StudioPlanParseFailure.formatLocalized(context: Context): String = 
         )
 
     is StudioPlanParseFailure.PrimLimitExceeded ->
-        context.getString(R.string.world_build_rez_studio_plan_parse_prim_limit_exceeded, primCount, maxPrims)
+        context.resources.getQuantityString(
+            R.plurals.world_build_rez_studio_plan_parse_prim_limit_exceeded,
+            primCount,
+            primCount,
+            maxPrims,
+        )
 
     StudioPlanParseFailure.InvalidLocalTextureId ->
         context.getString(R.string.world_build_rez_studio_plan_parse_invalid_local_texture_id)
@@ -59,7 +64,7 @@ internal fun StudioPlanParseFailure.formatLocalized(): String = when (this) {
         )
 
     is StudioPlanParseFailure.PrimLimitExceeded ->
-        stringResource(R.string.world_build_rez_studio_plan_parse_prim_limit_exceeded, primCount, maxPrims)
+        pluralStringResource(R.plurals.world_build_rez_studio_plan_parse_prim_limit_exceeded, primCount, primCount, maxPrims)
 
     StudioPlanParseFailure.InvalidLocalTextureId ->
         stringResource(R.string.world_build_rez_studio_plan_parse_invalid_local_texture_id)
