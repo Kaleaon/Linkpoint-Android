@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,13 +19,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
+import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
@@ -44,6 +51,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Locale
 
 /**
@@ -303,7 +311,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setShowHoverText(true)
-        host.setPrivacyShieldEnabled(true)
+        host.setPrivacyShieldManualEnabled(true)
         host.updateQuickPrefsLayoutSettings {
             QuickPrefsLayoutSettings.DEFAULT.copy(
                 pinnedControls = listOf(
@@ -328,7 +336,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
             .assertIsNotEnabled()
 
         // Restore clean state.
-        host.setPrivacyShieldEnabled(false)
+        host.setPrivacyShieldManualEnabled(false)
         host.resetQuickPrefsLayoutSettings()
     }
 
@@ -368,6 +376,79 @@ class QuickPrefsEditModeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertTrue("Expected chrome header close button to invoke onDismiss", dismissed)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun addSettingSheetUsesSingleRowCategoryChipStripOn320dpPortrait() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                QuickPrefsAddSettingSheet(
+                    pinnedPrefKeys = emptySet(),
+                    onPinSetting = {},
+                    onUnpinSetting = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rowBounds = composeRule.onNodeWithTag("quick_prefs_catalog_filter_row")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val allBounds = composeRule.onNodeWithTag("quick_prefs_catalog_filter_all")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val firstCategoryTag = "quick_prefs_catalog_filter_${SettingsCategory.entries.first().wireKey}"
+        val firstCategoryBounds = composeRule.onNodeWithTag(firstCategoryTag)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected single-row horizontal chip strip height < 80.dp, got ${rowBounds.height}",
+            rowBounds.height < 80.dp,
+        )
+        assertTrue(
+            "Expected All ($allBounds) and first category ($firstCategoryBounds) chips to share one row",
+            firstCategoryBounds.top < allBounds.bottom && allBounds.top < firstCategoryBounds.bottom,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun addSettingSheetUnpinsChromeAndKeepsCatalogReachableInLandscapeImeAt2xFontScale() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    QuickPrefsAddSettingSheet(
+                        pinnedPrefKeys = emptySet(),
+                        onPinSetting = {},
+                        onUnpinSetting = {},
+                        onDismiss = {},
+                        modifier = Modifier.heightIn(max = 260.dp),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_add_setting_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_filter_row").performScrollTo().assertIsDisplayed()
+        val firstEntry = QuickPrefsCatalog.entries.first()
+        val firstRowBounds = composeRule.onNodeWithTag("quick_prefs_catalog_row_${firstEntry.prefKey}")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected first catalog row to have positive height in compact landscape unified scroll, got $firstRowBounds",
+            firstRowBounds.height > 0.dp,
+        )
     }
 
     @Test

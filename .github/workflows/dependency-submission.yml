@@ -71,4 +71,4 @@ jobs:
           cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
           dependency-graph: generate-and-submit
-          additional-arguments: '-Dorg.gradle.unsafe.isolated-projects=false --no-configuration-cache -Plinkpoint.enableSpotless=false'
+          additional-arguments: '-Dorg.gradle.unsafe.isolated-projects=false --no-configuration-cache -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true'

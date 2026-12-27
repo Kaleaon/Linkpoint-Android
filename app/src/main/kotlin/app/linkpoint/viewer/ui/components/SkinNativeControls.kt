@@ -339,6 +339,8 @@ internal fun resolveXmbSliderOrbColors(resolved: ResolvedLook): XmbSliderOrbColo
 
 internal fun resolveRoundedSliderTrackHeight(thumbStyle: SliderThumbStyle): Dp = if (thumbStyle == SliderThumbStyle.XMB_ORB) 5.dp else 8.dp
 
+internal fun resolveRoundedSliderTrackStrokeWidth(resolved: ResolvedLook): Dp = if (resolved.highContrast) resolved.controlBorderWidth else 1.dp
+
 internal data class LcarsCheckboxColors(
     val boxFill: Color,
     val checkTint: Color,
@@ -3693,13 +3695,20 @@ fun SkinSlider(
                                 size = Size(activeWidth, h),
                                 cornerRadius = r,
                             )
-                            drawRoundRect(
-                                color = lp.trackOutline,
-                                topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                                size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                                cornerRadius = r,
-                                style = Stroke(width = strokePx),
-                            )
+                            val roundedStroke = resolveRoundedSliderTrackStrokeWidth(resolved).toPx()
+                                .coerceAtMost(minOf(size.width, h))
+                            if (roundedStroke > 0f) {
+                                drawRoundRect(
+                                    color = lp.trackOutline,
+                                    topLeft = Offset(roundedStroke / 2f, centerY - h / 2f + roundedStroke / 2f),
+                                    size = Size((size.width - roundedStroke).coerceAtLeast(0f), (h - roundedStroke).coerceAtLeast(0f)),
+                                    cornerRadius = CornerRadius(
+                                        (r.x - roundedStroke / 2f).coerceAtLeast(0f),
+                                        (r.y - roundedStroke / 2f).coerceAtLeast(0f),
+                                    ),
+                                    style = Stroke(width = roundedStroke),
+                                )
+                            }
                         }
                     }
                 }
