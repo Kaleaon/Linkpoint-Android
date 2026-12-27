@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.SystemClock
 import android.util.Log
+import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.data.Prefs
@@ -63,6 +64,7 @@ class LocalUiSounds constructor(
     private val eventSink: ((UiSoundEffect, Float) -> Unit)? = null,
     private val notificationToneProvider: (BackgroundNotificationChannel) -> String? = { null },
     private val customTonePlayerFactory: (() -> UiCustomTonePlayer)? = null,
+    private val soundAssetPlayer: UiSoundAssetPlayer? = null,
 ) {
     constructor(
         context: Context,
@@ -74,6 +76,8 @@ class LocalUiSounds constructor(
         policyGate: SystemAudioPolicyGate = SystemAudioPolicyGate(context),
         audioFocusCoordinator: AppAudioFocusCoordinator = AppAudioFocusCoordinator(context),
         notificationToneProvider: (BackgroundNotificationChannel) -> String? = { null },
+        soundFetcher: SoundFetcher? = null,
+        stagedSoundDirProvider: (() -> File)? = null,
     ) : this(
         scope = scope,
         settings = settings,
@@ -91,6 +95,13 @@ class LocalUiSounds constructor(
         synthesizer = ::synthesize,
         notificationToneProvider = notificationToneProvider,
         customTonePlayerFactory = { AndroidUiCustomTonePlayer(context.applicationContext) },
+        soundAssetPlayer = soundFetcher?.let { fetcher ->
+            AndroidUiSoundAssetPlayer(
+                scope = scope,
+                sounds = fetcher,
+                stagedDirProvider = stagedSoundDirProvider ?: { File(cacheDir, "sl_assets") },
+            )
+        },
     )
 
     private data class ActiveStream(
@@ -283,27 +294,68 @@ class LocalUiSounds constructor(
             return true
         }
 
-        if (normalizedTone != null && customTonePlayerFactory != null) {
-            return dispatchCustomTone(
-                uri = normalizedTone,
-                effect = effect,
-                cooldownBucket = cooldownBucket,
-                volume = vol,
-                userInitiated = userInitiated,
-                bypassDnd = bypassDnd,
-                replay = replay,
-            )
+        val customUuid = settings.value.customSoundUuidFor(effect)
+        if (customUuid != null && soundAssetPlayer != null) {
+            if (dispatchSlSoundAsset(customUuid, effect, normalizedTone, cooldownBucket, vol, userInitiated, bypassDnd, replay)) {
+                return true
+            }
         }
+        return playFallbackToneOrProcedural(effect, normalizedTone, cooldownBucket, vol, userInitiated, bypassDnd, replay)
+    }
 
-        return playProcedural(
+    private fun playFallbackToneOrProcedural(
+        effect: UiSoundEffect,
+        normalizedTone: String?,
+        cooldownBucket: UiSoundCooldownBucket,
+        vol: Float,
+        userInitiated: Boolean,
+        bypassDnd: Boolean,
+        replay: DeferredReplay?,
+        bypassCooldown: Boolean = false,
+    ): Boolean {
+        if (normalizedTone != null && customTonePlayerFactory != null) {
+            return dispatchCustomTone(normalizedTone, effect, cooldownBucket, vol, userInitiated, bypassDnd, replay)
+        }
+        return playProcedural(effect, cooldownBucket, vol, userInitiated, bypassCooldown, bypassDnd, replay)
+    }
+
+    private fun dispatchSlSoundAsset(
+        soundId: java.util.UUID,
+        effect: UiSoundEffect,
+        normalizedTone: String?,
+        cooldownBucket: UiSoundCooldownBucket,
+        volume: Float,
+        userInitiated: Boolean,
+        bypassDnd: Boolean,
+        replay: DeferredReplay?,
+    ): Boolean {
+        val player = soundAssetPlayer ?: return false
+        val nowMs = clockMs()
+        val prevLast = synchronized(lock) {
+            if (!canAdmitReplayLocked(replay, nowMs)) return false
+            val prev = lastPlayedMs[cooldownBucket]
+            if (prev != null && nowMs - prev < cooldownMsFor(effect)) return false
+            lastPlayedMs[cooldownBucket] = nowMs
+            prev
+        }
+        return player.tryPlayWithFocus(
+            soundId = soundId,
             effect = effect,
-            cooldownBucket = cooldownBucket,
-            volume = vol,
+            volume = volume,
             userInitiated = userInitiated,
-            bypassCooldown = false,
             bypassDnd = bypassDnd,
-            replay = replay,
+            policyCoordinator = policyCoordinator,
+            onFallback = {
+                synchronized(lock) { val _ = lastPlayedMs.remove(cooldownBucket) }
+                val _ = playFallbackToneOrProcedural(effect, normalizedTone, cooldownBucket, volume, userInitiated, bypassDnd, replay = null, bypassCooldown = true)
+            },
+            onDeniedOrNotStarted = { synchronized(lock) { rollbackCooldownLocked(cooldownBucket, nowMs, prevLast) } },
         )
+    }
+
+    /** Preloads configured custom Second Life UI sound UUIDs into disk and memory caches off-thread. */
+    fun preloadConfiguredSounds(cfg: AudioSettings = settings.value) {
+        soundAssetPlayer?.preload(cfg.customUiSoundUuids.values)
     }
 
     private fun playProcedural(
@@ -759,10 +811,10 @@ class LocalUiSounds constructor(
     private fun resolveEffectVolume(
         effect: UiSoundEffect,
         userInitiated: Boolean,
-    ): Float = if (userInitiated || effect == UiSoundEffect.KEYWORD_ALERT) {
+    ): Float = if (userInitiated) {
         settings.value.effectiveUiVolume
     } else {
-        settings.value.effectiveCategoryVolume(effect.category)
+        settings.value.effectiveEffectVolume(effect)
     }
 
     /**
@@ -1211,6 +1263,7 @@ class LocalUiSounds constructor(
 
         deferredJobToCancel?.cancel()
         customLoadToCancel?.cancel()
+        soundAssetPlayer?.stop()
         for (job in jobsToCancel) {
             job.cancel()
         }
@@ -2218,12 +2271,14 @@ class LocalUiSounds constructor(
             UiSoundEffect.OFFER_RECEIVED -> BackgroundNotificationChannel.INVENTORY_OFFERS
 
             UiSoundEffect.FRIEND_ONLINE,
+            UiSoundEffect.FRIEND_OFFLINE,
             UiSoundEffect.ALERT,
             -> BackgroundNotificationChannel.WORLD_ALERTS
 
             UiSoundEffect.KEYWORD_ALERT -> BackgroundNotificationChannel.KEYWORD_ALERTS
 
-            UiSoundEffect.PAYMENT,
+            UiSoundEffect.MONEY_INCREASE,
+            UiSoundEffect.MONEY_DECREASE,
             UiSoundEffect.INVENTORY_UNPACKED,
             UiSoundEffect.TELEPORT,
             UiSoundEffect.SNAPSHOT_SHUTTER,
@@ -2248,9 +2303,11 @@ class LocalUiSounds constructor(
             UiSoundEffect.IM_RECEIVED -> 200L
             UiSoundEffect.GROUP_NOTICE -> 200L
             UiSoundEffect.OFFER_RECEIVED -> 200L
-            UiSoundEffect.PAYMENT -> 200L
+            UiSoundEffect.MONEY_INCREASE -> 200L
+            UiSoundEffect.MONEY_DECREASE -> 200L
             UiSoundEffect.INVENTORY_UNPACKED -> 250L
             UiSoundEffect.FRIEND_ONLINE -> 250L
+            UiSoundEffect.FRIEND_OFFLINE -> 250L
             UiSoundEffect.ALERT -> 250L
             UiSoundEffect.KEYWORD_ALERT -> 200L
             UiSoundEffect.TELEPORT -> 300L
@@ -2261,11 +2318,13 @@ class LocalUiSounds constructor(
             UiSoundEffect.CHAT_MESSAGE -> 45L
             UiSoundEffect.GROUP_NOTICE -> 260L
             UiSoundEffect.OFFER_RECEIVED -> 280L
-            UiSoundEffect.PAYMENT -> 205L
+            UiSoundEffect.MONEY_INCREASE -> 205L
+            UiSoundEffect.MONEY_DECREASE -> 205L
             UiSoundEffect.INVENTORY_UNPACKED -> 340L
             UiSoundEffect.TELEPORT -> 420L
             UiSoundEffect.SNAPSHOT_SHUTTER -> 75L
             UiSoundEffect.FRIEND_ONLINE -> 230L
+            UiSoundEffect.FRIEND_OFFLINE -> 230L
             UiSoundEffect.ALERT -> 160L
             UiSoundEffect.KEYWORD_ALERT -> 240L
         }
@@ -2273,17 +2332,19 @@ class LocalUiSounds constructor(
         fun synthesize(effect: UiSoundEffect): ShortArray = synthesizeWithGain(effect, UNIT_BASE_GAIN)
 
         private fun synthesizeWithGain(effect: UiSoundEffect, gain: Float): ShortArray = when (effect) {
-            UiSoundEffect.IM_RECEIVED -> twoToneChime(587.33, 880.0, 0.11, 0.18, gain)
-            UiSoundEffect.CHAT_MESSAGE -> singleTone(740.0, 0.045, gain * 0.55f, decay = 48.0)
-            UiSoundEffect.GROUP_NOTICE -> twoToneChime(659.25, 987.77, 0.10, 0.16, gain * 0.85f)
-            UiSoundEffect.OFFER_RECEIVED -> chordSweep(doubleArrayOf(523.25, 659.25, 783.99), 0.28, gain * 0.85f)
-            UiSoundEffect.PAYMENT -> twoToneChime(1046.50, 1567.98, 0.065, 0.14, gain * 0.8f)
-            UiSoundEffect.INVENTORY_UNPACKED -> chordSweep(doubleArrayOf(440.0, 554.37, 659.25, 880.0), 0.34, gain * 0.8f)
-            UiSoundEffect.TELEPORT -> chordSweep(doubleArrayOf(392.0, 493.88, 587.33, 783.99), 0.42, gain * 0.75f)
-            UiSoundEffect.SNAPSHOT_SHUTTER -> shutterClick(gain)
-            UiSoundEffect.FRIEND_ONLINE -> twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
-            UiSoundEffect.ALERT -> singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
-            UiSoundEffect.KEYWORD_ALERT -> twoToneChime(880.0, 1318.51, 0.09, 0.15, gain * 0.9f)
+            UiSoundEffect.IM_RECEIVED -> UiSoundWaveforms.twoToneChime(587.33, 880.0, 0.11, 0.18, gain)
+            UiSoundEffect.CHAT_MESSAGE -> UiSoundWaveforms.singleTone(740.0, 0.045, gain * 0.55f, decay = 48.0)
+            UiSoundEffect.GROUP_NOTICE -> UiSoundWaveforms.twoToneChime(659.25, 987.77, 0.10, 0.16, gain * 0.85f)
+            UiSoundEffect.OFFER_RECEIVED -> UiSoundWaveforms.chordSweep(doubleArrayOf(523.25, 659.25, 783.99), 0.28, gain * 0.85f)
+            UiSoundEffect.MONEY_INCREASE -> UiSoundWaveforms.twoToneChime(1046.50, 1567.98, 0.065, 0.14, gain * 0.8f)
+            UiSoundEffect.MONEY_DECREASE -> UiSoundWaveforms.twoToneChime(987.77, 659.25, 0.065, 0.14, gain * 0.78f)
+            UiSoundEffect.INVENTORY_UNPACKED -> UiSoundWaveforms.chordSweep(doubleArrayOf(440.0, 554.37, 659.25, 880.0), 0.34, gain * 0.8f)
+            UiSoundEffect.TELEPORT -> UiSoundWaveforms.chordSweep(doubleArrayOf(392.0, 493.88, 587.33, 783.99), 0.42, gain * 0.75f)
+            UiSoundEffect.SNAPSHOT_SHUTTER -> UiSoundWaveforms.shutterClick(gain)
+            UiSoundEffect.FRIEND_ONLINE -> UiSoundWaveforms.twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
+            UiSoundEffect.FRIEND_OFFLINE -> UiSoundWaveforms.twoToneChime(659.25, 440.0, 0.09, 0.14, gain * 0.72f)
+            UiSoundEffect.ALERT -> UiSoundWaveforms.singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
+            UiSoundEffect.KEYWORD_ALERT -> UiSoundWaveforms.twoToneChime(880.0, 1318.51, 0.09, 0.15, gain * 0.9f)
         }
 
         fun interactionDurationMsFor(sound: UiInteractionSound): Long = when (sound) {
@@ -2417,73 +2478,6 @@ class LocalUiSounds constructor(
         private fun writeShortLe(buf: ByteArray, offset: Int, value: Int) {
             buf[offset] = (value and 0xFF).toByte()
             buf[offset + 1] = ((value ushr 8) and 0xFF).toByte()
-        }
-
-        private fun singleTone(freqHz: Double, durSec: Double, gain: Float, decay: Double = 22.0): ShortArray {
-            val frames = (SAMPLE_RATE * durSec).toInt().coerceAtLeast(1)
-            val out = ShortArray(frames)
-            for (i in 0 until frames) {
-                val t = i.toDouble() / SAMPLE_RATE
-                val env = exp(-decay * t) * minOf(1.0, t / 0.004)
-                val s = (sin(2.0 * PI * freqHz * t) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-                out[i] = s
-            }
-            return out
-        }
-
-        private fun twoToneChime(f1: Double, f2: Double, d1: Double, d2: Double, gain: Float): ShortArray {
-            val n1 = (SAMPLE_RATE * d1).toInt()
-            val n2 = (SAMPLE_RATE * d2).toInt()
-            val out = ShortArray(n1 + n2)
-            for (i in 0 until n1) {
-                val t = i.toDouble() / SAMPLE_RATE
-                val env = exp(-14.0 * t) * minOf(1.0, t / 0.005)
-                val s = (sin(2.0 * PI * f1 * t) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-                out[i] = s
-            }
-            for (i in 0 until n2) {
-                val t = i.toDouble() / SAMPLE_RATE
-                val env = exp(-12.0 * t) * minOf(1.0, t / 0.005)
-                val s = (sin(2.0 * PI * f2 * t) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-                out[n1 + i] = s
-            }
-            return out
-        }
-
-        private fun chordSweep(freqs: DoubleArray, durSec: Double, gain: Float): ShortArray {
-            val frames = (SAMPLE_RATE * durSec).toInt()
-            val out = ShortArray(frames)
-            for (i in 0 until frames) {
-                val t = i.toDouble() / SAMPLE_RATE
-                val env = exp(-4.8 * t) * minOf(1.0, t / 0.015)
-                var sum = 0.0
-                for (k in freqs.indices) {
-                    val onset = k * 0.035
-                    if (t >= onset) {
-                        val lt = t - onset
-                        sum += sin(2.0 * PI * freqs[k] * lt) * exp(-4.0 * lt)
-                    }
-                }
-                val s = ((sum / freqs.size) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-                out[i] = s
-            }
-            return out
-        }
-
-        private fun shutterClick(gain: Float): ShortArray {
-            val frames = (SAMPLE_RATE * 0.075).toInt()
-            val out = ShortArray(frames)
-            var rng = 0x5A17C311
-            for (i in 0 until frames) {
-                val t = i.toDouble() / SAMPLE_RATE
-                rng = rng * 1664525 + 1013904223
-                val noise = ((rng ushr 16) and 0xFFFF) / 32768.0 - 1.0
-                val click1 = exp(-180.0 * t)
-                val click2 = if (t > 0.032) exp(-160.0 * (t - 0.032)) else 0.0
-                val s = (noise * (click1 + click2 * 0.8) * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-                out[i] = s
-            }
-            return out
         }
 
         /**

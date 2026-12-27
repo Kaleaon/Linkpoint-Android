@@ -2241,6 +2241,8 @@ class ViewerHost(
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
         notificationToneProvider = { channel -> notificationToneUris.value[channel] },
+        soundFetcher = sounds,
+        stagedSoundDirProvider = { soundController.currentCacheDirectory() },
     ).also { uiSoundsRef = it }
 
     /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
@@ -2464,6 +2466,7 @@ class ViewerHost(
         isAppInForeground = { appInForeground.value },
         isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
         isVipFriend = { it in vipFriendIds.value },
+        moneyChangeSoundThresholdProvider = { audioSettings.value.moneyChangeSoundThreshold },
         playCompanionSound = { accountScope, effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
@@ -9313,6 +9316,9 @@ class ViewerHost(
         prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
         prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
         prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
+        prefs.uiSoundMutedEventNames = n.mutedUiSoundEffects.mapTo(LinkedHashSet()) { it.name }
+        prefs.uiSoundCustomUuids = n.customUiSoundUuids.entries.associate { (effect, id) -> effect.name to id.toString() }
+        prefs.uiSoundMoneyThreshold = n.moneyChangeSoundThreshold
         prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
@@ -9333,6 +9339,9 @@ class ViewerHost(
         prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
+        if (prev.customUiSoundUuids != n.customUiSoundUuids) {
+            uiSounds.preloadConfiguredSounds(n)
+        }
         spokenReadout.onSettingsChanged(n)
         if (prev.effectiveUiInteractionOn != n.effectiveUiInteractionOn) {
             val _ = WearPresencePublisher.publishAudioPreferencesUpdate(app)
