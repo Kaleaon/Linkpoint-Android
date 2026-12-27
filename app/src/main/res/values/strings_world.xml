@@ -4123,7 +4123,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources unavailable on this region — showing prim counts and resident GPU VRAM estimates.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost unavailable on this region — showing prim counts and resident GPU VRAM estimates.</string>
+    <string name="world_parcel_budget_cost_scan_error">Could not load object Land Impact costs. Showing cached counts and VRAM estimates.</string>
     <string name="world_parcel_budget_empty">No rezzed objects found on this parcel yet.</string>
+    <string name="world_parcel_budget_land_resources_error">Could not load parcel script metrics. Script totals may be incomplete.</string>
     <string name="world_parcel_budget_metric_combined">Combined</string>
     <string name="world_parcel_budget_metric_land_impact">Land Impact</string>
     <string name="world_parcel_budget_metric_script_kb">Script KB</string>
@@ -4133,6 +4135,9 @@
     <string name="world_parcel_budget_refresh">Refresh</string>
     <string name="world_parcel_budget_return_confirm_message">Return \"%1$s\" to its owner\'s Lost and Found folder?</string>
     <string name="world_parcel_budget_return_confirm_title">Return object?</string>
+    <string name="world_parcel_budget_return_error">Could not return object. Please try again.</string>
+    <string name="world_parcel_budget_return_sent">Return request sent for \"%1$s\".</string>
+    <string name="world_parcel_budget_return_unauthorized">You do not have permission to return objects on this parcel.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">LI %1$s · %2$d prim</item>
         <item quantity="other">LI %1$s · %2$d prims</item>
