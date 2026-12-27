@@ -20,4 +20,5 @@ enum class UiSoundEffect(val category: UiSoundCategory) {
     FRIEND_ONLINE(UiSoundCategory.WORLD_EVENTS),
     ALERT(UiSoundCategory.WORLD_EVENTS),
     KEYWORD_ALERT(UiSoundCategory.WORLD_EVENTS),
+    HEALTH_REDUCTION(UiSoundCategory.WORLD_EVENTS),
 }

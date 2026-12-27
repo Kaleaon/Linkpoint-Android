@@ -1055,6 +1055,7 @@ internal suspend fun ViewerSession.enterSimulator(
             pathfindingHandler.reset()
             clearLandStatState()
             _parcelAllowsFly.value = true
+            resetCombatStateInternal(clearLog = false)
             _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
             if (isRegionCrossing) {
                 retainFollowCamObjects(survivingFollowCamIds)
@@ -2920,6 +2921,7 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
                         _parcelOverlayVersion.value = nextOverlayVersion
                     }
                     _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
+                    recomputeParcelAllowsDamageInternal()
                     val parcelAllowsScripts = (info.parcelFlags and ParcelFlags.ALLOW_OTHER_SCRIPTS) != 0L ||
                         (selfId != null && info.ownerId == selfId)
                     lslBridge.onParcelScriptsChanged(parcelAllowsScripts)

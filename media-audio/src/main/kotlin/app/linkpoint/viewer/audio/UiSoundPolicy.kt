@@ -40,6 +40,7 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
 
             UiSoundEffect.TELEPORT,
             UiSoundEffect.FRIEND_ONLINE,
+            UiSoundEffect.HEALTH_REDUCTION,
             -> WORLD_EVENTS
 
             UiSoundEffect.ALERT -> ALERT

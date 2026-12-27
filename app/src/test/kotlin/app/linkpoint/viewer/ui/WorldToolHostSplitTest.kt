@@ -84,6 +84,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
             ActiveWorldTool.AVATAR_HEALTH,
+            ActiveWorldTool.COMBAT_STATUS,
             ActiveWorldTool.PARCEL_BUDGET,
             ActiveWorldTool.GRIEF_GUARD_TRAY,
             ActiveWorldTool.GESTURES,

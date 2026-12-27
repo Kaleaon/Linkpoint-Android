@@ -863,6 +863,11 @@ class ViewerSession(
 
     /** Advisory flag from the current parcel's `ParcelFlags.ALLOW_FLY` bit (`true` when unknown or allowed). */
     val parcelAllowsFly: StateFlow<Boolean> = _parcelAllowsFly
+    val avatarHealth: StateFlow<Float> = _avatarHealth
+    val parcelAllowsDamage: StateFlow<Boolean> = _parcelAllowsDamage
+    val combatLog: StateFlow<List<CombatLogEntry>> = _combatLog
+    val healthDrops: SharedFlow<HealthDropEvent> = _healthDrops.asSharedFlow()
+    val regionCombatSettings: StateFlow<RegionCombatSettings> = _regionCombatSettings
 
     /** Live avatar locomotion snapshot (Walk/Run/Fly/Hover/Sit/Crouch/Turn) used by the client-side AO. */
     val locomotion: StateFlow<AoLocomotionState> = _locomotion
@@ -3136,6 +3141,8 @@ class ViewerSession(
         disableCollisions: Boolean,
         disablePhysics: Boolean,
     ) = setRegionDebugImpl(disableScripts, disableCollisions, disablePhysics)
+    suspend fun requestRegionCombatSettings() = requestRegionCombatSettingsInternal()
+    suspend fun updateRegionCombatSettings(settings: RegionCombatSettings): Boolean = updateRegionCombatSettingsInternal(settings)
 
     /** True when the connected simulator advertised the `ModifyRegion` capability for PBR terrain materials. */
     val hasModifyRegionCapability: Boolean

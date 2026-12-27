@@ -684,6 +684,8 @@ internal class WorldScreenState(
     var isFlying by mutableStateOf(host.session.isFlying.value)
     var alwaysRun by mutableStateOf(host.session.alwaysRun.value)
     var parcelAllowsFly by mutableStateOf(host.session.parcelAllowsFly.value)
+    var avatarHealth by mutableFloatStateOf(host.session.avatarHealth.value)
+    var parcelAllowsDamage by mutableStateOf(host.session.parcelAllowsDamage.value)
     var quickTouch by mutableStateOf(host.quickTouchEnabled.value)
     var rlvaEnabled by mutableStateOf(host.rlvaEnabled.value)
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
@@ -2325,6 +2327,8 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     val isFlying by host.session.isFlying.collectAsStateWithLifecycle()
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val parcelAllowsFly by host.session.parcelAllowsFly.collectAsStateWithLifecycle()
+    val avatarHealth by host.session.avatarHealth.collectAsStateWithLifecycle()
+    val parcelAllowsDamage by host.session.parcelAllowsDamage.collectAsStateWithLifecycle()
     val quickTouch by host.quickTouchEnabled.collectAsStateWithLifecycle()
 
     this.isSeated = isSeated
@@ -2333,6 +2337,8 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     this.isFlying = isFlying
     this.alwaysRun = alwaysRun
     this.parcelAllowsFly = parcelAllowsFly
+    this.avatarHealth = avatarHealth
+    this.parcelAllowsDamage = parcelAllowsDamage
     this.quickTouch = quickTouch
 }
 

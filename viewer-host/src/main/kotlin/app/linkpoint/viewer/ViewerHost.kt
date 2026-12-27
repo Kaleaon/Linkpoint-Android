@@ -9273,6 +9273,8 @@ class ViewerHost(
         prefs.uiSoundsImAndGroupsOn = n.imAndGroupSoundsOn
         prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
         prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
+        prefs.damageAlertSoundOn = n.damageAlertSoundOn
+        prefs.healthReductionThreshold = n.effectiveHealthReductionThreshold
         prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
         prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
