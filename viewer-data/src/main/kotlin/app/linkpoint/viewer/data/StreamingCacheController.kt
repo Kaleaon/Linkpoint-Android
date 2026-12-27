@@ -325,6 +325,7 @@ class StreamingCacheController(
     private var coilCacheWriteFence: OpenCacheWriteFence = OpenCacheWriteFence()
     private var activeCoilImageLoader: ImageLoader? = null
     private var coilInstalled: Boolean = false
+    private var downloadsTeardownInProgress: Boolean = false
 
     /** Direct OkHttp client for live parcel audio/video transport (no double HTTP body caching on media chunks). */
     val directOkHttpClient: OkHttpClient = ParcelMediaHttpGuard.newMediaOkHttpClientBuilder().build()
@@ -370,7 +371,7 @@ class StreamingCacheController(
             if (imageHostPolicy == policy) return
             imageHostPolicy = policy
             imageOkHttpClient = buildImageOkHttpClient(policy)
-            if (coilInstalled) {
+            if (coilInstalled && !downloadsTeardownInProgress) {
                 swapCoilImageLoaderLocked()
             } else {
                 null
@@ -389,7 +390,7 @@ class StreamingCacheController(
         val previousLoader = lock.withLock {
             if (memoryCacheLimitBytes == clamped) return
             memoryCacheLimitBytes = clamped
-            if (coilInstalled) {
+            if (coilInstalled && !downloadsTeardownInProgress) {
                 swapCoilImageLoaderLocked()
             } else {
                 null
@@ -456,120 +457,122 @@ class StreamingCacheController(
         newStreamingEnabled: Boolean,
         newDownloadsEnabled: Boolean,
     ) {
-        val clampedStreaming = newStreamingLimitBytes.coerceAtLeast(0L)
-        val clampedDownloads = newDownloadsLimitBytes.coerceAtLeast(0L)
-        var invokeBeforeSimpleRelease = false
-        var detachedSimple: DetachedSimpleCache? = null
-        var detachedDownloads: DetachedDownloads? = null
-        var needReinstallDownloads = false
+        streamingMaintenanceLock.withLock {
+            downloadsMaintenanceLock.withLock {
+                val clampedStreaming = newStreamingLimitBytes.coerceAtLeast(0L)
+                val clampedDownloads = newDownloadsLimitBytes.coerceAtLeast(0L)
+                var invokeBeforeSimpleRelease = false
+                var detachedSimple: DetachedSimpleCache? = null
+                var detachedDownloads: DetachedDownloads? = null
+                var needReinstallDownloads = false
 
-        lock.withLock {
-            val rootChanged = rootDir.absolutePath != newRootDir.absolutePath
-            val streamingChanged = willResetStreamingCacheLocked(
-                newRootDir = newRootDir,
-                newStreamingLimitBytes = clampedStreaming,
-                newStreamingEnabled = newStreamingEnabled,
-            )
-            val downloadsChanged = rootChanged ||
-                downloadsLimitBytes != clampedDownloads ||
-                downloadsEnabled != newDownloadsEnabled
-
-            rootDir = newRootDir
-            rootGeneration++
-            streamingLimitBytes = clampedStreaming
-            downloadsLimitBytes = clampedDownloads
-            streamingEnabled = newStreamingEnabled
-            downloadsEnabled = newDownloadsEnabled
-            cachedStreamingFallbackBytes = null
-
-            if (streamingChanged) {
-                while (activeSimpleCacheReclaimers > 0) {
-                    reclaimIdleCondition.awaitUninterruptibly()
-                }
-                invokeBeforeSimpleRelease = true
-                val activeCache = simpleCache
-                val activeDir = simpleCacheDir
-                simpleCache = null
-                simpleCacheDir = null
-                simpleCacheLimit = -1L
-                if (activeCache != null && activeDir != null) {
-                    val activePath = canonicalPath(activeDir)
-                    markStreamingDirBusyLocked(activePath)
-                    detachedSimple = DetachedSimpleCache(
-                        cache = activeCache,
-                        dir = activeDir,
-                        canonicalPath = activePath,
-                    )
-                }
-            }
-            if (downloadsChanged) {
-                while (activeDownloadsReclaimers > 0) {
-                    reclaimIdleCondition.awaitUninterruptibly()
-                }
-                if (!rootChanged && (okHttpCache != null || coilDiskCache != null)) {
-                    detachedDownloads = detachDownloadClientsLocked()
-                    needReinstallDownloads = true
-                } else {
-                    val replaced = installDownloadClientsLocked()
-                    val previousLoader = if (coilInstalled) swapCoilImageLoaderLocked() else null
-                    detachedDownloads = DetachedDownloads(
-                        httpCache = replaced.httpCache,
-                        coilDiskCache = replaced.coilDiskCache,
-                        coilImageLoader = previousLoader,
-                    )
-                }
-            }
-        }
-
-        if (invokeBeforeSimpleRelease) {
-            onBeforeSimpleCacheReleaseForTesting?.invoke()
-        }
-        val toReleaseSimple = detachedSimple
-        if (toReleaseSimple != null) {
-            try {
-                toReleaseSimple.cache?.let { cache ->
-                    val _ = runCatching { cache.release() }
-                }
-            } finally {
                 lock.withLock {
-                    unmarkStreamingDirBusyLocked(toReleaseSimple.canonicalPath)
-                }
-            }
-        }
-
-        val toTeardownDownloads = detachedDownloads
-        if (toTeardownDownloads != null) {
-            toTeardownDownloads.httpCache?.let { cache ->
-                val _ = runCatching { cache.close() }
-            }
-            toTeardownDownloads.coilDiskCache?.let { cache ->
-                val _ = runCatching { cache.shutdown() }
-            }
-            if (needReinstallDownloads) {
-                val superseded = lock.withLock {
-                    while (activeDownloadsReclaimers > 0) {
-                        reclaimIdleCondition.awaitUninterruptibly()
-                    }
-                    val replaced = installDownloadClientsLocked()
-                    val previousLoader = if (coilInstalled) swapCoilImageLoaderLocked() else null
-                    DetachedDownloads(
-                        httpCache = replaced.httpCache,
-                        coilDiskCache = replaced.coilDiskCache,
-                        coilImageLoader = previousLoader,
+                    val rootChanged = rootDir.absolutePath != newRootDir.absolutePath
+                    val streamingChanged = willResetStreamingCacheLocked(
+                        newRootDir = newRootDir,
+                        newStreamingLimitBytes = clampedStreaming,
+                        newStreamingEnabled = newStreamingEnabled,
                     )
+                    val downloadsChanged = rootChanged ||
+                        downloadsLimitBytes != clampedDownloads ||
+                        downloadsEnabled != newDownloadsEnabled
+
+                    rootDir = newRootDir
+                    rootGeneration++
+                    streamingLimitBytes = clampedStreaming
+                    downloadsLimitBytes = clampedDownloads
+                    streamingEnabled = newStreamingEnabled
+                    downloadsEnabled = newDownloadsEnabled
+                    cachedStreamingFallbackBytes = null
+
+                    if (streamingChanged) {
+                        while (activeSimpleCacheReclaimers > 0) {
+                            reclaimIdleCondition.awaitUninterruptibly()
+                        }
+                        invokeBeforeSimpleRelease = true
+                        val activeCache = simpleCache
+                        val activeDir = simpleCacheDir
+                        simpleCache = null
+                        simpleCacheDir = null
+                        simpleCacheLimit = -1L
+                        if (activeCache != null && activeDir != null) {
+                            val activePath = canonicalPath(activeDir)
+                            markStreamingDirBusyLocked(activePath)
+                            detachedSimple = DetachedSimpleCache(
+                                cache = activeCache,
+                                dir = activeDir,
+                                canonicalPath = activePath,
+                            )
+                        }
+                    }
+                    if (downloadsChanged) {
+                        while (activeDownloadsReclaimers > 0) {
+                            reclaimIdleCondition.awaitUninterruptibly()
+                        }
+                        if (!rootChanged && (okHttpCache != null || coilDiskCache != null)) {
+                            detachedDownloads = detachDownloadClientsLocked()
+                            needReinstallDownloads = true
+                        } else {
+                            val replaced = installDownloadClientsLocked()
+                            val previousLoader = if (coilInstalled) swapCoilImageLoaderLocked() else null
+                            detachedDownloads = DetachedDownloads(
+                                httpCache = replaced.httpCache,
+                                coilDiskCache = replaced.coilDiskCache,
+                                coilImageLoader = previousLoader,
+                            )
+                        }
+                    }
                 }
-                superseded.httpCache?.let { cache ->
-                    val _ = runCatching { cache.close() }
+
+                if (invokeBeforeSimpleRelease) {
+                    onBeforeSimpleCacheReleaseForTesting?.invoke()
                 }
-                shutdownCoilImageLoader(toTeardownDownloads.coilImageLoader)
-                if (superseded.coilImageLoader !== toTeardownDownloads.coilImageLoader) {
-                    shutdownCoilImageLoader(superseded.coilImageLoader)
+                val toReleaseSimple = detachedSimple
+                if (toReleaseSimple != null) {
+                    try {
+                        toReleaseSimple.cache?.let { cache ->
+                            val _ = runCatching { cache.release() }
+                        }
+                    } finally {
+                        lock.withLock {
+                            unmarkStreamingDirBusyLocked(toReleaseSimple.canonicalPath)
+                        }
+                    }
                 }
-                superseded.coilDiskCache?.let { cache ->
-                    val _ = runCatching { cache.shutdown() }
+
+                val toTeardownDownloads = detachedDownloads
+                if (toTeardownDownloads != null) {
+                    toTeardownDownloads.httpCache?.let { cache ->
+                        val _ = runCatching { cache.close() }
+                    }
+                    shutdownCoilImageLoader(toTeardownDownloads.coilImageLoader)
+                    toTeardownDownloads.coilDiskCache?.let { cache ->
+                        val _ = runCatching { cache.shutdown() }
+                    }
+                    if (needReinstallDownloads) {
+                        val superseded = lock.withLock {
+                            while (activeDownloadsReclaimers > 0) {
+                                reclaimIdleCondition.awaitUninterruptibly()
+                            }
+                            val replaced = installDownloadClientsLocked()
+                            val previousLoader = if (coilInstalled) swapCoilImageLoaderLocked() else null
+                            DetachedDownloads(
+                                httpCache = replaced.httpCache,
+                                coilDiskCache = replaced.coilDiskCache,
+                                coilImageLoader = previousLoader,
+                            )
+                        }
+                        superseded.httpCache?.let { cache ->
+                            val _ = runCatching { cache.close() }
+                        }
+                        if (superseded.coilImageLoader !== toTeardownDownloads.coilImageLoader) {
+                            shutdownCoilImageLoader(superseded.coilImageLoader)
+                        }
+                        superseded.coilDiskCache?.let { cache ->
+                            val _ = runCatching { cache.shutdown() }
+                        }
+                    }
                 }
-            } else {
-                shutdownCoilImageLoader(toTeardownDownloads.coilImageLoader)
             }
         }
     }
@@ -1065,6 +1068,7 @@ class StreamingCacheController(
             detached.httpCache?.let { cache ->
                 val _ = runCatching { cache.close() }
             }
+            shutdownCoilImageLoader(detached.coilImageLoader)
             detached.coilDiskCache?.let { cache ->
                 val _ = runCatching { cache.shutdown() }
             }
@@ -1108,7 +1112,6 @@ class StreamingCacheController(
             superseded.httpCache?.let { cache ->
                 val _ = runCatching { cache.close() }
             }
-            shutdownCoilImageLoader(detached.coilImageLoader)
             if (superseded.coilImageLoader !== detached.coilImageLoader) {
                 shutdownCoilImageLoader(superseded.coilImageLoader)
             }
@@ -1260,15 +1263,30 @@ class StreamingCacheController(
     }
 
     private fun detachDownloadClientsLocked(): DetachedDownloads {
+        downloadsTeardownInProgress = true
         val previousHttpCache = okHttpCache
         okHttpCache = null
         val previousCoilDiskCache = coilDiskCache
         coilDiskCache = null
-        val previousLoader = activeCoilImageLoader
-        activeCoilImageLoader = null
         httpCacheWriteFence = OpenCacheWriteFence()
         coilCacheWriteFence = OpenCacheWriteFence()
         cachingOkHttpClient = directOkHttpClient
+        val previousLoader = if (coilInstalled) {
+            val priorLoader = activeCoilImageLoader
+            val swappedOut = swapCoilImageLoaderLocked()
+            if (swappedOut != null) {
+                swappedOut
+            } else if (activeCoilImageLoader === priorLoader) {
+                activeCoilImageLoader = null
+                priorLoader
+            } else {
+                null
+            }
+        } else {
+            val priorLoader = activeCoilImageLoader
+            activeCoilImageLoader = null
+            priorLoader
+        }
         return DetachedDownloads(
             httpCache = previousHttpCache,
             coilDiskCache = previousCoilDiskCache,
@@ -1313,6 +1331,7 @@ class StreamingCacheController(
             val _ = attachOkHttpCacheInterceptors(clientBuilder, activeHttpCache, nextHttpWriteFence)
         }
         cachingOkHttpClient = clientBuilder.build()
+        downloadsTeardownInProgress = false
         return DetachedDownloads(
             httpCache = previousHttpCache,
             coilDiskCache = previousCoilDiskCache,

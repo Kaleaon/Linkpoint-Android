@@ -186,11 +186,11 @@ class FlightStateUiAndMcpTest {
     @Test
     fun worldScreenAndQuickPrefsDrawerDriveFlightExclusivelyFromViewerSession() {
         val worldSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val quickPrefsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val quickPrefsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "QuickPrefsDrawer")
 
         assertFalse(
             "WorldScreen must not keep a composable-local fly boolean",
-            Regex("""var\s+fly\s+by\s+remember""").containsMatchIn(worldSrc),
+            Regex("""fun\s+WorldScreen\b[\s\S]*?var\s+fly\s+by\s+remember""").containsMatchIn(worldSrc),
         )
         assertTrue(
             "WorldScreen must collect host.session.isFlying",
