@@ -1,20 +1,15 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class GridCacheDisplayLabelTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun resolvesBuiltInPresetGridLabels() {
@@ -49,7 +44,7 @@ class GridCacheDisplayLabelTest {
 
     @Test
     fun perGridClearControlsUseConfirmDestructiveDialogAnd48dpTouchTargets() {
-        val cacheSettings = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt")
+        val cacheSettings = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "CacheSettingsSection must render the Cached Grids panel",
             cacheSettings.contains("settings_cache_cached_grids_panel") &&
@@ -67,7 +62,7 @@ class GridCacheDisplayLabelTest {
                 cacheSettings.contains(".defaultMinSize(minHeight = 48.dp)"),
         )
 
-        val destinationScreens = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt")
+        val destinationScreens = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "DestinationScreens offline cache tab must render per-grid clear controls guarded by ConfirmDestructiveDialog",
             destinationScreens.contains("R.string.offline_grid_cached_grids_title") &&
@@ -79,11 +74,11 @@ class GridCacheDisplayLabelTest {
 
     @Test
     fun clearGridCacheChecksActiveGridKeyOffMainThread() {
-        val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        val fnStart = viewerHost.indexOf("fun clearGridCache(gridKey: String)")
-        assertTrue("ViewerHost must define clearGridCache(gridKey: String)", fnStart >= 0)
-        val fnEnd = viewerHost.indexOf("fun resolveGridDisplayLabel", startIndex = fnStart)
-        assertTrue("Expected resolveGridDisplayLabel after clearGridCache", fnEnd > fnStart)
+        val viewerHost = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val fnStart = viewerHost.indexOf("internal fun ViewerHost.clearGridCacheImpl(gridKey: String)")
+        assertTrue("ViewerHost must define clearGridCacheImpl(gridKey: String)", fnStart >= 0)
+        val fnEnd = viewerHost.indexOf("publishCacheOverview(caches.overview())", startIndex = fnStart)
+        assertTrue("Expected clearGridCacheLocked body after clearGridCacheImpl", fnEnd > fnStart)
         val body = viewerHost.substring(fnStart, fnEnd)
         val launchIdx = body.indexOf("scope.launch(Dispatchers.IO)")
         val activeCheckIdx = body.indexOf("caches.activeGridKey()")

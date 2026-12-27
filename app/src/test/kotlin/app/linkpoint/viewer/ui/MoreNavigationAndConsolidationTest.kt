@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Behavioral unit tests for [MoreRouteStack] and contract tests guarding tool consolidation
@@ -20,12 +20,7 @@ class MoreNavigationAndConsolidationTest {
         CONTROLS,
     }
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun multiHopMoreToSettingsToDeveloperToDiagnosticsStepsBackInOrder() {
@@ -81,11 +76,11 @@ class MoreNavigationAndConsolidationTest {
 
     @Test
     fun settingsScreenUsesCompactAppearanceLauncherAndRemovesDuplicatedDeveloperToggles() {
-        val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt")
-        val pickerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
-        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val pickerSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("SettingsScreen must use compact AppearanceStudioLauncherCard", moreSrc.contains("AppearanceStudioLauncherCard("))
         assertTrue("SettingsScreen must open AppearanceBottomSheet", moreSrc.contains("AppearanceBottomSheet("))
@@ -107,8 +102,8 @@ class MoreNavigationAndConsolidationTest {
 
     @Test
     fun outfitsInventoryAndAreaSearchConsolidateDuplicateToolsAndRemoveDeadScreens() {
-        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
         val infoSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
@@ -117,8 +112,8 @@ class MoreNavigationAndConsolidationTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt",
         ).joinToString("\n", transform = ::readAppSource)
-        val areaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
-        val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val areaSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("Unified shell must keep Outfits tab tag", rootSrc.contains("outfits_tab_outfits"))
         assertTrue("Unified shell must keep Appearance tab tag", rootSrc.contains("outfits_tab_appearance"))
@@ -131,8 +126,8 @@ class MoreNavigationAndConsolidationTest {
         assertFalse("OutfitsAppearanceScreen must remove InventoryWearAndRezTab", outfitsSrc.contains("InventoryWearAndRezTab"))
         assertFalse("OutfitsAppearanceScreen must remove TextureUploadTab", outfitsSrc.contains("TextureUploadTab"))
 
-        val dialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt")
-        val worldSheetSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val dialogsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "InventoryScreen must support slot attachment via AttachmentPointPickerDialog",
@@ -187,7 +182,7 @@ class MoreNavigationAndConsolidationTest {
 
     @Test
     fun areaSearchResultRowUsesEventSeatForSitStandAndOverflowMenuForSecondaryActions() {
-        val areaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
+        val areaSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val rowStart = areaSrc.indexOf("private fun AreaSearchResultRow(")
         assertTrue("AreaSearchResultRow must exist in AreaSearchPanel.kt", rowStart >= 0)
         val rowSrc = areaSrc.substring(rowStart)

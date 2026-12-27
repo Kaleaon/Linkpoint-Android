@@ -33,7 +33,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class NavigationBoundsAndAreaSearchTest {
@@ -109,15 +108,6 @@ class NavigationBoundsAndAreaSearchTest {
             .str1(filename)
             .toByteArray()
         return Received(Msg.ReplyTaskInventory, body)
-    }
-
-    private fun readCoreSource(relativePath: String): String {
-        val file = listOf(
-            File(relativePath),
-            File("core/$relativePath"),
-        ).firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
     }
 
     @Test
@@ -316,7 +306,7 @@ class NavigationBoundsAndAreaSearchTest {
 
     @Test
     fun areaSearchEngineUsesForEachObjectWithoutSnapshotAndReturnsIdenticalSortedResults() {
-        val areaSearchSrc = readCoreSource("src/main/kotlin/app/linkpoint/core/scene/AreaSearch.kt")
+        val areaSearchSrc = KotlinPackageSourceLookup.readSymbolSource("core", "app.linkpoint.core.scene", "AreaSearchEngine")
         assertTrue("AreaSearchEngine.search must iterate via scene.forEachObject", areaSearchSrc.contains("scene.forEachObject"))
         assertFalse("AreaSearchEngine.search must not call scene.snapshot()", areaSearchSrc.contains("scene.snapshot()"))
 
@@ -350,9 +340,7 @@ class NavigationBoundsAndAreaSearchTest {
 
     @Test
     fun prefetchMissingObjectNamesRespectsMaxRequestsSelectsNearestFirstAndAvoidsSnapshot() = runBlocking<Unit> {
-        val sessionSrc = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSession.kt")
-        val prefetchBody = sessionSrc.substringAfter("suspend fun prefetchMissingObjectNames(")
-            .substringBefore("fun requestAgentName(")
+        val prefetchBody = KotlinPackageSourceLookup.readDeclarationBlock("core", "app.linkpoint.core", "prefetchMissingObjectNames")
         assertTrue("prefetchMissingObjectNames must scan via scene.forEachObject", prefetchBody.contains("scene.forEachObject"))
         assertFalse("prefetchMissingObjectNames must not call scene.snapshot()", prefetchBody.contains("scene.snapshot()"))
 

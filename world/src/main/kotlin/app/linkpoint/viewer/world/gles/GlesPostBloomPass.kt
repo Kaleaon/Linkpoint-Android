@@ -969,6 +969,9 @@ class GlesPostBloomPass(
         aspect: Float,
         linearOutput: Boolean = false,
         counters: GlesFrameCounters? = null,
+        sceneDepthTexId: Int = 0,
+        cameraNear: Float = 0.25f,
+        cameraFar: Float = 512f,
     ): Boolean {
         if (program == null || quadVbo == 0 || frame.godRaysStrength <= 0.004f) return false
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
@@ -978,17 +981,12 @@ class GlesPostBloomPass(
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
 
         program.use()
-        GLES20.glUniform2f(program.uniform("uSunScreenPos"), frame.sunScreenU, frame.sunScreenV)
-        GLES20.glUniform3fv(program.uniform("uRayColor"), 1, frame.godRaysColor, 0)
-        GLES20.glUniform1f(program.uniform("uRayStrength"), frame.godRaysStrength)
-        GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
-        GLES20.glUniform1f(program.uniform("uAspect"), aspect.coerceIn(0.35f, 4.0f))
-        val linearOutLoc = program.uniform("uLinearOutput")
-        if (linearOutLoc >= 0) {
-            GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
-        }
-
+        val boundDepth =
+            bindGlesGodRaysUniforms(
+                program, frame, timeSeconds, aspect, linearOutput, isEs3, sceneDepthTexId, cameraNear, cameraFar,
+            )
         drawQuad(program)
+        if (boundDepth) unbindGlesGodRaysDepthTexture()
         counters?.recordQuad()
 
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)

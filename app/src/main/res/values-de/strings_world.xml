@@ -492,6 +492,7 @@
     <string name="hud_layout_edit_2d_reset_undo">2D-HUD-Positionen (%1$s) auf Standard zurückgesetzt</string>
     <string name="hud_layout_global_scale_label">Globale HUD-Skalierung</string>
     <string name="hud_layout_global_scale_summary">Gilt für alle getragenen HUD-Overlays zusätzlich zur individuellen Pinch-Skalierung je HUD.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">Gespeicherte benutzerdefinierte Hochformat-Positionen sind im Einhandmodus pausiert und werden beim Ausschalten wiederhergestellt.</string>
     <string name="hud_layout_one_handed_label">Einhand-Daumenbogen</string>
     <string name="hud_layout_one_handed_left">Linker Daumen</string>
     <string name="hud_layout_one_handed_off">Aus</string>
@@ -4552,6 +4553,10 @@
     <string name="world_quick_prefs_audio_section">Audio &amp; Signaltöne</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI-Klänge</string>
     <string name="world_quick_prefs_audio_world">Welt</string>
+    <string name="world_quick_prefs_avatar_group_titles">Gruppentitel</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Kurz</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Aus</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">Ein</string>
     <string name="world_quick_prefs_avatar_nameplates">Avatar-Namensschilder</string>
     <string name="world_quick_prefs_ban_lines_collision">Bei Kollision</string>
     <string name="world_quick_prefs_ban_lines_hide">Ausblenden</string>

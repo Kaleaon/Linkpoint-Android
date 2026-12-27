@@ -2178,7 +2178,7 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
-        !(rlvaEnabled && !host.session.rlva.canShowNames())
+        !(rlvaEnabled && !host.session.rlva.canShowNametags())
     }
     val rlvaCanReceiveChat = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canReceiveChat()
@@ -2242,6 +2242,12 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     LaunchedEffect(renderer, effectiveShowAvatarNameplates) {
         renderer.showAvatarNameplateLabels = effectiveShowAvatarNameplates
     }
+    SyncAvatarNameplateRenderConfig(
+        host = host,
+        renderer = renderer,
+        privacyShield = privacyShield,
+        allowAvatarNames = allowAvatarNames,
+    )
     LaunchedEffect(
         renderer,
         effectiveShowChatBubbles,

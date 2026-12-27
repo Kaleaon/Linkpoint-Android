@@ -237,6 +237,27 @@ fun resolveConfiguredMaxConcurrentLibraryLintModules(
     return parsed
 }
 
+fun resolveConfiguredMaxConcurrentKotlinCompileModules(
+    providers: ProviderFactory,
+    defaultMaxConcurrent: Int = 1,
+): Int {
+    val raw =
+        providers.gradleProperty("linkpoint.maxConcurrentKotlinCompileModules").orNull
+            ?: return defaultMaxConcurrent
+    val trimmed = raw.trim()
+    val parsed =
+        trimmed.toIntOrNull()
+            ?: throw GradleException(
+                "Invalid integer value '$raw' for linkpoint.maxConcurrentKotlinCompileModules.",
+            )
+    if (parsed < 1) {
+        throw GradleException(
+            "linkpoint.maxConcurrentKotlinCompileModules must be >= 1, got $parsed.",
+        )
+    }
+    return parsed
+}
+
 fun createSharedRobolectricDependenciesConfiguration(project: Project): Configuration {
     val existing = project.configurations.findByName(SHARED_ROBOLECTRIC_DEPS_CONSUMER_CONFIGURATION_NAME)
     if (existing != null) {

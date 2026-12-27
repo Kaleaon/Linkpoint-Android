@@ -49,6 +49,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
@@ -226,10 +227,16 @@ internal fun ExperiencesScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    val rawUnsupportedBody = stringResource(R.string.experiences_unsupported_body)
+                    val unsupportedBody = if (currentEffectiveFontScale() >= 1.5f) {
+                        rawUnsupportedBody.replace("ExperiencePreferences", "Experience\u200BPreferences")
+                    } else {
+                        rawUnsupportedBody
+                    }
                     LinkpointStateBlock(
                         kind = StateBlockKind.EMPTY,
                         title = stringResource(R.string.experiences_unsupported_title),
-                        message = stringResource(R.string.experiences_unsupported_body),
+                        message = unsupportedBody,
                         icon = LinkpointIcons.System.Security,
                         modifier = Modifier.fillMaxWidth(),
                     )
