@@ -45,6 +45,8 @@ import app.linkpoint.viewer.ui.components.resolveArtDecoRadioColors
 import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveEditorialControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveEditorialRadioBorderWidth
 import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
@@ -8621,6 +8623,147 @@ class LookTokenAndControlContractTest {
                 scheme.surfaceContainerHigh,
                 style.containerColor,
             )
+        }
+    }
+
+    @Test
+    fun pressEditorialControlBordersScaleWithControlBorderWidthInHighContrastMode() {
+        val press = LayoutPacks.PRESS
+        assertEquals(1.dp, press.borderWidth)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, press)
+            val extra = buildLinkpointExtraColors(palette, press, scheme)
+
+            val standard = LookResolver.resolve(press, scheme, extra, highContrast = false)
+            assertEquals(SwitchControlStyle.EDITORIAL_RULE, standard.switchStyle)
+            assertEquals(CheckboxControlStyle.EDITORIAL_RULE, standard.checkboxStyle)
+            assertEquals(RadioControlStyle.EDITORIAL_SQUARE, standard.radioStyle)
+            assertEquals(SliderThumbStyle.EDITORIAL_MARKER, standard.sliderThumbStyle)
+            assertEquals("${palette.key} PRESS standard controlBorderWidth must be 1.dp", 1.dp, standard.controlBorderWidth)
+            assertEquals(
+                "${palette.key} PRESS standard switch/checkbox border width must stay 1.dp",
+                1.dp,
+                resolveEditorialControlBorderWidth(standard),
+            )
+            assertEquals(
+                "${palette.key} PRESS standard unselected radio border width must stay 1.dp",
+                1.dp,
+                resolveEditorialRadioBorderWidth(standard, selected = false),
+            )
+            assertEquals(
+                "${palette.key} PRESS standard selected radio border width must preserve 1.5.dp emphasis",
+                1.5.dp,
+                resolveEditorialRadioBorderWidth(standard, selected = true),
+            )
+
+            val highContrast = LookResolver.resolve(press, scheme, extra, highContrast = true)
+            assertEquals("${palette.key} PRESS high-contrast controlBorderWidth must be 2.dp", 2.dp, highContrast.controlBorderWidth)
+            assertEquals(
+                "${palette.key} PRESS high-contrast switch/checkbox border width must scale to 2.dp",
+                2.dp,
+                resolveEditorialControlBorderWidth(highContrast),
+            )
+            assertEquals(
+                "${palette.key} PRESS high-contrast unselected radio border width must scale to 2.dp",
+                2.dp,
+                resolveEditorialRadioBorderWidth(highContrast, selected = false),
+            )
+            assertEquals(
+                "${palette.key} PRESS high-contrast selected radio border width must scale to 2.dp",
+                2.dp,
+                resolveEditorialRadioBorderWidth(highContrast, selected = true),
+            )
+        }
+    }
+
+    @Test
+    fun nonFrostedControlTrackOnEnforcesChromeContrastAgainstCardSurfaceForLowContrastSchemes() {
+        val nonFrostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) != SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected Press to be included in non-frosted packs", LayoutPacks.PRESS in nonFrostedPacks)
+
+        val lightPalette = Palettes.ALL.first { it.isLight }
+        val darkPalette = Palettes.ALL.first { !it.isLight }
+
+        for (pack in nonFrostedPacks) {
+            for (highContrast in listOf(false, true)) {
+                val expectedChromeFloor = ColorContrast.chromeFloor(highContrast)
+                val expectedTextFloor = ColorContrast.textFloor(highContrast)
+
+                val baseLightScheme = buildLinkpointColorScheme(lightPalette, pack)
+                val lightExtra = buildLinkpointExtraColors(lightPalette, pack, baseLightScheme)
+                val lowContrastLightScheme = baseLightScheme.copy(
+                    primary = Color(0xFFE6E6E6),
+                    onPrimary = Color(0xFFDFDFDF),
+                    surface = Color(0xFFF5F5F5),
+                    surfaceContainer = Color(0xFFF2F2F2),
+                    surfaceContainerLow = Color(0xFFF4F4F4),
+                    surfaceContainerHigh = Color(0xFFEEEEEE),
+                    background = Color(0xFFF5F5F5),
+                )
+                val resolvedLight = LookResolver.resolve(
+                    pack,
+                    lowContrastLightScheme,
+                    lightExtra,
+                    highContrast = highContrast,
+                )
+                val lightTag = "${pack.key} low-contrast light (hc=$highContrast)"
+                assertNotEquals(
+                    "$lightTag controlTrackOn must shift away from low-contrast raw primary",
+                    lowContrastLightScheme.primary,
+                    resolvedLight.controlTrackOn,
+                )
+                assertMinContrast(
+                    "$lightTag controlTrackOn vs cardContrastSurface",
+                    resolvedLight.controlTrackOn,
+                    resolvedLight.cardContrastSurface,
+                    expectedChromeFloor,
+                )
+                assertMinContrast(
+                    "$lightTag controlThumbOn vs controlTrackOn",
+                    resolvedLight.controlThumbOn,
+                    resolvedLight.controlTrackOn,
+                    expectedTextFloor,
+                )
+
+                val baseDarkScheme = buildLinkpointColorScheme(darkPalette, pack)
+                val darkExtra = buildLinkpointExtraColors(darkPalette, pack, baseDarkScheme)
+                val lowContrastDarkScheme = baseDarkScheme.copy(
+                    primary = Color(0xFF282828),
+                    onPrimary = Color(0xFF2F2F2F),
+                    surface = Color(0xFF181818),
+                    surfaceContainer = Color(0xFF1B1B1B),
+                    surfaceContainerLow = Color(0xFF191919),
+                    surfaceContainerHigh = Color(0xFF1E1E1E),
+                    background = Color(0xFF181818),
+                )
+                val resolvedDark = LookResolver.resolve(
+                    pack,
+                    lowContrastDarkScheme,
+                    darkExtra,
+                    highContrast = highContrast,
+                )
+                val darkTag = "${pack.key} low-contrast dark (hc=$highContrast)"
+                assertNotEquals(
+                    "$darkTag controlTrackOn must shift away from low-contrast raw primary",
+                    lowContrastDarkScheme.primary,
+                    resolvedDark.controlTrackOn,
+                )
+                assertMinContrast(
+                    "$darkTag controlTrackOn vs cardContrastSurface",
+                    resolvedDark.controlTrackOn,
+                    resolvedDark.cardContrastSurface,
+                    expectedChromeFloor,
+                )
+                assertMinContrast(
+                    "$darkTag controlThumbOn vs controlTrackOn",
+                    resolvedDark.controlThumbOn,
+                    resolvedDark.controlTrackOn,
+                    expectedTextFloor,
+                )
+            }
         }
     }
 }
