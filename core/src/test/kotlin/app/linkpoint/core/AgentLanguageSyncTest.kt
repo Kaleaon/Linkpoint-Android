@@ -130,7 +130,6 @@ class AgentLanguageSyncTest {
             // Post with public = true using verbatim http:// cap URL.
             session.updateAgentLanguage("ja", isPublic = true)
             withTimeout(5_000L) { firstPostReceived.await() }
-            session.agentLanguageJob?.join()
 
             val firstCall = posts.first { it.url == capUrl }
             assertEquals("application/llsd+xml", firstCall.contentType)

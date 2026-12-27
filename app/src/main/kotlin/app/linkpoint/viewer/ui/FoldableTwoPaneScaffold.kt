@@ -626,7 +626,6 @@ internal fun FoldableTwoPaneScaffold(
             )
             val structuralLeadingSizeDp = geometry?.let { with(density) { it.leadingSizePx.toDp() } }
             val effectiveLeadingSizeDp = tabletopLayout.effectiveLeadingSizePx?.let { with(density) { it.toDp() } }
-            val pinCollapsedToHinge = !showSecondary && effectiveLeadingSizeDp != null
             val hingeGapDp = with(density) { tabletopLayout.effectiveHingeGapPx.toDp() }
             val containerOriginYDp = with(density) { containerOriginInWindow.y.toDp().value }
             val paneHeights = if (showSecondary || geometry != null) {
@@ -675,7 +674,7 @@ internal fun FoldableTwoPaneScaffold(
             } else {
                 routedOverlayInsets.secondaryOverlayInsets
             }
-            val consumeTopSeamBottom = showSecondary || showTrailingBar || pinCollapsedToHinge
+            val consumeTopSeamBottom = showSecondary || showTrailingBar
             val bottomConsumedSeamSides = if (showTrailingBar) {
                 WindowInsetsSides.Top + WindowInsetsSides.Bottom
             } else {
@@ -744,7 +743,7 @@ internal fun FoldableTwoPaneScaffold(
                             }
                         }
                     }
-                    if ((showSecondary || pinCollapsedToHinge) && !isRelocatingFocusedPaneAboveHinge && hingeGapDp > 0.dp) {
+                    if (showSecondary && !isRelocatingFocusedPaneAboveHinge && hingeGapDp > 0.dp) {
                         Box(
                             modifier = Modifier
                                 .layoutId("tabletop_hinge")
@@ -822,18 +821,14 @@ internal fun FoldableTwoPaneScaffold(
                     val topHeight: Int
                     val bottomHeight: Int
                     when {
-                        effectiveLeadingSizeDp != null -> {
-                            topHeight = effectiveLeadingSizeDp.roundToPx().coerceIn(0, availableForPanes)
-                            bottomHeight = if (showSecondary) {
-                                (availableForPanes - topHeight).coerceAtLeast(0)
-                            } else {
-                                0
-                            }
-                        }
-
                         !showSecondary -> {
                             topHeight = availableForPanes
                             bottomHeight = 0
+                        }
+
+                        effectiveLeadingSizeDp != null -> {
+                            topHeight = effectiveLeadingSizeDp.roundToPx().coerceIn(0, availableForPanes)
+                            bottomHeight = (availableForPanes - topHeight).coerceAtLeast(0)
                         }
 
                         else -> {

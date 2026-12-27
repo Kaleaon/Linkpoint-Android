@@ -235,9 +235,8 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         setSessionSelfId(host.session, selfId)
         setSessionFlow(
             host.session,
-            "_ims",
-            mapOf(
-                sessionKey to listOf(
+            "_chat",
+            listOf(
                     ChatEntry(
                         id = 30L,
                         kind = ChatKind.IM,
@@ -250,7 +249,6 @@ class RlvaChatAndNameVisibilityRobolectricTest {
                         timestampMs = 4_000L,
                         peerName = "Dana Mentor",
                     ),
-                ),
             ),
         )
         setSessionFlow(host.session, "_typingPeers", setOf(peerId))
