@@ -63,36 +63,11 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_FOLDABLE_BOOK_600DP,
         BUCKET_PHONE_360DP_RTL,
         BUCKET_FONT_SCALE_2_0X,
-    )
-
-    /**
-     * Representative packs spanning distinct [app.linkpoint.viewer.theme.NavChrome] archetypes
-     * verified under foldable TABLETOP posture and tablet light theme.
-     */
-    val REPRESENTATIVE_STRESS_PACK_KEYS: List<String> = listOf(
-        "m3_expressive",
-        "lcars",
-        "metro",
-        "rule_rail",
-        "terminal",
-        "compact",
-    )
-
-    val REPRESENTATIVE_STRESS_BUCKETS: List<String> = listOf(
         BUCKET_FOLDABLE_TABLETOP_600DP,
         BUCKET_TABLET_1024DP_LIGHT,
     )
 
-    val ALL_INVARIANT_BUCKETS: List<String> = listOf(
-        BUCKET_PHONE_320DP,
-        BUCKET_PHONE_360DP,
-        BUCKET_TABLET_1024DP,
-        BUCKET_PHONE_360DP_LIGHT,
-        BUCKET_LANDSCAPE_640DP,
-        BUCKET_FOLDABLE_BOOK_600DP,
-        BUCKET_PHONE_360DP_RTL,
-        BUCKET_FONT_SCALE_2_0X,
-    )
+    val ALL_INVARIANT_BUCKETS: List<String> = REQUIRED_BUCKETS
 
     fun invariantConfigName(bucket: String, packKey: String): String = "layout_pack_${bucket}_$packKey"
 
@@ -100,11 +75,6 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         for (pack in LayoutPacks.ALL) {
             for (bucket in ALL_INVARIANT_BUCKETS) {
                 add(invariantConfigName(bucket, pack.key))
-            }
-        }
-        for (packKey in REPRESENTATIVE_STRESS_PACK_KEYS) {
-            for (bucket in REPRESENTATIVE_STRESS_BUCKETS) {
-                add(invariantConfigName(bucket, packKey))
             }
         }
     }
@@ -117,11 +87,6 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
             for (pack in LayoutPacks.ALL) {
                 for (bucket in REQUIRED_BUCKETS) {
                     add(snapshotFileName(packKey = pack.key, bucket = bucket))
-                }
-            }
-            for (packKey in REPRESENTATIVE_STRESS_PACK_KEYS) {
-                for (bucket in REPRESENTATIVE_STRESS_BUCKETS) {
-                    add(snapshotFileName(packKey = packKey, bucket = bucket))
                 }
             }
         }
@@ -348,19 +313,6 @@ class LayoutPackMatrixVisualSnapshotTest {
         )
     }
 
-    private fun representativeStressPacks(): List<LayoutPack> {
-        val byKey = LayoutPacks.ALL.associateBy { it.key }
-        val packs = LayoutPackVisualSnapshotSpec.REPRESENTATIVE_STRESS_PACK_KEYS.map { key ->
-            requireNotNull(byKey[key]) { "Unknown representative layout pack key '$key'" }
-        }
-        assertEquals(
-            "Representative stress packs must span distinct NavChrome archetypes",
-            packs.size,
-            packs.map { it.navChrome }.toSet().size,
-        )
-        return packs
-    }
-
     @Test
     @Config(qualifiers = "w640dp-h360dp-land")
     fun all21LayoutPacksCompactHeightLandscapeInvariants() {
@@ -415,9 +367,8 @@ class LayoutPackMatrixVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w600dp-h800dp-port")
-    fun representativeLayoutPacksFoldableTabletop600dpSnapshotsAndInvariants() {
-        runLayoutPackSweep(
-            packs = representativeStressPacks(),
+    fun all21LayoutPacksFoldableTabletop600dpSnapshotsAndInvariants() {
+        runAll21LayoutPacks(
             bucket = LayoutPackVisualSnapshotSpec.BUCKET_FOLDABLE_TABLETOP_600DP,
             viewportWidthDp = 600f,
             viewportHeightDp = 800f,
@@ -429,9 +380,8 @@ class LayoutPackMatrixVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun representativeLayoutPacksTablet1024dpLightSnapshotsAndInvariants() {
-        runLayoutPackSweep(
-            packs = representativeStressPacks(),
+    fun all21LayoutPacksTablet1024dpLightSnapshotsAndInvariants() {
+        runAll21LayoutPacks(
             bucket = LayoutPackVisualSnapshotSpec.BUCKET_TABLET_1024DP_LIGHT,
             viewportWidthDp = 1024f,
             viewportHeightDp = 768f,

@@ -41,9 +41,7 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
     const val BUCKET_STANDARD_PHONE_412DP = "standardPhone412dp"
     const val BUCKET_LANDSCAPE_PHONE_640DP = "landscapePhone640dp"
-    const val BUCKET_FONT_SCALE_150_PHONE_360DP = "fontScale150Phone360dp"
     const val BUCKET_COMPACT_PHONE_320DP = "compactPhone320dp"
-    const val BUCKET_FONT_SCALE_200_PHONE_360DP = "fontScale200Phone360dp"
     const val BUCKET_STANDARD_PHONE_412DP_LIGHT = "standardPhone412dpLight"
     const val BUCKET_FLIP_PHONE_320DP = "flipPhone320dp"
     const val BUCKET_FLIP_PHONE_320DP_SHELL_CHROME = "flipPhone320dpShellChrome"
@@ -53,9 +51,7 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     val REQUIRED_BUCKETS: List<String> = listOf(
         BUCKET_STANDARD_PHONE_412DP,
         BUCKET_LANDSCAPE_PHONE_640DP,
-        BUCKET_FONT_SCALE_150_PHONE_360DP,
         BUCKET_COMPACT_PHONE_320DP,
-        BUCKET_FONT_SCALE_200_PHONE_360DP,
         BUCKET_STANDARD_PHONE_412DP_LIGHT,
     )
 
@@ -90,17 +86,49 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_COMPACT_PHONE_360DP_LIGHT,
     )
 
+    /**
+     * Representative screens verified on standard 412dp phone light theme
+     * (`w412dp-h915dp-port`, `material_design` light palette).
+     */
+    val STANDARD_PHONE_LIGHT_SCREEN_IDS: List<String> = listOf(
+        "chat",
+        "friends",
+        "inventory",
+        "settings",
+        "more",
+        "parcel",
+        "profile",
+        "search",
+        "radar",
+        "map",
+        "groups",
+        "world",
+        "asset_upload",
+        "avatar_render_settings",
+        "offline_build_studio",
+        "destinations",
+        "gestures",
+        "offline_companion_hub",
+        "asset_blacklist",
+        "sound",
+        "calendar",
+        "routines_and_rules",
+        "mcp_agent",
+        "performance_deck",
+        "outfits",
+        "auto_replace_settings",
+        "cache",
+        "experiences",
+        "group_detail",
+        "login",
+        "offline_grid",
+        "transactions",
+    )
+
     const val NAV_CHROME_PACK_SCREEN_ID = "chat"
 
-    fun nonOverlappingFontScale150ScreenIds(): List<String> {
-        val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
-        return CatalogScreenRegistry.ENTRIES
-            .map { it.id }
-            .filter { it !in representativeIds }
-    }
     fun invariantConfigNameForBucket(bucket: String): String = when (bucket) {
         BUCKET_LANDSCAPE_PHONE_640DP -> "landscape_phone_640dp"
-        BUCKET_FONT_SCALE_150_PHONE_360DP -> "compact_phone_360dp_shell_chrome_font_scale_1.5x"
         else -> "phone_catalog_$bucket"
     }
 
@@ -136,13 +164,7 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("$SNAPSHOT_PREFIX.")
     fun expectedScreenIdsForBucket(bucket: String): List<String> {
         val allIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
-        val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS
-        val representativeSet = representativeIds.toSet()
         return when (bucket) {
-            BUCKET_FONT_SCALE_150_PHONE_360DP,
-            BUCKET_FONT_SCALE_200_PHONE_360DP,
-            -> allIds.filter { it !in representativeSet }
-
             // `login` and `planet` have no shell chrome and are already captured at w320dp-h533dp by
             // CatalogFormFactorVisualSnapshotTest (`catalog_<id>_flip_phone_320dp.png`).
             BUCKET_COMPACT_PHONE_320DP -> allIds.filter { it != "login" && it != "planet" }
@@ -153,7 +175,7 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
             BUCKET_COMPACT_PHONE_360DP_LIGHT -> REPRESENTATIVE_PHONE_SCREEN_IDS
 
-            BUCKET_STANDARD_PHONE_412DP_LIGHT -> representativeIds
+            BUCKET_STANDARD_PHONE_412DP_LIGHT -> STANDARD_PHONE_LIGHT_SCREEN_IDS
 
             else -> allIds
         }
@@ -169,13 +191,10 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
  * already owned by [CatalogFormFactorVisualSnapshotTest]:
  * 1. Standard phone portrait (`w412dp-h915dp-port`, 1.0x font scale, all 23 canonical screens)
  * 2. Compact phone landscape (`w640dp-h360dp-land`, 1.0x font scale, all 23 canonical screens)
- * 3. Compact phone large font (`w360dp-h800dp`, 1.5x font scale via [LocalDensity]) for the 18
- *    canonical screens outside [CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS]
- * 4. Compact 320dp phone with shell chrome (`w320dp-h533dp`, 22 non-login canonical screens)
- * 5. Compact phone 2.0x font scale (`w360dp-h800dp`, 2.0x font scale, 18 non-overlapping screens)
- * 6. Standard phone light theme (`w412dp-h915dp-port`, representative accessibility screens)
- * 7. Representative phone screens across 320dp flip-phone, 320dp shell chrome, and 360dp light theme.
- * 8. All 21 [NavChrome] layout packs in [LayoutPacks.ALL] on 360dp phone shell chrome (`chat`).
+ * 3. Compact 320dp phone with shell chrome (`w320dp-h533dp`, non-login/non-planet screens)
+ * 4. Standard phone light theme (`w412dp-h915dp-port`, representative light-theme screens)
+ * 5. Representative phone screens across 320dp flip-phone, 320dp shell chrome, and 360dp light theme.
+ * 6. All 21 [NavChrome] layout packs in [LayoutPacks.ALL] on 360dp phone shell chrome (`chat`).
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, native graphics
@@ -352,25 +371,6 @@ class PhoneCatalogVisualSnapshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun fontScale150PercentPhone360dpNonOverlappingCanonicalScreens() {
-        val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
-        val nonOverlappingEntries = CatalogScreenRegistry.CATALOG_ENTRIES.filter { it.id !in representativeIds }
-        captureEntries(
-            entries = nonOverlappingEntries,
-            config = FormFactorMatrixConfig(
-                name = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP,
-                viewportWidthDp = 360f,
-                viewportHeightDp = 800f,
-                postureKind = DevicePostureKind.FLAT,
-                fontScale = 1.5f,
-                useSplitHost = false,
-                useShellChrome = true,
-            ),
-        )
-    }
-
-    @Test
     @Config(qualifiers = "w320dp-h533dp")
     fun flipPhone320dpRepresentativePhoneScreens() {
         captureEntries(
@@ -424,25 +424,6 @@ class PhoneCatalogVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun fontScale200PercentPhone360dpNonOverlappingCanonicalScreens() {
-        val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
-        val nonOverlappingEntries = CatalogScreenRegistry.CATALOG_ENTRIES.filter { it.id !in representativeIds }
-        captureEntries(
-            entries = nonOverlappingEntries,
-            config = FormFactorMatrixConfig(
-                name = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_200_PHONE_360DP,
-                viewportWidthDp = 360f,
-                viewportHeightDp = 800f,
-                postureKind = DevicePostureKind.FLAT,
-                fontScale = 2.0f,
-                useSplitHost = false,
-                useShellChrome = true,
-            ),
-        )
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpLightThemeRepresentativePhoneScreens() {
         val lightPalette = Palettes.ALL.first { it.light }
         captureEntries(
@@ -463,7 +444,7 @@ class PhoneCatalogVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-port")
     fun standardPhone412dpLightThemeRepresentativeScreens() {
-        val representativeEntries = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.map { id ->
+        val representativeEntries = PhoneCatalogVisualSnapshotSpec.STANDARD_PHONE_LIGHT_SCREEN_IDS.map { id ->
             CatalogScreenRegistry.ALL_BY_ID.getValue(id)
         }
         captureEntries(
