@@ -114,6 +114,27 @@ def discover_kotlin_source_roots(repo_root: Path) -> list[KotlinSourceRoot]:
         current = Path(dirpath)
         rel = current.relative_to(resolved_root)
         parts = rel.parts
+        # os.walk does not descend into symlinked directories, so a Kotlin
+        # source root reached through a symlink (as the guardrail test
+        # fixtures build) never appears as dirpath; record it directly.
+        for dirname in dirnames:
+            child = current / dirname
+            if not child.is_symlink() or not child.is_dir():
+                continue
+            child_rel = rel / dirname
+            child_parts = child_rel.parts
+            if (
+                len(child_parts) >= 4
+                and child_parts[-3] == "src"
+                and child_parts[-1] == "kotlin"
+            ):
+                discovered.append(
+                    KotlinSourceRoot(
+                        module="/".join(child_parts[:-3]),
+                        source_set=child_parts[-2],
+                        rel_path=child_rel,
+                    )
+                )
         if len(parts) >= 4 and parts[-3] == "src" and parts[-1] == "kotlin":
             module = "/".join(parts[:-3])
             source_set = parts[-2]
