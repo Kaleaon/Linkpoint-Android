@@ -5065,7 +5065,7 @@ class ViewerHost(
         return syncJob
     }
 
-    private fun isLindenSessionActiveOrReconnecting(): Boolean = isEffectiveSessionActive(
+    internal fun isLindenSessionActiveOrReconnecting(): Boolean = isEffectiveSessionActive(
         connectionState = session.state.value,
         loginInProgress = loginUi.value is LoginUi.Working,
         autoReconnectActive = isAutoReconnectActive(),
@@ -5078,7 +5078,7 @@ class ViewerHost(
         companionSessionManager.hasActiveCompanionSessions() ||
         companionSessionManager.hasActiveAutoReconnect()
 
-    private fun resolveActiveGrid(): Grid {
+    internal fun resolveActiveGrid(): Grid {
         if (worldSession.value != null) {
             activeWorldGrid?.let { return it }
         }
@@ -5089,7 +5089,7 @@ class ViewerHost(
             customGrids = customGrids.value,
         )
     }
-    private fun refreshActiveGrid() {
+    internal fun refreshActiveGrid() {
         _activeGrid.value = resolveActiveGrid()
     }
 
@@ -5200,6 +5200,7 @@ class ViewerHost(
             updateLindenSession = effectiveGrid.kind != DestinationKind.LINKPOINT_WORLD,
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
+        val _ = drainPendingGridStoragePurgesLocked()
         return caches.activeGridKey() != previousCacheKey
     }
 
@@ -5395,7 +5396,7 @@ class ViewerHost(
             _userWantsConnected.value = value
         }
 
-    @Volatile private var retainedGrid: Grid? = null
+    @Volatile internal var retainedGrid: Grid? = null
 
     private val _activeGrid = MutableStateFlow(Grid.byKey(prefs.gridKey, customGrids.value))
 
@@ -6398,6 +6399,7 @@ class ViewerHost(
         }
         connectivityObserver?.refreshNow()
         renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
+        scheduleStartupPendingGridStoragePurgeDrain()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
             val worldStats = latestWorldStats.value
@@ -11131,7 +11133,10 @@ class ViewerHost(
             session.logout()
             stopSessionForegroundService()
             val resolvedCacheKey = GridCacheKey.fromGrid(resolveActiveGrid())
-            if (resolvedCacheKey != caches.activeGridKey() || resolvedCacheKey != prefs.activeGridCacheKey) {
+            if (resolvedCacheKey != caches.activeGridKey() ||
+                resolvedCacheKey != prefs.activeGridCacheKey ||
+                hasPendingGridStoragePurges()
+            ) {
                 activateGrid()
             }
         }
@@ -16572,6 +16577,7 @@ class ViewerHost(
             allowInsecureTls = allowInsecureTls,
             tlsFingerprintSha256 = if (sameLoginUrl) existingGrid.tlsFingerprintSha256 else null,
         )
+        requireCustomGridUrlChangeAllowed(existingGrid, updatedGrid)
         val updatedList = prefs.updateCustomGrid(existingGrid.key, updatedGrid)
         finishCustomGridUpdate(
             existingGrid = existingGrid,
@@ -16645,6 +16651,7 @@ class ViewerHost(
                 null
             },
         )
+        requireCustomGridUrlChangeAllowed(existingGrid, refreshedGrid)
         val updatedList = prefs.updateCustomGrid(existingGrid.key, refreshedGrid)
         finishCustomGridUpdate(
             existingGrid = existingGrid,
@@ -16658,65 +16665,13 @@ class ViewerHost(
         existingGrid: Grid,
         updatedGrid: Grid,
         updatedList: List<Grid>,
-    ): Grid {
-        val cleanKey = existingGrid.key.trim().lowercase(Locale.US)
-        val persistedGrid = updatedList.firstOrNull {
-            it.key.trim().lowercase(Locale.US) == cleanKey
-        } ?: updatedGrid
-        val oldCacheKey = GridCacheKey.fromGrid(existingGrid)
-        val newCacheKey = GridCacheKey.fromGrid(persistedGrid)
-        val oldCacheKeyInUse = updatedList.any { GridCacheKey.fromGrid(it) == oldCacheKey } ||
-            Grid.ALL.any { GridCacheKey.fromGrid(it) == oldCacheKey }
-        val shouldPurgeOldCacheKey = oldCacheKey != newCacheKey && !oldCacheKeyInUse
+    ): Grid = finishCustomGridUpdateImpl(
+        existingGrid = existingGrid,
+        updatedGrid = updatedGrid,
+        updatedList = updatedList,
+    )
 
-        customGrids.value = updatedList
-        val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
-            _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
-
-        if (shouldPurgeOldCacheKey) {
-            val _ = EventReminderScheduler.cancelRemindersForGrid(
-                context = app,
-                gridScope = oldCacheKey,
-            )
-            eventReadyKitCoordinator.cancelQueuedForGridScopes(setOf(oldCacheKey))
-            if (isSelectedOrActive) {
-                if (!isLindenSessionActiveOrReconnecting()) {
-                    retainedGrid = null
-                }
-                val _ = syncActiveGridStateInMemory()
-            } else {
-                refreshActiveGrid()
-            }
-            trackGridCacheJob(
-                scope.launch(Dispatchers.IO) {
-                    gridCacheMutex.withLock {
-                        if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
-                            !isPrimarySessionActiveOrReconnecting()
-                        ) {
-                            val _ = switchActiveGridCacheForResolvedGridLocked()
-                        }
-                        if (oldCacheKey != caches.activeGridKey()) {
-                            purgeUnusedGridStorageLocked(
-                                gridCacheKey = oldCacheKey,
-                                legacyGridKey = null,
-                            )
-                            publishCacheOverview(caches.overview())
-                        }
-                    }
-                },
-            )
-        } else if (isSelectedOrActive) {
-            if (!isLindenSessionActiveOrReconnecting()) {
-                retainedGrid = null
-            }
-            syncActiveGridSelection()
-        } else {
-            refreshActiveGrid()
-        }
-        return persistedGrid
-    }
-
-    private suspend fun purgeUnusedGridStorageLocked(
+    internal suspend fun purgeUnusedGridStorageLocked(
         gridCacheKey: String,
         exclusiveScopesToPurge: Set<String> = emptySet(),
         legacyGridKey: String? = null,
