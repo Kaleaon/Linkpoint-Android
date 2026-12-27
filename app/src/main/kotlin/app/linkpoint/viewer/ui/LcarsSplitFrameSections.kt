@@ -132,6 +132,14 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                     val barHorizontalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)
                     val interTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
                     val lcarsTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing
+                    val lcarsBarVerticalPadding = if (isWorldMode) {
+                        LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING
+                    } else {
+                        (spacingUnit * 0.45f).coerceIn(
+                            LocalLinkpointDensity.current.microSpacing,
+                            LocalLinkpointDensity.current.compactSpacing,
+                        )
+                    }
                     val lcarsTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                     val effectiveNavBarWidth = resolveLcarsEffectiveNavBarWidth(
                         viewportWidth = bookLeadingPaneWidthDp ?: lcarsViewportWidth,
@@ -147,11 +155,6 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                         tabHorizontalPadding = lcarsTabHorizontalPadding,
                         availableWidthDp = effectiveNavBarWidth,
                     )
-                    val barVerticalPadding = if (isWorldMode) {
-                        LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING
-                    } else {
-                        (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp)
-                    }
                     val barContent: @Composable (Modifier) -> Unit = { navBarModifier ->
                         AdaptiveCompactNavBar(
                             items = state.navLayout.compactItems,
@@ -159,7 +162,7 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                             modifier = navBarModifier,
                             contentPadding = PaddingValues(
                                 horizontal = barHorizontalPadding,
-                                vertical = barVerticalPadding,
+                                vertical = lcarsBarVerticalPadding,
                             ),
                             horizontalArrangement = Arrangement.spacedBy(interTabSpacing),
                             scrollHorizontalArrangement = Arrangement.spacedBy(interTabSpacing),

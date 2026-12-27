@@ -2559,4 +2559,13 @@ class WindowPostureTest {
         assertFalse(shouldStackDebugFilterToggle(availableWidth = Dp.Unspecified, effectiveFontScale = 1.0f))
         assertFalse(shouldStackDebugSettingValue(availableWidth = 480.dp, effectiveFontScale = Float.NaN))
     }
+
+    @Test
+    fun shouldStackTextureConsoleSearchAndSort_handlesNarrowWidthsAndLargeFont() {
+        assertTrue(shouldStackTextureConsoleSearchAndSort(availableWidth = 320.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackTextureConsoleSearchAndSort(availableWidth = 400.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldStackTextureConsoleSearchAndSort(availableWidth = 640.dp, effectiveFontScale = 1.5f))
+        assertFalse(shouldStackTextureConsoleSearchAndSort(availableWidth = Dp.Unspecified, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackTextureConsoleSearchAndSort(availableWidth = 480.dp, effectiveFontScale = Float.NaN))
+    }
 }
