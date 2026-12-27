@@ -579,7 +579,9 @@ internal class WorldRendererFrameLoopDelegate(
                 if (prepared.executeProjectorShadow) {
                     // Ping-pong depth atlas targets render into the inactive back buffer while lit
                     // materials sample the front depth texture, eliminating the pre-render unbind.
-                    val atlasResult = projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)
+                    val atlasResult = withOpaqueDepthOnlyOverride {
+                        projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)
+                    }
                     materials.bindProjectorShadowMap(
                         shadowTexture = projectorShadowPass.depthTexture,
                         lightSpaceMatrix = atlasResult.lightSpaceMatrix0,
