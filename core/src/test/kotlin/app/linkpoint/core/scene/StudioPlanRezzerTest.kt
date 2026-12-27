@@ -447,6 +447,12 @@ class StudioPlanRezzerTest {
             callLog += "clickAction:$localId:$clickAction"
         }
 
+        override fun updateObjectMaterial(localId: Long, material: Int) {
+            val normalized = material and PhysicalMaterial.MASK
+            callLog += "material:$localId:$normalized"
+            scene.updateObjectLocal(localId) { it.copy(physicalMaterial = normalized) }
+        }
+
         override fun linkObjects(localIds: List<Long>) {
             callLog += "link:${localIds.joinToString(",")}"
             detailedEvents += "link:${localIds.joinToString(",")}"
@@ -883,12 +889,12 @@ class StudioPlanRezzerTest {
             prims = listOf(legacyTorusRoot, legacyChild, scriptedPbrRoot),
         )
 
-        // Legacy linkset (2 LI) + scripted PBR-overridden box (serverWeight = 0.5 + 8 * 0.5 = 4.5 -> 5 LI) = 7 LI.
+        // Legacy linkset (2 LI) + scripted PBR-overridden box (serverWeight = 0.5 + 8 * 0.25 = 2.5 -> 3 LI) = 5 LI.
         val tightParcel = defaultParcel(
             ownerId = SELF_ID,
             parcelFlags = ParcelFlags.CREATE_OBJECTS,
             maxPrims = 100,
-            totalPrims = 95,
+            totalPrims = 96,
         )
         val overCapacityAndBudget = evaluateStudioProjectPreflight(
             connectionState = ConnectionState.CONNECTED,
@@ -898,24 +904,24 @@ class StudioPlanRezzerTest {
             groups = emptyList(),
             rlvaAllowsRez = true,
             project = project,
-            targetParcelBudget = 6,
+            targetParcelBudget = 4,
         )
         assertTrue(overCapacityAndBudget.canRez)
         assertEquals(3, overCapacityAndBudget.advisoryLandImpact.primCount)
-        assertEquals(7, overCapacityAndBudget.advisoryLandImpact.landImpact)
+        assertEquals(5, overCapacityAndBudget.advisoryLandImpact.landImpact)
         assertTrue(overCapacityAndBudget.advisoryLandImpact.usesMeshAccounting)
         assertTrue(overCapacityAndBudget.exceedsConnectedRemainingCapacity)
         assertEquals(true, overCapacityAndBudget.offlineBudgetEvaluation?.isOverBudget)
         assertEquals(1, overCapacityAndBudget.offlineBudgetEvaluation?.overBudgetBy)
         assertTrue(overCapacityAndBudget.hasAdvisoryLandImpactWarning)
 
-        // With 7 remaining prims and budget 7, neither warning fires because the separate legacy torus
+        // With 5 remaining prims and budget 5, neither warning fires because the separate legacy torus
         // linkset is not pooled into mesh accounting with the PBR-overridden linkset.
         val sufficientParcel = defaultParcel(
             ownerId = SELF_ID,
             parcelFlags = ParcelFlags.CREATE_OBJECTS,
             maxPrims = 100,
-            totalPrims = 93,
+            totalPrims = 95,
         )
         val withinCapacityAndBudget = evaluateStudioProjectPreflight(
             connectionState = ConnectionState.CONNECTED,
@@ -925,10 +931,10 @@ class StudioPlanRezzerTest {
             groups = emptyList(),
             rlvaAllowsRez = true,
             project = project,
-            targetParcelBudget = 7,
+            targetParcelBudget = 5,
         )
         assertTrue(withinCapacityAndBudget.canRez)
-        assertEquals(7, withinCapacityAndBudget.advisoryLandImpact.landImpact)
+        assertEquals(5, withinCapacityAndBudget.advisoryLandImpact.landImpact)
         assertFalse(withinCapacityAndBudget.exceedsConnectedRemainingCapacity)
         assertEquals(false, withinCapacityAndBudget.offlineBudgetEvaluation?.isOverBudget)
         assertFalse(withinCapacityAndBudget.hasAdvisoryLandImpactWarning)
@@ -5394,6 +5400,84 @@ class StudioPlanRezzerTest {
         assertNull("Unpromoted bundled legacy map must not reach the simulator", legacy.normMap)
         assertEquals(genuine, legacy.specMap)
         assertEquals(70, legacy.specExp)
+    }
+
+    @Test
+    fun syncAppliesPhysicalMaterialDetectsRemoteDriftAndReconcilesLegacyV2Manifests() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_phys_mat",
+        )
+        val anchor = Vec3(128f, 128f, 25f)
+        val metalPrim = LocalScenePrim(
+            localId = 1L,
+            name = "MetalFrame",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            physicalMaterial = 0xF0 or PhysicalMaterial.METAL,
+        )
+        val woodPrim = LocalScenePrim(
+            localId = 2L,
+            name = "WoodDefault",
+            x = 2f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            physicalMaterial = PhysicalMaterial.WOOD,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "phys-mat-sync", projectName = "PhysMat"),
+            prims = listOf(metalPrim, woodPrim),
+        )
+        val firstOutcome = coordinator.rezOrReconcileTrustedProject(project, anchorOverride = anchor)
+        assertTrue("Expected Completed, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Completed)
+        val metalLocalId = requireNotNull(session.scene.objects.values.firstOrNull { it.physicalMaterial == PhysicalMaterial.METAL }?.localId)
+        val woodLocalId = requireNotNull(session.scene.objects.values.firstOrNull { it.localId != metalLocalId }?.localId)
+        assertTrue(session.callLog.contains("material:$metalLocalId:${PhysicalMaterial.METAL}"))
+        assertFalse(session.callLog.any { it.startsWith("material:$woodLocalId:") })
+
+        // In-place update resetting metal back to wood sends updateObjectMaterial(WOOD).
+        session.callLog.clear()
+        val updatedProject = project.copy(prims = listOf(metalPrim.copy(physicalMaterial = PhysicalMaterial.WOOD), woodPrim))
+        val secondOutcome = coordinator.rezOrReconcileTrustedProject(updatedProject, anchorOverride = anchor)
+        assertTrue("Expected Completed, got $secondOutcome", secondOutcome is StudioPlanRezOutcome.Completed)
+        assertTrue(session.callLog.contains("material:$metalLocalId:${PhysicalMaterial.WOOD}"))
+        assertEquals(PhysicalMaterial.WOOD, session.scene.get(metalLocalId)?.physicalMaterial)
+
+        // Remote live physicalMaterial edit triggers CONFLICT_REMOTE_DRIFT.
+        session.scene.updateObjectLocal(metalLocalId) { it.copy(physicalMaterial = PhysicalMaterial.RUBBER) }
+        val driftPlan = requireNotNull(coordinator.planTrustedReconciliation(updatedProject, anchorOverride = anchor))
+        val metalItem = driftPlan.items.first { it.prim.localId == 1L }
+        assertEquals(StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT, metalItem.kind)
+
+        // Legacy v2 live hash on disk reconciles cleanly via UPDATE_IN_PLACE without false drift.
+        val regionId = canonicalRegionIdentity(session.region.value)
+        val existingManifest = requireNotNull(manifestStore.load("agni_phys_mat", "phys-mat-sync", regionId))
+        val metalLive = requireNotNull(session.scene.get(metalLocalId))
+        val metalLiveProps = metalLive.fullId?.let { session.objectProperties.value[it] }
+        val legacyV2LiveHash = computeLiveObjectHashV2(metalLive, session.scene, metalLiveProps)
+        val metalRecord = existingManifest.prims.getValue(1L)
+        manifestStore.save(
+            existingManifest.copy(
+                prims = existingManifest.prims + (
+                    1L to metalRecord.copy(
+                        lastSyncedPropertyHash = "legacy-v2-project-hash",
+                        lastLivePropertyHash = legacyV2LiveHash,
+                    )
+                    ),
+            ),
+        )
+        val v2Plan = requireNotNull(coordinator.planTrustedReconciliation(updatedProject, anchorOverride = anchor))
+        assertEquals(StudioBuildReconcileActionKind.UPDATE_IN_PLACE, v2Plan.items.first { it.prim.localId == 1L }.kind)
     }
 
     @Test

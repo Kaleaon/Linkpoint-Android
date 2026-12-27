@@ -1794,6 +1794,7 @@ internal fun PspXmbShell(
                 modifier = Modifier.weight(1f),
                 containerColor = Color.Transparent,
                 topBar = {
+                    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                     val xmbHeaderHorizontalPadding = (spacingUnit * 1.5f).coerceIn(10.dp, 16.dp)
                     ShellTopBarFrame(
                         host = state.host,
@@ -1807,7 +1808,7 @@ internal fun PspXmbShell(
                         // guardrail-allow-literal-padding: layout pack density clamp bounds
                         modifier = Modifier.padding(
                             horizontal = xmbHeaderHorizontalPadding,
-                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                            vertical = if (collapseHeader) 0.dp else (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                         ),
                     ) {
                         ShellHeaderWithBottomRule(
@@ -1942,6 +1943,7 @@ internal fun PspXmbShell(
                                 titleFontWeight = FontWeight.Light,
                                 titleColor = chromeColors.primaryForeground,
                                 subtitleColor = chromeColors.accentForeground,
+                                collapseToSingleLine = collapseHeader,
                             )
                         }
                     }

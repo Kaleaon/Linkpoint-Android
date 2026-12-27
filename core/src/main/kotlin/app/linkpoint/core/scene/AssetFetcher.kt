@@ -10,9 +10,10 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.AssetTelemetryCounters
 import app.linkpoint.core.net.BoundedFailureCache
 import app.linkpoint.core.net.CapabilityAssetCache
-import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.FailureTombstone
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.PriorityConcurrencyGate
+import app.linkpoint.core.net.PriorityToken
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
 import kotlinx.coroutines.CancellationException
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -57,8 +59,12 @@ class MeshFetcher(
     clock: () -> Long = System::currentTimeMillis,
     private val localMeshResolver: (UUID, String) -> LlMesh.Decoded? = { _, _ -> null },
 ) {
-    private val decodeGate = DynamicConcurrencyGate(maxDecodeConcurrent)
-    private val priorityDecodeGate = DynamicConcurrencyGate(maxPriorityDecodeConcurrent)
+    private val decodeGate = PriorityConcurrencyGate<MeshRequestPriority>(
+        initialLimit = maxDecodeConcurrent.coerceAtLeast(1),
+        initialReservedHighPriorityPermits = maxPriorityDecodeConcurrent.coerceAtLeast(1),
+        isHighPriority = { it.isHighPriority },
+        clockMs = clock,
+    )
 
     @Volatile
     private var _maxInflatedBytes: Int = maxInflatedBytes.coerceAtLeast(1)
@@ -101,7 +107,7 @@ class MeshFetcher(
         get() = decodeGate.maxPermits
 
     val maxPriorityDecodeConcurrent: Int
-        get() = priorityDecodeGate.maxPermits
+        get() = decodeGate.reservedHighPriorityPermits
 
     val maxResponseBytes: Int
         get() = downloads.maxResponseBytes
@@ -249,8 +255,42 @@ class MeshFetcher(
 
     private val metadataCeiling: Int = maxMetadataEntries.coerceAtLeast(1)
 
+    private class InFlightDecode(
+        val deferred: Deferred<Result<LlMesh.Decoded>>,
+        val priorityToken: PriorityToken<MeshRequestPriority>,
+    ) {
+        val activeExecutionCount = AtomicInteger(0)
+        private val demandLock = Any()
+        private val ownerIds = HashSet<Long>(2)
+        private var anonymousCallers = 0
+
+        val isInActiveExecution: Boolean
+            get() = activeExecutionCount.get() > 0
+
+        fun recordDemand(ownerId: Long?) {
+            synchronized(demandLock) {
+                if (ownerId != null) {
+                    val _ = ownerIds.add(ownerId)
+                } else {
+                    anonymousCallers++
+                }
+            }
+        }
+
+        /** Removes one caller's demand; returns true when no live callers or owners remain. */
+        fun releaseDemand(ownerId: Long?): Boolean = synchronized(demandLock) {
+            if (ownerId != null) {
+                val _ = ownerIds.remove(ownerId)
+            } else if (anonymousCallers > 0) {
+                anonymousCallers--
+            }
+            ownerIds.isEmpty() && anonymousCallers == 0
+        }
+    }
+
     /** Decoded meshes, one job per (id, normalized LOD); null LOD resolves to [DEFAULT_LOD]. */
     private val decoded = ConcurrentHashMap<Pair<UUID, String>, Deferred<Result<LlMesh.Decoded>>>()
+    private val inFlightDecodes = ConcurrentHashMap<Pair<UUID, String>, InFlightDecode>()
     private val decodeFailures = BoundedFailureCache<Pair<UUID, String>>(
         maxEntries = maxFailureEntries,
         clock = clock,
@@ -447,33 +487,51 @@ class MeshFetcher(
         key: Pair<UUID, String>,
         reqGen: Long,
         expectedDirGen: Long?,
-        highPriority: Boolean,
+        priority: MeshRequestPriority,
+        ownerId: Long?,
         allowDiskRecovery: Boolean,
-        loadPayload: suspend (bypassDisk: Boolean) -> Result<MeshSlicePayload>,
+        loadPayload: suspend (
+            bypassDisk: Boolean,
+            priorityToken: PriorityToken<MeshRequestPriority>,
+            onActiveHttpChanged: (Boolean) -> Unit,
+        ) -> Result<MeshSlicePayload>,
     ): DecodeJobRegistration {
-        val activeDecodeGate = if (highPriority) priorityDecodeGate else decodeGate
+        val priorityToken = PriorityToken(priority)
         lateinit var job: Deferred<Result<LlMesh.Decoded>>
+        lateinit var inFlight: InFlightDecode
+        val onActiveHttpChanged: (Boolean) -> Unit = { active ->
+            if (active) {
+                inFlight.activeExecutionCount.incrementAndGet()
+            } else {
+                inFlight.activeExecutionCount.decrementAndGet()
+            }
+        }
         job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-            var currentPayload = loadPayload(false).getOrElse { err ->
+            var currentPayload = loadPayload(false, priorityToken, onActiveHttpChanged).getOrElse { err ->
                 if (err is CancellationException) throw err
                 val _ = decoded.remove(key, job)
                 return@async Result.failure(err)
             }
             if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
 
-            suspend fun decodeOnce(payload: MeshSlicePayload): Result<LlMesh.Decoded> = activeDecodeGate.withPermit {
+            suspend fun decodeOnce(payload: MeshSlicePayload): Result<LlMesh.Decoded> = decodeGate.withPermit(priorityToken) {
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                val decodeStartNs = System.nanoTime()
-                val res = runCatching {
-                    app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
-                        decodePayload(payload, normalizedLod, maxInflatedBytes)
+                inFlight.activeExecutionCount.incrementAndGet()
+                try {
+                    val decodeStartNs = System.nanoTime()
+                    val res = runCatching {
+                        app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
+                            decodePayload(payload, normalizedLod, maxInflatedBytes)
+                        }
+                    }.onFailure { err ->
+                        if (err is CancellationException) throw err
                     }
-                }.onFailure { err ->
-                    if (err is CancellationException) throw err
+                    if (res.isSuccess) decodeTelemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
+                    res
+                } finally {
+                    inFlight.activeExecutionCount.decrementAndGet()
                 }
-                if (res.isSuccess) decodeTelemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
-                res
             }
 
             var result = decodeOnce(currentPayload)
@@ -490,7 +548,7 @@ class MeshFetcher(
                         expectedDirGeneration = expectedDirGen,
                     )
                     if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                    val refetched = loadPayload(true)
+                    val refetched = loadPayload(true, priorityToken, onActiveHttpChanged)
                     val freshPayload = refetched.getOrNull()
                     if (freshPayload != null) {
                         currentPayload = freshPayload
@@ -530,18 +588,23 @@ class MeshFetcher(
             }
             result
         }
+        inFlight = InFlightDecode(job, priorityToken).apply { recordDemand(ownerId) }
         val prior = decoded.putIfAbsent(key, job)
         if (prior != null) {
             job.cancel()
+            promoteExistingInFlight(key, prior, id, normalizedLod, priority, ownerId)
             prior.start()
             return DecodeJobRegistration(deferred = prior, reusedPrior = true)
         }
+        inFlightDecodes[key] = inFlight
         if (generation.get() != reqGen) {
+            val _ = inFlightDecodes.remove(key, inFlight)
             val _ = decoded.remove(key, job)
             job.cancel()
             return DecodeJobRegistration(deferred = job, reusedPrior = false)
         }
         job.invokeOnCompletion { cause ->
+            val _ = inFlightDecodes.remove(key, inFlight)
             if (cause != null) {
                 synchronized(decodedLruLock) {
                     val _ = decoded.remove(key, job)
@@ -557,6 +620,23 @@ class MeshFetcher(
         return DecodeJobRegistration(deferred = job, reusedPrior = false)
     }
 
+    private fun promoteExistingInFlight(
+        key: Pair<UUID, String>,
+        existing: Deferred<Result<LlMesh.Decoded>>,
+        id: UUID,
+        normalizedLod: String,
+        priority: MeshRequestPriority,
+        ownerId: Long?,
+    ) {
+        inFlightDecodes[key]?.let { entry ->
+            if (entry.deferred === existing) {
+                entry.recordDemand(ownerId)
+                entry.priorityToken.promote(priority)
+            }
+        }
+        downloads.promoteInFlight(id, normalizedLod, priority)
+    }
+
     /**
      * Non-blocking render-thread peek (Aurora-Viewer streaming): returns an already-decoded LOD
      * immediately, or kicks off an asynchronous `Dispatchers.Default` decode gated by the tier
@@ -567,6 +647,20 @@ class MeshFetcher(
         id: UUID,
         preferredLod: String? = null,
         highPriority: Boolean = false,
+    ): LlMesh.Decoded? = peekNonBlocking(
+        id = id,
+        preferredLod = preferredLod,
+        priority = MeshRequestPriority.fromHighPriority(highPriority),
+    )
+
+    /**
+     * Priority-aware non-blocking render-thread peek.
+     */
+    fun peekNonBlocking(
+        id: UUID,
+        preferredLod: String? = null,
+        priority: MeshRequestPriority,
+        ownerId: Long? = null,
     ): LlMesh.Decoded? {
         if (isNullUuid(id)) return null
         val normalizedLod = normalizeLod(preferredLod)
@@ -582,6 +676,8 @@ class MeshFetcher(
                 val value = done.completedValueOrNull()
                 if (value != null) {
                     synchronized(decodedLruLock) { val _ = decodedLru[key] }
+                } else if (done.completedFailureOrNull() == null) {
+                    promoteExistingInFlight(key, done, id, normalizedLod, priority, ownerId)
                 }
                 return value
             }
@@ -597,9 +693,10 @@ class MeshFetcher(
             key = key,
             reqGen = reqGen,
             expectedDirGen = expectedDirGen,
-            highPriority = highPriority,
+            priority = priority,
+            ownerId = ownerId,
             allowDiskRecovery = false,
-            loadPayload = { Result.success(payload) },
+            loadPayload = { _, _, _ -> Result.success(payload) },
         )
         return if (registration.reusedPrior) registration.deferred.completedValueOrNull() else null
     }
@@ -614,6 +711,24 @@ class MeshFetcher(
         preferredLod: String? = null,
         highPriority: Boolean = false,
         forceRetry: Boolean = false,
+    ): Deferred<Result<LlMesh.Decoded>>? = request(
+        id = id,
+        preferredLod = preferredLod,
+        priority = MeshRequestPriority.fromHighPriority(highPriority),
+        forceRetry = forceRetry,
+        ownerId = null,
+    )
+
+    /**
+     * Start (or join) the download and background LOD decode with a continuous [priority] key.
+     * Coalesced joins immediately promote queued download and decode gate tokens.
+     */
+    fun request(
+        id: UUID,
+        preferredLod: String? = null,
+        priority: MeshRequestPriority,
+        forceRetry: Boolean = false,
+        ownerId: Long? = null,
     ): Deferred<Result<LlMesh.Decoded>>? {
         if (isNullUuid(id)) return null
         val normalizedLod = normalizeLod(preferredLod)
@@ -634,6 +749,7 @@ class MeshFetcher(
                 synchronized(decodedLruLock) { val _ = decodedLru[key] }
                 return existing
             } else if (existing.completedFailureOrNull() == null) {
+                promoteExistingInFlight(key, existing, id, normalizedLod, priority, ownerId)
                 existing.start()
                 decodeTelemetry.recordCoalescedJoin()
                 return existing
@@ -664,17 +780,20 @@ class MeshFetcher(
             key = key,
             reqGen = reqGen,
             expectedDirGen = expectedDirGen,
-            highPriority = highPriority,
+            priority = priority,
+            ownerId = ownerId,
             allowDiskRecovery = true,
-            loadPayload = { bypassDisk ->
+            loadPayload = { bypassDisk, token, onActiveHttpChanged ->
                 downloads.fetchForLod(
                     id = id,
                     preferredLod = normalizedLod,
-                    highPriority = highPriority,
                     forceRetry = forceRetry || bypassDisk,
                     bypassDisk = bypassDisk,
                     allowOpaqueBody = isCustomDecoder(),
                     expectedGen = downloadGen,
+                    priority = token.priority,
+                    priorityToken = token,
+                    onActiveHttpChanged = onActiveHttpChanged,
                 )
             },
         )
@@ -682,6 +801,31 @@ class MeshFetcher(
             decodeTelemetry.recordCoalescedJoin()
         }
         return registration.deferred
+    }
+
+    /**
+     * Cancels queued, not-yet-started download or decode work for `(id, preferredLod)` when no
+     * other live caller or [ownerId] still needs it.
+     *
+     * Never blocks the caller, never fails other live callers sharing `(id, preferredLod)`, and
+     * never cancels HTTP I/O or decode work that has already acquired a permit and begun executing.
+     */
+    fun cancelQueued(
+        id: UUID,
+        preferredLod: String? = null,
+        ownerId: Long? = null,
+    ): Boolean {
+        if (isNullUuid(id) || LocalMeshRegistry.isLocalMeshId(id)) return false
+        val key = id to normalizeLod(preferredLod)
+        val inFlight = inFlightDecodes[key] ?: return false
+        if (inFlight.deferred.isCompleted) return false
+        if (!inFlight.releaseDemand(ownerId)) return false
+        if (inFlight.isInActiveExecution || inFlight.deferred.isCompleted) return false
+        val _ = inFlightDecodes.remove(key, inFlight)
+        val _ = decoded.remove(key, inFlight.deferred)
+        downloads.cancelQueuedIfUnshared(id, key.second)
+        inFlight.deferred.cancel(CancellationException("Queued mesh request cancelled"))
+        return true
     }
 
     fun failure(id: UUID): Throwable? {
@@ -750,8 +894,10 @@ class MeshFetcher(
             maxPriorityConcurrent = tier.meshMaxPriorityConcurrent,
             maxResponseBytes = tier.meshMaxResponseBytes,
         )
-        decodeGate.updateLimit(tier.meshMaxDecodeConcurrent)
-        priorityDecodeGate.updateLimit(tier.meshMaxPriorityDecodeConcurrent)
+        decodeGate.updateLimit(
+            newLimit = tier.meshMaxDecodeConcurrent,
+            newReservedHighPriorityPermits = tier.meshMaxPriorityDecodeConcurrent,
+        )
         _maxInflatedBytes = tier.meshMaxInflatedBytes.coerceAtLeast(1)
     }
 
@@ -964,6 +1110,7 @@ class MeshFetcher(
         }
         downloads.clear()
         clearPhysicsGeometryCache()
+        inFlightDecodes.clear()
         val snapshot = ArrayList(decoded.values)
         decoded.clear()
         _decodeCompletionRevision.value = decodeCompletionCounter.incrementAndGet()
