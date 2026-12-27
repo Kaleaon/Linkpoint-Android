@@ -626,7 +626,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             app.linkpoint.viewer.data.HudOverlayLayoutSettings.clampClusterScale(hudOverlayLayout.voiceCaptionsScale)
                     }
                     val effectiveCaptionsMaxWidth = if (
-                        overlayMetrics?.isConstrained == true &&
+                        overlayMetrics.isConstrained &&
                         overlayMetrics.postureKind == DevicePostureKind.BOOK
                     ) {
                         minOf(

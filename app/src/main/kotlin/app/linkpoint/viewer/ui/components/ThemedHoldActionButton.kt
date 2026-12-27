@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -200,8 +199,9 @@ fun ThemedHoldActionButton(
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                val cancelled = change.isConsumed
                                 change.consume()
-                                if (event.type == PointerEventType.Cancel) {
+                                if (cancelled) {
                                     break
                                 }
                                 if (!change.pressed) {

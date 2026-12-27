@@ -149,7 +149,7 @@ internal fun LoginTopBar(
                 .testTag("login_proxy_button"),
         ) {
             Icon(
-                imageVector = LinkpointIcons.System.GridNetwork,
+                imageVector = LinkpointIcons.World.GridNetwork,
                 contentDescription = null,
                 tint = if (proxyConfig.isAnyProxyEnabled) cs.primary else cs.onSurface,
                 modifier = Modifier.size(18.dp),

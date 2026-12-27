@@ -65,11 +65,11 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedFilterChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
@@ -449,7 +449,7 @@ fun TextureConsoleSheet(
             ) {
                 items(TextureConsoleFilter.entries, key = { it.name }) { filter ->
                     val selected = filter == activeFilter
-                    ThemedFilterChip(
+                    ThemedChip(
                         selected = selected,
                         onClick = { activeFilter = filter },
                         label = {

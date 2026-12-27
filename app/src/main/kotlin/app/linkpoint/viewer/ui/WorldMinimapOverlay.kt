@@ -773,7 +773,7 @@ fun WorldMinimapOverlay(
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = look.densityTokens,
         isPanned = state.isPanned,
-        topStripHeightDp = LookResolver.toolPanelChromeTokensFor(LocalLinkpointLayout.current.navChrome).topStripHeight,
+        topStripHeightDp = LookResolver.toolPanelChromeFor(LocalLinkpointLayout.current.navChrome).topStripHeight,
     )
     val widthModifier = Modifier.width(overlayWidthDp)
     val heightConstraintModifier = if (maxHeightDp.isSpecified) Modifier.heightIn(max = maxHeightDp) else Modifier

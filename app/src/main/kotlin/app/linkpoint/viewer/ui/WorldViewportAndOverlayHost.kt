@@ -679,7 +679,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val minimapLargeTypeEnabled = LocalLargeTypeEnabled.current
                 val minimapDensityTokens = LocalLinkpointLook.current.densityTokens
                 val minimapTopStripHeightDp = LookResolver
-                    .toolPanelChromeTokensFor(LocalLinkpointLayout.current.navChrome)
+                    .toolPanelChromeFor(LocalLinkpointLayout.current.navChrome)
                     .topStripHeight
                 val (desktopCameraHudPlacement, desktopCameraHudObstacles) = resolveDesktopCameraHudPlacementAndObstacles(
                     maxWidth = maxWidth,

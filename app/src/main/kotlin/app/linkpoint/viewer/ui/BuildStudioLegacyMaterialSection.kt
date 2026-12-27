@@ -25,7 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.input.WorldInput
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -171,7 +171,7 @@ internal fun BuildStudioLegacyDiffuseAlphaSection(
 internal fun BuildStudioLegacyMapCard(
     title: String,
     tagPrefix: String,
-    worldInput: WorldInput? = null,
+    worldInput: WorldInputController? = null,
     enabled: Boolean,
     supportsInventoryBrowse: Boolean,
     uuidStr: String,
@@ -311,7 +311,7 @@ internal fun BuildStudioLegacyMapCard(
 internal fun BuildStudioLegacyUvCard(
     title: String,
     tagPrefix: String,
-    worldInput: WorldInput? = null,
+    worldInput: WorldInputController? = null,
     enabled: Boolean,
     repU: String,
     repV: String,
