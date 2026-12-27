@@ -28,7 +28,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputModeManager
@@ -62,11 +61,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
-import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.Hud2dLayoutOrientation
-import app.linkpoint.viewer.data.MovementControlStyle
-import app.linkpoint.viewer.data.OneHandedHudMode
-import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.mapTrimMemoryLevel
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
@@ -226,6 +221,7 @@ internal data class WorldHudLayoutMetrics(
         viewportHeightDp = maxHeight,
     ),
     val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
+    val voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout = VoiceCaptionsBottomLayout(WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING + extraHudPadBottom, VOICE_CAPTIONS_DEFAULT_MAX_WIDTH),
     val perfLagLayout: PerfLagClusterLayout = PerfLagClusterLayout(),
 ) {
     val isOneHandedActive: Boolean
@@ -906,7 +902,7 @@ internal class WorldScreenState(
         passthroughNoticeOverride = null
         if (!backdrop.isTransparentPassthrough) {
             passthroughPermissionDenied = false
-            host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
+            host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
             return
         }
         if (!renderer.supportsCameraPassthrough) {
@@ -927,7 +923,7 @@ internal class WorldScreenState(
             requestCameraPassthroughPermission()
             return
         }
-        host.updateCinematicLook(
+        host.auroraWeather.updateCinematicLook(
             CameraPassthroughPolicy.resolveBackdropSelection(
                 current = cinematicLook,
                 backdrop = backdrop,
@@ -1896,7 +1892,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                     passthroughNoticeOverride = null
                     passthroughCameraError = null
                     passthroughMemoryTrimPaused = false
-                    host.updateCinematicLook(
+                    host.auroraWeather.updateCinematicLook(
                         CameraPassthroughPolicy.resolveBackdropSelection(
                             current = this.cinematicLook,
                             backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
@@ -1910,7 +1906,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                     passthroughNoticeOverride = ctx.getString(R.string.world_phototools_passthrough_unavailable_permission)
                     performHaptic(HapticEffect.REJECT)
                     if (this.cinematicLook.studioBackdrop.isTransparentPassthrough) {
-                        host.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+                        host.auroraWeather.updateCinematicLook(this.cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
                     }
                 },
             )
@@ -1964,7 +1960,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
 
                 else -> passthroughNoticeOverride
             }
-            host.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+            host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
         }
     }
     LaunchedEffect(host, cinematicLook.studioBackdrop.isTransparentPassthrough) {
@@ -2625,80 +2621,6 @@ internal fun WorldScreenState.SyncLiveFacePuppeteerBinding() {
     this.onToggleLiveFace = toggleLiveFace
 }
 
-/**
- * Resolves `(hudBottomClearance, stackedHudBottomClearance)` for [WorldScreenState].
- * Side clusters may sit inline with the 360dp bottom chat bar on short landscape viewports when
- * horizontal gutters fit; centered bottom bands always use `stackedHudBottomClearance`.
- */
-internal fun WorldScreenState.resolveWorldHudBottomClearances(
-    maxWidth: Dp,
-    maxHeight: Dp,
-    isNarrowActionStack: Boolean,
-    isTabletViewport: Boolean,
-    joystickDiameter: Dp,
-    bottomSlots: WorldHudBottomSlots,
-    chatBarVisible: Boolean,
-    chatBarMaxWidth: Dp,
-    chatBarMinHeight: Dp,
-    extraHudPadH: Dp,
-    extraHudPadBottom: Dp,
-    trailingDrawerClearance: Dp,
-): Pair<Dp, Dp> {
-    val effectiveLiveCaptionHeightPx = computeEffectiveLiveCaptionBottomClearancePx(
-        captionHeightPx = liveCaptionHeightPxState.intValue,
-        offsetYPx = liveCaptionOffsetPxState.intValue,
-    )
-    val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
-    val persistentBottomChromeVisible = effectiveLiveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
-    val measuredBottomHudHeight = computeMeasuredBottomHudHeight(
-        liveCaptionHeightDp = with(density) { effectiveLiveCaptionHeightPx.toDp() },
-        chatInputBarHeightDp = with(density) { chatInputBarHeightPx.toDp() },
-        extraBottomPadding = extraHudPadBottom,
-    )
-    val stackedHudBottomClearance = computeHudBottomClearance(
-        measuredBottomHudHeight = measuredBottomHudHeight,
-        bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
-        extraBottomPadding = extraHudPadBottom,
-        minBottomBarHeight = maxOf(HUD_MIN_BOTTOM_BAR_HEIGHT, chatBarMinHeight + 14.dp),
-    )
-    val (fallbackPadWidth, _) = computeMovementPadFallbackSizeDp(
-        isNarrowToolbar = isNarrowActionStack,
-        useDpad = movementControlStyle == MovementControlStyle.DPAD,
-        autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
-        movementPadRevealed = movementPadRevealed,
-        joystickDiameterDp = joystickDiameter,
-        isTabletViewport = isTabletViewport,
-        movementPadScale = hudOverlayLayout.movementPadScale,
-    )
-    val fallbackActionWidth = computeActionClusterFallbackWidthDp(
-        compactActionRows = isNarrowActionStack,
-        isSeated = isSeated,
-        isGroundSitting = isGroundSitting,
-        isFlying = isFlying,
-        hasWornHud = displayedHud != null && rlvaCanShowHud,
-        hudAdjustActive = hudEditLayoutMode,
-        actionClusterScale = hudOverlayLayout.actionClusterScale,
-    )
-    val effectivePadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackPadWidth
-    val effectiveActionWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionWidth
-    val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(
-        viewportWidthDp = maxWidth,
-        viewportHeightDp = maxHeight,
-        chatBarVisible = chatBarVisible,
-        chatBarWidthDp = chatBarMaxWidth,
-        leftClusterWidthDp = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectivePadWidth else effectiveActionWidth,
-        rightClusterWidthDp = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectiveActionWidth else effectivePadWidth,
-        startEdgePaddingDp = 12.dp + extraHudPadH,
-        endEdgePaddingDp = maxOf(12.dp + extraHudPadH, trailingDrawerClearance),
-    )
-    val hudBottomClearance = if (inlineBottomRow) {
-        HUD_HIDDEN_BOTTOM_CLEARANCE + extraHudPadBottom
-    } else {
-        stackedHudBottomClearance
-    }
-    return hudBottomClearance to stackedHudBottomClearance
-}
-
 internal fun WorldScreenState.solveActive2dClusterLayout(
     viewportWidthDp: Dp,
     viewportHeightDp: Dp,
@@ -2728,6 +2650,7 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
     hopItineraryActive: Boolean = false,
     desktopCameraHudEditEligible: Boolean = false,
     voiceCaptionsSupported: Boolean = true,
+    voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout? = null,
 ): WorldHudSlotLayout.Hud2dActiveLayoutSolution {
     val activeOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = viewportWidthDp.value,
@@ -2848,6 +2771,7 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
                     activeTopBanner = activeTopBanner != null && !effectiveOneHandedMode.isActive,
                     measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
                     topBannerLayout = topBannerLayout,
+                    voiceCaptionsBottomLayout = voiceCaptionsBottomLayout,
                 ),
             )
         }

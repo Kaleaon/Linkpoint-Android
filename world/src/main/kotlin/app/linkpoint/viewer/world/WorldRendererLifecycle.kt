@@ -405,14 +405,42 @@ internal fun WorldRenderer.bindFaceGeometry(
     builder.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
 }
 
-/** Releases lazily-allocated wireframe IndexBuffers across all active drawn objects and caches. */
-internal fun WorldRenderer.evictWireframeIndexBuffers() {
-    val activeFaces: MutableSet<GpuFace> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
-    for (d in drawn.values) {
-        activeFaces.addAll(d.faces)
+/**
+ * Evicts cached geometry entries lacking retained [GpuFace.wireframeTriangleIndices] when
+ * wireframe mode turns on so visible objects re-upload with triangle indices available.
+ */
+internal fun WorldRenderer.invalidateGeometryCachesMissingWireframeIndices() {
+    val lacksWireframeIndices: (List<GpuFace>) -> Boolean = { faces ->
+        faces.any { it.wireframeTriangleIndices == null }
     }
-    staticInstancePool.collectActiveFaces(activeFaces)
-    for (face in activeFaces) {
+    val _ = primCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = foliageCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = sculptCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = meshCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = riggedMeshCache.evictMatchingFaces(lacksWireframeIndices)
+    val activeFaces = diagnosticsDelegate.collectActiveGpuFaces()
+    val activeMorphBuffers = diagnosticsDelegate.collectActiveMorphTargetBuffers()
+    val _ = primCache.sweepPending(activeFaces) { it.destroy(engine) }
+    val _ = foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
+    val _ = sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+    val _ = meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+    val _ = riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
+    val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
+}
+
+/** Releases lazily-allocated wireframe IndexBuffers and retained CPU triangle indices across all active drawn objects and caches. */
+internal fun WorldRenderer.evictWireframeIndexBuffers() {
+    val allFaces: MutableSet<GpuFace> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
+    for (d in drawn.values) {
+        allFaces.addAll(d.faces)
+    }
+    staticInstancePool.collectActiveFaces(allFaces)
+    primCache.collectAllFaces(allFaces)
+    foliageCache.collectAllFaces(allFaces)
+    sculptCache.collectAllFaces(allFaces)
+    meshCache.collectAllFaces(allFaces)
+    riggedMeshCache.collectAllFaces(allFaces)
+    for (face in allFaces) {
         face.destroyWireframeIndexBuffer(engine)
     }
 }

@@ -663,6 +663,222 @@ class LocalUiSoundsCustomToneRobolectricTest {
         sounds.release()
     }
 
+    @Test
+    fun trimMemoryDuringActiveCustomTonePreservesPlaybackAndEnforcesDurationCap() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle()
+        val players = CopyOnWriteArrayList<PollingFakeCustomTonePlayer>()
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { "content://media/external/audio/media/103" },
+            customTonePlayerFactory = { PollingFakeCustomTonePlayer(playing = true).also { players.add(it) } },
+        )
+
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(1, players.size)
+        val player = players.single()
+        assertEquals(1, player.startCount)
+        assertTrue(coordinator.isFocusHeld)
+
+        sounds.trimMemory(aggressive = true)
+        testScope.runCurrent()
+        assertEquals(0, player.stopCount)
+        assertEquals(0, player.releaseCount)
+        assertTrue(coordinator.isFocusHeld)
+
+        testScope.advanceTimeBy(LocalUiSounds.MAX_CUSTOM_TONE_DURATION_MS - 1L)
+        testScope.runCurrent()
+        assertEquals(0, player.releaseCount)
+        assertTrue(coordinator.isFocusHeld)
+
+        testScope.advanceTimeBy(1L)
+        testScope.runCurrent()
+        assertEquals(1, player.stopCount)
+        assertEquals(1, player.releaseCount)
+        assertFalse(coordinator.isFocusHeld)
+        sounds.release()
+    }
+
+    @Test
+    fun trimMemoryDuringCustomTonePreparePreservesPlaybackAndEnforcesDurationCap() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle()
+        val players = CopyOnWriteArrayList<PollingFakeCustomTonePlayer>()
+        var trimDuringPrepare = true
+        lateinit var sounds: LocalUiSounds
+
+        sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { "content://media/external/audio/media/104" },
+            customTonePlayerFactory = {
+                PollingFakeCustomTonePlayer(
+                    playing = true,
+                    onPrepare = {
+                        if (trimDuringPrepare) {
+                            trimDuringPrepare = false
+                            sounds.trimMemory(aggressive = true)
+                        }
+                    },
+                ).also { players.add(it) }
+            },
+        )
+
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(1, players.size)
+        val player = players.single()
+        assertEquals(1, player.startCount)
+        assertEquals(0, player.stopCount)
+        assertEquals(0, player.releaseCount)
+        assertEquals(0, pool.playCalls.size)
+        assertTrue(coordinator.isFocusHeld)
+
+        testScope.advanceTimeBy(LocalUiSounds.MAX_CUSTOM_TONE_DURATION_MS - 1L)
+        testScope.runCurrent()
+        assertEquals(0, player.releaseCount)
+        assertTrue(coordinator.isFocusHeld)
+
+        testScope.advanceTimeBy(1L)
+        testScope.runCurrent()
+        assertEquals(1, player.stopCount)
+        assertEquals(1, player.releaseCount)
+        assertFalse(coordinator.isFocusHeld)
+        sounds.release()
+    }
+
+    @Test
+    fun reclaimCachedWavsDuringActiveCustomToneStopsPlayerAndReleasesFocusImmediately() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle()
+        val players = CopyOnWriteArrayList<PollingFakeCustomTonePlayer>()
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { "content://media/external/audio/media/105" },
+            customTonePlayerFactory = { PollingFakeCustomTonePlayer(playing = true).also { players.add(it) } },
+        )
+
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(1, players.size)
+        val player = players.single()
+        assertEquals(1, player.startCount)
+        assertTrue(coordinator.isFocusHeld)
+
+        val _ = sounds.reclaimCachedWavs(Long.MAX_VALUE)
+        testScope.runCurrent()
+        assertEquals(1, player.stopCount)
+        assertEquals(1, player.releaseCount)
+        assertFalse(coordinator.isFocusHeld)
+
+        testScope.advanceTimeBy(LocalUiSounds.MAX_CUSTOM_TONE_DURATION_MS)
+        testScope.runCurrent()
+        assertEquals(1, player.stopCount)
+        assertEquals(1, player.releaseCount)
+        assertFalse(coordinator.isFocusHeld)
+        sounds.release()
+    }
+
+    @Test
+    fun reclaimCachedWavsDuringCustomTonePrepareCancelsLoadAndReleasesFocus() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle()
+        val players = CopyOnWriteArrayList<PollingFakeCustomTonePlayer>()
+        var reclaimDuringPrepare = true
+        lateinit var sounds: LocalUiSounds
+
+        sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { "content://media/external/audio/media/106" },
+            customTonePlayerFactory = {
+                PollingFakeCustomTonePlayer(
+                    playing = true,
+                    onPrepare = {
+                        if (reclaimDuringPrepare) {
+                            reclaimDuringPrepare = false
+                            val _ = sounds.reclaimCachedWavs(Long.MAX_VALUE)
+                        }
+                    },
+                ).also { players.add(it) }
+            },
+        )
+
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(1, players.size)
+        assertEquals(0, players[0].startCount)
+        assertEquals(1, players[0].releaseCount)
+        assertEquals(0, pool.playCalls.size)
+        assertFalse(coordinator.isFocusHeld)
+        sounds.release()
+    }
+
     private class RecordingRingtoneHandle(
         private val delegate: Ringtone,
         private val onPlay: ((RecordingRingtoneHandle) -> Unit)? = null,

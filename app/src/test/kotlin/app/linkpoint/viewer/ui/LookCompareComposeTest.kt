@@ -107,7 +107,7 @@ class LookCompareComposeTest {
             exposureEv = 0.65f,
             contrast = 1.25f,
         )
-        host.updateCinematicLook(initialLook)
+        host.auroraWeather.updateCinematicLook(initialLook)
         host.cinematicLookComparison.value = CinematicLookComparisonState.DEFAULT
         host.batterySaverEnabled.value = false
         host.stereoPreviewEnabled.value = false
@@ -181,7 +181,7 @@ class LookCompareComposeTest {
             composeRule.waitForIdle()
             assertNull(host.cinematicLookComparison.value.referenceLook)
         } finally {
-            host.updateCinematicLook(prevLook)
+            host.auroraWeather.updateCinematicLook(prevLook)
             host.cinematicLookComparison.value = prevComp
             host.batterySaverEnabled.value = prevBattery
             host.stereoPreviewEnabled.value = prevStereo

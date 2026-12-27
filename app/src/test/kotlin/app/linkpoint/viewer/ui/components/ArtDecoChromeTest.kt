@@ -377,9 +377,13 @@ class ArtDecoChromeTest {
                 colorScheme = buildLinkpointColorScheme(decoPalette, pack),
                 extra = buildLinkpointExtraColors(decoPalette, pack),
             )
-            val expected = if (pack.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
+            val expected = when {
+                pack.look.card == CardStyle.CHAMFER -> LookResolver.badgeShapeFor(pack)
+                pack.cornerProfile == CornerProfile.SHARP -> RectangleShape
+                else -> CircleShape
+            }
             assertEquals(
-                "Pack ${pack.key} statusDotShape must follow CornerProfile.SHARP",
+                "Pack ${pack.key} statusDotShape must follow CardStyle.CHAMFER before CornerProfile.SHARP",
                 expected,
                 resolved.statusDotShape,
             )
@@ -759,9 +763,8 @@ class ArtDecoChromeTest {
     fun artDecoTouchCockpitHeaderFrameStyleSuppressesBorderAndUsesRectangleShape() {
         val fallbackBorder = BorderStroke(1.dp, Color(0xFFD4AF37))
         val artDecoStyle = resolveTouchCockpitHeaderFrameStyle(
-            isStargate = false,
+            navChrome = NavChrome.LEFT_RAIL,
             fallbackBorder = fallbackBorder,
-            isArtDeco = true,
         )
         assertEquals(RectangleShape, artDecoStyle.shape)
         assertNull(
@@ -771,18 +774,16 @@ class ArtDecoChromeTest {
         assertEquals(0.dp, artDecoStyle.chamferSize)
 
         val defaultStyle = resolveTouchCockpitHeaderFrameStyle(
-            isStargate = false,
+            navChrome = LayoutPacks.DEFAULT.navChrome,
             fallbackBorder = fallbackBorder,
-            isArtDeco = false,
         )
         assertEquals(RectangleShape, defaultStyle.shape)
         assertEquals(fallbackBorder, defaultStyle.border)
         assertEquals(0.dp, defaultStyle.chamferSize)
 
         val stargateStyle = resolveTouchCockpitHeaderFrameStyle(
-            isStargate = true,
+            navChrome = NavChrome.STARGATE_COMMAND,
             fallbackBorder = fallbackBorder,
-            isArtDeco = true,
         )
         assertEquals(RectangleShape, stargateStyle.shape)
         assertNull(stargateStyle.border)
@@ -890,6 +891,7 @@ class ArtDecoChromeTest {
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
                 border = sampleBorder,
+                highContrast = false,
             )
             assertTrue(
                 "Expected frameOwnsOuterBorder=true for ${frameOwnedPack.key}",
@@ -922,6 +924,7 @@ class ArtDecoChromeTest {
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
                 border = sampleBorder,
+                highContrast = false,
             )
             assertFalse(
                 "Expected frameOwnsOuterBorder=false for ${pack.key}",

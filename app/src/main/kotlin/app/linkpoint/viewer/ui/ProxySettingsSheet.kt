@@ -214,7 +214,7 @@ internal fun ProxySettingsSheet(
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = density.sectionSpacing, vertical = density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
             ) {
                 // Card 1: SOCKS5 UDP Proxy
                 ThemedCard(
@@ -223,9 +223,7 @@ internal fun ProxySettingsSheet(
                         .testTag("proxy_socks5_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
@@ -365,9 +363,7 @@ internal fun ProxySettingsSheet(
                         .testTag("proxy_http_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
@@ -431,9 +427,7 @@ internal fun ProxySettingsSheet(
                         .testTag("proxy_other_http_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(

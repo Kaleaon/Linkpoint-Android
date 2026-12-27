@@ -8,6 +8,7 @@ import android.util.Log
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.uiPackAudioThemeEnabled
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -1354,6 +1355,8 @@ class LocalUiSounds constructor(
         val activePool: UiSoundPoolHandle?
         val streamsToStop: List<Int>
         val focusReleasesToCancel: List<FocusReleaseEntry>
+        val customToneToStop: ActiveCustomTone?
+        val customLoadToCancel: Job?
         synchronized(lock) {
             if (released) return false
             cueCache.clear()
@@ -1364,10 +1367,13 @@ class LocalUiSounds constructor(
                     pendingEffects.isNotEmpty() ||
                     pendingInteractions.isNotEmpty() ||
                     loadingEffects.isNotEmpty() ||
-                    loadingInteractions.isNotEmpty()
+                    loadingInteractions.isNotEmpty() ||
+                    activeCustomTone != null ||
+                    customToneLoad != null
                 if (busy) return false
             }
             backgroundGeneration++
+            customToneSeq++
             invalidateInFlightTokensLocked(nonBypassOnly = false)
             activePool = pool
             pool = null
@@ -1375,6 +1381,10 @@ class LocalUiSounds constructor(
             activeStreams.clear()
             focusReleasesToCancel = focusReleaseJobs.toList()
             focusReleaseJobs.clear()
+            customToneToStop = activeCustomTone
+            activeCustomTone = null
+            customLoadToCancel = customToneLoad?.job
+            customToneLoad = null
             sampleIds.clear()
             sampleToEffect.clear()
             interactionSampleIds.clear()
@@ -1388,11 +1398,11 @@ class LocalUiSounds constructor(
             pendingInteractions.clear()
             activeInteractionProfile = null
         }
-        for (entry in focusReleasesToCancel) {
-            entry.job.cancel()
-        }
-        if (activePool != null || focusReleasesToCancel.isNotEmpty()) {
+        customLoadToCancel?.cancel()
+        focusReleasesToCancel.forEach { it.job.cancel() }
+        if (activePool != null || focusReleasesToCancel.isNotEmpty() || customToneToStop != null) {
             audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                customToneToStop?.let(::releaseCustomToneUnlocked)
                 if (activePool != null) {
                     for (streamId in streamsToStop) {
                         val _ = runCatching { activePool.stop(streamId) }

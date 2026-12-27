@@ -48,17 +48,17 @@ internal fun Materials.coreWarmupMaterialForName(name: String): Material? = when
 
     MATERIAL_TERRAIN,
     MATERIAL_TERRAIN_LOW,
-    -> terrain
+    -> worldCoreMaterials?.terrain
 
-    "sky" -> sky
+    "sky" -> worldCoreMaterials?.sky
 
-    "water" -> water
+    "water" -> worldCoreMaterials?.water
 
     RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit
 
-    "underwater" -> underwater
+    "underwater" -> worldCoreMaterials?.underwater
 
-    "clouds" -> clouds
+    "clouds" -> worldCoreMaterials?.clouds
 
     RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays
 
@@ -214,14 +214,24 @@ internal fun Materials.setAnisotropyImpl(level: Float): Boolean {
             slot.instance.setParameter(slot.textureParam, texture, sampler)
         },
     ) ?: return false
-    val projTex = projectorState.currentProjectorTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-    if (projTex != null) {
-        forEachLitAndMaskedInstance { mi ->
-            if (safeMaterialNativeObject(mi) != 0L) {
-                mi.setParameter("uProjMap", projTex, sampler)
-            }
-        }
-    }
+    val projTex0 = validBindableTexture(projectorState.currentProjectorTexture)
+    val projTex1 = validBindableTexture(projectorState.currentProjectorTexture1)
+    val atlasPlan = projectorGoboAtlas.resolvePlan(
+        hasProjector0 = projectorState.lastAppliedProjector != null && projTex0 != null,
+        tex0 = projTex0,
+        srgb0 = projectorState.currentProjectorRequiresShaderSrgbDecode,
+        hasProjector1 = projectorState.lastAppliedProjector1 != null && projTex1 != null,
+        tex1 = projTex1,
+        srgb1 = projectorState.currentProjectorRequiresShaderSrgbDecode1,
+    )
+    SamplerAnisotropyLogic.rebindProjectorMapForAnisotropy(
+        atlasPlan = atlasPlan,
+        isTextureAlive = { validBindableTexture(it) != null },
+        forEachLitInstance = { visit -> forEachLitAndMaskedInstance(visit) },
+        isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+        hasProjMap = { projectorParamCapsFor(it.material).hasProjMap },
+        rebindProjMap = { mi, boundTex -> mi.setParameter("uProjMap", boundTex, sampler) },
+    )
     return applied == currentAnisotropy
 }
 
@@ -366,13 +376,15 @@ internal fun Materials.updateDeviceTierImpl(tier: DeviceTier) {
         val _ = warmupCoordinator.cancelMaterials(disabledNames)
         retireDisabledOptionalMaterials(disabledNames)
     }
+    val worldMats = worldCoreMaterials
     val _ = CoreLitMaterialSwapLogic.swapIfNeeded(
         currentUsesLowTier = usesLowTierLitMaterials,
         currentGeneration = coreLitMaterialGeneration,
         targetTier = tier,
         currentPrimLit = primLit,
         currentPrimLitMask = primLitMask,
-        currentTerrain = terrain,
+        currentTerrain = worldMats?.terrain,
+        includeTerrain = loadProfile.loadsWorldMaterials,
         cancelWarmups = { outgoingNames ->
             val _ = warmupCoordinator.cancelMaterials(outgoingNames)
         },
@@ -401,7 +413,9 @@ internal fun Materials.updateDeviceTierImpl(tier: DeviceTier) {
             }
             primLit = nextPrimLit
             primLitMask = nextPrimLitMask
-            terrain = nextTerrain
+            if (worldMats != null && nextTerrain != null) {
+                worldMats.terrain = nextTerrain
+            }
             usesLowTierLitMaterials = nextUsesLowTier
             coreLitMaterialGeneration = nextGeneration
         },
@@ -432,17 +446,14 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
     if (RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in disabledNames) {
         primBlend2Pass?.let { retiredMaterials.add(it) }
         primBlend2Pass = null
-        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in disabledNames) {
         primLitBlend?.let { retiredMaterials.add(it) }
         primLitBlend = null
-        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in disabledNames) {
         primLitBlend2Pass?.let { retiredMaterials.add(it) }
         primLitBlend2Pass = null
-        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT in disabledNames) {
         val _ = litInstances.evictWhere { it.useExtendedPbr }
@@ -476,6 +487,9 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         val _ = litBlendInstances.evictWhere { it.useExtendedPbrProbe }
         primLitExtProbeBlend?.let { retiredMaterials.add(it) }
         primLitExtProbeBlend = null
+    }
+    for (instancedName in resolveDisabledInstancedTintMaterialNames(disabledNames)) {
+        retireInstancedTintMaterial(instancedName)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in disabledNames) {
         primLitRefract?.let { retiredMaterials.add(it) }
@@ -1916,7 +1930,9 @@ internal fun Materials.destroyImpl() {
     silhouetteParamCapsCache.clear()
     engine.destroyTexture(white)
     engine.destroyTexture(whiteCubemap)
-    for (m in listOf(prim, primMask, primBlend, primLit, primLitMask, particle, particleAdd, particleMultiply, particleScreen, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
+    for (m in collectLoadedCoreMaterialsForDestroy(prim, primMask, primBlend, primLit, primLitMask, flat, worldCoreMaterials?.all())) {
+        engine.destroyMaterial(m)
+    }
     val optionalAndRetired: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
     primBlend2Pass?.let { optionalAndRetired.add(it) }
     primLitBlend?.let { optionalAndRetired.add(it) }
