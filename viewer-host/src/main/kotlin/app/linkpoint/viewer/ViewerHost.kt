@@ -6808,24 +6808,6 @@ class ViewerHost(
         reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
     }
 
-    private fun resolveEffectiveGridAndResidentOrNull(): Pair<String, String>? {
-        val connectedOrConnecting = session.state.value != ConnectionState.DISCONNECTED
-        val gridKey = if (connectedOrConnecting && activeSessionGridKey.isNotBlank()) {
-            activeSessionGridKey.trim()
-        } else {
-            resolveActiveGrid().key.trim().ifEmpty { prefs.gridKey.trim() }
-        }
-        val residentName = if (connectedOrConnecting) {
-            activeSessionResidentName.trim()
-                .ifEmpty { session.selfName?.trim().orEmpty() }
-                .ifEmpty { prefs.rememberedName.trim() }
-        } else {
-            prefs.rememberedName.trim()
-        }
-        if (gridKey.isEmpty() || residentName.isEmpty()) return null
-        return gridKey to residentName
-    }
-
     internal fun resolveActiveAccountScopeOrNull(): String? {
         val (gridKey, residentName) = resolveEffectiveGridAndResidentOrNull() ?: return null
         return prefs.canonicalAccountScope(gridKey, residentName)
@@ -10702,15 +10684,7 @@ class ViewerHost(
         val x = kotlin.math.round(pos?.x ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
         val y = kotlin.math.round(pos?.y ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
         val z = kotlin.math.round(pos?.z ?: 25f).toInt().coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
-        val gridKey = if (isLindenSessionActiveOrReconnecting()) {
-            activeSessionGridKey.trim().takeIf { it.isNotEmpty() }
-                ?: retainedGrid?.key?.trim()?.takeIf { it.isNotEmpty() }
-                ?: resolveActiveGrid().key.trim().takeIf { it.isNotEmpty() }
-                ?: prefs.gridKey.trim().takeIf { it.isNotEmpty() }
-        } else {
-            resolveActiveGrid().key.trim().takeIf { it.isNotEmpty() }
-                ?: prefs.gridKey.trim().takeIf { it.isNotEmpty() }
-        }
+        val gridKey = resolveHandoffGridKey()
         val token = if (includeLocalRelease &&
             localHandoffReleaseEnabled.value &&
             session.state.value == ConnectionState.CONNECTED
@@ -11812,37 +11786,11 @@ class ViewerHost(
         miniMapState.update { it.copy(activeWaypoint = null) }
     }
 
-    fun activeSpatialPinGridKey(): String {
-        val connectedOrConnecting = session.state.value != ConnectionState.DISCONNECTED
-        val customGrids = prefs.loadCustomGrids()
-        val rawGridKey = if (connectedOrConnecting && activeSessionGridKey.isNotBlank()) {
-            activeSessionGridKey.trim()
-        } else {
-            resolveActiveGrid().key.trim().ifEmpty { prefs.gridKey.trim() }
-        }
-        return if (rawGridKey.isNotEmpty()) {
-            prefs.canonicalGridCacheKey(rawGridKey, customGrids)
-        } else {
-            activeGridCacheKey.value.trim().ifEmpty { GridCacheKey.fromGrid(Grid.AGNI) }
-        }
-    }
+    fun activeSpatialPinGridKey(): String = resolveActiveSpatialPinGridKey()
 
     fun activeScriptDialogAccountScope(): String = activeSpatialPinAccountScope()
 
-    fun activeSpatialPinAccountScope(): String {
-        resolveActiveAccountScopeOrNull()?.let { return it }
-        val connectedOrConnecting = session.state.value != ConnectionState.DISCONNECTED
-        val gridKey = activeSpatialPinGridKey()
-        val residentName = if (connectedOrConnecting) {
-            activeSessionResidentName.trim()
-                .ifEmpty { session.selfName?.trim().orEmpty() }
-                .ifEmpty { prefs.rememberedName.trim() }
-                .ifEmpty { "Resident" }
-        } else {
-            prefs.rememberedName.trim().ifEmpty { "Resident" }
-        }
-        return prefs.canonicalAccountScope(gridKey, residentName, prefs.loadCustomGrids())
-    }
+    fun activeSpatialPinAccountScope(): String = resolveActiveSpatialPinAccountScope()
 
     fun updateMiniMapRegionPins(pins: List<SpatialPin>) {
         val mapped = pins.map { pin ->
