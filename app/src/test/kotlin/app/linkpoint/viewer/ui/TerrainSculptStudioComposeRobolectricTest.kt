@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -25,7 +27,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,6 +38,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -51,6 +56,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -72,34 +81,115 @@ class TerrainSculptStudioComposeRobolectricTest {
         RuntimeEnvironment.setFontScale(1.0f)
     }
 
+    private fun assertPhoneStressInvariants(
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        fontScale: Float,
+    ) {
+        RuntimeEnvironment.setFontScale(fontScale)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalDensity provides Density(baseDensity.density, fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TerrainSculptTopStatusPill(
+                                elevationMeters = 24.5f,
+                                lockedHeightMeters = null,
+                                stylusPressure = 0.75f,
+                                strengthFraction = 0.5f,
+                                canTerraform = true,
+                                regionBlocksTerraform = false,
+                                isConnected = true,
+                                undoFeedback = null,
+                                onUndo = {},
+                                onClose = {},
+                            )
+                            TerrainSculptDockedPanel(
+                                action = TerraformAction.RAISE,
+                                brushSize = 1,
+                                radiusMeters = 4f,
+                                strengthFraction = 0.25f,
+                                cameraMode = false,
+                                sampleMode = false,
+                                lockedHeightMeters = null,
+                                canTerraform = true,
+                                regionBlocksTerraform = false,
+                                onSelectAction = {},
+                                onSelectBrushSize = {},
+                                onRadiusChange = {},
+                                onStrengthChange = {},
+                                onCameraModeChange = {},
+                                onToggleSampleMode = {},
+                                onClearLockedHeight = {},
+                                onHaptic = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "terrain_sculpt_studio",
+            surfaceDisplayName = "Terrain Sculpt Studio",
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            fontScale = fontScale,
+        )
+        assertTrue(
+            "Expected zero layout invariant violations for $configName, got:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
     @Test
     fun dockedPanelExposesAllSixActionsAndMeets48dpTouchTargets() {
-        var selectedAction = TerraformAction.RAISE
-        var selectedSize = 1
-        var cameraMode = false
-        var sampleMode = false
+        var selectedAction by mutableStateOf(TerraformAction.RAISE)
+        var selectedSize by mutableStateOf(1)
+        var cameraMode by mutableStateOf(false)
+        var sampleMode by mutableStateOf(false)
+        var radiusMeters by mutableStateOf(4f)
+        var strengthFraction by mutableStateOf(0.25f)
+        val captured = mutableListOf<UiInteractionSound>()
+        val haptics = mutableListOf<HapticEffect>()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                TerrainSculptDockedPanel(
-                    action = selectedAction,
-                    brushSize = selectedSize,
-                    radiusMeters = 4f,
-                    strengthFraction = 0.25f,
-                    cameraMode = cameraMode,
-                    sampleMode = sampleMode,
-                    lockedHeightMeters = null,
-                    canTerraform = true,
-                    regionBlocksTerraform = false,
-                    onSelectAction = { selectedAction = it },
-                    onSelectBrushSize = { selectedSize = it },
-                    onRadiusChange = {},
-                    onStrengthChange = {},
-                    onCameraModeChange = { cameraMode = it },
-                    onToggleSampleMode = { sampleMode = !sampleMode },
-                    onClearLockedHeight = {},
-                    onHaptic = {},
-                )
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    TerrainSculptDockedPanel(
+                        action = selectedAction,
+                        brushSize = selectedSize,
+                        radiusMeters = radiusMeters,
+                        strengthFraction = strengthFraction,
+                        cameraMode = cameraMode,
+                        sampleMode = sampleMode,
+                        lockedHeightMeters = null,
+                        canTerraform = true,
+                        regionBlocksTerraform = false,
+                        onSelectAction = { selectedAction = it },
+                        onSelectBrushSize = { selectedSize = it },
+                        onRadiusChange = { radiusMeters = it },
+                        onStrengthChange = { strengthFraction = it },
+                        onCameraModeChange = { cameraMode = it },
+                        onToggleSampleMode = { sampleMode = !sampleMode },
+                        onClearLockedHeight = {},
+                        onHaptic = { haptics += it },
+                    )
+                }
             }
         }
 
@@ -115,35 +205,70 @@ class TerrainSculptStudioComposeRobolectricTest {
         composeRule.onNodeWithTag("terrain_sculpt_action_flatten").performScrollTo().performClick()
         assertEquals(TerraformAction.FLATTEN, selectedAction)
 
-        composeRule.onNodeWithTag("terrain_sculpt_size_2").performClick()
+        captured.clear()
+        haptics.clear()
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_size_2").performScrollTo().performClick().assertIsSelected()
         assertEquals(2, selectedSize)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+        assertEquals(listOf(HapticEffect.CHIP_TAP), haptics)
 
-        composeRule.onNodeWithTag("terrain_sculpt_mode_camera").performClick()
+        // An already selected tab retains its callback but must not replay a selection cue.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_size_2").performClick().assertIsSelected()
+        assertEquals(2, selectedSize)
+        assertTrue(captured.isEmpty())
+
+        captured.clear()
+        haptics.clear()
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_mode_camera").performScrollTo().performClick().assertIsSelected()
         assertTrue(cameraMode)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+        assertEquals(listOf(HapticEffect.CHIP_TAP), haptics)
 
-        composeRule.onNodeWithTag("terrain_sculpt_sample_z").performClick()
+        captured.clear()
+        haptics.clear()
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_sample_z").performScrollTo().performClick()
         assertTrue(sampleMode)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(listOf(HapticEffect.CHIP_TAP), haptics)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_radius_slider")
+            .performSemanticsAction(SemanticsActions.SetProgress) { action -> assertTrue(action(9f)) }
+        composeRule.waitForIdle()
+        assertEquals(9f, radiusMeters, 0.001f)
+        assertEquals(listOf(UiInteractionSound.SLIDER_DETENT), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_strength_slider")
+            .performSemanticsAction(SemanticsActions.SetProgress) { action -> assertTrue(action(0.75f)) }
+        composeRule.waitForIdle()
+        assertEquals(0.75f, strengthFraction, 0.001f)
+        assertEquals(listOf(UiInteractionSound.SLIDER_DETENT), captured)
     }
 
     @Test
     fun topStatusPillDisplaysElevationUndoAndBlockedState() {
         var undoClicks = 0
         var closeClicks = 0
+        val captured = mutableListOf<UiInteractionSound>()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                TerrainSculptTopStatusPill(
-                    elevationMeters = 24.5f,
-                    lockedHeightMeters = null,
-                    stylusPressure = 0.75f,
-                    strengthFraction = 0.5f,
-                    canTerraform = true,
-                    regionBlocksTerraform = false,
-                    isConnected = true,
-                    undoFeedback = null,
-                    onUndo = { undoClicks++ },
-                    onClose = { closeClicks++ },
-                )
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    TerrainSculptTopStatusPill(
+                        elevationMeters = 24.5f,
+                        lockedHeightMeters = null,
+                        stylusPressure = 0.75f,
+                        strengthFraction = 0.5f,
+                        canTerraform = true,
+                        regionBlocksTerraform = false,
+                        isConnected = true,
+                        undoFeedback = null,
+                        onUndo = { undoClicks++ },
+                        onClose = { closeClicks++ },
+                    )
+                }
             }
         }
 
@@ -153,37 +278,52 @@ class TerrainSculptStudioComposeRobolectricTest {
         val undoNode = composeRule.onNodeWithTag("terrain_sculpt_undo_button")
         undoNode.assertIsEnabled()
         assertTrue(undoNode.getUnclippedBoundsInRoot().height >= 48.dp)
+        captured.clear()
         undoNode.performClick()
         assertEquals(1, undoClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
         assertEquals("Undo must not close terrain sculpt tool", 0, closeClicks)
 
         val closeNode = composeRule.onNodeWithTag("terrain_sculpt_close_button")
         assertTrue(closeNode.getUnclippedBoundsInRoot().height >= 48.dp)
+        captured.clear()
         closeNode.performClick()
         assertEquals(1, closeClicks)
+        // WorldToolAndSessionEffects emits the drawer-close transition, not this button.
+        assertTrue(captured.isEmpty())
     }
 
     @Test
     fun blockedStatusPillDisablesUndoAndShowsBlockedReason() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var undoClicks = 0
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                TerrainSculptTopStatusPill(
-                    elevationMeters = null,
-                    lockedHeightMeters = null,
-                    stylusPressure = null,
-                    strengthFraction = 0.25f,
-                    canTerraform = false,
-                    regionBlocksTerraform = true,
-                    isConnected = true,
-                    undoFeedback = null,
-                    onUndo = {},
-                    onClose = {},
-                )
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    TerrainSculptTopStatusPill(
+                        elevationMeters = null,
+                        lockedHeightMeters = null,
+                        stylusPressure = null,
+                        strengthFraction = 0.25f,
+                        canTerraform = false,
+                        regionBlocksTerraform = true,
+                        isConnected = true,
+                        undoFeedback = null,
+                        onUndo = { undoClicks++ },
+                        onClose = {},
+                    )
+                }
             }
         }
 
         composeRule.onNodeWithTag("terrain_sculpt_blocked_status").assertIsDisplayed()
-        composeRule.onNodeWithTag("terrain_sculpt_undo_button").assertIsNotEnabled()
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_undo_button")
+            .assertIsNotEnabled()
+            .performTouchInput { click(center) }
+        composeRule.waitForIdle()
+        assertEquals(0, undoClicks)
+        assertTrue(captured.isEmpty())
     }
 
     @Test
@@ -218,6 +358,39 @@ class TerrainSculptStudioComposeRobolectricTest {
                 parcel,
                 RegionInfo(name = "Sim", access = 13, handle = 1L, regionFlags = 0L),
             ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun terrainSculptStudioPassesPhone320dpInvariants() {
+        assertPhoneStressInvariants(
+            configName = "terrain_sculpt_phone_320dp",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            fontScale = 1.0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun terrainSculptStudioPassesPhone360dpFontScale1_5xInvariants() {
+        assertPhoneStressInvariants(
+            configName = "terrain_sculpt_phone_360dp_1.5x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun terrainSculptStudioPassesPhone360dpFontScale2_0xInvariants() {
+        assertPhoneStressInvariants(
+            configName = "terrain_sculpt_phone_360dp_2.0x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 2.0f,
         )
     }
 

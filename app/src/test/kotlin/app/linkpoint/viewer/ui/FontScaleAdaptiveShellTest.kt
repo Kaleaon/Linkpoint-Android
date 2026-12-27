@@ -326,13 +326,17 @@ class FontScaleAdaptiveShellTest {
         val primitives = uiFile("ShellChromePrimitives.kt")
         val navBarFn = sliceFunction(primitives, "internal fun <T> AdaptiveCompactNavBar(")
 
-        assertTrue("rememberShouldScrollCompactNavBar(" in navBarFn)
-        assertTrue("BringIntoViewRequester()" in navBarFn)
-        assertTrue("LaunchedEffect(isSelected, isScrollable)" in navBarFn)
-        assertTrue(".bringIntoViewRequester(bringIntoViewRequester)" in navBarFn)
-        assertTrue(".onFocusChanged" in navBarFn)
-        assertTrue(".selectableGroup()" in navBarFn)
-        assertTrue("minHeight = 48.dp" in navBarFn)
+        listOf(
+            "rememberShouldScrollCompactNavBar(",
+            "BringIntoViewRequester()",
+            "LaunchedEffect(isSelected, isScrollable)",
+            ".bringIntoViewRequester(bringIntoViewRequester)",
+            ".onFocusChanged",
+            ".selectableGroup()",
+            "minHeight = 48.dp",
+        ).forEach { expected ->
+            assertTrue("Expected $expected in AdaptiveCompactNavBar", expected in navBarFn)
+        }
     }
 
     @Test
@@ -349,19 +353,20 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun allCompactShellBars_adoptAdaptiveCompactNavBarAndM3ExpressiveSwitches() {
-        val root = uiFile("Root.kt")
+        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiFile("DesignPackShells.kt")
         val classic = uiFile("ClassicAppShells.kt")
 
         val expectedCompactBarShells =
             listOf(
-                root to "private fun PolishedGlassShell(",
-                root to "private fun TerminalWireframeShell(",
-                root to "private fun MetroPivotShell(",
-                root to "private fun PressEditorialShell(",
-                root to "private fun OrbitalHudShell(",
-                root to "private fun CompactDockShell(",
+                rootNav to "internal fun PolishedGlassShell(",
+                rootNav to "internal fun TerminalWireframeShell(",
+                rootNav to "internal fun MetroPivotShell(",
+                rootNav to "internal fun PressEditorialShell(",
+                rootOrbital to "internal fun OrbitalHudShell(",
+                rootNav to "internal fun CompactDockShell(",
                 canonical to "internal fun BrutalistShell(",
                 canonical to "internal fun SkeuomorphShell(",
                 design to "internal fun PipBoyConsoleShell(",
@@ -434,8 +439,8 @@ class FontScaleAdaptiveShellTest {
             "defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)" in winamp,
         )
 
-        val root = uiFile("Root.kt")
-        val lcars = sliceFunction(root, "private fun LcarsSplitFrameShell(")
+        val lcarsSrc = uiFile("RootLcarsShell.kt")
+        val lcars = sliceFunction(lcarsSrc, "internal fun LcarsSplitFrameShell(")
         assertFalse(
             "LCARS lower spine fill block must not clamp text container to fixed .height(22.dp)",
             ".height(22.dp)" in lcars,
@@ -448,19 +453,21 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun allShellRails_useAdaptiveWidthAndAllowTwoLineWrapping() {
-        val root = uiFile("Root.kt")
+        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootLcars = uiFile("RootLcarsShell.kt")
+        val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiFile("DesignPackShells.kt")
         val classic = uiFile("ClassicAppShells.kt")
 
         val shellsWithAdaptiveRails =
             listOf(
-                root to "private fun TerminalWireframeShell(",
-                root to "private fun LcarsSplitFrameShell(",
-                root to "private fun RuleAndRailShell(",
-                root to "private fun PressEditorialShell(",
-                root to "private fun OrbitalHudShell(",
-                root to "private fun CompactDockShell(",
+                rootNav to "internal fun TerminalWireframeShell(",
+                rootLcars to "internal fun LcarsSplitFrameShell(",
+                rootNav to "internal fun RuleAndRailShell(",
+                rootNav to "internal fun PressEditorialShell(",
+                rootOrbital to "internal fun OrbitalHudShell(",
+                rootNav to "internal fun CompactDockShell(",
                 canonical to "internal fun SwissGridShell(",
                 canonical to "internal fun BrutalistShell(",
                 canonical to "internal fun SkeuomorphShell(",
@@ -491,7 +498,7 @@ class FontScaleAdaptiveShellTest {
         }
 
         // Material 3 NavigationRail shells natively size width and wrap labels to 2 lines (clamping to 1 line when compressed)
-        for ((src, sig) in listOf(root to "private fun PolishedGlassShell(", design to "internal fun M3ExpressiveShell(")) {
+        for ((src, sig) in listOf(rootNav to "internal fun PolishedGlassShell(", design to "internal fun M3ExpressiveShell(")) {
             val body = sliceFunction(src, sig)
             val usesSharedVerticalItem = "ShellVerticalRailItemContent(" in body
             assertTrue(
@@ -835,6 +842,36 @@ class FontScaleAdaptiveShellTest {
                 dividerThickness = 1.5.dp,
                 fontScale = 1.5f,
             ),
+        )
+    }
+
+    @Test
+    fun frostedAndModernShells_useSharedHeaderCollapseResolver() {
+        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootOrbital = uiFile("RootOrbitalShell.kt")
+        val design = uiFile("DesignPackShells.kt")
+        val classic = uiFile("ClassicAppShells.kt")
+
+        val frostedAndModernShells = listOf(
+            rootNav to "internal fun PolishedGlassShell(",
+            rootOrbital to "internal fun OrbitalHudShell(",
+            design to "internal fun LiquidGlassShell(",
+            design to "internal fun M3ExpressiveShell(",
+            classic to "internal fun PspXmbShell(",
+        )
+
+        for ((src, sig) in frostedAndModernShells) {
+            val body = sliceFunction(src, sig)
+            assertTrue(
+                "$sig must use rememberShouldCollapseShellHeader and wire collapseToSingleLine on ShellHeaderRow",
+                "rememberShouldCollapseShellHeader(" in body && "collapseToSingleLine =" in body,
+            )
+        }
+
+        val pspXmbBody = sliceFunction(classic, "internal fun PspXmbShell(")
+        assertTrue(
+            "PspXmbShell must keep portrait pivot strip visibility gated on !compactPolicy.collapseHeaderToSingleLine",
+            "!compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine" in pspXmbBody,
         )
     }
 }

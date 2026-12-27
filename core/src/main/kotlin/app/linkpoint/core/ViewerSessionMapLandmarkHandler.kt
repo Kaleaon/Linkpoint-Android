@@ -5,7 +5,6 @@ import app.linkpoint.core.ViewerSession.Companion.MAX_INCOMING_OFFER_IDS
 import app.linkpoint.core.ViewerSession.Companion.MAX_LOCAL_INVENTORY_TX_IDS
 import app.linkpoint.core.ViewerSession.Companion.MAX_PENDING_DECLINED_OFFER_IDS
 import app.linkpoint.core.ViewerSession.Companion.PENDING_DECLINED_OFFER_TTL_MS
-import app.linkpoint.core.ViewerSession.Companion.RLVA_REACH_TOLERANCE_METERS
 import app.linkpoint.core.ViewerSession.Companion.TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS
 import app.linkpoint.core.ViewerSession.GroupSessionTransport
 import app.linkpoint.core.ViewerSession.InventoryBatchFetchResult
@@ -21,7 +20,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.put
 import java.util.UUID
-import kotlin.math.sqrt
 
 internal class ViewerSessionMapLandmarkHandler(
     private val session: ViewerSession,
@@ -374,6 +372,7 @@ internal class ViewerSessionMapLandmarkHandler(
             val t = text.trim()
             if (t.isEmpty()) return
             recordUserActivity()
+            if (!RlvaImGate.checkSendImOrNotice(this, groupId)) return
             val needsUpgrade = startedGroupSessions[groupId] == GroupSessionTransport.UDP_FALLBACK &&
                 !_capabilities.value["ChatSessionRequest"].isNullOrBlank()
             if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
@@ -448,6 +447,7 @@ internal class ViewerSessionMapLandmarkHandler(
                 if (id != Messages.NULL_UUID && id != agentId) invitees.add(id)
             }
             if (invitees.size < 2) return null
+            if (!RlvaImGate.checkStartConferenceOrNotice(this, invitees)) return null
             val confSessionId = UUID.randomUUID()
             val selfFullName = login!!.fullName
             val participantNames = LinkedHashMap<UUID, String>(invitees.size + 1)
@@ -518,6 +518,7 @@ internal class ViewerSessionMapLandmarkHandler(
             if (t.isEmpty()) return
             if (conferenceSessionId !in _conferenceSessions.value) return
             recordUserActivity()
+            if (!RlvaImGate.checkSendImOrNotice(this, conferenceSessionId)) return
             val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
             if (chunks.isEmpty()) return
             val selfFullName = login!!.fullName
@@ -1090,44 +1091,13 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
-    /** Claim the exact pending lure once, including against stale callbacks from prior sessions. */
-    private fun claimPendingLure(lure: PendingOffer.Lure): Boolean {
-        with(session) {
-            while (true) {
-                val current = _offers.value
-                if (lure !in current) return false
-                if (_offers.compareAndSet(current, current.filterNot { it == lure })) return true
-            }
-        }
-    }
+    internal fun acceptAutoTeleportLure(offer: PendingOffer.Lure) = acceptAutoTeleportLureOffer(session, offer)
 
     fun acceptOffer(offer: PendingOffer) {
         with(session) {
             requireConnected()
             when (offer) {
-                is PendingOffer.Lure -> {
-                    if (!checkManualTeleportAllowedWhileSeated()) return
-                    if (!rlva.canAcceptTeleportLure(offer.fromAgentId)) {
-                        _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLureRestricted))
-                        return
-                    }
-                    val acceptedAgent = agentIdBacking ?: return
-                    val acceptedSession = sessionIdBacking ?: return
-                    if (!claimPendingLure(offer)) return
-                    val lure = offer.id
-                    recordDepartureForHistory()
-                    val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
-                    scope.launch {
-                        settleChildren()
-                        if (_state.value != ConnectionState.CONNECTED ||
-                            agentIdBacking != acceptedAgent || sessionIdBacking != acceptedSession ||
-                            _teleportSession.value?.attemptId != attempt
-                        ) {
-                            return@launch
-                        }
-                        sendTeleportRequest(Messages.teleportLureRequest(acceptedAgent, acceptedSession, lure))
-                    }
-                }
+                is PendingOffer.Lure -> if (!acceptPendingLureOffer(session, offer)) return
 
                 is PendingOffer.TeleportRequest -> {
                     offerTeleport(offer.fromId, "Here is a teleport to my location")
@@ -1232,7 +1202,7 @@ internal class ViewerSessionMapLandmarkHandler(
             when (offer) {
                 is PendingOffer.Lure -> {
                     // Lure refusal requires no TeleportLureRequest; claim the pending offer once.
-                    if (!claimPendingLure(offer)) return
+                    if (!claimPendingLureOffer(session, offer)) return
                 }
 
                 is PendingOffer.Friend -> {
@@ -1571,69 +1541,16 @@ internal class ViewerSessionMapLandmarkHandler(
     }
 
     /**
-     * Side-effect-free RLVa touch reachability query (`@fartouch`).
-     *
-     * Reuses the exact avatar position resolution, target position resolution, HUD and
-     * self-attachment exemptions, and [RLVA_REACH_TOLERANCE_METERS] tolerance enforced by
-     * [touchObject] and [beginTouchObject] without emitting error notices.
+     * Side-effect-free RLVa touch eligibility and reachability query (`@touchall`, `@touchworld`,
+     * `@touchattach*`, `@touchthis`, `@touchhud`, and `@fartouch`).
      */
     fun queryRlvaTouchReach(
         localId: Long,
         position: Vec3 = Vec3.ZERO,
         rlvaEnabled: Boolean = session.rlva.enabled,
-    ): RlvaTouchReach {
-        with(session) {
-            if (!rlvaEnabled || !rlva.enabled) return RlvaTouchReach(allowed = true)
-            val maxTouch = rlva.maxTouchDistanceMeters() ?: return RlvaTouchReach(allowed = true)
-            val sceneObj = scene.get(localId)
-            val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
-            val (selfAvatar, ownPos) = resolveSelfAvatarAndPosition()
-            val isHudOrSelfAttached = sceneObj != null && (
-                AttachmentPoints.isHud(sceneObj.attachmentPoint) ||
-                    (attachRoot != null && AttachmentPoints.isHud(attachRoot.attachmentPoint)) ||
-                    (selfAvatar != null && (sceneObj.parentId == selfAvatar.localId || attachRoot?.parentId == selfAvatar.localId))
-                )
-            if (isHudOrSelfAttached) {
-                return RlvaTouchReach(
-                    allowed = true,
-                    maxDistanceMeters = maxTouch,
-                    exemptAsHudOrSelfAttachment = true,
-                )
-            }
-            val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
-            if (targetPos != null && ownPos != null) {
-                val dx = targetPos.x - ownPos.x
-                val dy = targetPos.y - ownPos.y
-                val dz = targetPos.z - ownPos.z
-                val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-                if (dist > maxTouch + RLVA_REACH_TOLERANCE_METERS) {
-                    return RlvaTouchReach(
-                        allowed = false,
-                        maxDistanceMeters = maxTouch,
-                        avatarDistanceMeters = dist,
-                    )
-                }
-                return RlvaTouchReach(
-                    allowed = true,
-                    maxDistanceMeters = maxTouch,
-                    avatarDistanceMeters = dist,
-                )
-            }
-            return RlvaTouchReach(allowed = true, maxDistanceMeters = maxTouch)
-        }
-    }
+    ): RlvaTouchReach = session.worldInteractionRlvaGate.queryTouchReach(localId, position, rlvaEnabled)
 
-    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean {
-        with(session) {
-            val reach = queryRlvaTouchReach(localId, position)
-            if (!reach.allowed) {
-                val maxTouch = reach.maxDistanceMeters ?: 0f
-                _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch), typedReason = SessionNoticeReason.RlvaTouchDistanceExceeded(maxTouch)))
-                return false
-            }
-            return true
-        }
-    }
+    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean = session.worldInteractionRlvaGate.checkTouchAllowed(localId, position)
 
     /**
      * Begin a sustained touch grab on an object face (`ObjectGrab`, Low 117). Pair with
@@ -2505,22 +2422,23 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
-    fun checkManualTeleportAllowedWhileSeated(): Boolean {
-        with(session) {
-            val blocked = synchronized(sitStateLock) {
-                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                // pendingGroundSitAfterStand covers the arrival window where a ground sit
-                // requested during a teleport has been queued for the destination but not yet
-                // re-latched: the avatar is committed to sitting, so @unsit=n blocks manual
-                // teleports and lures exactly as it does once seated.
-                (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()
-            }
-            if (blocked) {
-                _notices.tryEmit(ViewerNotice.Error("Teleporting while seated is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted))
-                return false
-            }
-            return true
+    fun isTeleportBlockedWhileSeated(): Boolean = with(session) {
+        synchronized(sitStateLock) {
+            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+            // pendingGroundSitAfterStand covers the arrival window where a ground sit
+            // requested during a teleport has been queued for the destination but not yet
+            // re-latched: the avatar is committed to sitting, so @unsit=n blocks manual
+            // teleports and lures exactly as it does once seated.
+            (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()
         }
+    }
+
+    fun checkManualTeleportAllowedWhileSeated(): Boolean {
+        if (isTeleportBlockedWhileSeated()) {
+            session._notices.tryEmit(ViewerNotice.Error("Teleporting while seated is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted))
+            return false
+        }
+        return true
     }
 
     /**
@@ -2624,11 +2542,21 @@ internal class ViewerSessionMapLandmarkHandler(
         localY: Float,
         localZ: Float,
         destinationLabel: String = "RLVa Forced Teleport",
+        sourceObjectId: UUID? = null,
+        bypassUnsitCheck: Boolean = false,
     ): Boolean {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return false
             if (regionHandle == 0L) return false
             if (!localX.isFinite() || !localY.isFinite() || !localZ.isFinite()) return false
+            if (!bypassUnsitCheck) {
+                val blockedByUnsit = synchronized(sitStateLock) {
+                    val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                    (_isSeated.value || parented || pendingGroundSitAfterStand) &&
+                        !rlva.canForceUnsitBy(sourceObjectId)
+                }
+                if (blockedByUnsit) return false
+            }
             val clampedX = localX.coerceIn(0f, 256f)
             val clampedY = localY.coerceIn(0f, 256f)
             val clampedZ = localZ.coerceIn(0f, 4096f)

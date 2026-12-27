@@ -64,12 +64,13 @@ class McpInventoryResolverTest {
         assetType: Int = 6,
         assetId: UUID? = id,
         ownerId: UUID = UUID(0L, 0L),
+        invType: Int = assetType,
     ) = InventoryItem(
         id = id,
         parentId = parentId,
         name = name,
         assetType = assetType,
-        invType = assetType,
+        invType = invType,
         description = "",
         assetId = assetId,
         ownerId = ownerId,
@@ -871,5 +872,160 @@ class McpInventoryResolverTest {
             receiver.close()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun `resolvePersonalItemByQuery skips non-wearables, non-COF folder links, and links to non-wearables in mixed folders`() {
+        val notecardId = UUID.fromString("00000000-0000-0000-0000-000000001001")
+        val textureId = UUID.fromString("00000000-0000-0000-0000-000000001002")
+        val landmarkId = UUID.fromString("00000000-0000-0000-0000-000000001003")
+        val animationId = UUID.fromString("00000000-0000-0000-0000-000000001004")
+        val folderLinkId = UUID.fromString("00000000-0000-0000-0000-000000001005")
+        val linkToNotecardId = UUID.fromString("00000000-0000-0000-0000-000000001006")
+        val unloadedNotecardLinkId = UUID.fromString("00000000-0000-0000-0000-000000001007")
+        val wearableShirtId = UUID.fromString("00000000-0000-0000-0000-000000001008")
+        val bodypartShapeId = UUID.fromString("00000000-0000-0000-0000-000000001009")
+        val meshHatId = UUID.fromString("00000000-0000-0000-0000-000000001010")
+        val missingTargetId = UUID.fromString("00000000-0000-0000-0000-000000001099")
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = linkedMapOf(
+                clothingId to listOf(
+                    // Exact-name non-wearables that would previously outrank the substring wearable.
+                    item(notecardId, clothingId, "Gala", assetType = 7),
+                    item(textureId, clothingId, "Gala", assetType = 0),
+                    item(landmarkId, clothingId, "Gala", assetType = 3),
+                    item(animationId, clothingId, "Gala", assetType = 20),
+                    item(folderLinkId, clothingId, "Gala", assetType = ViewerSession.AT_LINK_FOLDER, assetId = myOutfitsId),
+                    item(linkToNotecardId, clothingId, "Gala", assetType = ViewerSession.AT_LINK, assetId = notecardId),
+                    item(unloadedNotecardLinkId, clothingId, "Gala", assetType = ViewerSession.AT_LINK, assetId = missingTargetId, invType = 7),
+                    // Confirmed wearable/attachable candidates across clothing (5), bodypart (13), and mesh (49).
+                    item(wearableShirtId, clothingId, "Gala Shirt", assetType = 5, invType = 18),
+                    item(bodypartShapeId, clothingId, "Classic Shape", assetType = 13, invType = 18),
+                    item(meshHatId, clothingId, "Velvet Hat", assetType = 49, invType = 22),
+                ),
+            ),
+        )
+
+        assertEquals(wearableShirtId, McpSessionBridgeImpl.resolvePersonalItemByQuery(inv, "Gala")?.id)
+        assertEquals(wearableShirtId, McpSessionBridgeImpl.resolveDetachItemByQuery(inv, "Gala")?.id)
+        assertEquals(bodypartShapeId, McpSessionBridgeImpl.resolvePersonalItemByQuery(inv, "Classic Shape")?.id)
+        assertEquals(meshHatId, McpSessionBridgeImpl.resolvePersonalItemByQuery(inv, "Velvet Hat")?.id)
+    }
+
+    @Test
+    fun `resolvePersonalItemByQuery ranks confirmed wearables ahead of unresolved AT_LINK while keeping unloaded links eligible`() {
+        val unresolvedLinkId = UUID.fromString("00000000-0000-0000-0000-000000001101")
+        val confirmedClothingId = UUID.fromString("00000000-0000-0000-0000-000000001102")
+        val unloadedWearableLinkId = UUID.fromString("00000000-0000-0000-0000-000000001103")
+        val missingTargetA = UUID.fromString("00000000-0000-0000-0000-000000001191")
+        val missingTargetB = UUID.fromString("00000000-0000-0000-0000-000000001192")
+
+        // Unresolved AT_LINK has a smaller UUID and earlier lexicographical name, but confirmed wearable wins.
+        val mixedInv = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = linkedMapOf(
+                clothingId to listOf(
+                    item(unresolvedLinkId, clothingId, "Alpha Scarf", assetType = ViewerSession.AT_LINK, assetId = missingTargetA, invType = ViewerSession.AT_LINK),
+                    item(confirmedClothingId, clothingId, "Zeta Scarf", assetType = 5, invType = 18),
+                ),
+            ),
+        )
+        assertEquals(confirmedClothingId, McpSessionBridgeImpl.resolvePersonalItemByQuery(mixedInv, "Scarf")?.id)
+
+        // When only an unloaded wearable link (invType = 18) or unresolved AT_LINK exists, it still matches.
+        val unloadedOnlyInv = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = linkedMapOf(
+                clothingId to listOf(
+                    item(unloadedWearableLinkId, clothingId, "Silk Scarf", assetType = ViewerSession.AT_LINK, assetId = missingTargetB, invType = 18),
+                ),
+            ),
+        )
+        assertEquals(unloadedWearableLinkId, McpSessionBridgeImpl.resolvePersonalItemByQuery(unloadedOnlyInv, "Scarf")?.id)
+
+        val unresolvedOnlyInv = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = linkedMapOf(
+                clothingId to listOf(
+                    item(unresolvedLinkId, clothingId, "Mystery Scarf", assetType = ViewerSession.AT_LINK, assetId = missingTargetA, invType = ViewerSession.AT_LINK),
+                ),
+            ),
+        )
+        assertEquals(unresolvedLinkId, McpSessionBridgeImpl.resolvePersonalItemByQuery(unresolvedOnlyInv, "Scarf")?.id)
+    }
+
+    @Test
+    fun `non-wearable-only query returns not found while explicit itemUuid still delegates to attachItem`() = runBlocking {
+        val notecardId = UUID.fromString("00000000-0000-0000-0000-000000001201")
+        val textureId = UUID.fromString("00000000-0000-0000-0000-000000001202")
+        val folderLinkId = UUID.fromString("00000000-0000-0000-0000-000000001203")
+        val notecard = item(notecardId, clothingId, "Readme", assetType = 7)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = linkedMapOf(
+                clothingId to listOf(
+                    notecard,
+                    item(textureId, clothingId, "Readme Texture", assetType = 0),
+                    item(folderLinkId, clothingId, "Readme Folder", assetType = ViewerSession.AT_LINK_FOLDER, assetId = myOutfitsId),
+                ),
+            ),
+        )
+
+        assertNull(McpSessionBridgeImpl.resolvePersonalItemByQuery(inv, "Readme"))
+        assertNull(McpSessionBridgeImpl.resolveDetachItemByQuery(inv, "Readme"))
+
+        val attachedItems = mutableListOf<InventoryItem>()
+        val queryWearRes = McpSessionBridgeImpl.executeWearOrDetachInventory(
+            arguments = buildJsonObject {
+                put("action", "wear_item")
+                put("query", "Readme")
+            },
+            isConnected = { true },
+            inventory = { inv },
+            myOutfitsFolderId = { myOutfitsId },
+            wornItemIds = { emptySet() },
+            fetchFolder = {},
+            wearOutfitFolder = { _, _ -> OutfitActionResult.Success() },
+            attachItem = {
+                attachedItems += it
+                OutfitActionResult.UnsupportedItem(it.assetType, "\"${it.name}\" cannot be attached.")
+            },
+            takeOffOrDetachItem = { OutfitActionResult.Success() },
+            resolveAttachmentPointName = { null },
+            detachItemById = { _, _ -> OutfitActionResult.Success() },
+        )
+        assertTrue(queryWearRes.isError)
+        assertEquals("Matching inventory item not found.", queryWearRes.text)
+        assertTrue("Non-wearable query must not invoke attachItem", attachedItems.isEmpty())
+
+        val explicitUuidRes = McpSessionBridgeImpl.executeWearOrDetachInventory(
+            arguments = buildJsonObject {
+                put("action", "wear_item")
+                put("itemUuid", notecardId.toString())
+            },
+            isConnected = { true },
+            inventory = { inv },
+            myOutfitsFolderId = { myOutfitsId },
+            wornItemIds = { emptySet() },
+            fetchFolder = {},
+            wearOutfitFolder = { _, _ -> OutfitActionResult.Success() },
+            attachItem = {
+                attachedItems += it
+                OutfitActionResult.UnsupportedItem(it.assetType, "\"${it.name}\" cannot be attached.")
+            },
+            takeOffOrDetachItem = { OutfitActionResult.Success() },
+            resolveAttachmentPointName = { null },
+            detachItemById = { _, _ -> OutfitActionResult.Success() },
+        )
+        assertTrue(explicitUuidRes.isError)
+        assertEquals("\"Readme\" cannot be attached.", explicitUuidRes.text)
+        assertEquals(listOf(notecard), attachedItems)
     }
 }

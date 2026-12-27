@@ -825,4 +825,278 @@ class AppearanceBomPreviewCoordinatorTest {
         assertEquals("Cancelled pending debounced job should not decode", 1, decodeCalls)
         assertNull(localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
     }
+
+    @Test
+    fun failedWearableFetchAbortsCompositeWithoutOverwritingServerBakedOrPriorPreview() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val localTextures = LocalTextureRegistry(maxEntries = 16)
+        val skinItemId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111101")
+        val shirtItemId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111102")
+        val shirtTexId = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111102")
+        var applyOverrideCalls = 0
+        var hotReloadCalls = 0
+
+        val wornMap = mapOf(
+            WearableType.SKIN to listOf(WornWearable(WearableType.SKIN, skinItemId, UUID.randomUUID(), "Base Skin")),
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Shirt")),
+        )
+        val editorState = BodyShapeEditorState(
+            draftWearables = mapOf(
+                (WearableType.SHIRT to shirtItemId) to LLWearable.createDefault(WearableType.SHIRT, "Shirt")
+                    .withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId),
+            ),
+            dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
+        )
+
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = coordinatorScope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { slot, id ->
+                applyOverrideCalls += 1
+                localTextures.bindBomChannel(slot, id)
+            },
+            clearLocalBomOverride = { slot -> localTextures.unbindBomChannel(slot) },
+            hotReloadLocalTexture = { id, w, h, rgba, hasAlpha ->
+                hotReloadCalls += 1
+                localTextures.updatePixels(id, w, h, rgba, hasAlpha)?.first
+            },
+            removeLocalTexture = { id -> val _ = localTextures.removeTexture(id) },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = { wornMap },
+            editorStateProvider = { editorState },
+            fetchWornWearable = { _, _ -> null },
+            awaitTexture = { _, _ -> solidBottomUpTexture(16, r = 10, g = 200, b = 30) },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        coordinator.previewTextureSlotEdit(AvatarTextureSlots.UPPER_SHIRT)
+        assertTrue(AvatarTextureSlots.UPPER_SHIRT in coordinator.loadingTextureSlots.value)
+        advanceUntilIdle()
+
+        assertTrue(
+            "loadingTextureSlots must be empty after aborted wearable fetch",
+            coordinator.loadingTextureSlots.value.isEmpty(),
+        )
+        assertNull(
+            "Server-baked slot must not be overwritten when worn wearable fetch returns null",
+            localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+        )
+        assertEquals("No preview texture should be registered on wearable fetch failure", 0, localTextures.size)
+        assertEquals(0, applyOverrideCalls)
+        assertEquals(0, hotReloadCalls)
+
+        // Establish a valid preview with SKIN resolvable, then fail a subsequent worn wearable fetch.
+        var allowSkinFetch = true
+        val skinWearable = LLWearable.createDefault(WearableType.SKIN, "Base Skin")
+        val secondSkinItemId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111103")
+        var dynamicWornMap = mapOf(
+            WearableType.SKIN to listOf(WornWearable(WearableType.SKIN, skinItemId, UUID.randomUUID(), "Base Skin")),
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Shirt")),
+        )
+        val priorPreviewCoordinator = AppearanceBomPreviewCoordinator(
+            scope = coordinatorScope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { slot, id ->
+                applyOverrideCalls += 1
+                localTextures.bindBomChannel(slot, id)
+            },
+            clearLocalBomOverride = { slot -> localTextures.unbindBomChannel(slot) },
+            hotReloadLocalTexture = { id, w, h, rgba, hasAlpha ->
+                hotReloadCalls += 1
+                localTextures.updatePixels(id, w, h, rgba, hasAlpha)?.first
+            },
+            removeLocalTexture = { id -> val _ = localTextures.removeTexture(id) },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = { dynamicWornMap },
+            editorStateProvider = { editorState },
+            fetchWornWearable = { type, itemId ->
+                if (allowSkinFetch && type == WearableType.SKIN && itemId == skinItemId) skinWearable else null
+            },
+            awaitTexture = { _, _ -> solidBottomUpTexture(16, r = 10, g = 200, b = 30) },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        priorPreviewCoordinator.previewTextureSlotEdit(AvatarTextureSlots.UPPER_SHIRT)
+        advanceUntilIdle()
+        val priorOverrideId = localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+        assertNotNull(priorOverrideId)
+        assertEquals(1, localTextures.size)
+
+        // Switch to an uncached worn skin whose fetch returns null — prior valid preview must remain intact.
+        allowSkinFetch = false
+        dynamicWornMap = mapOf(
+            WearableType.SKIN to listOf(WornWearable(WearableType.SKIN, secondSkinItemId, UUID.randomUUID(), "Missing Skin")),
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Shirt")),
+        )
+        priorPreviewCoordinator.previewTextureSlotEdit(AvatarTextureSlots.UPPER_SHIRT)
+        assertTrue(AvatarTextureSlots.UPPER_SHIRT in priorPreviewCoordinator.loadingTextureSlots.value)
+        advanceUntilIdle()
+
+        assertTrue(priorPreviewCoordinator.loadingTextureSlots.value.isEmpty())
+        assertEquals(
+            "Prior valid preview override must remain intact when wearable fetch returns null",
+            priorOverrideId,
+            localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+        )
+        assertEquals(1, localTextures.size)
+        assertEquals(1, applyOverrideCalls)
+        assertEquals(0, hotReloadCalls)
+    }
+
+    @Test
+    fun failedTextureFetchAbortsCompositeAndPreservesPriorValidPreview() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val localTextures = LocalTextureRegistry(maxEntries = 16)
+        val shirtItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111101")
+        val validTexId = UUID.fromString("dddddddd-1111-4111-8111-111111111101")
+        val missingTexId = UUID.fromString("dddddddd-1111-4111-8111-111111111102")
+        var applyOverrideCalls = 0
+        var hotReloadCalls = 0
+
+        val wornMap = mapOf(
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Shirt")),
+        )
+        var editorState = BodyShapeEditorState(
+            draftWearables = mapOf(
+                (WearableType.SHIRT to shirtItemId) to LLWearable.createDefault(WearableType.SHIRT, "Shirt")
+                    .withTexture(AvatarTextureSlots.UPPER_SHIRT, validTexId),
+            ),
+            dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
+        )
+
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = coordinatorScope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { slot, id ->
+                applyOverrideCalls += 1
+                localTextures.bindBomChannel(slot, id)
+            },
+            clearLocalBomOverride = { slot -> localTextures.unbindBomChannel(slot) },
+            hotReloadLocalTexture = { id, w, h, rgba, hasAlpha ->
+                hotReloadCalls += 1
+                localTextures.updatePixels(id, w, h, rgba, hasAlpha)?.first
+            },
+            removeLocalTexture = { id -> val _ = localTextures.removeTexture(id) },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = { wornMap },
+            editorStateProvider = { editorState },
+            fetchWornWearable = { _, _ -> null },
+            awaitTexture = { id, _ ->
+                if (id == validTexId) solidBottomUpTexture(16, r = 30, g = 180, b = 90) else null
+            },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        // First edit succeeds and binds a valid preview.
+        coordinator.previewTextureSlotEdit(AvatarTextureSlots.UPPER_SHIRT)
+        advanceUntilIdle()
+        val initialOverrideId = localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+        assertNotNull(initialOverrideId)
+        assertEquals(1, localTextures.size)
+        assertEquals(1, applyOverrideCalls)
+
+        // Subsequent edit references a texture that fails to download (awaitTexture returns null).
+        editorState = BodyShapeEditorState(
+            draftWearables = mapOf(
+                (WearableType.SHIRT to shirtItemId) to LLWearable.createDefault(WearableType.SHIRT, "Shirt")
+                    .withTexture(AvatarTextureSlots.UPPER_SHIRT, missingTexId),
+            ),
+            dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
+        )
+        coordinator.previewTextureSlotEdit(AvatarTextureSlots.UPPER_SHIRT)
+        assertTrue(AvatarTextureSlots.UPPER_SHIRT in coordinator.loadingTextureSlots.value)
+        advanceUntilIdle()
+
+        assertTrue(
+            "loadingTextureSlots must be empty after aborted texture fetch",
+            coordinator.loadingTextureSlots.value.isEmpty(),
+        )
+        assertEquals(
+            "Prior valid preview override must remain bound on texture fetch failure",
+            initialOverrideId,
+            localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+        )
+        assertEquals("No extra preview texture should be registered on texture fetch failure", 1, localTextures.size)
+        assertEquals("Commit must be skipped on texture fetch failure", 1, applyOverrideCalls)
+        assertEquals("Hot reload must not be called on texture fetch failure", 0, hotReloadCalls)
+
+        val preservedPixels = localTextures.get(initialOverrideId!!)!!.textureData.levels.first()
+        assertEquals(30, preservedPixels[0].toInt() and 0xFF)
+        assertEquals(180, preservedPixels[1].toInt() and 0xFF)
+        assertEquals(90, preservedPixels[2].toInt() and 0xFF)
+    }
+
+    @Test
+    fun invalidTextureDataConversionAbortsCompositeAndPreservesExistingState() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val localTextures = LocalTextureRegistry(maxEntries = 16)
+        val shirtItemId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111101")
+        val corruptTexId = UUID.fromString("ffffffff-1111-4111-8111-111111111101")
+        var applyOverrideCalls = 0
+        var hotReloadCalls = 0
+
+        val wornMap = mapOf(
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Shirt")),
+        )
+        val editorState = BodyShapeEditorState(
+            draftWearables = mapOf(
+                (WearableType.SHIRT to shirtItemId) to LLWearable.createDefault(WearableType.SHIRT, "Shirt")
+                    .withTexture(AvatarTextureSlots.UPPER_SHIRT, corruptTexId),
+            ),
+            dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
+        )
+        // Truncated mip buffer causes textureDataToTopDownJ2kImage to return null.
+        val invalidTextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(4)),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = false,
+        )
+
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = coordinatorScope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { slot, id ->
+                applyOverrideCalls += 1
+                localTextures.bindBomChannel(slot, id)
+            },
+            clearLocalBomOverride = { slot -> localTextures.unbindBomChannel(slot) },
+            hotReloadLocalTexture = { id, w, h, rgba, hasAlpha ->
+                hotReloadCalls += 1
+                localTextures.updatePixels(id, w, h, rgba, hasAlpha)?.first
+            },
+            removeLocalTexture = { id -> val _ = localTextures.removeTexture(id) },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = { wornMap },
+            editorStateProvider = { editorState },
+            fetchWornWearable = { _, _ -> null },
+            awaitTexture = { _, _ -> invalidTextureData },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        coordinator.previewTextureSlotEdit(AvatarTextureSlots.UPPER_SHIRT)
+        assertTrue(AvatarTextureSlots.UPPER_SHIRT in coordinator.loadingTextureSlots.value)
+        advanceUntilIdle()
+
+        assertTrue(
+            "loadingTextureSlots must be empty after aborted texture conversion",
+            coordinator.loadingTextureSlots.value.isEmpty(),
+        )
+        assertNull(
+            "Server-baked slot must remain intact when TextureData conversion returns null",
+            localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+        )
+        assertEquals("No preview texture should be registered on conversion failure", 0, localTextures.size)
+        assertEquals(0, applyOverrideCalls)
+        assertEquals(0, hotReloadCalls)
+    }
 }

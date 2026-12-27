@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -76,7 +74,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -308,7 +305,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         checked = config.gamepadEnabled,
                         onCheckedChange = { host.updateInputConfig(config.copy(gamepadEnabled = it)) },
                         leadingContent = {
-                            Icon(Icons.Filled.Gamepad, contentDescription = null, tint = cs.secondary)
+                            Icon(LinkpointIcons.System.Gamepad, contentDescription = null, tint = cs.secondary)
                         },
                         modifier = Modifier
                             .semantics(mergeDescendants = true) { stateDescription = if (config.gamepadEnabled) onOffState.first else onOffState.second }
@@ -845,7 +842,7 @@ private fun BindingRow(
                 horizontalSpacing = density.listSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = primaryVisibleLabel,
                     onClick = onEditPrimary,
                     icon = LinkpointIcons.Comms.TypingInput,
@@ -866,7 +863,7 @@ private fun BindingRow(
                             }.testTag("bind_key_primary_${action.name.lowercase()}")
                     },
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = secondaryVisibleLabel,
                     onClick = onEditSecondary,
                     active = secondaryKey != null,
@@ -886,10 +883,10 @@ private fun BindingRow(
                             }.testTag("bind_key_secondary_${action.name.lowercase()}")
                     },
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = gamepadVisibleLabel,
                     onClick = onEditGamepad,
-                    icon = Icons.Filled.Gamepad,
+                    icon = LinkpointIcons.System.Gamepad,
                     active = gamepadCode != 0,
                     stateDescription = gamepadState,
                     accent = cs.secondary,

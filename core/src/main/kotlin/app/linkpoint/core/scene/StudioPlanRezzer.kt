@@ -236,67 +236,6 @@ data class StudioPlan(
     }
 }
 
-/**
- * Distinct uploadable texture UUIDs referenced by [PrimforgeProject] prims, spotlights, PBR
- * materials, and (when [includeLegacyMaterials] is true) legacy Blinn-Phong face materials.
- */
-fun PrimforgeProject.referencedUploadableTextureIds(
-    includeLegacyMaterials: Boolean = true,
-): List<UUID> {
-    val seen = LinkedHashSet<UUID>()
-    fun consider(uuid: UUID?) {
-        if (uuid == null || uuid == Llsd.NIL_UUID) return
-        val isLocal = LocalTextureRegistry.isLocalTextureId(uuid)
-        val isBundledTexture = assets[uuid]?.kind == PfsAssetKind.TEXTURE
-        if (isLocal || isBundledTexture) {
-            val _ = seen.add(uuid)
-        }
-    }
-    for (prim in prims) {
-        prim.textures?.let { te ->
-            consider(te.default.textureId)
-            for (faceIdx in te.explicitFaces) {
-                consider(te.face(faceIdx).textureId)
-            }
-        }
-        consider(prim.lightImage?.texture)
-        for (override in prim.faceMaterialOverrides.values) {
-            for (texId in override.textures) {
-                consider(texId)
-            }
-        }
-        if (includeLegacyMaterials) {
-            for (legacyMaterial in prim.faceLegacyMaterials.values) {
-                consider(legacyMaterial.normMap)
-                consider(legacyMaterial.specMap)
-            }
-        }
-    }
-    for (material in pbrMaterials.values) {
-        for (texId in material.textures.values) {
-            consider(texId)
-        }
-        consider(material.specularTextureId)
-        consider(material.specularColorTextureId)
-    }
-    return seen.toList()
-}
-
-/** Distinct glTF PBR material UUIDs referenced by [PrimforgeProject] prims that are bundled for upload. */
-fun PrimforgeProject.referencedUploadableMaterialIds(): List<UUID> {
-    val seen = LinkedHashSet<UUID>()
-    for (prim in prims) {
-        for (matId in prim.materialIds) {
-            if (matId == Llsd.NIL_UUID) continue
-            val isBundled = matId in pbrMaterials || assets[matId]?.kind == PfsAssetKind.GLTF_MATERIAL
-            if (isBundled) {
-                val _ = seen.add(matId)
-            }
-        }
-    }
-    return seen.toList()
-}
-
 /** Index of the linkset root prim within [PrimforgeProject.prims]. */
 fun PrimforgeProject.rootPrimIndex(): Int {
     if (prims.isEmpty()) return 0
@@ -311,25 +250,6 @@ fun inferPrimPreset(params: PrimParams): PrimPreset {
         it.pathCurve == params.pathCurve && it.profileCurve == profile
     } ?: PrimPreset.BOX
 }
-
-/** Typed validation and parse failure reasons emitted by [StudioPlanCodec]. */
-sealed interface StudioPlanParseFailure {
-    data object EmptyFile : StudioPlanParseFailure
-    data object InvalidJson : StudioPlanParseFailure
-    data object InvalidArchive : StudioPlanParseFailure
-    data class UnsupportedSchemaVersion(val version: Int, val expectedVersion: Int) : StudioPlanParseFailure
-    data class RootIndexOutOfRange(val rootIndex: Int, val primCount: Int) : StudioPlanParseFailure
-    data object InvalidLocalTextureId : StudioPlanParseFailure
-}
-
-/**
- * [IllegalArgumentException] carrying a typed [StudioPlanParseFailure] so UI layers can render
- * localized parse diagnostics without relying on raw English exception messages.
- */
-class StudioPlanParseException(
-    val failure: StudioPlanParseFailure,
-    cause: Throwable? = null,
-) : IllegalArgumentException(failure.toString(), cause)
 
 /**
  * Unified `.pfs` loader backed by [PrimforgeProjectCodec.read] for canonical binary ZIP `.pfs`
@@ -382,26 +302,20 @@ object StudioPlanCodec {
                 if (versionMatch != null) {
                     val actual = versionMatch.groupValues[1].toIntOrNull() ?: 0
                     val expected = versionMatch.groupValues[2].toIntOrNull() ?: PrimforgeProjectCodec.CURRENT_SCHEMA_VERSION
-                    throw StudioPlanParseException(
-                        StudioPlanParseFailure.UnsupportedSchemaVersion(
-                            version = actual,
-                            expectedVersion = expected,
-                        ),
-                        e,
-                    )
+                    throw StudioPlanParseException(StudioPlanParseFailure.UnsupportedSchemaVersion(actual, expected), e)
                 }
                 throw StudioPlanParseException(StudioPlanParseFailure.InvalidArchive, e)
             }
         }
 
-        // Read-only legacy JSON fallback bounded by limits.maxTotalUncompressedBytes.
+        // Read-only legacy JSON fallback bounded by limits.maxTotalUncompressedBytes and limits.maxPrims.
         val rawBytes = readBoundedBytes(pushback, limits.maxTotalUncompressedBytes)
         val rawText = String(rawBytes, Charsets.UTF_8)
-        return parse(rawText).toPrimforgeProject()
+        return parse(rawText, maxPrims = limits.maxPrims).toPrimforgeProject()
     }
 
     /** Read-only legacy UTF-8 JSON `.pfs` studio plan parser retained for backward compatibility. */
-    fun parse(rawJson: String): StudioPlan {
+    fun parse(rawJson: String, maxPrims: Int = PfsReadLimits().maxPrims): StudioPlan {
         val trimmed = rawJson.trim()
         if (trimmed.isEmpty()) {
             throw StudioPlanParseException(StudioPlanParseFailure.EmptyFile)
@@ -413,15 +327,13 @@ object StudioPlanCodec {
         }
         val version = root["version"]?.jsonPrimitive?.intOrNull ?: CURRENT_SCHEMA_VERSION
         if (version != CURRENT_SCHEMA_VERSION) {
-            throw StudioPlanParseException(
-                StudioPlanParseFailure.UnsupportedSchemaVersion(
-                    version = version,
-                    expectedVersion = CURRENT_SCHEMA_VERSION,
-                ),
-            )
+            throw StudioPlanParseException(StudioPlanParseFailure.UnsupportedSchemaVersion(version, CURRENT_SCHEMA_VERSION))
         }
         val planName = root["name"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Studio Plan" }
         val primArray = root["prims"]?.jsonArray ?: JsonArray(emptyList())
+        if (primArray.size > maxPrims) {
+            throw StudioPlanParseException(StudioPlanParseFailure.PrimLimitExceeded(primArray.size, maxPrims))
+        }
         val prims = primArray.mapIndexed { idx, el ->
             parsePrim(el.jsonObject, idx)
         }
@@ -795,6 +707,7 @@ sealed interface StudioPlanPreflightBlocker {
         val maxDistanceMeters: Float,
         val maxAllowedMeters: Float = LinksetRules.MAX_LINK_DISTANCE_METERS,
     ) : StudioPlanPreflightBlocker
+    data class InPlaceUpdateApprovalRequired(val updateCount: Int) : StudioPlanPreflightBlocker
 }
 
 /** Result of evaluating parcel permissions, prim capacity, wire compatibility, and advisory Land Impact before rezzing. */
@@ -881,25 +794,14 @@ fun evaluateStudioProjectPreflight(
         val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(project.prims)
         for (members in linksetsByRoot.values) {
             if (members.size > LinksetRules.MAX_LINKSET_PRIMS) {
-                blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(
-                    primCount = members.size,
-                    maxPrims = LinksetRules.MAX_LINKSET_PRIMS,
-                )
-                // The count blocker is sufficient. An imported project can contain up to
-                // 16,384 prims, so measuring every pair of an oversized group would make
-                // interactive preflight perform hundreds of millions of comparisons.
+                blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(primCount = members.size, maxPrims = LinksetRules.MAX_LINKSET_PRIMS)
+                // Count blocker is sufficient; skip O(n^2) pairwise span check on oversized imported groups.
                 continue
             }
             if (members.size >= 2) {
-                val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(
-                    members = members,
-                    primsByLocalId = primsByLocalId,
-                )
+                val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(members = members, primsByLocalId = primsByLocalId)
                 if (!spanMeters.isFinite() || spanMeters > LinksetRules.MAX_LINK_DISTANCE_METERS) {
-                    blockers += StudioPlanPreflightBlocker.LinksetDistanceExceeded(
-                        maxDistanceMeters = spanMeters,
-                        maxAllowedMeters = LinksetRules.MAX_LINK_DISTANCE_METERS,
-                    )
+                    blockers += StudioPlanPreflightBlocker.LinksetDistanceExceeded(maxDistanceMeters = spanMeters, maxAllowedMeters = LinksetRules.MAX_LINK_DISTANCE_METERS)
                 }
             }
         }
@@ -1254,6 +1156,7 @@ interface StudioPlanRezSession : PrimRezSession {
     fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?)
     fun updateObjectAnimesh(localId: Long, enabled: Boolean)
     fun updateObjectClickAction(localId: Long, clickAction: Int)
+    fun updateObjectMaterial(localId: Long, material: Int) {}
     fun linkObjects(localIds: List<Long>)
     fun delinkObjects(localIds: List<Long>)
     fun deleteObject(localId: Long)
@@ -1392,6 +1295,8 @@ class ViewerSessionStudioPlanAdapter(
 
     override fun updateObjectClickAction(localId: Long, clickAction: Int) = session.updateObjectClickAction(localId, clickAction)
 
+    override fun updateObjectMaterial(localId: Long, material: Int) = session.updateObjectMaterial(localId, material)
+
     override fun linkObjects(localIds: List<Long>) = session.linkObjects(localIds)
 
     override fun delinkObjects(localIds: List<Long>) = session.delinkObjects(localIds)
@@ -1441,13 +1346,18 @@ class StudioPlanRezCoordinator(
         val interruptionReason: StudioPlanRezInterruptionReason,
     ) : RuntimeException()
 
-    /** Load the existing persisted sync manifest for [project] on the current region, if any. */
-    fun loadManifest(project: PrimforgeProject): StudioBuildSyncManifest? {
+    /** Inspect whether a local sync manifest exists for [project] on the current region without binding. */
+    fun findMatchingManifest(project: PrimforgeProject): StudioBuildSyncManifest? {
         val store = manifestStore ?: return null
         if (accountScope.isBlank()) return null
-        val regionId = canonicalRegionIdentity(session.region.value)
-        return store.load(accountScope, project.manifest.projectId, regionId)
+        return store.load(accountScope, project.manifest.projectId, canonicalRegionIdentity(session.region.value))
     }
+
+    /** Load the existing persisted sync manifest for [project] only when [provenance] is verified. */
+    fun loadManifest(
+        project: PrimforgeProject,
+        provenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
+    ): StudioBuildSyncManifest? = findMatchingManifest(project)?.takeIf { it.matchesProvenance(provenance) }
 
     /**
      * Resolve the rez anchor: explicit [anchorOverride] first, then the persisted
@@ -1462,11 +1372,13 @@ class StudioPlanRezCoordinator(
     /** Evaluate current parcel eligibility, remaining prim capacity, and wire compatibility for [project]. */
     fun evaluatePreflight(
         project: PrimforgeProject,
-        manifest: StudioBuildSyncManifest? = loadManifest(project),
+        manifest: StudioBuildSyncManifest? = null,
+        provenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
         anchorOverride: Vec3? = null,
     ): StudioPlanPreflightResult {
-        val requiredNewPrims = if (manifest != null) {
-            planReconciliation(project, manifest, anchorOverride = anchorOverride)?.primsToRezCount
+        val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
+        val requiredNewPrims = if (verifiedManifest != null) {
+            planReconciliation(project, verifiedManifest, provenance = provenance, anchorOverride = anchorOverride)?.primsToRezCount
                 ?: project.prims.size
         } else {
             project.prims.size
@@ -1480,7 +1392,7 @@ class StudioPlanRezCoordinator(
             rlvaAllowsRez = session.rlvaAllowsRez,
             project = project,
             requiredNewPrims = requiredNewPrims,
-            anchorAvailable = resolveAnchor(anchorOverride, manifest) != null,
+            anchorAvailable = resolveAnchor(anchorOverride, verifiedManifest) != null,
             hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
@@ -1497,14 +1409,18 @@ class StudioPlanRezCoordinator(
      */
     fun planReconciliation(
         project: PrimforgeProject,
-        manifest: StudioBuildSyncManifest? = loadManifest(project),
+        manifest: StudioBuildSyncManifest? = null,
+        provenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
         anchorOverride: Vec3? = null,
-        promotedTextures: Map<UUID, UUID> = manifest?.promotedTextureUuids().orEmpty(),
-        promotedMaterials: Map<UUID, UUID> = manifest?.promotedMaterialUuids().orEmpty(),
+        promotedTextures: Map<UUID, UUID>? = null,
+        promotedMaterials: Map<UUID, UUID>? = null,
         relativeToRoot: Boolean = true,
     ): StudioBuildReconcilePlan? {
         val regionId = canonicalRegionIdentity(session.region.value)
-        val anchor = resolveAnchor(anchorOverride, manifest) ?: return null
+        val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
+        val effectivePromotedTextures = promotedTextures ?: verifiedManifest?.promotedTextureUuids().orEmpty()
+        val effectivePromotedMaterials = promotedMaterials ?: verifiedManifest?.promotedMaterialUuids().orEmpty()
+        val anchor = resolveAnchor(anchorOverride, verifiedManifest) ?: return null
 
         val primsByLocalId = HashMap<Long, LocalScenePrim>(project.prims.size)
         for (prim in project.prims) {
@@ -1526,10 +1442,10 @@ class StudioPlanRezCoordinator(
                 prim = prim,
                 targetPosition = targetPos,
                 targetRotation = targetRot,
-                promotedTextures = promotedTextures,
-                promotedMaterials = promotedMaterials,
+                promotedTextures = effectivePromotedTextures,
+                promotedMaterials = effectivePromotedMaterials,
             )
-            val record = manifest?.prims?.get(prim.localId)
+            val record = verifiedManifest?.prims?.get(prim.localId)
             val fullUuid = record?.gridFullUuidOrNull()
             val liveObj = fullUuid?.let { session.scene.findByFullId(it) }
                 ?: record?.lastGridLocalId?.let { session.scene.get(it) }?.takeIf {
@@ -1547,11 +1463,14 @@ class StudioPlanRezCoordinator(
             } else {
                 val liveProps = liveObj.fullId?.let { session.objectProperties.value[it] }
                 val currentLiveHash = computeLiveObjectHash(liveObj, session.scene, liveProps)
-                val matchesLiveV2 = currentLiveHash == record.lastLivePropertyHash
-                val matchesLiveV1 = !matchesLiveV2 &&
+                val matchesLiveV3 = currentLiveHash == record.lastLivePropertyHash
+                val matchesLiveV2 = !matchesLiveV3 &&
+                    record.lastLivePropertyHash != null &&
+                    computeLiveObjectHashV2(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
+                val matchesLiveV1 = !matchesLiveV3 && !matchesLiveV2 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV1(liveObj, session.scene) == record.lastLivePropertyHash
-                val remoteChanged = record.lastLivePropertyHash != null && !matchesLiveV2 && !matchesLiveV1
+                val remoteChanged = record.lastLivePropertyHash != null && !matchesLiveV3 && !matchesLiveV2 && !matchesLiveV1
                 val localChanged = projectHash != record.lastSyncedPropertyHash
                 val kind = when {
                     remoteChanged -> StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT
@@ -1575,8 +1494,8 @@ class StudioPlanRezCoordinator(
             val _ = projectLocalIds.add(prim.localId)
         }
         val removedItems = ArrayList<StudioBuildRemovedPrimItem>()
-        if (manifest != null) {
-            for ((localPrimId, record) in manifest.prims) {
+        if (verifiedManifest != null) {
+            for ((localPrimId, record) in verifiedManifest.prims) {
                 if (localPrimId in projectLocalIds) continue
                 val fullUuid = record.gridFullUuidOrNull()
                 val liveObj = fullUuid?.let { session.scene.findByFullId(it) }
@@ -1608,16 +1527,19 @@ class StudioPlanRezCoordinator(
      */
     suspend fun quoteAssetUploads(
         project: PrimforgeProject,
-        manifest: StudioBuildSyncManifest? = loadManifest(project),
+        manifest: StudioBuildSyncManifest? = null,
+        provenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
     ): StudioPlanTextureQuoteSummary {
-        val alreadyPromotedTextures = manifest?.promotedTextureUuids().orEmpty()
-        val alreadyPromotedMaterials = manifest?.promotedMaterialUuids().orEmpty()
+        val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
+        val alreadyPromotedTextures = verifiedManifest?.promotedTextureUuids().orEmpty()
+        val alreadyPromotedMaterials = verifiedManifest?.promotedMaterialUuids().orEmpty()
 
-        val referencedTextures = project.referencedUploadableTextureIds(
+        val uploadPlan = project.planAssetUploads(
+            includePbrMaterials = session.hasModifyMaterialParamsCapability,
             includeLegacyMaterials = session.hasRenderMaterialsCapability,
-        ).filterNot { it in alreadyPromotedTextures }
-        val referencedMaterials = project.referencedUploadableMaterialIds()
-            .filterNot { it in alreadyPromotedMaterials }
+        )
+        val referencedTextures = uploadPlan.textureIds.filterNot { it in alreadyPromotedTextures }
+        val referencedMaterials = uploadPlan.materialIds.filterNot { it in alreadyPromotedMaterials }
 
         val missingTextures = ArrayList<UUID>()
         val quoteRequests = ArrayList<AssetQuoteRequest>(referencedTextures.size + referencedMaterials.size)
@@ -1717,17 +1639,28 @@ class StudioPlanRezCoordinator(
         conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
         deletionPolicy: StudioBuildDeletionPolicy = StudioBuildDeletionPolicy.UNTRACK_ONLY,
         relativeToRoot: Boolean = true,
+        manifestProvenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
+        approveInPlaceUpdates: Boolean = false,
         onProgress: (StudioPlanRezProgress) -> Unit = {},
     ): StudioPlanRezOutcome {
         val regionInfo = session.region.value
         val regionId = canonicalRegionIdentity(regionInfo)
-        val initialManifest = loadManifest(project)
+        val existingManifestOnDisk = findMatchingManifest(project)
+        val initialManifest = existingManifestOnDisk?.takeIf { it.matchesProvenance(manifestProvenance) }
+        val persistProjectId = if (initialManifest == null && existingManifestOnDisk != null) {
+            UUID.randomUUID().toString()
+        } else {
+            project.manifest.projectId
+        }
+        val activeProvenanceToken = initialManifest?.provenanceToken?.takeIf { it.isNotBlank() }
+            ?: StudioBuildSyncManifest.generateProvenanceToken()
         val initialPromotedTextures = LinkedHashMap<UUID, UUID>(initialManifest?.promotedTextureUuids().orEmpty())
         val initialPromotedMaterials = LinkedHashMap<UUID, UUID>(initialManifest?.promotedMaterialUuids().orEmpty())
 
         val initialPlan = planReconciliation(
             project = project,
             manifest = initialManifest,
+            provenance = manifestProvenance,
             anchorOverride = anchorOverride,
             promotedTextures = initialPromotedTextures,
             promotedMaterials = initialPromotedMaterials,
@@ -1765,6 +1698,11 @@ class StudioPlanRezCoordinator(
         if (!preflight.canRez) {
             return StudioPlanRezOutcome.Blocked(preflight)
         }
+        if (initialPlan.updateCount > 0 && !approveInPlaceUpdates) {
+            return StudioPlanRezOutcome.Blocked(
+                preflight.copy(blockers = preflight.blockers + StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(initialPlan.updateCount)),
+            )
+        }
 
         if (initialPlan.hasConflicts && conflictResolution == StudioBuildConflictResolution.PAUSE_ON_CONFLICT) {
             return StudioPlanRezOutcome.ConflictDetected(
@@ -1791,10 +1729,12 @@ class StudioPlanRezCoordinator(
             }
         }
 
+        val uploadPlan = project.planAssetUploads(
+            includePbrMaterials = session.hasModifyMaterialParamsCapability,
+            includeLegacyMaterials = session.hasRenderMaterialsCapability,
+        )
         val texturePayloadsById = if (uploadBundledAssets) {
-            project.referencedUploadableTextureIds(
-                includeLegacyMaterials = session.hasRenderMaterialsCapability,
-            )
+            uploadPlan.textureIds
                 .filterNot { it in initialPromotedTextures }
                 .associateWith { id -> resolveTexturePayload(id, project) }
         } else {
@@ -1804,7 +1744,7 @@ class StudioPlanRezCoordinator(
         val textureUploadQueue = texturePayloadsById.values.filterNotNull()
 
         val referencedMaterialIds = if (uploadBundledAssets) {
-            project.referencedUploadableMaterialIds()
+            uploadPlan.materialIds
                 .filterNot { it in initialPromotedMaterials }
         } else {
             emptyList()
@@ -1893,19 +1833,16 @@ class StudioPlanRezCoordinator(
                 manifestDirty = false
                 StudioBuildSyncManifest(
                     accountScope = accountScope,
-                    projectId = project.manifest.projectId,
+                    projectId = persistProjectId,
                     projectName = project.manifest.projectName,
                     regionId = regionId,
                     regionName = regionInfo?.name.orEmpty(),
-                    anchorPosition = listOf(
-                        initialPlan.anchorPosition.x,
-                        initialPlan.anchorPosition.y,
-                        initialPlan.anchorPosition.z,
-                    ),
+                    anchorPosition = listOf(initialPlan.anchorPosition.x, initialPlan.anchorPosition.y, initialPlan.anchorPosition.z),
                     promotedTextures = promotedTextureMap.entries.associate { it.key.toString() to it.value.toString() },
                     promotedMaterials = promotedMaterialMap.entries.associate { it.key.toString() to it.value.toString() },
                     prims = manifestPrims.toMap(),
                     updatedAtUtc = Instant.now().toString(),
+                    provenanceToken = activeProvenanceToken,
                 )
             }
             withContext(NonCancellable) {
@@ -1982,6 +1919,7 @@ class StudioPlanRezCoordinator(
                     val gltfBytes = resolveMaterialBytesForUpload(
                         matId = matId,
                         project = project,
+                        resolvedPbrMaterials = uploadPlan.resolvedPbrMaterials,
                         promotedTextureMap = promotedTexturesSnapshot,
                         bundledTextureIds = bundledTextureIds,
                     )
@@ -2107,7 +2045,7 @@ class StudioPlanRezCoordinator(
                         promotedMaterialMap = promotedMaterialMap,
                         bundledTextureIds = bundledTextureIds,
                         bundledMaterialIds = bundledMaterialIds,
-                        projectPbrMaterials = project.pbrMaterials,
+                        projectPbrMaterials = uploadPlan.resolvedPbrMaterials,
                         isInPlaceUpdate = true,
                     )
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
@@ -2234,7 +2172,7 @@ class StudioPlanRezCoordinator(
                         promotedMaterialMap = promotedMaterialMap,
                         bundledTextureIds = bundledTextureIds,
                         bundledMaterialIds = bundledMaterialIds,
-                        projectPbrMaterials = project.pbrMaterials,
+                        projectPbrMaterials = uploadPlan.resolvedPbrMaterials,
                         isInPlaceUpdate = false,
                     )
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
@@ -2724,14 +2662,18 @@ class StudioPlanRezCoordinator(
             )
             session.updateObjectTextureEntry(localId, sanitizedTe)
         }
-        prim.physicsData?.let { physics ->
-            session.updateObjectPhysics(localId, physics)
+        if (prim.physicsData != null || isInPlaceUpdate) {
+            session.updateObjectPhysics(localId, prim.physicsData ?: ObjectPhysicsData.DEFAULT)
         }
         if (prim.reflectionProbe != null || isInPlaceUpdate) {
             session.updateObjectReflectionProbe(localId, prim.reflectionProbe)
         }
         if (prim.isAnimesh || isInPlaceUpdate) {
             session.updateObjectAnimesh(localId, prim.isAnimesh)
+        }
+        val physicalMaterial = prim.physicalMaterial and PhysicalMaterial.MASK
+        if (physicalMaterial != PhysicalMaterial.WOOD || isInPlaceUpdate) {
+            session.updateObjectMaterial(localId, physicalMaterial)
         }
         if (prim.clickAction != ClickAction.TOUCH || isInPlaceUpdate) {
             session.updateObjectClickAction(localId, prim.clickAction)
@@ -2995,30 +2937,7 @@ class StudioPlanRezCoordinator(
     private fun buildWireOverrideGltfMaterial(
         base: GltfMaterial?,
         override: MaterialOverride,
-    ): GltfMaterial {
-        val resolved = ResolvedPbr.resolve(base, override)
-        return GltfMaterial(
-            baseColor = resolved.baseColor.copyOf(),
-            metallicFactor = resolved.metallic,
-            roughnessFactor = resolved.roughness,
-            emissive = resolved.emissive.copyOf(),
-            alphaMode = resolved.alphaMode,
-            alphaCutoff = resolved.alphaCutoff,
-            doubleSided = resolved.doubleSided,
-            textures = resolved.textures.toMap(),
-            transforms = resolved.transforms.toMap(),
-            normalScale = resolved.normalScale,
-            occlusionStrength = resolved.occlusionStrength,
-            emissiveStrength = resolved.emissiveStrength,
-            ior = resolved.ior,
-            specularFactor = resolved.specularFactor,
-            specularColorFactor = resolved.specularColorFactor.copyOf(),
-            specularTextureId = resolved.specularTextureId,
-            specularTextureTransform = resolved.specularTextureTransform,
-            specularColorTextureId = resolved.specularColorTextureId,
-            specularColorTextureTransform = resolved.specularColorTextureTransform,
-        )
-    }
+    ): GltfMaterial = ResolvedPbr.resolve(base, override).toGltfMaterial()
 
     private fun resolveWireTransform(
         localId: Long,
@@ -3276,10 +3195,12 @@ class StudioPlanRezCoordinator(
     private fun resolveMaterialBytesForUpload(
         matId: UUID,
         project: PrimforgeProject,
+        resolvedPbrMaterials: Map<UUID, GltfMaterial>,
         promotedTextureMap: Map<UUID, UUID>,
         bundledTextureIds: Set<UUID>,
     ): ByteArray? {
-        val material = project.pbrMaterials[matId]
+        val material = resolvedPbrMaterials[matId]
+            ?: project.pbrMaterials[matId]
             ?: project.assets[matId]
                 ?.takeIf { it.bytes.isNotEmpty() }
                 ?.let { asset ->

@@ -6,11 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -238,7 +234,7 @@ internal fun InventoryActionBottomSheet(
 
             InventoryActionLogic.ASSET_ANIMATION,
             InventoryActionLogic.ASSET_GESTURE,
-            -> Icons.Filled.Animation
+            -> LinkpointIcons.Avatar.Animation
 
             InventoryActionLogic.ASSET_CLOTHING,
             InventoryActionLogic.ASSET_BODY_PART,
@@ -653,7 +649,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     leadingContent = {
                                         Icon(
-                                            Icons.Filled.TouchApp,
+                                            LinkpointIcons.Action.TouchInteract,
                                             contentDescription = null,
                                             tint = if (canActOnLiveAttachment) {
                                                 MaterialTheme.colorScheme.primary
@@ -823,7 +819,7 @@ internal fun InventoryActionBottomSheet(
                                         },
                                         leadingContent = {
                                             Icon(
-                                                Icons.Filled.ArrowDownward,
+                                                LinkpointIcons.Nav.ArrowDownward,
                                                 contentDescription = null,
                                                 tint = if (canDropAttached) {
                                                     MaterialTheme.colorScheme.primary
@@ -851,6 +847,7 @@ internal fun InventoryActionBottomSheet(
                                     if (pendingDropHudConfirm) {
                                         DropHudConfirmDialog(
                                             hudName = item.name,
+                                            confirmEnabled = canDropAttached,
                                             confirmTestTag = "inventory_sheet_drop_hud_confirm",
                                             cancelTestTag = "inventory_sheet_drop_hud_cancel",
                                             onConfirm = {
@@ -1036,7 +1033,7 @@ internal fun InventoryActionBottomSheet(
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
                                     supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
-                                    leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Avatar.Animation, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) { onAddAnimationToAo(resolved) }
@@ -1066,7 +1063,7 @@ internal fun InventoryActionBottomSheet(
                                 )
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
-                                    leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Avatar.Animation, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) {
@@ -1340,7 +1337,7 @@ internal fun InventoryActionBottomSheet(
                         leadingContent = {
                             Icon(
                                 imageVector = if (caps.isUserProtectedFolder) {
-                                    Icons.Filled.LockOpen
+                                    LinkpointIcons.System.Unlocked
                                 } else {
                                     LinkpointIcons.System.Locked
                                 },

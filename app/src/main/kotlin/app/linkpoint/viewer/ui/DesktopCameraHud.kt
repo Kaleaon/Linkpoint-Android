@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -554,7 +552,7 @@ internal fun DesktopCameraHud(
                             .testTag("desktop_camera_hud_reset"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.RestartAlt,
+                            imageVector = LinkpointIcons.Action.Restart,
                             contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
                         )
                     }
@@ -631,6 +629,7 @@ internal fun DesktopCameraHudTaskbarToggle(
         contentDescription = toggleCd,
         shape = buttonShape,
         playInteractionSound = false,
+        allowHairlineTab = false,
         modifier = modifier
             .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
             .then(

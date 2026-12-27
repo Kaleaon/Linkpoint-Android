@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.MeshOccluderProxyBox
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -16,8 +17,12 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
+import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.core.terrain.HeightmapSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -625,5 +630,445 @@ class SoftwareOcclusionCullingTest {
         } finally {
             worker.shutdown()
         }
+    }
+
+    @Test
+    fun legacyTexturedBoxPrimOccludesOnlyWhenTextureHasAlphaIsFalse() {
+        val scene = SceneStore()
+        val pose = defaultPose()
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val wallTexId = UUID(0x7100L, 1L)
+
+        val wall = solidBox(
+            localId = 300L,
+            pos = Vec3(128f, 112f, 25f),
+            scale = Vec3(16f, 0.5f, 10f),
+            textures = opaqueTextureEntry(alpha = 1f, textureId = wallTexId),
+        )
+        val hidden = solidBox(301L, Vec3(128f, 125f, 25f), Vec3(1.5f, 1.5f, 1.5f))
+        scene.putForTest(wall)
+        scene.putForTest(hidden)
+
+        fun runTwoFrames(textureHasAlpha: ((UUID) -> Boolean?)?): SceneCullingResult {
+            val scratch = SharedSceneCuller.Scratch()
+            val config = OcclusionCullingConfig(
+                enabled = true,
+                viewProj = vp,
+                textureHasAlpha = textureHasAlpha,
+                backend = KotlinSoftwareOcclusionRasterizer,
+                hysteresisFrames = 2,
+            )
+            lateinit var res: SceneCullingResult
+            repeat(2) {
+                res = SharedSceneCuller.collectCandidates(
+                    scene = scene,
+                    camX = pose.eye.x,
+                    camY = pose.eye.y,
+                    camZ = pose.eye.z,
+                    drawDistanceMeters = 128f,
+                    culler = culler,
+                    filter = RenderDebugFilter(),
+                    selfLocalId = null,
+                    isMouselook = false,
+                    waterHiddenLocalIds = emptySet(),
+                    isJellyDolled = { false },
+                    scratch = scratch,
+                    occlusionConfig = config,
+                )
+            }
+            return res
+        }
+
+        // hasAlpha == false -> legacy textured wall IS selected and culls candidate behind it.
+        val opaqueResult = runTwoFrames { id -> if (id == wallTexId) false else null }
+        assertEquals(1, opaqueResult.occludedCount)
+        assertTrue(301L in opaqueResult.occludedLocalIds)
+
+        // hasAlpha == true -> alpha-cutout wall is rejected and candidate stays visible.
+        val alphaResult = runTwoFrames { id -> if (id == wallTexId) true else null }
+        assertEquals(0, alphaResult.occludedCount)
+        assertTrue(alphaResult.candidates.any { it.obj.localId == 301L })
+
+        // hasAlpha == null (unresolved) -> fail-closed, candidate stays visible.
+        val unresolvedResult = runTwoFrames { null }
+        assertEquals(0, unresolvedResult.occludedCount)
+        assertTrue(unresolvedResult.candidates.any { it.obj.localId == 301L })
+    }
+
+    @Test
+    fun solidOpaqueMeshWithProxyBoxOccludesWhileRiggedHollowSculptAndAlphaMeshesAreExcluded() {
+        val solidMeshAsset = UUID(0x8100L, 1L)
+        val riggedOrHollowAsset = UUID(0x8100L, 2L)
+        val sculptAsset = UUID(0x8100L, 3L)
+        val opaqueTex = UUID(0x8200L, 1L)
+        val alphaTex = UUID(0x8200L, 2L)
+        val proxyBox = MeshOccluderProxyBox(-0.49f, -0.49f, -0.49f, 0.49f, 0.49f, 0.49f, faceCount = 1)
+        val proxyResolver: (UUID) -> MeshOccluderProxyBox? = { id -> if (id == solidMeshAsset) proxyBox else null }
+        val alphaResolver: (UUID) -> Boolean? = { id ->
+            when (id) {
+                opaqueTex -> false
+                alphaTex -> true
+                else -> null
+            }
+        }
+
+        val meshWall = solidBox(
+            localId = 400L,
+            pos = Vec3(128f, 112f, 25f),
+            scale = Vec3(16f, 1f, 10f),
+            sculpt = SculptInfo(solidMeshAsset, type = 5), // SculptKind.MESH
+            textures = opaqueTextureEntry(1f, opaqueTex),
+        )
+        assertNotNull(
+            "Solid opaque mesh with proxy box must be eligible",
+            SoftwareOcclusionPolicy.resolveEligibleOpaqueMeshOccluderProxyBox(
+                o = meshWall,
+                textureHasAlpha = alphaResolver,
+                meshOccluderProxyBox = proxyResolver,
+            ),
+        )
+        assertNull(
+            "Mesh with alpha texture must be rejected",
+            SoftwareOcclusionPolicy.resolveEligibleOpaqueMeshOccluderProxyBox(
+                o = meshWall.copy(textures = opaqueTextureEntry(1f, alphaTex)),
+                textureHasAlpha = alphaResolver,
+                meshOccluderProxyBox = proxyResolver,
+            ),
+        )
+        assertNull(
+            "Rigged or hollow mesh (null proxy) must be rejected",
+            SoftwareOcclusionPolicy.resolveEligibleOpaqueMeshOccluderProxyBox(
+                o = meshWall.copy(sculpt = SculptInfo(riggedOrHollowAsset, type = 5)),
+                textureHasAlpha = alphaResolver,
+                meshOccluderProxyBox = proxyResolver,
+            ),
+        )
+        assertNull(
+            "Animesh must be rejected",
+            SoftwareOcclusionPolicy.resolveEligibleOpaqueMeshOccluderProxyBox(
+                o = meshWall.copy(isAnimesh = true),
+                textureHasAlpha = alphaResolver,
+                meshOccluderProxyBox = proxyResolver,
+            ),
+        )
+        assertNull(
+            "Sculpted prim (non-mesh sculpt type) must be rejected",
+            SoftwareOcclusionPolicy.resolveEligibleOpaqueMeshOccluderProxyBox(
+                o = meshWall.copy(sculpt = SculptInfo(sculptAsset, type = 1)),
+                textureHasAlpha = alphaResolver,
+                meshOccluderProxyBox = { proxyBox },
+            ),
+        )
+
+        // End-to-end culling: solid mesh wall culls hidden prim behind it.
+        val scene = SceneStore()
+        val pose = defaultPose()
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val hidden = solidBox(401L, Vec3(128f, 126f, 25f), Vec3(1.5f, 1.5f, 1.5f))
+        scene.putForTest(meshWall)
+        scene.putForTest(hidden)
+
+        val scratch = SharedSceneCuller.Scratch()
+        val config = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = vp,
+            textureHasAlpha = alphaResolver,
+            meshOccluderProxyBox = proxyResolver,
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 2,
+        )
+        lateinit var res: SceneCullingResult
+        repeat(2) {
+            res = SharedSceneCuller.collectCandidates(
+                scene = scene,
+                camX = pose.eye.x,
+                camY = pose.eye.y,
+                camZ = pose.eye.z,
+                drawDistanceMeters = 128f,
+                culler = culler,
+                filter = RenderDebugFilter(),
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                scratch = scratch,
+                occlusionConfig = config,
+            )
+        }
+        assertEquals(1, res.occludedCount)
+        assertTrue(401L in res.occludedLocalIds)
+    }
+
+    @Test
+    fun hillyTerrainHeightmapOccludesHiddenCandidateBehindHillWithZeroObjectOccluders() {
+        val heights = FloatArray(Heightmap.SIZE * Heightmap.SIZE) { 20f }
+        // Build a tall east-west ridge spanning y in [116..140], x in [96..160] peaking at z = 45m.
+        for (y in 116..140) {
+            for (x in 96..160) {
+                heights[y * Heightmap.SIZE + x] = 45f
+            }
+        }
+        val allLoaded = BooleanArray(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE) { true }
+        val hillySnapshot = HeightmapSnapshot(version = 7, heights = heights, have = allLoaded)
+
+        val pose = CameraPose(
+            eye = Vec3(128f, 80f, 25f),
+            center = Vec3(128f, 140f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+
+        val scene = SceneStore()
+        // Use non-occluder candidates (hollow boxes) so object selectedOccluders == 0!
+        val hiddenBehindHill = solidBox(
+            localId = 501L,
+            pos = Vec3(128f, 165f, 23f),
+            scale = Vec3(2f, 2f, 2f),
+            params = PrimParams(profileHollow = 0.5f),
+        )
+        val restingOnCrest = solidBox(
+            localId = 502L,
+            pos = Vec3(128f, 128f, 46.5f),
+            scale = Vec3(2f, 2f, 2f),
+            params = PrimParams(profileHollow = 0.5f),
+        )
+        scene.putForTest(hiddenBehindHill)
+        scene.putForTest(restingOnCrest)
+
+        val scratch = SharedSceneCuller.Scratch()
+        val config = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = vp,
+            heightmapSnapshot = hillySnapshot,
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 2,
+        )
+        lateinit var res: SceneCullingResult
+        repeat(2) {
+            res = SharedSceneCuller.collectCandidates(
+                scene = scene,
+                camX = pose.eye.x,
+                camY = pose.eye.y,
+                camZ = pose.eye.z,
+                drawDistanceMeters = 180f,
+                culler = culler,
+                filter = RenderDebugFilter(),
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                scratch = scratch,
+                occlusionConfig = config,
+            )
+        }
+        assertEquals("Candidate behind hill must be culled by terrain alone", 1, res.occludedCount)
+        assertTrue(501L in res.occludedLocalIds)
+        assertTrue("Object resting on hill crest must remain visible", res.candidates.any { it.obj.localId == 502L })
+
+        // Unloaded patches must never occlude.
+        val unloadedSnapshot = HeightmapSnapshot(
+            version = 8,
+            heights = heights,
+            have = BooleanArray(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE) { false },
+        )
+        assertNull(unloadedSnapshot.conservativeOcclusionMinHeights())
+        val scratch2 = SharedSceneCuller.Scratch()
+        lateinit var unloadedRes: SceneCullingResult
+        repeat(2) {
+            unloadedRes = SharedSceneCuller.collectCandidates(
+                scene = scene,
+                camX = pose.eye.x,
+                camY = pose.eye.y,
+                camZ = pose.eye.z,
+                drawDistanceMeters = 180f,
+                culler = culler,
+                filter = RenderDebugFilter(),
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                scratch = scratch2,
+                occlusionConfig = config.copy(heightmapSnapshot = unloadedSnapshot),
+            )
+        }
+        assertEquals(0, unloadedRes.occludedCount)
+    }
+
+    @Test
+    fun backgroundFramePrepWorkerPreservesTextureAlphaMeshProxyAndHeightmapSnapshot() {
+        val heights = FloatArray(Heightmap.SIZE * Heightmap.SIZE) { 20f }
+        for (y in 116..140) {
+            for (x in 96..160) {
+                heights[y * Heightmap.SIZE + x] = 45f
+            }
+        }
+        val hillySnapshot = HeightmapSnapshot(
+            version = 11,
+            heights = heights,
+            have = BooleanArray(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE) { true },
+        )
+
+        val pose = CameraPose(
+            eye = Vec3(128f, 80f, 25f),
+            center = Vec3(128f, 140f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val wallTexId = UUID(0x9100L, 1L)
+        val meshAssetId = UUID(0x9100L, 2L)
+        val proxyBox = MeshOccluderProxyBox(-0.49f, -0.49f, -0.49f, 0.49f, 0.49f, 0.49f, faceCount = 1)
+
+        val scene = SceneStore()
+        // Candidate behind hill (culled by terrain)
+        scene.putForTest(
+            solidBox(601L, Vec3(128f, 165f, 23f), Vec3(2f, 2f, 2f), params = PrimParams(profileHollow = 0.5f)),
+        )
+        // Legacy textured wall on left + hidden prim directly behind its center along camera ray
+        scene.putForTest(
+            solidBox(602L, Vec3(114f, 100f, 26f), Vec3(10f, 0.5f, 10f), textures = opaqueTextureEntry(1f, wallTexId)),
+        )
+        scene.putForTest(
+            solidBox(603L, Vec3(107f, 110f, 26f), Vec3(1f, 1f, 1f), params = PrimParams(profileHollow = 0.5f)),
+        )
+        // Solid mesh wall on right + hidden prim directly behind its center along camera ray
+        scene.putForTest(
+            solidBox(
+                604L,
+                Vec3(142f, 100f, 26f),
+                Vec3(10f, 1f, 10f),
+                sculpt = SculptInfo(meshAssetId, type = 5),
+                textures = opaqueTextureEntry(1f, wallTexId),
+            ),
+        )
+        scene.putForTest(
+            solidBox(605L, Vec3(149f, 110f, 26f), Vec3(1f, 1f, 1f), params = PrimParams(profileHollow = 0.5f)),
+        )
+
+        val worker = BackgroundFramePrepWorker(threadName = "test-bg-occlusion-fields")
+        try {
+            val config = OcclusionCullingConfig(
+                enabled = true,
+                viewProj = vp,
+                textureHasAlpha = { id -> if (id == wallTexId) false else null },
+                meshOccluderProxyBox = { id -> if (id == meshAssetId) proxyBox else null },
+                heightmapSnapshot = hillySnapshot,
+                backend = KotlinSoftwareOcclusionRasterizer,
+                hysteresisFrames = 2,
+            )
+            val fwd = (pose.center - pose.eye).normalized()
+
+            fun runPass(): SceneCullingResult {
+                worker.schedule(
+                    scene = scene,
+                    camPos = pose.eye,
+                    drawDistanceMeters = 180f,
+                    culler = culler,
+                    filter = RenderDebugFilter(),
+                    selfLocalId = null,
+                    isMouselook = false,
+                    waterHiddenLocalIds = emptySet(),
+                    isJellyDolledSnapshot = emptySet(),
+                    camForward = fwd,
+                    occlusionConfig = config,
+                )
+                val deadline = System.nanoTime() + 2_000_000_000L
+                while (System.nanoTime() < deadline) {
+                    val consumed = worker.consumeIfFresh(
+                        sceneVersion = scene.structuralVersion,
+                        camPos = pose.eye,
+                        drawDistanceMeters = 180f,
+                        isMouselook = false,
+                        filter = RenderDebugFilter(),
+                        selfLocalId = null,
+                        camForward = fwd,
+                    )
+                    if (consumed != null) return consumed
+                    Thread.sleep(5)
+                }
+                throw AssertionError("Timed out waiting for BackgroundFramePrepWorker")
+            }
+
+            val pass1 = runPass()
+            assertEquals(0, pass1.occludedCount)
+            assertEquals(3, pass1.pendingOcclusionCount)
+
+            val pass2 = runPass()
+            assertEquals(3, pass2.occludedCount)
+            assertTrue("Terrain-occluded candidate must be culled", 601L in pass2.occludedLocalIds)
+            assertTrue("Textured-wall-occluded candidate must be culled", 603L in pass2.occludedLocalIds)
+            assertTrue("Mesh-proxy-occluded candidate must be culled", 605L in pass2.occludedLocalIds)
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun policyGatesConstrainedTierAndDebugToggleAndRespectsTextureHasAlphaInWorker() {
+        assertFalse(SoftwareOcclusionPolicy.isEnabled(DeviceTier.CONSTRAINED, RenderDebugFilter(enableOcclusionCulling = true)))
+        assertFalse(SoftwareOcclusionPolicy.isEnabled(DeviceTier.STANDARD, RenderDebugFilter(enableOcclusionCulling = false)))
+        assertFalse(SoftwareOcclusionPolicy.isEnabled(DeviceTier.HIGH_END, RenderDebugFilter(enableOcclusionCulling = false)))
+        assertTrue(SoftwareOcclusionPolicy.isEnabled(DeviceTier.STANDARD, RenderDebugFilter(enableOcclusionCulling = true)))
+        assertTrue(SoftwareOcclusionPolicy.isEnabled(DeviceTier.HIGH_END, RenderDebugFilter(enableOcclusionCulling = true)))
+
+        val scene = SceneStore()
+        val pose = defaultPose()
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val wallTexId = UUID(0x8800L, 1L)
+        scene.putForTest(solidBox(100L, Vec3(128f, 112f, 25f), Vec3(16f, 0.5f, 10f), textures = opaqueTextureEntry(1f, wallTexId)))
+        scene.putForTest(solidBox(101L, Vec3(128f, 125f, 25f), Vec3(1.5f, 1.5f, 1.5f)))
+
+        // Unloaded texture (null) conservatively prevents occlusion.
+        val scratchUnloaded = SharedSceneCuller.Scratch()
+        val unloadedCfg = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = vp,
+            textureHasAlpha = { null },
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 1,
+        )
+        val unloadedResult = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratchUnloaded,
+            occlusionConfig = unloadedCfg,
+        )
+        assertEquals(0, unloadedResult.occludedCount)
+
+        // Known-opaque texture (false) enables occlusion.
+        val scratchOpaque = SharedSceneCuller.Scratch()
+        val opaqueCfg = unloadedCfg.copy(textureHasAlpha = { id -> if (id == wallTexId) false else null })
+        val opaqueResult = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 128f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratchOpaque,
+            occlusionConfig = opaqueCfg,
+        )
+        assertEquals(1, opaqueResult.occludedCount)
+        assertTrue(101L in opaqueResult.occludedLocalIds)
     }
 }

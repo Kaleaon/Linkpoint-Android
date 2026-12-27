@@ -102,6 +102,9 @@ object VirtualJoystickMath {
     const val DEFAULT_DEADZONE: Float = 0.18f
     const val DEFAULT_RUN_THRESHOLD: Float = 0.82f
 
+    /** Unit-direction component threshold (sin(22.5°)) separating 8-way cardinal and diagonal sectors. */
+    const val AXIS_DIRECTION_THRESHOLD: Float = 0.3827f
+
     /** Visual run-detent guide ring radius matching the physical run-detent trigger threshold. */
     fun runRingRadiusPx(
         maxRadiusPx: Float,
@@ -127,30 +130,31 @@ object VirtualJoystickMath {
         val normY = (-cy / maxRadiusPx).coerceIn(-1f, 1f)
         val mag = (clampedDist / maxRadiusPx).coerceIn(0f, 1f)
 
-        if (mag < deadzone) {
+        if (mag < deadzone || mag <= 0.001f) {
             return TouchJoystickState.NEUTRAL.copy(active = true) to (normX to normY)
         }
 
+        val dirX = normX / mag
+        val dirY = normY / mag
+        val effectiveMag = ((mag - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+
         val forwardDir = when {
-            normY >= deadzone -> 1
-            normY <= -deadzone -> -1
+            dirY >= AXIS_DIRECTION_THRESHOLD -> 1
+            dirY <= -AXIS_DIRECTION_THRESHOLD -> -1
             else -> 0
         }
-        val horizStrength = if (abs(normX) >= deadzone) {
-            val shaped = ((abs(normX) - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-            if (normX > 0f) -shaped else shaped // positive turn = left (CCW), negative = right (CW)
+        val horizStrength = if (abs(dirX) >= AXIS_DIRECTION_THRESHOLD) {
+            val horizRatio = ((abs(dirX) - AXIS_DIRECTION_THRESHOLD) / (1f - AXIS_DIRECTION_THRESHOLD)).coerceIn(0f, 1f)
+            val shaped = (effectiveMag * horizRatio).coerceIn(0f, 1f)
+            if (dirX > 0f) -shaped else shaped // positive turn = left (CCW), negative = right (CW)
         } else {
             0f
         }
 
         val strafeDir = if (horizontalMode == JoystickHorizontalMode.STRAFE) {
             when {
-                normX <= -deadzone -> 1
-
-                // strafe left
-                normX >= deadzone -> -1
-
-                // strafe right
+                dirX <= -AXIS_DIRECTION_THRESHOLD -> 1
+                dirX >= AXIS_DIRECTION_THRESHOLD -> -1
                 else -> 0
             }
         } else {
@@ -759,72 +763,6 @@ fun VirtualTouchJoystick(
             }
 
             if (isCyberpunk) {
-                populateCyberpunkOctagonPath(
-                    center = center,
-                    radius = outerRadius,
-                    target = cyberpunkOctagonPath,
-                )
-                drawPath(
-                    path = cyberpunkOctagonPath,
-                    color = colors.baseFill,
-                )
-                drawCyberpunkOctagonWireframe(
-                    center = center,
-                    radius = outerRadius,
-                    strokeColor = colors.outerBorder,
-                    haloColor = colors.outerHalo,
-                    strokeWidthPx = outerStrokeWidth,
-                    haloPadPx = strokePx * 2.0f,
-                    cap = StrokeCap.Square,
-                )
-                drawCyberpunkCircularRunDetentGuide(
-                    center = center,
-                    radius = runRingRadius,
-                    strokeColor = colors.runGuideRing,
-                    haloColor = colors.guideHalo,
-                    strokeWidthPx = strokePx * 1.25f,
-                    haloPadPx = strokePx * 1.4f,
-                )
-                val tickInner = outerRadius * 0.72f
-                val tickOuter = outerRadius * 0.88f
-                val tickWidth = strokePx * 1.6f
-                val tickHaloPad = strokePx * 1.4f
-                drawCyberpunkDualHaloLine(
-                    start = Offset(center.x, center.y - tickInner),
-                    end = Offset(center.x, center.y - tickOuter),
-                    strokeColor = colors.directionTick,
-                    haloColor = colors.tickHalo,
-                    strokeWidthPx = tickWidth,
-                    haloPadPx = tickHaloPad,
-                    cap = StrokeCap.Square,
-                )
-                drawCyberpunkDualHaloLine(
-                    start = Offset(center.x, center.y + tickInner),
-                    end = Offset(center.x, center.y + tickOuter),
-                    strokeColor = colors.directionTick,
-                    haloColor = colors.tickHalo,
-                    strokeWidthPx = tickWidth,
-                    haloPadPx = tickHaloPad,
-                    cap = StrokeCap.Square,
-                )
-                drawCyberpunkDualHaloLine(
-                    start = Offset(center.x - tickInner, center.y),
-                    end = Offset(center.x - tickOuter, center.y),
-                    strokeColor = colors.directionTick,
-                    haloColor = colors.tickHalo,
-                    strokeWidthPx = tickWidth,
-                    haloPadPx = tickHaloPad,
-                    cap = StrokeCap.Square,
-                )
-                drawCyberpunkDualHaloLine(
-                    start = Offset(center.x + tickInner, center.y),
-                    end = Offset(center.x + tickOuter, center.y),
-                    strokeColor = colors.directionTick,
-                    haloColor = colors.tickHalo,
-                    strokeWidthPx = tickWidth,
-                    haloPadPx = tickHaloPad,
-                    cap = StrokeCap.Square,
-                )
                 val knobBaseColor = when {
                     isRunDetent -> cs.tertiaryContainer
                     isPressed -> cs.primaryContainer
@@ -841,28 +779,19 @@ fun VirtualTouchJoystick(
                     alternate = cs.surface,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
-                populateCyberpunkOctagonPath(
-                    center = knobCenter,
-                    radius = knobRadius,
-                    target = cyberpunkOctagonPath,
-                )
-                drawPath(
-                    path = cyberpunkOctagonPath,
-                    color = knobBaseColor,
-                )
-                drawCyberpunkOctagonWireframe(
-                    center = knobCenter,
-                    radius = knobRadius,
-                    strokeColor = knobBorderColor,
-                    haloColor = knobHaloColor,
-                    strokeWidthPx = strokePx * 1.8f,
-                    haloPadPx = strokePx * 1.6f,
-                    cap = StrokeCap.Square,
-                )
-                drawCyberpunkDiamondDot(
-                    center = knobCenter,
-                    radius = knobRadius * 0.24f,
-                    fillColor = colors.knobCenterDot,
+                drawCyberpunkJoystickReticle(
+                    center = center,
+                    outerRadius = outerRadius,
+                    runRingRadius = runRingRadius,
+                    knobCenter = knobCenter,
+                    knobRadius = knobRadius,
+                    strokePx = strokePx,
+                    outerStrokeWidth = outerStrokeWidth,
+                    colors = colors,
+                    knobBaseColor = knobBaseColor,
+                    knobBorderColor = knobBorderColor,
+                    knobHaloColor = knobHaloColor,
+                    octagonPath = cyberpunkOctagonPath,
                 )
                 return@Canvas
             }
@@ -1244,5 +1173,110 @@ internal fun resolveJoystickContrastColors(
         directionTick = directionTick,
         tickHalo = tickHalo,
         knobCenterDot = knobCenterDot,
+    )
+}
+
+internal fun DrawScope.drawCyberpunkJoystickReticle(
+    center: Offset,
+    outerRadius: Float,
+    runRingRadius: Float,
+    knobCenter: Offset,
+    knobRadius: Float,
+    strokePx: Float,
+    outerStrokeWidth: Float,
+    colors: JoystickContrastColors,
+    knobBaseColor: Color,
+    knobBorderColor: Color,
+    knobHaloColor: Color,
+    octagonPath: Path,
+) {
+    populateCyberpunkOctagonPath(
+        center = center,
+        radius = outerRadius,
+        target = octagonPath,
+    )
+    drawPath(
+        path = octagonPath,
+        color = colors.baseFill,
+    )
+    drawCyberpunkOctagonWireframe(
+        center = center,
+        radius = outerRadius,
+        strokeColor = colors.outerBorder,
+        haloColor = colors.outerHalo,
+        strokeWidthPx = outerStrokeWidth,
+        haloPadPx = strokePx * 2.0f,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkCircularRunDetentGuide(
+        center = center,
+        radius = runRingRadius,
+        strokeColor = colors.runGuideRing,
+        haloColor = colors.guideHalo,
+        strokeWidthPx = strokePx * 1.25f,
+        haloPadPx = strokePx * 1.4f,
+    )
+    val tickInner = outerRadius * 0.72f
+    val tickOuter = outerRadius * 0.88f
+    val tickWidth = strokePx * 1.6f
+    val tickHaloPad = strokePx * 1.4f
+    drawCyberpunkDualHaloLine(
+        start = Offset(center.x, center.y - tickInner),
+        end = Offset(center.x, center.y - tickOuter),
+        strokeColor = colors.directionTick,
+        haloColor = colors.tickHalo,
+        strokeWidthPx = tickWidth,
+        haloPadPx = tickHaloPad,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkDualHaloLine(
+        start = Offset(center.x, center.y + tickInner),
+        end = Offset(center.x, center.y + tickOuter),
+        strokeColor = colors.directionTick,
+        haloColor = colors.tickHalo,
+        strokeWidthPx = tickWidth,
+        haloPadPx = tickHaloPad,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkDualHaloLine(
+        start = Offset(center.x - tickInner, center.y),
+        end = Offset(center.x - tickOuter, center.y),
+        strokeColor = colors.directionTick,
+        haloColor = colors.tickHalo,
+        strokeWidthPx = tickWidth,
+        haloPadPx = tickHaloPad,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkDualHaloLine(
+        start = Offset(center.x + tickInner, center.y),
+        end = Offset(center.x + tickOuter, center.y),
+        strokeColor = colors.directionTick,
+        haloColor = colors.tickHalo,
+        strokeWidthPx = tickWidth,
+        haloPadPx = tickHaloPad,
+        cap = StrokeCap.Square,
+    )
+    populateCyberpunkOctagonPath(
+        center = knobCenter,
+        radius = knobRadius,
+        target = octagonPath,
+    )
+    drawPath(
+        path = octagonPath,
+        color = knobBaseColor,
+    )
+    drawCyberpunkOctagonWireframe(
+        center = knobCenter,
+        radius = knobRadius,
+        strokeColor = knobBorderColor,
+        haloColor = knobHaloColor,
+        strokeWidthPx = strokePx * 1.8f,
+        haloPadPx = strokePx * 1.6f,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkDiamondDot(
+        center = knobCenter,
+        radius = knobRadius * 0.24f,
+        fillColor = colors.knobCenterDot,
     )
 }

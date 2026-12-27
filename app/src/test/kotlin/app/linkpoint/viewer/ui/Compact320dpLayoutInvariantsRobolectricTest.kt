@@ -9,12 +9,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -26,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -58,6 +63,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowLooper
 import java.util.UUID
 
 /**
@@ -153,6 +159,168 @@ class Compact320dpLayoutInvariantsRobolectricTest {
                 startChevronRect.intersectsStrict(tabRect),
             )
         }
+    }
+
+    @Test
+    fun adaptiveCompactNavBarInitialScrollSnapRevealsLastSelectedTabWithinFourFrames() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp-port")
+        val lastItem = NavDestination.COMPACT_ITEMS.last()
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var useContainerOverload by mutableStateOf(false)
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            key(layoutDirection, useContainerOverload) {
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.STARGATE) {
+                        if (useContainerOverload) {
+                            AdaptiveCompactNavBar(
+                                modifier = Modifier.testTag("snap_nav_bar"),
+                                availableWidthDp = 320.dp,
+                            ) {
+                                NavDestination.COMPACT_ITEMS.forEach { item ->
+                                    Box(
+                                        modifier = Modifier
+                                            .adaptiveItemModifier(
+                                                selected = item == lastItem,
+                                                minScrollItemWidth = 72.dp,
+                                            )
+                                            .testTag("snap_nav_tab_${item.testTagKey}"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(item.name)
+                                    }
+                                }
+                            }
+                        } else {
+                            AdaptiveCompactNavBar(
+                                items = NavDestination.COMPACT_ITEMS,
+                                selectedItem = lastItem,
+                                modifier = Modifier.testTag("snap_nav_bar"),
+                                minScrollItemWidth = 72.dp,
+                                availableWidthDp = 320.dp,
+                            ) { item, itemModifier, _ ->
+                                Box(
+                                    modifier = itemModifier.testTag("snap_nav_tab_${item.testTagKey}"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(item.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val cases = listOf(
+            LayoutDirection.Ltr to false,
+            LayoutDirection.Rtl to false,
+            LayoutDirection.Ltr to true,
+            LayoutDirection.Rtl to true,
+        )
+        for ((index, pair) in cases.withIndex()) {
+            if (index > 0) {
+                composeRule.runOnUiThread {
+                    layoutDirection = pair.first
+                    useContainerOverload = pair.second
+                }
+            }
+            repeat(4) {
+                ShadowLooper.idleMainLooper()
+                Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+
+            val barRect = composeRule.onNodeWithTag("snap_nav_bar").fetchSemanticsNode().boundsInRoot
+            val selectedRect = composeRule
+                .onNodeWithTag("snap_nav_tab_${lastItem.testTagKey}")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+            assertTrue(
+                "[${pair.first} container=${pair.second}] Selected tab ($selectedRect) must sit completely inside bar ($barRect)",
+                selectedRect.left >= barRect.left - 1f && selectedRect.right <= barRect.right + 1f,
+            )
+            val startChevronRect = composeRule
+                .onNodeWithTag("adaptive_nav_overflow_start_chevron")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+            assertFalse(
+                "[${pair.first} container=${pair.second}] Start chevron ($startChevronRect) must not intersect selected tab ($selectedRect)",
+                startChevronRect.intersectsStrict(selectedRect),
+            )
+            composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun adaptiveCompactNavBarEdgeFadeMaskAppliesToOpaqueAndSkipsWireframePacks() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp-port")
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                AdaptiveCompactNavBar(
+                    items = NavDestination.COMPACT_ITEMS,
+                    selectedItem = NavDestination.COMPACT_ITEMS.first(),
+                    minScrollItemWidth = 72.dp,
+                    availableWidthDp = 320.dp,
+                ) { item, itemModifier, _ ->
+                    Box(
+                        modifier = itemModifier.testTag("fade_mask_tab_${item.testTagKey}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(item.name)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stargateRowModifiers = composeRule
+            .onNodeWithTag("fade_mask_tab_${NavDestination.COMPACT_ITEMS.first().testTagKey}")
+            .fetchSemanticsNode()
+            .layoutInfo
+            .parentInfo
+            ?.getModifierInfo()
+            .orEmpty()
+            .map { it.modifier }
+        assertTrue(
+            "Non-wireframe opaque pack (Stargate) must apply DrawWithContent edge fade mask when overflowing",
+            stargateRowModifiers.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.BRUTALIST }
+        composeRule.waitForIdle()
+        val brutalistRowModifiers = composeRule
+            .onNodeWithTag("fade_mask_tab_${NavDestination.COMPACT_ITEMS.first().testTagKey}")
+            .fetchSemanticsNode()
+            .layoutInfo
+            .parentInfo
+            ?.getModifierInfo()
+            .orEmpty()
+            .map { it.modifier }
+        assertFalse(
+            "Brutalist wireframe pack must skip offscreen DrawWithContent edge fade mask",
+            brutalistRowModifiers.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.TERMINAL }
+        composeRule.waitForIdle()
+        val terminalRowModifiers = composeRule
+            .onNodeWithTag("fade_mask_tab_${NavDestination.COMPACT_ITEMS.first().testTagKey}")
+            .fetchSemanticsNode()
+            .layoutInfo
+            .parentInfo
+            ?.getModifierInfo()
+            .orEmpty()
+            .map { it.modifier }
+        assertFalse(
+            "Terminal wireframe pack must skip offscreen DrawWithContent edge fade mask",
+            terminalRowModifiers.any { it.javaClass.name.contains("DrawWithContent") },
+        )
     }
 
     @Test

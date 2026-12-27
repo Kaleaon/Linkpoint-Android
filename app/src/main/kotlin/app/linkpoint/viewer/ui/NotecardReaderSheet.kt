@@ -16,10 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ContactPage
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,9 +61,9 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.CancellationException
@@ -124,8 +122,8 @@ internal object NotecardReaderLogic {
         7 -> LinkpointIcons.Inventory.Notecard
         8 -> LinkpointIcons.Inventory.Folder
         10, 11 -> LinkpointIcons.Inventory.LslScript
-        20 -> Icons.Filled.Animation
-        21 -> Icons.Filled.RecordVoiceOver
+        20 -> LinkpointIcons.Avatar.Animation
+        21 -> LinkpointIcons.Comms.VoiceSpeaking
         56 -> LinkpointIcons.World.EnvironmentSun
         57 -> LinkpointIcons.System.ThemeStudio
         else -> LinkpointIcons.Inventory.Object
@@ -621,7 +619,7 @@ internal fun NotecardReaderBottomSheet(
                                 ThemedHorizontalDivider()
                                 ThemedSectionTitle(stringResource(R.string.notecard_embedded_slurls_header))
                                 for (dest in embeddedSlurls) {
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.world_notecard_tp_chip, dest.toDisplayLabel()),
                                         icon = Icons.Filled.TravelExplore,
                                         active = true,

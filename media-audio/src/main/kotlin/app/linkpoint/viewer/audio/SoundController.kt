@@ -87,6 +87,7 @@ class SoundController(
     private val voiceRadarCaptionsProvider: () -> Map<UUID, SoundRadarVoiceCaption> = { emptyMap() },
     private val allowVoiceRadarNamesProvider: () -> Boolean = { true },
     private val allowVoiceRadarCaptionsProvider: () -> Boolean = { true },
+    private val formatFallbackSpeakerLabel: (UUID) -> String = { "Avatar ${it.toString().take(8)}" },
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
@@ -407,6 +408,7 @@ class SoundController(
                             speakerCaptions = speakerCaptions,
                             allowSpeakerNames = allowVoiceRadarNamesProvider(),
                             allowVoiceCaptions = allowRadarCaptions,
+                            formatFallbackSpeakerLabel = formatFallbackSpeakerLabel,
                         )
                         if (!_logPaused.value) {
                             _soundHistory.value = scene.soundHistory

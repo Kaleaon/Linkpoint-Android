@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,11 +31,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.ActiveGesture
@@ -48,6 +53,7 @@ import app.linkpoint.viewer.data.GestureTileStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -59,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 
 /** Display mode for [WorldGesturesSheet]. */
@@ -197,43 +204,51 @@ internal fun WorldGesturesSoundboardView(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
-            ThemedChip(
-                onClick = { selectedFilter = SoundboardCategoryFilter.All },
-                selected = activeFilter == SoundboardCategoryFilter.All,
-                label = { Text(stringResource(R.string.world_gestures_filter_all)) },
+            Row(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("world_gestures_soundboard_filter_all"),
-            )
-            ThemedChip(
-                onClick = { selectedFilter = SoundboardCategoryFilter.Favorites },
-                selected = activeFilter == SoundboardCategoryFilter.Favorites,
-                label = { Text(stringResource(R.string.world_gestures_soundboard_favorites)) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("world_gestures_soundboard_filter_favorites"),
-            )
-            ThemedChip(
-                onClick = { selectedFilter = SoundboardCategoryFilter.Recent },
-                selected = activeFilter == SoundboardCategoryFilter.Recent,
-                label = { Text(stringResource(R.string.world_gestures_soundboard_recent)) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("world_gestures_soundboard_filter_recent"),
-            )
-            for (pack in soundboardState.packs) {
+                    .selectableGroup()
+                    .testTag("world_gestures_soundboard_filter_group"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
                 ThemedChip(
-                    onClick = { selectedFilter = SoundboardCategoryFilter.Pack(pack.id) },
-                    selected = activeFilter == SoundboardCategoryFilter.Pack(pack.id),
-                    label = { Text(pack.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = { selectedFilter = SoundboardCategoryFilter.All },
+                    selected = activeFilter == SoundboardCategoryFilter.All,
+                    label = { Text(stringResource(R.string.world_gestures_filter_all)) },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_gestures_soundboard_filter_pack_${pack.id}"),
+                        .testTag("world_gestures_soundboard_filter_all"),
                 )
+                ThemedChip(
+                    onClick = { selectedFilter = SoundboardCategoryFilter.Favorites },
+                    selected = activeFilter == SoundboardCategoryFilter.Favorites,
+                    label = { Text(stringResource(R.string.world_gestures_soundboard_favorites)) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_gestures_soundboard_filter_favorites"),
+                )
+                ThemedChip(
+                    onClick = { selectedFilter = SoundboardCategoryFilter.Recent },
+                    selected = activeFilter == SoundboardCategoryFilter.Recent,
+                    label = { Text(stringResource(R.string.world_gestures_soundboard_recent)) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_gestures_soundboard_filter_recent"),
+                )
+                for (pack in soundboardState.packs) {
+                    ThemedChip(
+                        onClick = { selectedFilter = SoundboardCategoryFilter.Pack(pack.id) },
+                        selected = activeFilter == SoundboardCategoryFilter.Pack(pack.id),
+                        label = { Text(pack.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("world_gestures_soundboard_filter_pack_${pack.id}"),
+                    )
+                }
             }
             ThemedChip(
                 onClick = { showCreatePackDialog = true },
-                selected = false,
+                selected = null,
                 leadingIcon = {
                     Icon(
                         imageVector = LinkpointIcons.Action.Add,
@@ -288,7 +303,9 @@ internal fun WorldGesturesSoundboardView(
                 text = stringResource(R.string.world_gestures_soundboard_empty),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("world_gestures_soundboard_empty"),
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("world_gestures_soundboard_empty"),
             )
         } else {
             LazyVerticalGrid(
@@ -316,17 +333,23 @@ internal fun WorldGesturesSoundboardView(
                         key = { gesture -> "sb_tile_${sectionIndex}_${gesture.itemId}" },
                     ) { gesture ->
                         val isFav = gesture.itemId in soundboardState.favoriteIdSet
+                        val usePrimaryTileTags = sectionIndex == 0 || activeFilter != SoundboardCategoryFilter.All
                         GestureSoundboardTile(
                             gesture = gesture,
                             isFavorite = isFav,
                             style = soundboardState.tileStyleFor(gesture.itemId),
                             playEnabled = gesturesEnabled,
                             onPlay = { onPlayActive(gesture) },
-                            onLongPress = { customizingGesture = gesture },
-                            tileTag = if (sectionIndex == 0 || activeFilter != SoundboardCategoryFilter.All) {
+                            onCustomize = { customizingGesture = gesture },
+                            tileTag = if (usePrimaryTileTags) {
                                 "world_gesture_soundboard_tile_${gesture.itemId}"
                             } else {
                                 "world_gesture_soundboard_tile_${sectionIndex}_${gesture.itemId}"
+                            },
+                            customizeTag = if (usePrimaryTileTags) {
+                                "world_gesture_soundboard_customize_${gesture.itemId}"
+                            } else {
+                                "world_gesture_soundboard_customize_${sectionIndex}_${gesture.itemId}"
                             },
                         )
                     }
@@ -371,8 +394,9 @@ private fun GestureSoundboardTile(
     style: GestureTileStyle,
     playEnabled: Boolean,
     onPlay: () -> Unit,
-    onLongPress: () -> Unit,
+    onCustomize: () -> Unit,
     tileTag: String,
+    customizeTag: String,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val fallbackName = stringResource(
@@ -382,6 +406,9 @@ private fun GestureSoundboardTile(
     val gestureName = gesture.name.ifBlank { gesture.trigger.ifBlank { fallbackName } }
     val colors = resolveTileColors(style.color)
     val tileCd = stringResource(R.string.world_gestures_soundboard_tile_cd, gestureName)
+    val playActionLabel = stringResource(R.string.world_gestures_play_cd, gestureName)
+    val customizeActionLabel = stringResource(R.string.world_gestures_soundboard_customize_tile_cd, gestureName)
+    val favoriteStateDescription = stringResource(R.string.world_gestures_soundboard_favorite_state)
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -393,58 +420,88 @@ private fun GestureSoundboardTile(
             .defaultMinSize(minWidth = 48.dp, minHeight = 64.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = tileCd
+                if (isFavorite) {
+                    stateDescription = favoriteStateDescription
+                }
+                customActions = listOf(
+                    CustomAccessibilityAction(label = customizeActionLabel) {
+                        onCustomize()
+                        true
+                    },
+                )
             }
             .combinedClickable(
                 enabled = playEnabled,
+                onClickLabel = playActionLabel,
                 role = Role.Button,
                 onClick = onPlay,
-                onLongClick = onLongPress,
+                onLongClickLabel = customizeActionLabel,
+                onLongClick = onCustomize,
             )
             .testTag(tileTag),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
-                Icon(
-                    imageVector = resolveTileIcon(style.icon),
-                    contentDescription = null,
-                    tint = colors.contentColor,
-                    modifier = Modifier.size(18.dp),
-                )
-                if (isFavorite) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 36.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(
-                        imageVector = LinkpointIcons.Action.Favorite,
+                        imageVector = resolveTileIcon(style.icon),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .testTag("world_gesture_soundboard_fav_badge_${gesture.itemId}"),
+                        tint = colors.contentColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    if (isFavorite) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Favorite,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .testTag("world_gesture_soundboard_fav_badge_${gesture.itemId}"),
+                        )
+                    }
+                }
+                Text(
+                    text = gestureName,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (gesture.trigger.isNotBlank()) {
+                    Text(
+                        text = gesture.trigger,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.contentColor.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Text(
-                text = gestureName,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = colors.contentColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (gesture.trigger.isNotBlank()) {
-                Text(
-                    text = gesture.trigger,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.contentColor.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            ThemedIconButton(
+                onClick = onCustomize,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag(customizeTag),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.System.Sliders,
+                    contentDescription = customizeActionLabel,
+                    tint = colors.contentColor,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -556,41 +613,41 @@ private fun GestureTileCustomizeDialog(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedTextField(
-                    value = newPackName,
-                    onValueChange = { newPackName = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.world_gestures_soundboard_pack_name_label)) },
-                    placeholder = { Text(stringResource(R.string.world_gestures_soundboard_pack_name_placeholder)) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("world_gesture_customize_new_pack_input"),
-                )
-                ThemedButton(
-                    onClick = {
-                        val trimmed = newPackName.trim()
-                        if (trimmed.isNotEmpty()) {
-                            onCreatePack(trimmed)
-                            newPackName = ""
-                        }
-                    },
-                    enabled = newPackName.isNotBlank(),
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_gesture_customize_add_pack_btn"),
-                ) {
-                    Text(stringResource(R.string.world_gestures_soundboard_pack_add))
-                }
-            }
+            AdaptiveCompactActionRow(
+                spacing = density.compactSpacing,
+                primaryAction = { actionModifier ->
+                    ThemedTextField(
+                        value = newPackName,
+                        onValueChange = { newPackName = it },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.world_gestures_soundboard_pack_name_label)) },
+                        placeholder = { Text(stringResource(R.string.world_gestures_soundboard_pack_name_placeholder)) },
+                        modifier = actionModifier.testTag("world_gesture_customize_new_pack_input"),
+                    )
+                },
+                secondaryAction = { actionModifier ->
+                    ThemedButton(
+                        onClick = {
+                            val trimmed = newPackName.trim()
+                            if (trimmed.isNotEmpty()) {
+                                onCreatePack(trimmed)
+                                newPackName = ""
+                            }
+                        },
+                        enabled = newPackName.isNotBlank(),
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = actionModifier.testTag("world_gesture_customize_add_pack_btn"),
+                    ) {
+                        Text(stringResource(R.string.world_gestures_soundboard_pack_add))
+                    }
+                },
+            )
 
             ThemedSectionTitle(stringResource(R.string.world_gestures_soundboard_tile_color_section))
             ThemedFlowActionRow(
+                modifier = Modifier
+                    .selectableGroup()
+                    .testTag("world_gesture_customize_color_group"),
                 horizontalSpacing = density.compactSpacing,
                 verticalSpacing = density.compactSpacing,
             ) {
@@ -608,6 +665,9 @@ private fun GestureTileCustomizeDialog(
 
             ThemedSectionTitle(stringResource(R.string.world_gestures_soundboard_tile_icon_section))
             ThemedFlowActionRow(
+                modifier = Modifier
+                    .selectableGroup()
+                    .testTag("world_gesture_customize_icon_group"),
                 horizontalSpacing = density.compactSpacing,
                 verticalSpacing = density.compactSpacing,
             ) {
@@ -681,7 +741,11 @@ private fun CreateSoundboardPackDialog(
 internal fun WorldQuickSoundboardStripHost(
     host: ViewerHost,
     modifier: Modifier = Modifier,
+    barMinHeight: Dp = HUD_MIN_TOUCH_TARGET,
+    recessed: Boolean = false,
+    suppressed: Boolean = false,
 ) {
+    if (suppressed) return
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()
     val revision by host.gestureSoundboardStore.revision.collectAsStateWithLifecycle()
@@ -719,6 +783,8 @@ internal fun WorldQuickSoundboardStripHost(
         onHide = {
             val _ = host.gestureSoundboardStore.setQuickStripVisible(accountScope, false)
         },
+        barMinHeight = barMinHeight,
+        recessed = recessed,
         modifier = modifier,
     )
 }
@@ -730,16 +796,24 @@ internal fun WorldQuickSoundboardStrip(
     onPlayActive: (ActiveGesture) -> Unit,
     onHide: () -> Unit,
     modifier: Modifier = Modifier,
+    barMinHeight: Dp = HUD_MIN_TOUCH_TARGET,
+    recessed: Boolean = false,
 ) {
     if (gestures.isEmpty()) return
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val cs = MaterialTheme.colorScheme
+    val resolvedChipMinSize = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val surfaceColor = if (recessed) {
+        cs.hudRecessedOverlaySurface(look)
+    } else {
+        cs.hudOverlaySurface(look)
+    }
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = MaterialTheme.shapes.medium,
-        containerColor = cs.hudOverlaySurface(look),
+        containerColor = surfaceColor,
         contentColor = cs.onSurface,
         modifier = modifier
             .fillMaxWidth()
@@ -752,6 +826,7 @@ internal fun WorldQuickSoundboardStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
+            val favoriteStateDescription = stringResource(R.string.world_gestures_soundboard_favorite_state)
             LinkpointHorizontalScrollStrip(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
@@ -764,13 +839,19 @@ internal fun WorldQuickSoundboardStrip(
                     )
                     val label = gesture.name.ifBlank { gesture.trigger.ifBlank { fallbackName } }
                     val style = soundboardState.tileStyleFor(gesture.itemId)
+                    val isFavorite = gesture.itemId in soundboardState.favoriteIdSet
                     ThemedChip(
                         onClick = { onPlayActive(gesture) },
-                        selected = gesture.itemId in soundboardState.favoriteIdSet,
+                        selected = null,
                         leadingIcon = {
                             Icon(
-                                imageVector = resolveTileIcon(style.icon),
+                                imageVector = if (isFavorite && style.icon == GestureTileIcon.DEFAULT) {
+                                    LinkpointIcons.Action.Favorite
+                                } else {
+                                    resolveTileIcon(style.icon)
+                                },
                                 contentDescription = null,
+                                tint = if (isFavorite) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                         },
@@ -783,7 +864,12 @@ internal fun WorldQuickSoundboardStrip(
                             )
                         },
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minWidth = resolvedChipMinSize, minHeight = resolvedChipMinSize)
+                            .semantics {
+                                if (isFavorite) {
+                                    stateDescription = favoriteStateDescription
+                                }
+                            }
                             .testTag("world_quick_soundboard_chip_${gesture.itemId}"),
                     )
                 }
@@ -791,6 +877,7 @@ internal fun WorldQuickSoundboardStrip(
             ThemedIconButton(
                 onClick = onHide,
                 modifier = Modifier
+                    .defaultMinSize(minWidth = resolvedChipMinSize, minHeight = resolvedChipMinSize)
                     .minimumInteractiveComponentSize()
                     .testTag("world_quick_soundboard_hide"),
             ) {

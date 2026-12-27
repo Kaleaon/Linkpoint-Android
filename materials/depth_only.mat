@@ -1,0 +1,23 @@
+// Minimal opaque depth-only material for SceneDepthPass (soft-particle depth prepass).
+// Disables color writes and runs a trivial unlit fragment shader while preserving
+// depth writes, depth culling, hardware instancing, and GPU skinning.
+material {
+    name : depth_only,
+    shadingModel : unlit,
+    blending : opaque,
+    colorWrite : false,
+    depthWrite : true,
+    depthCulling : true,
+    doubleSided : false,
+    instanced : true,
+    // Keep skinning enabled so GPU-skinned avatars write accurate depth;
+    // omit ssr and deprecated/removed lighting tokens per Filament 1.82.0 guardrails.
+    variantFilter : [ shadowReceiver, fog, vsm, stereo, motionVectors ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = vec4(0.0, 0.0, 0.0, 1.0);
+    }
+}

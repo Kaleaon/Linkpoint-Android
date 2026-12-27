@@ -1,3 +1,0 @@
-cache|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Clear All Grids'
-cache|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Clear Grid Cache'
-cache|font_scale_2.0x_360dp|text_mid_word_wrap|text='Clear Grid Cache'

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
@@ -23,7 +24,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -38,38 +38,7 @@ import java.util.UUID
  */
 class SceneCullingLodMaterialsFlexiBoundsTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            "Materials.kt" -> listOf(
-                file,
-                File(file.parentFile, "MaterialBindingLogic.kt"),
-                File(file.parentFile, "MaterialLightingAndFog.kt"),
-                File(file.parentFile, "MaterialLifecycleLogic.kt"),
-                File(file.parentFile, "MaterialsFaceInstances.kt"),
-                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun worldPrim(
         localId: Long,
@@ -197,7 +166,7 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         assertEquals(MeshLod.selectLodName(0f, radius, lodFactor), hudLod)
 
         // Verify source wiring in WorldRenderer and HudRenderer.
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer.facesFor must accept optional lodOverride: String? = null",
             worldRendererSrc.contains("internal fun facesFor(o: SimObject, distance: Float, lodOverride: String? = null)"),
@@ -206,7 +175,7 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
             "WorldRenderer.syncObjects must pass lodOverride = meshLod into facesFor",
             worldRendererSrc.contains("facesFor(o, dist, lodOverride = meshLod)"),
         )
-        val hudRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/HudRenderer.kt")
+        val hudRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "HudRenderer must keep its existing facesFor(p.obj, 0f) call",
             hudRendererSrc.contains("host.facesFor(p.obj, 0f)"),
@@ -365,9 +334,9 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         assertTrue(retired.isEmpty())
 
         // Verify source wiring in Materials and WorldRenderer.
-        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("Materials must expose retireIsolated(isolationKey: Long)", materialsSrc.contains("fun retireIsolated(isolationKey: Long)"))
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer.destroyDrawn must retire isolated materials",
             worldRendererSrc.contains("materials.retireIsolated(d.isolatedMaterialKey)"),
@@ -465,7 +434,7 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         assertTrue(clamped.halfExtent[1] >= 1e-3f)
         assertTrue(clamped.halfExtent[2] >= 1e-3f)
 
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer.stepDynamicEffects must update Filament AABB for deformed flexi prims",
             worldRendererSrc.contains("rm.setAxisAlignedBoundingBox(ri, buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ))"),

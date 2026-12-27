@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.ContextWrapper
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.image.LocalTextureRegistry
@@ -38,7 +39,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 
@@ -1014,7 +1014,7 @@ class MemoryBudgetProfileTest {
 
     @Test
     fun `ViewerHost trimMemory wires StreamingCacheController clearMemoryCache and SoundController trimMemory`() {
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
         val trimIdx = host.indexOf("fun trimMemory(tier: MemoryTrimTier)")
         assertTrue("ViewerHost must define trimMemory(tier: MemoryTrimTier)", trimIdx >= 0)
         val trimBody = host.substring(trimIdx, (trimIdx + 1200).coerceAtMost(host.length))
@@ -1028,13 +1028,5 @@ class MemoryBudgetProfileTest {
         )
     }
 
-    private fun readAppSource(relativePath: String): String {
-        val file = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-            File("../viewer-host/$relativePath"),
-            File("viewer-host/$relativePath"),
-        ).firstOrNull { it.exists() } ?: error("Could not locate $relativePath")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 }

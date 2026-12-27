@@ -9,13 +9,16 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.components.WinampEqMath
 import app.linkpoint.viewer.ui.components.XmbSilkWaveMath
+import app.linkpoint.viewer.ui.shouldAnimateDesktopSilkWaveBackdrop
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,7 +30,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
 
@@ -37,12 +39,7 @@ import kotlin.math.abs
  */
 class UiEffectsPolicyTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun classifyHardwareTierHandlesLowRamAndMemoryClassThresholds() {
@@ -321,7 +318,7 @@ class UiEffectsPolicyTest {
 
     @Test
     fun xmbSilkWaveBackdropPreallocatesPathsAndAvoidsPerFramePathAllocation() {
-        val shaders = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaders.kt")
+        val shaders = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val fnStart = shaders.indexOf("fun XmbSilkWaveBackdrop(")
         val fnEnd = shaders.indexOf("fun WinampEqVisualizer(")
         assertTrue("Expected XmbSilkWaveBackdrop before WinampEqVisualizer", fnStart in 0 until fnEnd)
@@ -352,10 +349,35 @@ class UiEffectsPolicyTest {
 
     @Test
     fun pspXmbShellPausesSilkWaveBackdropOn3dWorldDestination() {
-        val classicShells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt")
+        val classicShells = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "PspXmbShell must pause XmbSilkWaveBackdrop when NavDestination.WORLD is selected",
             "XmbSilkWaveBackdrop(animate = glassEnabled && state.selectedDestination != NavDestination.WORLD)" in classicShells,
+        )
+    }
+
+    @Test
+    fun desktopWorkspaceShellPausesSilkWaveBackdropOn3dWorldDestination() {
+        assertFalse(
+            "DesktopWorkspaceShell must pause XmbSilkWaveBackdrop when NavDestination.WORLD is selected",
+            shouldAnimateDesktopSilkWaveBackdrop(
+                glassEffectsEnabled = true,
+                selectedDestination = NavDestination.WORLD,
+            ),
+        )
+        assertTrue(
+            "DesktopWorkspaceShell should animate XmbSilkWaveBackdrop on non-world destinations when glass effects are enabled",
+            shouldAnimateDesktopSilkWaveBackdrop(
+                glassEffectsEnabled = true,
+                selectedDestination = NavDestination.INVENTORY,
+            ),
+        )
+        assertFalse(
+            "DesktopWorkspaceShell must respect disabled glass effects on non-world destinations",
+            shouldAnimateDesktopSilkWaveBackdrop(
+                glassEffectsEnabled = false,
+                selectedDestination = NavDestination.INVENTORY,
+            ),
         )
     }
 
@@ -431,7 +453,7 @@ class UiEffectsPolicyTest {
 
     @Test
     fun decorativeAnimationsAndOverlaysRespectPowerGatingContracts() {
-        val shaders = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaders.kt")
+        val shaders = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val winampStart = shaders.indexOf("fun WinampEqVisualizer(")
         val winampEnd = shaders.indexOf("fun MacAquaTrafficLights(")
         assertTrue("Expected WinampEqVisualizer before MacAquaTrafficLights", winampStart in 0 until winampEnd)
@@ -439,7 +461,7 @@ class UiEffectsPolicyTest {
         assertTrue("WinampEqVisualizer must check LocalDecorativeMotionAllowed", winampBody.contains("LocalDecorativeMotionAllowed.current"))
         assertTrue("liquidGlassSurface must guard RuntimeShader behind glassEnabled", shaders.contains("if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)"))
 
-        val statePrimitives = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/StatePrimitives.kt")
+        val statePrimitives = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val shimmerStart = statePrimitives.indexOf("fun rememberSkeletonShimmerAlpha(")
         val shimmerEnd = statePrimitives.indexOf("fun SkeletonBar(")
         assertTrue("Expected rememberSkeletonShimmerAlpha before SkeletonBar", shimmerStart in 0 until shimmerEnd)
@@ -447,7 +469,7 @@ class UiEffectsPolicyTest {
         assertTrue("rememberSkeletonShimmerAlpha must check LocalDecorativeMotionAllowed", shimmerBody.contains("LocalDecorativeMotionAllowed.current"))
         assertTrue("rememberSkeletonShimmerAlpha must use shouldRunDecorativeAnimation", shimmerBody.contains("AccessibleControlsDefaults.shouldRunDecorativeAnimation("))
 
-        val shells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt")
+        val shells = loadPackage("app", "app.linkpoint.viewer.ui")
         val crtStart = shells.indexOf("fun CrtScanlineOverlay(")
         val crtEnd = shells.indexOf("internal fun PipBoyConsoleShell(")
         val crtBody = shells.substring(crtStart, crtEnd)
@@ -461,7 +483,7 @@ class UiEffectsPolicyTest {
             "CrtScanlineOverlay(enabled = crtEnabled && state.selectedDestination != NavDestination.WORLD)" in pipBoyBody,
         )
 
-        val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
+        val picker = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("AppearancePicker must display CRT paused note", picker.contains("appearance_crt_paused_note"))
         assertTrue("AppearancePicker must display Glass paused note", picker.contains("appearance_glass_paused_note"))
     }

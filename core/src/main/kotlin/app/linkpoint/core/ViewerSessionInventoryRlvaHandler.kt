@@ -498,15 +498,24 @@ internal class ViewerSessionInventoryRlvaHandler(
                     is RlvaEffect.ReplyOnChannel -> c.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
 
                     is RlvaEffect.ForceSit -> {
-                        requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
+                        val blockedByUnsit = synchronized(sitStateLock) {
+                            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                            (_isSeated.value || parented || pendingGroundSitAfterStand) &&
+                                !rlva.canForceUnsitBy(eff.sourceObjectId)
+                        }
+                        if (!blockedByUnsit) {
+                            requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
+                        }
                     }
 
-                    RlvaEffect.ForceSitGround -> {
-                        val _ = sitOnGroundInternal(rlvaForced = true)
+                    is RlvaEffect.ForceSitGround -> {
+                        val _ = sitOnGroundInternal(rlvaForced = true, rlvaSourceObjectId = eff.sourceObjectId)
                     }
 
-                    RlvaEffect.ForceUnsit -> {
-                        val _ = standUpInternal()
+                    is RlvaEffect.ForceUnsit -> {
+                        if (rlva.canForceUnsitBy(eff.sourceObjectId)) {
+                            val _ = standUpInternal()
+                        }
                     }
 
                     is RlvaEffect.ForceYaw -> {
@@ -515,11 +524,12 @@ internal class ViewerSessionInventoryRlvaHandler(
                     }
 
                     is RlvaEffect.ForceTeleport -> {
-                        val _ = forceTeleportByRegionHandle(
+                        val _ = mapLandmarkHandler.forceTeleportByRegionHandle(
                             regionHandle = eff.regionHandle,
                             localX = eff.localX,
                             localY = eff.localY,
                             localZ = eff.localZ,
+                            sourceObjectId = eff.sourceObjectId,
                         )
                     }
 
@@ -1226,6 +1236,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                 stackableOrderBySlot = committedStackableOrder,
                 guardLayerOrder = wearablesChanged && committedStackableOrder.isNotEmpty(),
                 triggerSync = true,
+                timeoutMs = rlvaCofSyncTimeoutMs,
                 swallowCofErrors = true,
                 mutateLocalState = {
                     if (wearablesChanged) {
@@ -1576,6 +1587,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                     (rootObj.fullId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.fullId)) ||
                         (rootObj.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.attachItemId))
                 if (isOptimisticallyDetached) return
+                if (!attachmentRlvaGate.canForceDetachSelf(issuingId, sceneObj = sceneObj, rootObj = rootObj).isAllowed) {
+                    return
+                }
                 c.send(Messages.objectDetach(agentId, sessionId, listOf(rootObj.localId)))
                 detached = true
                 rootObj.fullId?.let { nonCofDetachIds += it }
@@ -1596,6 +1610,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                 val attachedIds = attachmentStateReconciler.snapshotAttachedItemIds()
                 val isTrackedAttached = issuingId in attachedIds || targetId in attachedIds
                 if ((isInCof || isTrackedAttached) && targetId != Messages.NULL_UUID) {
+                    if (!attachmentRlvaGate.canForceDetachSelf(issuingId, itemId = invItem?.id ?: issuingId, targetId = targetId).isAllowed) {
+                        return
+                    }
                     c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
                     detached = true
                     detachedTargetIds += issuingId
@@ -1796,45 +1813,86 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
-    private fun failPendingSitRequest() {
+    private fun sitResponseTargetsPendingRequestLocked(
+        responseTargetId: UUID,
+        pendingRequest: PendingSitRequest,
+    ): Boolean {
+        if (responseTargetId == pendingRequest.targetId) return true
         with(session) {
-            synchronized(sitStateLock) {
-                pendingSitRequest = null
-                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
-                if (!stillSeatedOnObject) {
-                    if (pendingSitTarget == PendingSitTarget.OBJECT) {
-                        pendingSitTarget = null
-                        pendingSitUntilMs = 0L
-                        pendingObjectSit = null
-                    }
-                    _sitCamera.value = null
-                }
+            val responseRoot = resolveLinksetRootLocalIdLocked(responseTargetId)
+            val pendingRoot = resolveLinksetRootLocalIdLocked(pendingRequest.targetId)
+            if (responseRoot != null && pendingRoot != null) {
+                return responseRoot == pendingRoot
             }
-            _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
+            return pendingRequest.rlvaForced && pendingRoot == null
+        }
+    }
+
+    private fun activePendingSitRequestForResponseLocked(
+        responseTargetId: UUID,
+        now: Long,
+    ): PendingSitRequest? {
+        with(session) {
+            val req = pendingSitRequest ?: return null
+            if (req.awaitingAutoPilotArrival) return null
+            if (now >= req.deadlineMs) {
+                pendingSitRequest = null
+                return null
+            }
+            if (responseTargetId == Messages.NULL_UUID) {
+                return req
+            }
+            return req.takeIf { sitResponseTargetsPendingRequestLocked(responseTargetId, it) }
+        }
+    }
+
+    private fun clearPendingSitForFailureLocked() {
+        with(session) {
+            pendingSitRequest = null
+            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+            val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
+            if (!stillSeatedOnObject) {
+                if (pendingSitTarget == PendingSitTarget.OBJECT) {
+                    pendingSitTarget = null
+                    pendingSitUntilMs = 0L
+                    pendingObjectSit = null
+                }
+                _sitCamera.value = null
+            }
         }
     }
 
     fun onAvatarSitResponse(m: Incoming.AvatarSitResponse) {
         with(session) {
             if (m.targetId == Messages.NULL_UUID) {
-                failPendingSitRequest()
+                val shouldFail = synchronized(sitStateLock) {
+                    val now = monotonicClock()
+                    if (activePendingSitRequestForResponseLocked(m.targetId, now) == null) {
+                        return@synchronized false
+                    }
+                    clearPendingSitForFailureLocked()
+                    true
+                }
+                if (shouldFail) {
+                    _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
+                }
                 return
             }
             if (m.autoPilot) {
-                val targetPos = resolveSitTargetWorldPosition(m.targetId, m.sitPosition)
-                if (targetPos == null) {
-                    failPendingSitRequest()
-                    return
-                }
                 var emitUnsitNotice = false
-                var failReRequestCap = false
+                var emitUnableToSitNotice = false
                 synchronized(sitStateLock) {
                     val now = monotonicClock()
-                    val priorRequest = pendingSitRequest
-                    val priorOffset = priorRequest?.offset ?: Vec3.ZERO
-                    val isRlvaForced = priorRequest?.rlvaForced == true
-                    val priorReRequestCount = priorRequest?.reRequestCount ?: 0
+                    val priorRequest = activePendingSitRequestForResponseLocked(m.targetId, now) ?: return@synchronized
+                    val targetPos = resolveSitTargetWorldPosition(m.targetId, m.sitPosition)
+                    if (targetPos == null) {
+                        clearPendingSitForFailureLocked()
+                        emitUnableToSitNotice = true
+                        return@synchronized
+                    }
+                    val priorOffset = priorRequest.offset
+                    val isRlvaForced = priorRequest.rlvaForced
+                    val priorReRequestCount = priorRequest.reRequestCount
                     val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
                     val needsStandUp = _isSeated.value || parented
                     if (needsStandUp) {
@@ -1844,8 +1902,8 @@ internal class ViewerSessionInventoryRlvaHandler(
                             return@synchronized
                         }
                         if (priorReRequestCount >= MAX_SIT_AUTOPILOT_RE_REQUESTS) {
-                            pendingSitRequest = null
-                            failReRequestCap = true
+                            clearPendingSitForFailureLocked()
+                            emitUnableToSitNotice = true
                             return@synchronized
                         }
                         val triggeredStandTeleport = standUpInternal()
@@ -1881,12 +1939,12 @@ internal class ViewerSessionInventoryRlvaHandler(
                 }
                 if (emitUnsitNotice) {
                     _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
-                } else if (failReRequestCap) {
-                    failPendingSitRequest()
+                } else if (emitUnableToSitNotice) {
+                    _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
                 }
                 return
             }
-            confirmSit(m)
+            confirmSitInternal(m, requireActivePendingRequest = true)
         }
     }
 
@@ -1916,9 +1974,20 @@ internal class ViewerSessionInventoryRlvaHandler(
     }
 
     fun confirmSit(response: Incoming.AvatarSitResponse) {
+        confirmSitInternal(response, requireActivePendingRequest = false)
+    }
+
+    private fun confirmSitInternal(
+        response: Incoming.AvatarSitResponse,
+        requireActivePendingRequest: Boolean,
+    ) {
         with(session) {
             val c = circuit ?: return
-            synchronized(sitStateLock) {
+            val confirmed = synchronized(sitStateLock) {
+                val now = monotonicClock()
+                if (requireActivePendingRequest && activePendingSitRequestForResponseLocked(response.targetId, now) == null) {
+                    return@synchronized false
+                }
                 val self = scene.findByFullId(agentId)
                 recordPreSitOriginLocked(self)
                 pendingSitRequest = null
@@ -1956,7 +2025,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                     staged = shouldStage,
                 )
                 pendingSitTarget = PendingSitTarget.OBJECT
-                pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
+                pendingSitUntilMs = now + sitTransitionGraceMs
                 _isGroundSitting.value = false
                 clearFlightState(clearPending = true)
                 clearMovementAndSprintState()
@@ -1967,7 +2036,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                 if (!shouldStage) {
                     _sitCamera.value = candidateSitCamera
                 }
+                true
             }
+            if (!confirmed) return
             c.send(Messages.agentSit(agentId, sessionId))
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
@@ -2025,7 +2096,13 @@ internal class ViewerSessionInventoryRlvaHandler(
             sendAgentUpdate()
             agentUpdateWake.trySend(Unit)
             if (standTpEffect != null) {
-                dispatchRlvaEffects(listOf(standTpEffect))
+                val _ = mapLandmarkHandler.forceTeleportByRegionHandle(
+                    regionHandle = standTpEffect.regionHandle,
+                    localX = standTpEffect.localX,
+                    localY = standTpEffect.localY,
+                    localZ = standTpEffect.localZ,
+                    bypassUnsitCheck = true,
+                )
                 return true
             }
             return false
@@ -2183,7 +2260,7 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
-    fun sitOnGroundInternal(rlvaForced: Boolean): Boolean {
+    fun sitOnGroundInternal(rlvaForced: Boolean, rlvaSourceObjectId: UUID? = null): Boolean {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return false
             if (!rlvaForced && !rlva.canSit()) {
@@ -2199,7 +2276,13 @@ internal class ViewerSessionInventoryRlvaHandler(
             var airborne = false
             synchronized(sitStateLock) {
                 val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                if (!rlvaForced && (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()) {
+                val isSeatedNow = _isSeated.value || parented || pendingGroundSitAfterStand
+                val unsitBlocked = isSeatedNow && if (rlvaForced) {
+                    !rlva.canForceUnsitBy(rlvaSourceObjectId)
+                } else {
+                    !rlva.canUnsit()
+                }
+                if (unsitBlocked) {
                     blockedByUnsit = true
                     return@synchronized
                 }
@@ -2218,7 +2301,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                 beginGroundSitLatch()
             }
             if (blockedByUnsit) {
-                _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+                if (!rlvaForced) {
+                    _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+                }
                 return false
             }
             if (stoodUpForGroundSit) return true
@@ -2778,6 +2863,7 @@ internal class ViewerSessionInventoryRlvaHandler(
         with(session) {
             requireConnected()
             if (position == null && rotationXyz == null && scale == null) return
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
             circuit!!.send(Messages.multipleObjectUpdate(agentId, sessionId, localId, position, rotationXyz, scale))
             scene.updateObjectLocal(localId) { obj ->
                 obj.copy(
@@ -2796,6 +2882,8 @@ internal class ViewerSessionInventoryRlvaHandler(
     fun editObjectTransformsBatch(updates: List<Messages.ObjectTransformUpdate>) {
         with(session) {
             requireConnected()
+            if (updates.isEmpty()) return
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(updates.map { it.localId })) return
             val packets = Messages.multipleObjectUpdateBatch(agentId, sessionId, updates)
             if (packets.isEmpty()) return
             for (packet in packets) {
@@ -2979,26 +3067,7 @@ internal class ViewerSessionInventoryRlvaHandler(
             }
             val purchaseCircuit = circuit
             val destFolderId = if (saleType == 3) {
-                if (prepared.baseFolder != UUID(0, 0)) {
-                    try {
-                        createInventoryFolderAsync(prepared.baseFolder, prepared.resolvedName)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        _notices.tryEmit(
-                            ViewerNotice.Error(
-                                "Could not create purchase folder for ${prepared.resolvedName}; delivering to Received Items.",
-                                typedReason = SessionNoticeReason.InventoryMutationFailed(
-                                    InventoryMutationOp.CREATE_FOLDER,
-                                    e.message,
-                                ),
-                            ),
-                        )
-                        prepared.baseFolder
-                    }
-                } else {
-                    prepared.baseFolder
-                }
+                createObjectPurchaseFolderOrFallback(session, prepared.baseFolder, prepared.resolvedName)
             } else {
                 resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
             }
@@ -3017,30 +3086,5 @@ internal class ViewerSessionInventoryRlvaHandler(
     }
 
     /** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
-    fun renameObject(localId: Long, name: String, description: String) {
-        with(session) {
-            requireConnected()
-            val cleanName = name.trim().take(63)
-            val cleanDesc = description.trim().take(127)
-            if (cleanName.isNotEmpty()) {
-                circuit!!.send(Messages.objectName(agentId, sessionId, localId, cleanName))
-            }
-            circuit!!.send(Messages.objectDescription(agentId, sessionId, localId, cleanDesc))
-            scene.get(localId)?.fullId?.let { oid ->
-                if (cleanName.isNotEmpty()) {
-                    names[oid] = cleanName
-                    knownNamesDirty.set(false)
-                    _knownNames.value = names.toMap()
-                }
-                val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
-                    cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc)
-                }
-                if (updated != null) {
-                    objectPropertiesDirty.set(false)
-                    _objectProperties.value = objectPropertiesBacking.toMap()
-                }
-            }
-            system("Updated object metadata")
-        }
-    }
+    fun renameObject(localId: Long, name: String, description: String) = renameSceneObjectMetadata(session, localId, name, description)
 }

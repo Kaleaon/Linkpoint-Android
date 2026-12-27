@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -827,7 +826,7 @@ internal fun InventoryBulkActionBar(
                                 .testTag("inventory_bulk_delete"),
                         ) {
                             Icon(
-                                Icons.Filled.DeleteOutline,
+                                LinkpointIcons.Action.DeleteOutline,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )

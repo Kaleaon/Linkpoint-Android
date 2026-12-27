@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
 import app.linkpoint.core.scene.PARAMS_SCULPT
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleParams
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.REFLECTION_PROBE_PAYLOAD_SIZE
@@ -70,6 +71,7 @@ data class LocalScenePrim(
     val particles: ParticleParams? = null,
     val isAnimesh: Boolean = false,
     val pcode: Int = PCode.PRIM,
+    val physicalMaterial: Int = PhysicalMaterial.WOOD,
     val clickAction: Int = ClickAction.TOUCH,
     val updateFlags: Long = 0L,
     val text: String? = null,
@@ -566,6 +568,7 @@ object LocalGridOarCodec {
         append("<Color><R>$colorR</R><G>$colorG</G><B>$colorB</B><A>$colorA</A></Color>")
         append("<Text>${escapeXml(prim.text.orEmpty())}</Text>")
         append("<LinkNum>$linkNum</LinkNum>")
+        append("<Material>${prim.physicalMaterial and PhysicalMaterial.MASK}</Material>")
         append("<ClickAction>${prim.clickAction}</ClickAction>")
 
         append("<Shape>")
@@ -723,6 +726,7 @@ object LocalGridOarCodec {
 
         val text = childText(partEl, "Text")?.takeIf { it.isNotEmpty() }
         val textColor = parseColor(XmlSupport.firstChildByTag(partEl, "Color"))
+        val physicalMaterial = childInt(partEl, "Material")?.and(PhysicalMaterial.MASK) ?: PhysicalMaterial.WOOD
         val clickAction = childInt(partEl, "ClickAction")?.coerceIn(0, 255) ?: ClickAction.TOUCH
         val updateFlags = parseObjectFlags(childText(partEl, "Flags"))
         val linkOrder = if (isRoot) {
@@ -775,6 +779,7 @@ object LocalGridOarCodec {
             particles = particles,
             isAnimesh = extra.isAnimesh,
             pcode = pcode,
+            physicalMaterial = physicalMaterial,
             clickAction = clickAction,
             updateFlags = updateFlags,
             text = text,

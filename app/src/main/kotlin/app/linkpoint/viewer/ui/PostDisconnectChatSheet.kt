@@ -54,9 +54,9 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -183,6 +183,7 @@ internal fun PostDisconnectChatSheet(
     val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
+    val chatDisplayPrefs = rememberChatDisplayPrefs(host)
 
     val localMessages = remember(chat) {
         PostDisconnectChatLogic.buildLocalTranscript(chat)
@@ -396,7 +397,7 @@ internal fun PostDisconnectChatSheet(
                             ) {
                                 for (threadIndex in partitionedIm.inline) {
                                     val thread = imThreads[threadIndex]
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = thread.title,
                                         icon = LinkpointIcons.Avatar.Profile,
                                         selected = thread.key == selectedImThreadKey,
@@ -442,7 +443,7 @@ internal fun PostDisconnectChatSheet(
                             ) {
                                 for (threadIndex in partitionedGroups.inline) {
                                     val thread = groupThreads[threadIndex]
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = thread.title,
                                         icon = LinkpointIcons.Avatar.NearbyGroup,
                                         selected = thread.key == selectedGroupThreadKey,
@@ -546,6 +547,9 @@ internal fun PostDisconnectChatSheet(
                     selfId = selfId,
                     headerContent = headerChrome,
                     footerContent = footerChrome,
+                    chatFontSize = chatDisplayPrefs.chatFontSize,
+                    showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
+                    showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -571,6 +575,9 @@ internal fun PostDisconnectChatSheet(
                                 copiedAnnouncement = copiedText
                             },
                             selfId = selfId,
+                            chatFontSize = chatDisplayPrefs.chatFontSize,
+                            showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
+                            showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

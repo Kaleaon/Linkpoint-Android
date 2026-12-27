@@ -214,9 +214,7 @@ class LocalGridServer(
         @Volatile var movementCompleted: Boolean = false,
         var physics: LocalSimPhysics.AvatarPhysicsState = defaultSpawnState(),
         var input: LocalSimPhysics.AvatarControlInput = LocalSimPhysics.AvatarControlInput(),
-        var lastPacketYaw: Float = 0f,
-        var hasPacketYaw: Boolean = false,
-        var yawDirty: Boolean = false,
+        val yawTracker: LocalGridPeerYawTracker = LocalGridPeerYawTracker(),
         var pendingSitTargetId: UUID? = null,
         var pendingSitOffsetX: Float = 0f,
         var pendingSitOffsetY: Float = 0f,
@@ -878,16 +876,17 @@ class LocalGridServer(
                 val prev = peer.physics
                 val seatedId = prev.seatedOnLocalId
                 if (seatedId != 0L && (seatedId in invalidatedSeatLocalIds || seatedId !in newByLocalId)) {
-                    val next = LocalSimPhysics.step(
+                    val stepped = LocalSimPhysics.step(
                         state = prev,
                         input = peer.input.copy(controlFlags = AgentControl.STAND_UP),
                         colliders = newColliders,
                         terrainHeight = TERRAIN_HEIGHT,
                         dt = LocalSimPhysics.FIXED_DT,
                     )
+                    val next = peer.yawTracker.reconcileSeatingTransition(prev, stepped)
                     peer.physics = next
                     peer.input = peer.input.copy(controlFlags = peer.input.controlFlags and AgentControl.STAND_UP.inv())
-                    peer.yawDirty = false
+                    peer.yawTracker.clearDirty()
                     val prevAnims = animationsFor(prev)
                     val nextAnims = animationsFor(next)
                     val animsChanged = if (nextAnims != prevAnims) nextAnims else null
@@ -1729,7 +1728,7 @@ class LocalGridServer(
                         peer.physics = spawn
                         peer.input = LocalSimPhysics.AvatarControlInput()
                         peer.pendingSitTargetId = null
-                        peer.hasPacketYaw = false
+                        peer.yawTracker.resetForSpawn()
                         spawn
                     } else {
                         peer.physics
@@ -1817,7 +1816,7 @@ class LocalGridServer(
                         offsetZ = peer.pendingSitOffsetZ,
                     )
                     peer.physics = next
-                    peer.yawDirty = false
+                    peer.yawTracker.resetForSit()
                     peer.input = peer.input.copy(controlFlags = 0L, clientDrivenYaw = false)
                     next
                 } ?: return
@@ -2348,24 +2347,11 @@ class LocalGridServer(
         val turning = (controls and (AgentControl.TURN_LEFT or AgentControl.TURN_RIGHT or AgentControl.YAW_POS or AgentControl.YAW_NEG)) != 0L
 
         synchronized(peer) {
-            val packetYawChanged = if (peer.hasPacketYaw) {
-                abs(Messages.wrapAngle(packetYaw - peer.lastPacketYaw)) > 1e-4f
-            } else {
-                abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f
-            }
-            if (!peer.hasPacketYaw || packetYawChanged) {
-                if (!peer.physics.isSeated) {
-                    if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
-                        peer.yawDirty = true
-                    }
-                    peer.physics = peer.physics.copy(yaw = packetYaw)
-                }
-                peer.lastPacketYaw = packetYaw
-                peer.hasPacketYaw = true
-            }
+            val yawResult = peer.yawTracker.latchPacketYaw(packetYaw, peer.physics)
+            peer.physics = yawResult.physics
             val clientDrivenYaw = when {
                 !turning -> false
-                packetYawChanged && !peer.physics.isSeated -> true
+                yawResult.packetYawChanged && !peer.physics.isSeated -> true
                 else -> peer.input.clientDrivenYaw
             }
             // Preserve one-shot SIT_ON_GROUND / STAND_UP bits until the next physics tick consumes them.
@@ -2416,15 +2402,15 @@ class LocalGridServer(
             var animsChangedTo: List<UUID>? = null
             synchronized(peer) {
                 val prev = peer.physics
-                val dirty = peer.yawDirty
-                peer.yawDirty = false
-                val next = LocalSimPhysics.step(
+                val dirty = peer.yawTracker.consumeDirty()
+                val stepped = LocalSimPhysics.step(
                     state = prev,
                     input = peer.input,
                     colliders = colliders,
                     terrainHeight = TERRAIN_HEIGHT,
                     dt = LocalSimPhysics.FIXED_DT,
                 )
+                val next = peer.yawTracker.reconcileSeatingTransition(prev, stepped)
                 // Consume one-shot control flags after the tick processes them.
                 val oneShotMask = AgentControl.STAND_UP or AgentControl.SIT_ON_GROUND
                 if ((peer.input.controlFlags and oneShotMask) != 0L) {
@@ -2896,9 +2882,7 @@ class LocalGridServer(
             peer.physics = next
             peer.input = peer.input.copy(controlFlags = 0L, clientDrivenYaw = false)
             peer.pendingSitTargetId = null
-            peer.yawDirty = false
-            peer.lastPacketYaw = targetYaw
-            peer.hasPacketYaw = true
+            peer.yawTracker.resetForTeleport(targetYaw)
             val prevAnims = animationsFor(prev)
             val nextAnims = animationsFor(next)
             val animsChanged = if (nextAnims != prevAnims) nextAnims else null
@@ -3281,7 +3265,7 @@ class LocalGridServer(
 
             val body = WireWriter().u64(0).u16(0).u8(1)
                 .u32(obj.localId).u8(0).uuid(obj.fullId).u32(0)
-                .u8(obj.pcode and 0xFF).u8(0).u8(obj.clickAction and 0xFF)
+                .u8(obj.pcode and 0xFF).u8(obj.physicalMaterial and app.linkpoint.core.scene.PhysicalMaterial.MASK).u8(obj.clickAction and 0xFF)
                 .vec3(obj.sx, obj.sy, obj.sz)
                 .bin1(motion)
                 .u32(obj.parentId).u32(obj.updateFlags)

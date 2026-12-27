@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LiveListOrderStabilizer
@@ -10,13 +11,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class MotionAndFrozenListAccessibilityTest {
 
     private data class NearbyRow(val id: Int, val name: String, val distanceMeters: Float)
-
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun reducedMotionCombinesSystemAnimatorScaleAndInAppPreference() {
@@ -93,44 +91,44 @@ class MotionAndFrozenListAccessibilityTest {
 
     @Test
     fun motionAndFrozenListGuardrailsAreWiredAcrossAllTargetSurfaces() {
-        val accessibleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText()
+        val accessibleSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.components")
         assertTrue(accessibleSrc.contains("fun rememberReducedMotionEnabled()"))
         assertTrue(accessibleSrc.contains("ContentObserver"))
         assertTrue(accessibleSrc.contains("Settings.Global.ANIMATOR_DURATION_SCALE"))
         assertTrue(accessibleSrc.contains("LocalReduceMotionPreference"))
 
-        val logoSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/logo/LinkpointLogo.kt").readText()
+        val logoSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.logo")
         assertTrue(logoSrc.contains("rememberReducedMotionEnabled()"))
         assertTrue(logoSrc.contains("Animatable("))
         assertFalse(logoSrc.contains("rememberInfiniteTransition"))
         assertFalse(logoSrc.contains("withFrameMillis"))
 
-        val crystalLoaderSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/crystal/CrystalLoader.kt").readText()
+        val crystalLoaderSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.crystal")
         assertTrue(crystalLoaderSrc.contains("rememberReducedMotionEnabled()"))
         assertTrue(crystalLoaderSrc.contains("Animatable("))
         assertFalse(crystalLoaderSrc.contains("rememberInfiniteTransition"))
 
-        val crystalLogoSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/crystal/LinkpointCrystal.kt").readText()
+        val crystalLogoSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.crystal")
         assertTrue(crystalLogoSrc.contains("rememberReducedMotionEnabled()"))
         assertTrue(crystalLogoSrc.contains("Animatable("))
         assertFalse(crystalLogoSrc.contains("rememberInfiniteTransition"))
 
-        val errorRecoverySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt").readText()
+        val errorRecoverySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(errorRecoverySrc.contains("boundedAnimation = true"))
 
-        val teleportModalSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt").readText()
+        val teleportModalSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.crystal")
         assertTrue(teleportModalSrc.contains("rememberReducedMotionEnabled()"))
 
-        val teleportHeroSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportCrystalHero.kt").readText()
+        val teleportHeroSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.crystal")
         assertTrue(teleportHeroSrc.contains("rememberReducedMotionEnabled()"))
 
-        val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText()
+        val moreSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(moreSrc.contains("settings_reduce_motion_toggle"))
         assertTrue(moreSrc.contains("R.string.settings_reduce_motion"))
         val settingsStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_settings.xml").readText()
         assertTrue(settingsStrings.contains(">Reduce motion<"))
 
-        val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()
+        val areaSearchSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(areaSearchSrc.contains("R.string.world_area_search_freeze_order"))
         assertTrue(areaSearchSrc.contains("area_filter_freeze_order"))
         assertTrue(areaSearchSrc.contains("onFocusChanged"))
@@ -140,7 +138,7 @@ class MotionAndFrozenListAccessibilityTest {
         val worldStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_world.xml").readText()
         assertTrue(worldStrings.contains(">Freeze order<"))
 
-        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(peopleSrc.contains("R.string.social_radar_freeze_order"))
         assertTrue(peopleSrc.contains("radar_toggle_freeze_order"))
         assertTrue(peopleSrc.contains("onFocusChanged"))

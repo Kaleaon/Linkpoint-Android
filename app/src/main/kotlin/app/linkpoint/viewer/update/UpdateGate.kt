@@ -4,12 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -126,10 +128,10 @@ internal fun UpdateGate(
             confirmButton = {},
             dismissButton = {
                 ThemedButton(
-                    onClick = {},
+                    onClick = { controller.cancelDownload() },
                     variant = ThemedButtonVariant.TEXT,
-                    enabled = false,
-                ) { Text(stringResource(R.string.shell_update_please_wait)) }
+                    modifier = Modifier.testTag("update_cancel_download_button"),
+                ) { Text(stringResource(R.string.shell_update_cancel_download)) }
             },
             modifier = Modifier.testTag("update_downloading_dialog"),
         )
@@ -239,6 +241,97 @@ internal fun UpdateGate(
         )
 
         else -> Unit // Idle / Checking / UpToDate: no popup; Settings shows inline status.
+    }
+}
+
+/** Which login-surface update status row (if any) a state earns. */
+internal enum class LoginUpdateRowKind { NONE, READY, DEFERRED, DOWNLOADING, PERMISSION }
+
+/**
+ * Pure row-visibility mapping: only a staged/downloaded update earns a row.
+ * Available (not yet downloaded) and Failed stay dialog-only, so the login
+ * screen never claims an update that is not on disk and never blocks login.
+ */
+internal fun loginUpdateRowKind(state: UpdateUiState, deferredTag: String?): LoginUpdateRowKind = when (state) {
+    is UpdateUiState.ReadyToInstall -> LoginUpdateRowKind.READY
+    is UpdateUiState.Downloading -> LoginUpdateRowKind.DOWNLOADING
+    is UpdateUiState.NeedsInstallPermission -> LoginUpdateRowKind.PERMISSION
+    is UpdateUiState.Idle ->
+        if (deferredTag != null) LoginUpdateRowKind.DEFERRED else LoginUpdateRowKind.NONE
+    else -> LoginUpdateRowKind.NONE
+}
+
+/**
+ * Non-blocking update status row under the login form. A deferred verified
+ * APK (after "Later" or process death) stays one tap from installing —
+ * the tap restores with signer re-verify — without re-popping the dialog.
+ * Buttons are ordinary focusable themed controls, so D-pad reaches them.
+ */
+@Composable
+fun LoginUpdateStatusRow(host: ViewerHost) {
+    LoginUpdateStatusRow(controller = host.updates)
+}
+
+@Composable
+internal fun LoginUpdateStatusRow(controller: UpdateController) {
+    val state by controller.state.collectAsStateWithLifecycle()
+    val deferredTag = remember(state) { controller.deferredInstallTag() }
+    val kind = loginUpdateRowKind(state, deferredTag)
+    if (kind == LoginUpdateRowKind.NONE) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .testTag("login_update_row"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = when (val s = state) {
+                is UpdateUiState.ReadyToInstall ->
+                    stringResource(R.string.shell_update_ready_to_install, s.release.tag)
+                is UpdateUiState.Downloading ->
+                    if (s.total > 0) {
+                        stringResource(R.string.shell_update_downloading_progress, s.percent, s.release.tag)
+                    } else {
+                        stringResource(R.string.shell_update_downloading_indeterminate, s.release.tag)
+                    }
+                is UpdateUiState.NeedsInstallPermission ->
+                    stringResource(R.string.shell_update_permission_title)
+                else ->
+                    stringResource(R.string.shell_update_ready_to_install, deferredTag.orEmpty())
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        when (kind) {
+            LoginUpdateRowKind.READY -> ThemedButton(
+                onClick = { controller.installReady() },
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier.testTag("login_update_install_button"),
+            ) { Text(stringResource(R.string.shell_update_install)) }
+
+            LoginUpdateRowKind.DEFERRED -> ThemedButton(
+                onClick = { controller.installDeferred() },
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier.testTag("login_update_install_button"),
+            ) { Text(stringResource(R.string.shell_update_install)) }
+
+            LoginUpdateRowKind.DOWNLOADING -> ThemedButton(
+                onClick = { controller.cancelDownload() },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.testTag("login_update_cancel_button"),
+            ) { Text(stringResource(R.string.shell_update_cancel_download)) }
+
+            LoginUpdateRowKind.PERMISSION -> ThemedButton(
+                onClick = { controller.openInstallSettings() },
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier.testTag("login_update_settings_button"),
+            ) { Text(stringResource(R.string.shell_update_open_settings)) }
+
+            LoginUpdateRowKind.NONE -> Unit
+        }
     }
 }
 

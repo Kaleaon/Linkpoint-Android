@@ -15,6 +15,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialUpdate
 import app.linkpoint.core.scene.SceneStore
@@ -1866,6 +1867,7 @@ internal class ViewerSessionProfileLandMapHandler(
         east: Float,
         north: Float,
         snapSelection: Boolean = false,
+        intent: ParcelPropertiesRequestIntent = ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY,
     ): Boolean {
         with(session) {
             val activeCircuit = circuit
@@ -1875,7 +1877,7 @@ internal class ViewerSessionProfileLandMapHandler(
                 Messages.parcelPropertiesRequest(
                     agentId = agentId,
                     sessionId = sessionId,
-                    sequenceId = parcelPropertiesRequestSeq.getAndIncrement(),
+                    sequenceId = parcelPropertiesState.allocateSequenceId(intent),
                     west = bounds.west,
                     south = bounds.south,
                     east = bounds.east,
@@ -1923,7 +1925,7 @@ internal class ViewerSessionProfileLandMapHandler(
                 Messages.parcelPropertiesRequest(
                     agentId = agentId,
                     sessionId = sessionId,
-                    sequenceId = parcelPropertiesRequestSeq.getAndIncrement(),
+                    sequenceId = parcelPropertiesState.allocateSequenceId(ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY),
                     west = bounds.west,
                     south = bounds.south,
                     east = bounds.east,
@@ -1975,7 +1977,7 @@ internal class ViewerSessionProfileLandMapHandler(
                 Messages.parcelPropertiesRequest(
                     agentId = agentId,
                     sessionId = sessionId,
-                    sequenceId = parcelPropertiesRequestSeq.getAndIncrement(),
+                    sequenceId = parcelPropertiesState.allocateSequenceId(ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY),
                     west = bounds.west,
                     south = bounds.south,
                     east = bounds.east,
@@ -2197,11 +2199,12 @@ internal class ViewerSessionProfileLandMapHandler(
             val t = text.trim()
             if (t.isEmpty()) return
             recordUserActivity()
-            setImTyping(toId, false)
-            val sid = Messages.imSessionId(agentId, toId)
             val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
                 ?: names[toId]?.takeIf { it.isNotBlank() }
                 ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
+            if (!RlvaImGate.checkSendImOrNotice(this, toId, resolvedPeer)) return
+            setImTyping(toId, false)
+            val sid = Messages.imSessionId(agentId, toId)
             val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
             if (chunks.isEmpty()) return
             val emittedEntryIds = HashSet<Long>(chunks.size)
@@ -2260,11 +2263,7 @@ internal class ViewerSessionProfileLandMapHandler(
             if (toId == agentId) return
             val shouldSend = synchronized(outgoingTypingLock) {
                 if (typing) {
-                    if (!typingSettingsBacking.sendImTypingIndicators) {
-                        false
-                    } else {
-                        outgoingImTypingPeers.add(toId)
-                    }
+                    if (!typingSettingsBacking.sendImTypingIndicators || !RlvaImGate.canSendIm(rlva, toId, names[toId])) false else outgoingImTypingPeers.add(toId)
                 } else {
                     outgoingImTypingPeers.remove(toId)
                 }

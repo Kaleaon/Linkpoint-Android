@@ -8,12 +8,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -80,6 +78,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -333,6 +334,7 @@ internal fun BuildStudioFeaturesTab(
     inventoryState: InventoryState = InventoryState(),
     capabilities: Map<String, String>,
     isConnected: Boolean = backend.canMutate,
+    rlvaAllowsEdit: Boolean = true,
     host: ViewerHost? = null,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
     onStatus: (String, Boolean) -> Unit,
@@ -342,11 +344,11 @@ internal fun BuildStudioFeaturesTab(
 ) {
     val cs = MaterialTheme.colorScheme
     val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
-    val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId, isOfflineLocked) {
+    val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId, isOfflineLocked, rlvaAllowsEdit) {
         if (!backend.isLiveSession) {
             !isOfflineLocked
         } else {
-            BuildStudioFeaturesLogic.canModifyObject(inspectInfo, backend.selfId, backend.activeGroupId)
+            rlvaAllowsEdit && BuildStudioFeaturesLogic.canModifyObject(inspectInfo, backend.selfId, backend.activeGroupId)
         }
     }
     val canEdit = isConnected && canModify
@@ -2045,55 +2047,31 @@ private fun PbrColorEyedropperActionRow(
             .testTag("${testTagPrefix}_eyedropper_controls"),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                enabled = enabled,
-                onClick = { colorSampler.onRequestViewportSample(colorTarget, onApplySrgb) },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { contentDescription = viewportDesc }
-                    .testTag("${testTagPrefix}_viewport_eyedropper"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Colorize,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.world_build_studio_viewport_eyedropper_label),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                enabled = enabled,
-                onClick = { colorSampler.onRequestCameraSample(colorTarget, onApplySrgb) },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { contentDescription = cameraDesc }
-                    .testTag("${testTagPrefix}_camera_eyedropper"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Media.CameraSnapshot,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.world_build_studio_camera_eyedropper_label),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_build_studio_viewport_eyedropper_label),
+                    onClick = { colorSampler.onRequestViewportSample(colorTarget, onApplySrgb) },
+                    enabled = enabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    icon = Icons.Filled.Colorize,
+                    modifier = Modifier.semantics { contentDescription = viewportDesc },
+                    testTag = "${testTagPrefix}_viewport_eyedropper",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_build_studio_camera_eyedropper_label),
+                    onClick = { colorSampler.onRequestCameraSample(colorTarget, onApplySrgb) },
+                    enabled = enabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    icon = LinkpointIcons.Media.CameraSnapshot,
+                    modifier = Modifier.semantics { contentDescription = cameraDesc },
+                    testTag = "${testTagPrefix}_camera_eyedropper",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+        )
         if (colorSampler.recentSwatches.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -2156,9 +2134,7 @@ internal fun rememberBuildStudioColorSamplerState(
     val viewportUnavailableMsg = stringResource(R.string.world_build_studio_viewport_eyedropper_unavailable)
     val hasCameraHardware = remember(ctx) { hasCameraHardware(ctx) }
 
-    var cameraPermissionGranted by remember(ctx) {
-        mutableStateOf(hasCameraPermission(ctx))
-    }
+    var cameraPermissionGranted by remember(ctx) { mutableStateOf(hasCameraPermission(ctx)) }
     var cameraPermissionDenied by remember { mutableStateOf(false) }
     var localCameraPermissionRequested by remember { mutableStateOf(false) }
     var activeViewportBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -2166,9 +2142,7 @@ internal fun rememberBuildStudioColorSamplerState(
     var activeCameraRequest by remember { mutableStateOf<ActiveColorSampleRequest?>(null) }
     var captureInFlight by remember { mutableStateOf(false) }
 
-    val hasRequestedCameraPermission: () -> Boolean = {
-        host?.hasRequestedCameraPermission() ?: localCameraPermissionRequested
-    }
+    val hasRequestedCameraPermission: () -> Boolean = { host?.hasRequestedCameraPermission() ?: localCameraPermissionRequested }
     val markCameraPermissionRequested: () -> Unit = {
         localCameraPermissionRequested = true
         host?.markCameraPermissionRequested()
@@ -2190,22 +2164,27 @@ internal fun rememberBuildStudioColorSamplerState(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    fun requestCameraPermissionForEyedropper() {
+    fun requestCameraPermissionForEyedropper(pendingRequest: ActiveColorSampleRequest? = null) {
         cameraPermissionRequester.request(
             onGranted = {
                 cameraPermissionGranted = true
                 cameraPermissionDenied = false
+                pendingRequest?.let { activeCameraRequest = it }
             },
             onDenied = {
                 cameraPermissionGranted = false
                 cameraPermissionDenied = true
+                pendingRequest?.let { activeCameraRequest = it }
             },
         )
+    }
+
+    fun closeCameraEyedropper() {
+        cameraPermissionRequester.dismissRecovery()
+        activeCameraRequest = null
     }
 
     fun launchViewportCapture(onPicked: (SampledSrgbColor) -> Unit) {
@@ -2240,12 +2219,14 @@ internal fun rememberBuildStudioColorSamplerState(
     fun launchCameraEyedropper(onPicked: (SampledSrgbColor) -> Unit) {
         val currentlyGranted = cameraPermissionRequester.hasPermission()
         cameraPermissionGranted = currentlyGranted
-        if (currentlyGranted) {
-            cameraPermissionDenied = false
-        }
-        activeCameraRequest = ActiveColorSampleRequest(onPicked = onPicked)
-        if (hasCameraHardware && !currentlyGranted) {
-            requestCameraPermissionForEyedropper()
+        val request = ActiveColorSampleRequest(onPicked = onPicked)
+        if (!hasCameraHardware || currentlyGranted) {
+            if (currentlyGranted) {
+                cameraPermissionDenied = false
+            }
+            activeCameraRequest = request
+        } else {
+            requestCameraPermissionForEyedropper(request)
         }
     }
 
@@ -2279,27 +2260,24 @@ internal fun rememberBuildStudioColorSamplerState(
             hasCameraHardware = hasCameraHardware,
             cameraPermissionGranted = cameraPermissionGranted,
             cameraPermissionDenied = cameraPermissionDenied,
-            onRequestCameraPermission = ::requestCameraPermissionForEyedropper,
+            onRequestCameraPermission = { requestCameraPermissionForEyedropper() },
             onColorSelected = { srgb ->
                 BuildStudioRecentSwatchSession.record(srgb)
                 cameraReq.onPicked(srgb)
-                activeCameraRequest = null
+                closeCameraEyedropper()
             },
-            onDismiss = {
-                activeCameraRequest = null
-            },
-            onFallbackToViewport = if (onCaptureViewportBitmap != null) {
+            onDismiss = ::closeCameraEyedropper,
+            onFallbackToViewport = onCaptureViewportBitmap?.let {
                 {
                     val callback = cameraReq.onPicked
-                    activeCameraRequest = null
+                    closeCameraEyedropper()
                     launchViewportCapture(callback)
                 }
-            } else {
-                null
             },
             cameraSessionBinder = cameraSessionBinder,
             isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
             onOpenAppSettings = {
+                cameraPermissionRequester.dismissRecovery()
                 val _ = launchAppDetailsSettings(ctx)
             },
         )

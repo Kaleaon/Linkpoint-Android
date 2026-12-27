@@ -6578,6 +6578,312 @@ jobs:
         validated = report_benchmarks.validate_baseline_document(baseline, source="custom_baseline.json")
         self.assertEqual(validated["benchmarks"]["CustomSuite::throughput"]["unit"], "frames/s")
 
+    def test_parsed_opensim_and_macrobenchmark_reports_emit_manifest_tier_and_execution_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            opensim_dir = os.path.join(tmp, "opensim")
+            macro_dir = os.path.join(tmp, "macro")
+            os.makedirs(opensim_dir)
+            os.makedirs(macro_dir)
+
+            _write_json(
+                os.path.join(opensim_dir, "dense-pbr.json"),
+                {
+                    "manifestVersion": 1,
+                    "tierId": "dense-pbr",
+                    "executionMode": "headless-jvm-protocol",
+                    "profile": "dense-pbr",
+                    "loginDurationMs": 500.0,
+                    "materialDecodeTotalMs": 120.0,
+                    "materialsRequested": 6,
+                },
+            )
+            _write_json(
+                os.path.join(macro_dir, "benchmarkData.json"),
+                {
+                    "benchmarks": [
+                        {
+                            "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                            "name": "viewportFilamentDensePbrFrameTiming",
+                            "repeatIterations": 5,
+                            "sampledMetrics": {
+                                "frameDurationCpuMs": {
+                                    "P50": 12.5,
+                                    "P95": 16.0,
+                                    "P99": 18.0,
+                                    "runs": [[12.0, 12.5, 13.0, 14.0, 16.0]],
+                                },
+                            },
+                        },
+                    ],
+                },
+            )
+
+            opensim_records, opensim_errors, _ = report_benchmarks.parse_benchmark_reports(opensim_dir)
+            self.assertEqual(opensim_errors, [])
+            opensim_rec = opensim_records["dense-pbr::materialDecodeTotalMs"]
+            self.assertEqual(opensim_rec["manifestVersion"], 1)
+            self.assertEqual(opensim_rec["tierId"], "dense-pbr")
+            self.assertEqual(opensim_rec["executionMode"], "headless-jvm-protocol")
+
+            macro_records, macro_errors, _ = report_benchmarks.parse_benchmark_reports(macro_dir)
+            self.assertEqual(macro_errors, [])
+            macro_rec = macro_records["FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50"]
+            self.assertEqual(macro_rec["manifestVersion"], 1)
+            self.assertEqual(macro_rec["tierId"], "dense-pbr")
+            self.assertEqual(macro_rec["executionMode"], "android-device-frame-timing")
+
+    def test_fail_on_new_renderer_traces_gates_unbaselined_viewport_renderer_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            rerun_path = os.path.join(tmp, "rerun.txt")
+            summary_path = os.path.join(tmp, "summary.md")
+
+            baseline_benchmarks: dict[str, dict[str, object]] = {
+                "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50": {
+                    "suite": "FrameTimingBenchmark",
+                    "metric": "viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 20.0,
+                    "p95": 24.0,
+                    "tier": "pr",
+                },
+            }
+            for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for pct, median_val in (("P50", 12.0), ("P95", 16.0), ("P99", 20.0)):
+                    key = f"FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.{trace_metric}.{pct}"
+                    baseline_benchmarks[key] = {
+                        "suite": "FrameTimingBenchmark",
+                        "metric": f"viewportFilamentDensePbrFrameTiming.{trace_metric}.{pct}",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": median_val,
+                        "p95": median_val * 1.2,
+                        "tier": "pr",
+                    }
+
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "defaults": {
+                        "softThresholdPct": 30.0,
+                        "hardThresholdPct": 75.0,
+                        "p95SoftThresholdPct": 50.0,
+                        "p95HardThresholdPct": 120.0,
+                        "minDeltaAbs": 10.0,
+                        "minDeltaRelCap": 0.15,
+                        "minSamples": 5,
+                    },
+                    "benchmarks": baseline_benchmarks,
+                },
+            )
+
+            base_cases = [
+                {
+                    "metric": "viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 20.5,
+                    "p95": 24.5,
+                },
+            ]
+            for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for pct, median_val in (("P50", 12.2), ("P95", 16.2), ("P99", 20.2)):
+                    base_cases.append({
+                        "metric": f"viewportFilamentDensePbrFrameTiming.{trace_metric}.{pct}",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": median_val,
+                        "p95": median_val * 1.2,
+                    })
+
+            # 1) All viewport renderer traces baselined + a new non-renderer metric -> exits 0 under --fail-on-new-renderer-traces.
+            ok_dir = os.path.join(tmp, "ok_reports")
+            _write_json(
+                os.path.join(ok_dir, "FrameTimingBenchmark.json"),
+                _suite_envelope(
+                    "FrameTimingBenchmark",
+                    [
+                        *base_cases,
+                        {
+                            "metric": "nonViewportScrollFrameTiming.frameDurationCpuMs.P50",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 8.0,
+                            "p95": 9.5,
+                        },
+                    ],
+                ),
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_ok = report_benchmarks.main([
+                    "--title", "Renderer Trace Gate",
+                    "--results-dir", ok_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new-renderer-traces",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_ok, 0)
+
+            # 2) New viewport case emitting unbaselined renderer trace metrics -> fails hard, no p95 rerun,
+            #    and still fails even under --no-fail-on-regression.
+            unbaselined_trace_dir = os.path.join(tmp, "unbaselined_trace_reports")
+            _write_json(
+                os.path.join(unbaselined_trace_dir, "FrameTimingBenchmark.json"),
+                _suite_envelope(
+                    "FrameTimingBenchmark",
+                    [
+                        *base_cases,
+                        {
+                            "metric": "viewportNewSceneFrameTiming.rendererFrameDurationMs.P50",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 14.0,
+                            "p95": 17.0,
+                        },
+                    ],
+                ),
+            )
+            stdout_fail = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_fail):
+                rc_fail = report_benchmarks.main([
+                    "--title", "Renderer Trace Gate",
+                    "--results-dir", unbaselined_trace_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new-renderer-traces",
+                    "--no-fail-on-regression",
+                    "--write-p95-rerun-suites", rerun_path,
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("::error", stdout_fail.getvalue())
+            self.assertIn("viewportNewSceneFrameTiming.rendererFrameDurationMs.P50", stdout_fail.getvalue())
+            with open(rerun_path, encoding="utf-8") as fh:
+                self.assertEqual(fh.read().strip(), "")
+
+            # 3) New viewport case omitting renderer trace metrics completely (e.g. only CPU frame timing)
+            #    also fails under --fail-on-new-renderer-traces.
+            missing_trace_dir = os.path.join(tmp, "missing_trace_reports")
+            _write_json(
+                os.path.join(missing_trace_dir, "FrameTimingBenchmark.json"),
+                _suite_envelope(
+                    "FrameTimingBenchmark",
+                    [
+                        *base_cases,
+                        {
+                            "metric": "viewportOmittedTracesFrameTiming.frameDurationCpuMs.P50",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 18.0,
+                            "p95": 21.0,
+                        },
+                    ],
+                ),
+            )
+            stdout_missing = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_missing):
+                rc_missing = report_benchmarks.main([
+                    "--title", "Renderer Trace Gate",
+                    "--results-dir", missing_trace_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new-renderer-traces",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_missing, 1)
+            self.assertIn("FrameTimingBenchmark::viewportOmittedTracesFrameTiming", stdout_missing.getvalue())
+
+            # 4) Combining --fail-on-new and --fail-on-new-renderer-traces emits a single failure per metric.
+            records, parse_errors, _ = report_benchmarks.parse_benchmark_reports(unbaselined_trace_dir)
+            self.assertEqual(parse_errors, [])
+            baseline_doc = report_benchmarks.load_baseline(baseline_path)
+            comparison = report_benchmarks.compare_against_baseline(
+                records,
+                baseline_doc,
+                fail_on_new=True,
+                fail_on_new_renderer_traces=True,
+            )
+            matching_failures = [
+                item for item in comparison["failures"]
+                if item["key"] == "FrameTimingBenchmark::viewportNewSceneFrameTiming.rendererFrameDurationMs.P50"
+            ]
+            self.assertEqual(len(matching_failures), 1)
+            self.assertEqual(matching_failures[0]["kind"], "unbaselined_renderer_trace")
+
+    def test_build_baseline_document_emits_workload_contract_for_canonical_tiers_without_pending_calibration(self) -> None:
+        expected_contract = report_benchmarks.build_canonical_workload_contract()
+        with tempfile.TemporaryDirectory() as tmp:
+            opensim_dir = os.path.join(tmp, "opensim")
+            os.makedirs(opensim_dir)
+            for tier_id in ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn"):
+                _write_json(
+                    os.path.join(opensim_dir, f"{tier_id}.json"),
+                    {
+                        "manifestVersion": 1,
+                        "tierId": tier_id,
+                        "executionMode": "headless-jvm-protocol",
+                        "profile": tier_id,
+                        "loginDurationMs": 500.0,
+                        "streamSettleDurationMs": 200.0,
+                        "primGeometryBuildMs": 20.0,
+                        "textureDecodeTotalMs": 150.0,
+                        "heapDeltaMb": 12.0,
+                    },
+                )
+            records, errors, _ = report_benchmarks.parse_benchmark_reports(opensim_dir)
+            self.assertEqual(errors, [])
+
+            existing_with_pending = {
+                "schemaVersion": 1,
+                "workloadContract": {
+                    **expected_contract,
+                    "manifestSha256": "0" * 64,
+                    "pendingCalibration": {
+                        "targetManifestSha256": expected_contract["manifestSha256"],
+                        "targetTierFingerprints": dict(expected_contract["tierFingerprints"]),
+                        "reason": "Stale pending calibration marker.",
+                    },
+                },
+                "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 75.0},
+                "benchmarks": {},
+            }
+            doc = report_benchmarks.build_baseline_document(
+                records,
+                existing_baseline=existing_with_pending,
+                provenance_workflow="OpenSim Workload Baseline Refresh",
+                provenance_run_id="51999999999",
+            )
+            self.assertIn("workloadContract", doc)
+            self.assertEqual(doc["workloadContract"], expected_contract)
+            self.assertNotIn("pendingCalibration", doc["workloadContract"])
+            report_benchmarks.validate_workload_contract(
+                doc["workloadContract"],
+                allow_pending_calibration=False,
+                source="opensim-candidate.json",
+            )
+
+            # Non-canonical JVM benchmark records must not emit workloadContract.
+            jvm_records = {
+                "MeshDecodeBenchmark::decode_cube": {
+                    "suite": "MeshDecodeBenchmark",
+                    "metric": "decode_cube",
+                    "unit": "us",
+                    "direction": "lower_is_better",
+                    "sampleCount": 15,
+                    "median": 42.0,
+                    "p95": 55.0,
+                },
+            }
+            jvm_doc = report_benchmarks.build_baseline_document(jvm_records)
+            self.assertNotIn("workloadContract", jvm_doc)
+
 
 if __name__ == "__main__":
     unittest.main()

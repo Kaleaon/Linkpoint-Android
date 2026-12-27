@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.text.TextStyle
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -735,7 +736,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("../viewer-contracts/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendContracts.kt").readText()
+        val engineSrc = KotlinPackageSourceLookup.readPackageSource("viewer-contracts", "app.linkpoint.viewer.world")
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -744,7 +745,7 @@ class UiLocalizationCoverageTest {
             engineSrc.contains("Physically based PBR materials"),
         )
 
-        val probeSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt").readText()
+        val probeSrc = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
         assertTrue("RenderBackendProbe must define sealed RenderFallbackReason", probeSrc.contains("sealed interface RenderFallbackReason"))
         assertTrue("RenderFallbackReason must include GlesVersionTooLow", probeSrc.contains("data class GlesVersionTooLow("))
         assertTrue("RenderFallbackReason must include FilamentInitFailed", probeSrc.contains("data class FilamentInitFailed("))
@@ -831,12 +832,12 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun coreSurfacesUseStringResourcesAndDebugEnablesPseudoLocales() {
-        val navModelSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt").readText()
-        val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val navModelSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("NavDestination enum must expose @StringRes labelRes", navModelSrc.contains("val labelRes: Int"))
         assertTrue("Root must resolve strings via stringResource", rootSrc.contains("stringResource("))
 
-        val graphicsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt").readText()
+        val graphicsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("GraphicsSettingsSection must resolve engine.displayNameRes", graphicsSrc.contains("stringResource(engine.displayNameRes)"))
         assertTrue("GraphicsSettingsSection must resolve engine.subtitleRes", graphicsSrc.contains("stringResource(engine.subtitleRes)"))
         assertTrue("GraphicsSettingsSection must format RenderFallbackReason via formatLocalized", graphicsSrc.contains("fallbackReason.formatLocalized()"))
@@ -986,6 +987,7 @@ class UiLocalizationCoverageTest {
         WrapperSpec("ThemedSwitchRow", setOf("title", "summary"), setOf(0)),
         WrapperSpec("ThemedRadioRow", setOf("title", "summary"), setOf(0)),
         WrapperSpec("ThemedSectionTitle", setOf("title"), setOf(0)),
+        WrapperSpec("ThemedChip", setOf("label"), setOf(0)),
         WrapperSpec("ThemedHudChip", setOf("label"), setOf(0)),
         WrapperSpec("showSnackbar", setOf("message", "actionLabel"), setOf(0)),
         WrapperSpec("ThemedLabeledSlider", setOf("label", "summary"), setOf(0)),
@@ -1561,6 +1563,11 @@ class UiLocalizationCoverageTest {
     private val freeSpaceOrOrbitBaseRegex = Regex("""\bfree\s+(?:orbit|storage|disk|space)\b""", RegexOption.IGNORE_CASE)
     private val headroomBaseRegex = Regex("""\bheadroom\b""", RegexOption.IGNORE_CASE)
     private val arabicEjectOrKickBaseRegex = Regex("""\b(?:eject|kick)\w*\b""", RegexOption.IGNORE_CASE)
+    private val financialBalanceBaseRegex = Regex("""\bbalances?\b""", RegexOption.IGNORE_CASE)
+    private val nonFinancialBalanceBaseExcludeRegex = Regex(
+        """\b(?:white\s+balance|to\s+balance\b|dynamically\s+balances\b|balances?\s+(?:sharpness|frame\s+latency))""",
+        RegexOption.IGNORE_CASE,
+    )
 
     private val glossaryRules = listOf(
         // 3D & UI jargon mistranslations
@@ -1734,6 +1741,49 @@ class UiLocalizationCoverageTest {
             category = "glossary_ar_domain_mistranslation",
             basePattern = Regex("""\bcach(?:e|ed|ing)\b""", RegexOption.IGNORE_CASE),
             bannedPattern = Regex("""مخبأ|المخبأ|المخبأة|مخبأة|مخبئ|المخابئ"""),
+        ),
+        // Physical equilibrium mistranslations for financial account balance
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""\bGleichgewicht\w*\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""\bEquilibrio\w*\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""(?<![A-Za-zÀ-ÖØ-öø-ÿ])[ÉEé]quilibre""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""\bEquil[íÍi]brio\w*\b""", RegexOption.IGNORE_CASE),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""平衡"""),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_financial_balance_mistranslation",
+            basePattern = financialBalanceBaseRegex,
+            bannedPattern = Regex("""توازن"""),
+            baseExcludePattern = nonFinancialBalanceBaseExcludeRegex,
         ),
     )
 
@@ -2998,6 +3048,101 @@ class UiLocalizationCoverageTest {
     }
 
     @Test
+    fun semanticQualityValidatorsRejectPhysicalEquilibriumInFinancialBalanceStrings() {
+        val badCases = listOf(
+            Triple("values-de", "Insufficient balance: you need %1\$s but have %2\$s.", "Unzureichendes Gleichgewicht: Sie benötigen %1\$s, haben aber %2\$s."),
+            Triple("values-es", "Insufficient balance: short by L$ %1\$s", "Equilibrio insuficiente: faltan L$ %1\$s"),
+            Triple("values-fr", "Refresh Balance", "Restaurer l'équilibre"),
+            Triple("values-pt-rBR", "Balance: %1\$s", "Equilíbrio: %1\$s"),
+            Triple("values-zh-rCN", "Live balance & session transfer log", "实时平衡会话传输日志"),
+            Triple("values-ar", "Insufficient balance: you need %1\$s but have %2\$s.", "توازن غير كاف: تحتاج إلى %1\$s ولكن لديك %2\$s."),
+        )
+        for ((localeDirName, baseText, badLocalizedText) in badCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_commerce.xml",
+                localizedStrings = mapOf("sample_balance" to badLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_balance" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Expected [glossary_financial_balance_mistranslation] for $localeDirName",
+                listOf("$localeDirName/strings_commerce.xml:string:sample_balance [glossary_financial_balance_mistranslation] (\"$badLocalizedText\")"),
+                violations,
+            )
+        }
+
+        // Non-financial balance strings (photography white balance & graphics tuning) must pass.
+        val goodNonFinancialCases = listOf(
+            Triple("values-zh-rCN", "White Balance", "白平衡"),
+            Triple("values-ar", "White Balance", "توازن اللون الأبيض"),
+            Triple(
+                "values-fr",
+                "Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory",
+                "Limite la taille décodée des textures du monde et des avatars (selon les limites du GPU) pour équilibrer netteté et mémoire",
+            ),
+            Triple(
+                "values-zh-rCN",
+                "Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory",
+                "限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用",
+            ),
+            Triple(
+                "values-fr",
+                "Dynamically balances frame latency and tearing prevention from live display refresh rate, battery/thermal state, and GPU load",
+                "Équilibre dynamiquement latence d'image et anti-déchirement selon le taux de rafraîchissement, la batterie/chaleur et la charge GPU",
+            ),
+        )
+        for ((localeDirName, baseText, goodLocalizedText) in goodNonFinancialCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_world.xml",
+                localizedStrings = mapOf("non_financial_balance" to goodLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("non_financial_balance" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Non-financial balance string should pass for $localeDirName",
+                emptyList<String>(),
+                violations,
+            )
+        }
+    }
+
+    @Test
+    fun transactionsDestinationSubtitlePreservesFinancialBalanceAndTransferLogClauses() {
+        val resDir = resolveAppFile("src/main/res")
+        fun readShellString(localeDirName: String, key: String): String {
+            val file = resolveLocaleCatalogFile(resDir, localeDirName, "strings_shell.xml")
+            assertTrue("Missing XML catalog ${file.path}", file.isFile)
+            val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName == "string" && node.getAttribute("name") == key) {
+                    return node.textContent ?: ""
+                }
+            }
+            error("Missing string $key in $localeDirName/strings_shell.xml")
+        }
+
+        val arSubtitle = readShellString("values-ar", "dest_transactions_subtitle")
+        assertEquals("الرصيد المباشر وسجل تحويلات الجلسة", arSubtitle)
+
+        val frSubtitle = readShellString("values-fr", "dest_transactions_subtitle")
+        assertEquals("Solde en direct et journal des transferts de la session", frSubtitle)
+
+        val ptSubtitle = readShellString("values-pt-rBR", "dest_transactions_subtitle")
+        assertEquals("Saldo ao vivo e registro de transferências da sessão", ptSubtitle)
+
+        val zhSubtitle = readShellString("values-zh-rCN", "dest_transactions_subtitle")
+        assertEquals("实时余额与会话转账日志", zhSubtitle)
+    }
+
+    @Test
     fun semanticQualityValidatorsAllowValidArabicMorphologyAnd24HourTimeFormats() {
         val arViolations = findSemanticQualityViolations(
             localeDirName = "values-ar",
@@ -4044,7 +4189,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
-            "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),
+            "viewer/ui/PeopleFriendsTab.kt" to setOf("locale_root"),
             "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
