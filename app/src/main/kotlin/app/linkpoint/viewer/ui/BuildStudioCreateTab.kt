@@ -37,6 +37,7 @@ internal fun BuildStudioCreateTab(
     selectedObject: SimObject?,
     isConnected: Boolean = backend.canMutate,
     rlvaAllowsRez: Boolean = true,
+    rlvaAllowsEdit: Boolean = true,
     multiSelectEnabled: Boolean,
     canLink: Boolean,
     effectiveSelectedIds: List<Long>,
@@ -215,7 +216,7 @@ internal fun BuildStudioCreateTab(
                 label = stringResource(R.string.world_build_studio_link),
                 icon = LinkpointIcons.Action.LinkSlurl,
                 active = true,
-                enabled = isConnected,
+                enabled = isConnected && rlvaAllowsEdit,
                 onClick = {
                     if (backend.linkObjects(effectiveSelectedIds, onError = { onStatus(it, true) })) {
                         onLinkSelected()
@@ -282,7 +283,7 @@ internal fun BuildStudioCreateTab(
             ThemedChip(
                 label = stringResource(R.string.world_build_studio_delink),
                 icon = LinkpointIcons.Action.Unlink,
-                enabled = isConnected,
+                enabled = isConnected && rlvaAllowsEdit,
                 onClick = {
                     if (backend.delinkObjects(listOf(selectedObject.localId), onError = { onStatus(it, true) })) {
                         onStatus(resources.getString(R.string.world_build_studio_status_delink_requested), false)

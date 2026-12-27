@@ -50,6 +50,7 @@ jobs:
             --protect import-build \
             --protect tests-only \
             --draft-prefix dot/ \
+            --draft-prefix codex/ \
             --draft-prefix stitch/ \
             --draft-ttl-days "${TTL_DAYS}" \
             --min-commits-behind "${MIN_COMMITS_BEHIND}" \

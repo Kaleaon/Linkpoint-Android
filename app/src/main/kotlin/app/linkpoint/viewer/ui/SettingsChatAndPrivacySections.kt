@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -68,8 +69,25 @@ internal fun settingsChatBehaviorSubtitle(
     typingIndicatorsActive: Boolean,
     chatAutoReplaceEnabled: Boolean,
     showChatBubbles: Boolean,
+    chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
+    showChatTimestamps: Boolean = true,
+    showChatTimestampSeconds: Boolean = false,
 ): String {
     val activeLabels = buildList {
+        if (showChatTimestamps) {
+            add(
+                stringResource(
+                    if (showChatTimestampSeconds) {
+                        R.string.settings_chat_behavior_subtitle_timestamps_seconds
+                    } else {
+                        R.string.settings_chat_behavior_subtitle_timestamps
+                    },
+                ),
+            )
+        }
+        if (chatFontSize != ChatFontSize.MEDIUM) {
+            add(stringResource(R.string.settings_chat_behavior_subtitle_font_size, chatFontSizeLabel(chatFontSize)))
+        }
         if (typingIndicatorsActive) add(stringResource(R.string.settings_chat_behavior_subtitle_typing))
         if (showChatBubbles) add(stringResource(R.string.settings_chat_behavior_subtitle_bubbles))
         if (chatAutoReplaceEnabled) add(stringResource(R.string.settings_chat_behavior_subtitle_auto_replace))
@@ -98,6 +116,7 @@ internal fun SettingsChatBehaviorPanel(
     val sendImTypingIndicators by host.sendImTypingIndicators.collectAsStateWithLifecycle()
     val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
     val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
+    val chatDisplayPrefs = rememberChatDisplayPrefs(host)
     ThemedToolPanel(
         title = stringResource(R.string.settings_chat_behavior_panel_title),
         subtitle = settingsChatBehaviorSubtitle(
@@ -105,6 +124,9 @@ internal fun SettingsChatBehaviorPanel(
             typingIndicatorsActive = playTypingAnimation || sendLocalTypingIndicators || sendImTypingIndicators,
             chatAutoReplaceEnabled = chatAutoReplaceEnabled,
             showChatBubbles = showChatBubbles,
+            chatFontSize = chatDisplayPrefs.chatFontSize,
+            showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
+            showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
         ),
         accentColor = accentColor,
         collapsible = collapsible,
@@ -132,6 +154,7 @@ internal fun SettingsChatBehaviorPanel(
             host = host,
             buttonShape = buttonShape,
         )
+        SettingsChatDisplaySection(host = host)
         SettingsOverheadChatBubblesSection(host = host)
     }
 }

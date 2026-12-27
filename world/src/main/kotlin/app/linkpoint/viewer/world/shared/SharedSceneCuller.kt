@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.*
+import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.util.UUID
 import kotlin.math.abs
@@ -196,6 +197,7 @@ object SharedSceneCuller {
         internal var occluderBoxes: FloatArray = FloatArray(0)
         internal var occluderScores: FloatArray = FloatArray(0)
         internal var occluderCandidateIndices: IntArray = IntArray(0)
+        internal var occluderMeshProxies: Array<MeshOccluderProxyBox?> = emptyArray()
         internal var testBoxes: FloatArray = FloatArray(0)
         internal var testResults: ByteArray = ByteArray(0)
         internal var testCandidateIndices: IntArray = IntArray(0)
@@ -219,6 +221,9 @@ object SharedSceneCuller {
             }
             if (occluderCandidateIndices.size < maxOccluders) {
                 occluderCandidateIndices = IntArray(maxOccluders)
+            }
+            if (occluderMeshProxies.size < maxOccluders) {
+                occluderMeshProxies = arrayOfNulls(maxOccluders)
             }
             val testBoxFloats = candidateCount * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS
             if (testBoxes.size < testBoxFloats) {
@@ -1120,24 +1125,32 @@ object SharedSceneCuller {
         scratch.ensureOcclusionBuffers(hizFloats, maxOccluders, candidates.size)
         val occScores = scratch.occluderScores
         val occCandIdx = scratch.occluderCandidateIndices
+        val occMeshProxies = scratch.occluderMeshProxies
         var selectedOccluders = 0
 
-        // 1. Select conservative opaque box occluders sorted descending by screen-space coverage.
+        // 1. Select conservative opaque box prim and solid mesh proxy occluders sorted by screen coverage.
         for (i in 0 until candidates.size) {
             val c = candidates[i]
             if (c.reflectionOnly || (c.visibilityMask and SceneDrawCandidate.PASS_SECONDARY_MASK) != 0) continue
             if (c.ownerAvatar != null || c.obj.isAvatar) continue
-            if (!SoftwareOcclusionPolicy.isEligibleOpaqueBoxOccluder(
+            val isBox = SoftwareOcclusionPolicy.isEligibleOpaqueBoxOccluder(
+                o = c.obj,
+                pbrAlphaModeForFace = config.pbrAlphaModeForFace,
+                textureHasAlpha = config.textureHasAlpha,
+            )
+            val meshProxy = if (isBox) {
+                null
+            } else {
+                SoftwareOcclusionPolicy.resolveEligibleOpaqueMeshOccluderProxyBox(
                     o = c.obj,
                     pbrAlphaModeForFace = config.pbrAlphaModeForFace,
                     textureHasAlpha = config.textureHasAlpha,
-                )
-            ) {
-                continue
+                    meshOccluderProxyBox = config.meshOccluderProxyBox,
+                ) ?: continue
             }
-            val sx = abs(c.obj.scale.x)
-            val sy = abs(c.obj.scale.y)
-            val sz = abs(c.obj.scale.z)
+            val sx = if (meshProxy != null) abs(c.obj.scale.x) * meshProxy.extentX else abs(c.obj.scale.x)
+            val sy = if (meshProxy != null) abs(c.obj.scale.y) * meshProxy.extentY else abs(c.obj.scale.y)
+            val sz = if (meshProxy != null) abs(c.obj.scale.z) * meshProxy.extentZ else abs(c.obj.scale.z)
             val maxFaceArea = maxOf(sx * sy, maxOf(sy * sz, sx * sz))
             val score = maxFaceArea / maxOf(c.distSq, 1f)
 
@@ -1146,53 +1159,93 @@ object SharedSceneCuller {
                 while (pos > 0 && score > occScores[pos - 1]) {
                     occScores[pos] = occScores[pos - 1]
                     occCandIdx[pos] = occCandIdx[pos - 1]
+                    occMeshProxies[pos] = occMeshProxies[pos - 1]
                     pos--
                 }
                 occScores[pos] = score
                 occCandIdx[pos] = i
+                occMeshProxies[pos] = meshProxy
                 selectedOccluders++
             } else if (score > occScores[selectedOccluders - 1]) {
                 var pos = selectedOccluders - 1
                 while (pos > 0 && score > occScores[pos - 1]) {
                     occScores[pos] = occScores[pos - 1]
                     occCandIdx[pos] = occCandIdx[pos - 1]
+                    occMeshProxies[pos] = occMeshProxies[pos - 1]
                     pos--
                 }
                 occScores[pos] = score
                 occCandIdx[pos] = i
+                occMeshProxies[pos] = meshProxy
             }
         }
 
-        if (selectedOccluders == 0) {
+        val terrainMinHeights = config.heightmapSnapshot?.conservativeOcclusionMinHeights()
+        if (selectedOccluders == 0 && terrainMinHeights == null) {
             scratch.occlusionHysteresis.beginFrame()
             scratch.occlusionHysteresis.endFrame()
             return EMPTY_OCCLUSION_OUTCOME
         }
 
-        // 2. Pack selected occluders and rasterize + build Hi-Z pyramid.
+        // 2. Pack selected occluders and rasterize terrain + occluders -> Hi-Z pyramid.
         val occBoxes = scratch.occluderBoxes
         for (k in 0 until selectedOccluders) {
             val c = candidates[occCandIdx[k]]
             val o = c.obj
-            OcclusionViewProj.packObb(
-                center = c.pos,
-                rot = c.rot,
-                hx = abs(o.scale.x) * 0.5f,
-                hy = abs(o.scale.y) * 0.5f,
-                hz = abs(o.scale.z) * 0.5f,
-                out = occBoxes,
-                offset = k * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS,
-            )
+            val proxy = occMeshProxies[k]
+            occMeshProxies[k] = null
+            if (proxy != null) {
+                val localCenter = Vec3(
+                    proxy.centerX * o.scale.x,
+                    proxy.centerY * o.scale.y,
+                    proxy.centerZ * o.scale.z,
+                )
+                val worldCenter = c.pos + c.rot.rotate(localCenter)
+                OcclusionViewProj.packObb(
+                    center = worldCenter,
+                    rot = c.rot,
+                    hx = abs(o.scale.x) * proxy.halfExtentX,
+                    hy = abs(o.scale.y) * proxy.halfExtentY,
+                    hz = abs(o.scale.z) * proxy.halfExtentZ,
+                    out = occBoxes,
+                    offset = k * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS,
+                )
+            } else {
+                OcclusionViewProj.packObb(
+                    center = c.pos,
+                    rot = c.rot,
+                    hx = abs(o.scale.x) * 0.5f,
+                    hy = abs(o.scale.y) * 0.5f,
+                    hz = abs(o.scale.z) * 0.5f,
+                    out = occBoxes,
+                    offset = k * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS,
+                )
+            }
         }
 
-        val rasterized = config.backend.rasterizeAndBuildHiZ(
-            width = width,
-            height = height,
-            viewProj = viewProj,
-            occluderBoxes = occBoxes,
-            occluderCount = selectedOccluders,
-            hizPyramid = scratch.hizPyramid,
-        )
+        val rasterized = if (terrainMinHeights != null) {
+            config.backend.rasterizeWithTerrainAndBuildHiZ(
+                width = width,
+                height = height,
+                viewProj = viewProj,
+                occluderBoxes = occBoxes,
+                occluderCount = selectedOccluders,
+                terrainMinHeights = terrainMinHeights,
+                terrainGridDim = HeightmapSnapshot.OCCLUSION_GRID_DIM,
+                terrainCellSize = HeightmapSnapshot.OCCLUSION_CELL_SIZE_M,
+                terrainSkirtDepth = HeightmapSnapshot.OCCLUSION_SKIRT_DEPTH_M,
+                hizPyramid = scratch.hizPyramid,
+            )
+        } else {
+            config.backend.rasterizeAndBuildHiZ(
+                width = width,
+                height = height,
+                viewProj = viewProj,
+                occluderBoxes = occBoxes,
+                occluderCount = selectedOccluders,
+                hizPyramid = scratch.hizPyramid,
+            )
+        }
         if (rasterized <= 0) {
             scratch.occlusionHysteresis.beginFrame()
             scratch.occlusionHysteresis.endFrame()

@@ -54,12 +54,17 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import com.google.android.filament.Texture
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -69,6 +74,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -5174,5 +5180,437 @@ class OfflineBuildStudioRendererTest {
         assertEquals(1, summary3.rebuiltPrimCount)
         assertEquals(listOf(2L), rebuiltOnMirrorFlip)
         assertTrue(uvUpdatesOnMirrorFlip.isEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverDiscardsInFlightResultsAndSuppressesCallbackOnClearAll() = runTest {
+        val matId = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+        val grid = GridCacheKey.sanitize("grid-alpha")
+        val cacheDir = Files.createTempDirectory("build-studio-clearall-test").toFile()
+        try {
+            val cacheManager = AssetCacheManager(cacheDir)
+            val _ = cacheManager.switchGrid(grid)
+            cacheManager.gltfAssets.put(
+                "mat_$matId",
+                app.linkpoint.core.llsd.LlsdBinary.encode(
+                    mapOf(
+                        "version" to "1.0",
+                        "type" to GltfMaterial.ASSET_TYPE,
+                        "data" to GltfMaterial(metallicFactor = 0.6f).toGltfJson(),
+                    ),
+                ),
+            )
+            val decodedMesh = LlMesh.Decoded(
+                lod = "high_lod",
+                faces = PrimVolume.build(PrimParams()).faces,
+                hasSkin = false,
+            )
+            val decodedSculpt = J2kImage(
+                width = 4,
+                height = 4,
+                components = 3,
+                data = ByteArray(4 * 4 * 3) { 96.toByte() },
+            )
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            lateinit var resolver: BuildStudioAsyncAssetResolver
+            var clearOnMeshDecode = true
+            resolver = BuildStudioAsyncAssetResolver(
+                projectMeshBytesProvider = { id -> if (id == meshId) byteArrayOf(1, 2, 3) else null },
+                projectSculptBytesProvider = { id -> if (id == sculptId) byteArrayOf(4, 5, 6) else null },
+                assetCacheManager = cacheManager,
+                effectiveGridKeyProvider = { grid },
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
+                meshDecoder = { _, _, _ ->
+                    if (clearOnMeshDecode) {
+                        clearOnMeshDecode = false
+                        resolver.clearAll()
+                    }
+                    decodedMesh
+                },
+                sculptDecoder = { _, _ -> decodedSculpt },
+            )
+            val objects = listOf(
+                SimObject(
+                    localId = 1L,
+                    pcode = PCode.PRIM,
+                    materialIds = listOf(matId),
+                    sculpt = SculptInfo(assetId = meshId, type = 5),
+                ),
+                SimObject(
+                    localId = 2L,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(assetId = sculptId, type = 1),
+                ),
+            )
+            var callbackCalls = 0
+            val job = resolver.scheduleResolution(
+                scope = this,
+                objects = objects,
+                onResolved = { callbackCalls++ },
+            )
+            assertNotNull(job)
+            advanceUntilIdle()
+
+            assertEquals(0, callbackCalls)
+            assertNull(resolver.peekBaseMaterial(matId))
+            assertNull(resolver.peekMesh(meshId))
+            assertNull(resolver.peekSculpt(sculptId))
+
+            // Also verify callback is suppressed when clearAll() runs after IO decode but before mainDispatcher runs.
+            var callbackCallsOnMainRace = 0
+            lateinit var raceResolver: BuildStudioAsyncAssetResolver
+            val clearingMainDispatcher = object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) {
+                    dispatcher.dispatch(context) {
+                        raceResolver.clearAll()
+                        block.run()
+                    }
+                }
+            }
+            raceResolver = BuildStudioAsyncAssetResolver(
+                projectMeshBytesProvider = { id -> if (id == meshId) byteArrayOf(1, 2, 3) else null },
+                effectiveGridKeyProvider = { grid },
+                ioDispatcher = dispatcher,
+                mainDispatcher = clearingMainDispatcher,
+                meshDecoder = { _, _, _ -> decodedMesh },
+            )
+            val raceJob = raceResolver.scheduleResolution(
+                scope = this,
+                objects = listOf(
+                    SimObject(
+                        localId = 4L,
+                        pcode = PCode.PRIM,
+                        sculpt = SculptInfo(assetId = meshId, type = 5),
+                    ),
+                ),
+                onResolved = { callbackCallsOnMainRace++ },
+            )
+            assertNotNull(raceJob)
+            advanceUntilIdle()
+            assertEquals(0, callbackCallsOnMainRace)
+            assertNull(raceResolver.peekMesh(meshId))
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverDiscardsInFlightResultsOnGridSwitchAndResolvesNewGrid() = runTest {
+        val matId = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+        val gridA = GridCacheKey.sanitize("grid-a")
+        val gridB = GridCacheKey.sanitize("grid-b")
+        val cacheDir = Files.createTempDirectory("build-studio-grid-switch-test").toFile()
+        try {
+            val cacheManager = AssetCacheManager(cacheDir)
+            fun gltfAssetEnvelope(metallicFactor: Float): ByteArray = app.linkpoint.core.llsd.LlsdBinary.encode(
+                mapOf(
+                    "version" to "1.0",
+                    "type" to GltfMaterial.ASSET_TYPE,
+                    "data" to GltfMaterial(metallicFactor = metallicFactor).toGltfJson(),
+                ),
+            )
+            val _ = cacheManager.switchGrid(gridA)
+            cacheManager.gltfAssets.put("mat_$matId", gltfAssetEnvelope(0.15f))
+            cacheManager.meshesAssets.put("mesh_$meshId", byteArrayOf(1))
+            cacheManager.textures.put("tex_$sculptId", byteArrayOf(10))
+            val _ = cacheManager.switchGrid(gridB)
+            cacheManager.gltfAssets.put("mat_$matId", gltfAssetEnvelope(0.85f))
+            cacheManager.meshesAssets.put("mesh_$meshId", byteArrayOf(2))
+            cacheManager.textures.put("tex_$sculptId", byteArrayOf(20))
+
+            val meshA = LlMesh.Decoded(lod = "high_lod", faces = PrimVolume.build(PrimParams()).faces, hasSkin = false)
+            val meshB = LlMesh.Decoded(lod = "high_lod", faces = PrimVolume.build(PrimParams()).faces, hasSkin = false)
+            val sculptA = J2kImage(width = 4, height = 4, components = 3, data = ByteArray(4 * 4 * 3) { 32.toByte() })
+            val sculptB = J2kImage(width = 4, height = 4, components = 3, data = ByteArray(4 * 4 * 3) { 220.toByte() })
+
+            var activeGrid = gridA
+            var switchGridOnFirstParse = true
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val resolver = BuildStudioAsyncAssetResolver(
+                assetCacheManager = cacheManager,
+                effectiveGridKeyProvider = { activeGrid },
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
+                materialParser = { bytes ->
+                    if (switchGridOnFirstParse) {
+                        switchGridOnFirstParse = false
+                        activeGrid = gridB
+                    }
+                    GltfMaterial.parseAsset(bytes)
+                },
+                meshDecoder = { bytes, _, _ -> if (bytes.firstOrNull() == 1.toByte()) meshA else meshB },
+                sculptDecoder = { bytes, _ -> if (bytes.firstOrNull() == 10.toByte()) sculptA else sculptB },
+            )
+            val objects = listOf(
+                SimObject(
+                    localId = 1L,
+                    pcode = PCode.PRIM,
+                    materialIds = listOf(matId),
+                    sculpt = SculptInfo(assetId = meshId, type = 5),
+                ),
+                SimObject(
+                    localId = 2L,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(assetId = sculptId, type = 1),
+                ),
+            )
+
+            var firstCallbacks = 0
+            val jobA = resolver.scheduleResolution(
+                scope = this,
+                objects = objects,
+                onResolved = { firstCallbacks++ },
+            )
+            assertNotNull(jobA)
+            advanceUntilIdle()
+
+            // Grid switched from gridA to gridB while jobA was in flight: stale gridA data must not be cached.
+            assertEquals(0, firstCallbacks)
+            assertNull(resolver.peekBaseMaterial(matId))
+            assertNull(resolver.peekMesh(meshId))
+            assertNull(resolver.peekSculpt(sculptId))
+
+            // Follow-up resolution on gridB resolves and caches gridB assets.
+            var summaryB: BuildStudioResolvedAssetsSummary? = null
+            val jobB = resolver.scheduleResolution(
+                scope = this,
+                objects = objects,
+                onResolved = { summaryB = it },
+            )
+            assertNotNull(jobB)
+            advanceUntilIdle()
+
+            assertEquals(
+                BuildStudioResolvedAssetsSummary(materialsResolved = 1, meshesResolved = 1, sculptsResolved = 1),
+                summaryB,
+            )
+            assertEquals(0.85f, resolver.peekBaseMaterial(matId)?.metallicFactor)
+            assertSame(meshB, resolver.peekMesh(meshId))
+            assertSame(sculptB, resolver.peekSculpt(sculptId))
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverReleasesUnfinishedAttemptsOnCancellationForRetry() = runTest {
+        val matId = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+        val decodedMesh = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = PrimVolume.build(PrimParams()).faces,
+            hasSkin = false,
+        )
+        val decodedSculpt = J2kImage(
+            width = 4,
+            height = 4,
+            components = 3,
+            data = ByteArray(4 * 4 * 3) { 140.toByte() },
+        )
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val objects = listOf(
+            SimObject(
+                localId = 1L,
+                pcode = PCode.PRIM,
+                materialIds = listOf(matId),
+                sculpt = SculptInfo(assetId = meshId, type = 5),
+            ),
+            SimObject(
+                localId = 2L,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(assetId = sculptId, type = 1),
+            ),
+        )
+
+        // 1. Cancelled before IO body starts: all unfinished IDs are released for retry.
+        val resolver1 = BuildStudioAsyncAssetResolver(
+            projectMeshBytesProvider = { id -> if (id == meshId) byteArrayOf(1) else null },
+            projectSculptBytesProvider = { id -> if (id == sculptId) byteArrayOf(2) else null },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+            meshDecoder = { _, _, _ -> decodedMesh },
+            sculptDecoder = { _, _ -> decodedSculpt },
+        )
+        var firstCallback = 0
+        val cancelledBeforeStart = resolver1.scheduleResolution(
+            scope = this,
+            objects = objects,
+            onResolved = { firstCallback++ },
+        )
+        assertNotNull(cancelledBeforeStart)
+        cancelledBeforeStart!!.cancel()
+        advanceUntilIdle()
+        assertEquals(0, firstCallback)
+        assertNull(resolver1.peekMesh(meshId))
+        assertNull(resolver1.peekSculpt(sculptId))
+
+        var retrySummary1: BuildStudioResolvedAssetsSummary? = null
+        val retryJob1 = resolver1.scheduleResolution(
+            scope = this,
+            objects = objects,
+            onResolved = { retrySummary1 = it },
+        )
+        assertNotNull(retryJob1)
+        advanceUntilIdle()
+        assertEquals(
+            BuildStudioResolvedAssetsSummary(materialsResolved = 0, meshesResolved = 1, sculptsResolved = 1),
+            retrySummary1,
+        )
+        assertSame(decodedMesh, resolver1.peekMesh(meshId))
+        assertSame(decodedSculpt, resolver1.peekSculpt(sculptId))
+
+        // 2. Cancelled mid-batch (throws CancellationException during mesh decode): unfinished mesh & sculpt retry.
+        var throwCancelOnce = true
+        val resolver2 = BuildStudioAsyncAssetResolver(
+            projectMeshBytesProvider = { id -> if (id == meshId) byteArrayOf(1) else null },
+            projectSculptBytesProvider = { id -> if (id == sculptId) byteArrayOf(2) else null },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+            meshDecoder = { _, _, _ ->
+                if (throwCancelOnce) {
+                    throwCancelOnce = false
+                    throw CancellationException("superseded mid-decode")
+                }
+                decodedMesh
+            },
+            sculptDecoder = { _, _ -> decodedSculpt },
+        )
+        var midCancelCallback = 0
+        val midCancelJob = resolver2.scheduleResolution(
+            scope = this,
+            objects = objects,
+            onResolved = { midCancelCallback++ },
+        )
+        assertNotNull(midCancelJob)
+        advanceUntilIdle()
+        assertEquals(0, midCancelCallback)
+        assertNull(resolver2.peekMesh(meshId))
+        assertNull(resolver2.peekSculpt(sculptId))
+
+        var retrySummary2: BuildStudioResolvedAssetsSummary? = null
+        val retryJob2 = resolver2.scheduleResolution(
+            scope = this,
+            objects = objects,
+            onResolved = { retrySummary2 = it },
+        )
+        assertNotNull(retryJob2)
+        advanceUntilIdle()
+        assertEquals(
+            BuildStudioResolvedAssetsSummary(materialsResolved = 0, meshesResolved = 1, sculptsResolved = 1),
+            retrySummary2,
+        )
+        assertSame(decodedMesh, resolver2.peekMesh(meshId))
+        assertSame(decodedSculpt, resolver2.peekSculpt(sculptId))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun replaceBuildStudioAssetResolutionJobCancelsPriorJobOnlyOnNonNullReplacement() = runTest {
+        val meshId1 = UUID.randomUUID()
+        val meshId2 = UUID.randomUUID()
+        val mesh1 = LlMesh.Decoded(lod = "high_lod", faces = PrimVolume.build(PrimParams()).faces, hasSkin = false)
+        val mesh2 = LlMesh.Decoded(lod = "high_lod", faces = PrimVolume.build(PrimParams()).faces, hasSkin = false)
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val resolver = BuildStudioAsyncAssetResolver(
+            projectMeshBytesProvider = { id ->
+                when (id) {
+                    meshId1 -> byteArrayOf(1)
+                    meshId2 -> byteArrayOf(2)
+                    else -> null
+                }
+            },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+            meshDecoder = { bytes, _, _ -> if (bytes.firstOrNull() == 1.toByte()) mesh1 else mesh2 },
+        )
+        val obj1 = SimObject(localId = 1L, pcode = PCode.PRIM, sculpt = SculptInfo(assetId = meshId1, type = 5))
+        val obj2 = SimObject(localId = 2L, pcode = PCode.PRIM, sculpt = SculptInfo(assetId = meshId2, type = 5))
+
+        var activeJob: Job? = null
+        val job1 = resolver.scheduleResolution(scope = this, objects = listOf(obj1), onResolved = {})
+        assertNotNull(job1)
+        activeJob = replaceBuildStudioAssetResolutionJob(previousJob = activeJob, nextJob = job1)
+        assertSame(job1, activeJob)
+
+        // Rapid re-schedule with no new pending assets returns null and must keep job1 running.
+        val noopJob = resolver.scheduleResolution(scope = this, objects = listOf(obj1), onResolved = {})
+        assertNull(noopJob)
+        activeJob = replaceBuildStudioAssetResolutionJob(previousJob = activeJob, nextJob = noopJob)
+        assertSame(job1, activeJob)
+        assertFalse(job1!!.isCancelled)
+
+        // Overlapping schedule with new pending asset cancels prior job1 and tracks job2.
+        val job2 = resolver.scheduleResolution(scope = this, objects = listOf(obj1, obj2), onResolved = {})
+        assertNotNull(job2)
+        activeJob = replaceBuildStudioAssetResolutionJob(previousJob = activeJob, nextJob = job2)
+        assertSame(job2, activeJob)
+        assertTrue(job1.isCancelled)
+
+        advanceUntilIdle()
+        assertSame(mesh2, resolver.peekMesh(meshId2))
+        assertNull(resolver.peekMesh(meshId1))
+
+        // Unfinished meshId1 from cancelled job1 was released from attemptedMeshes and resolves on retry.
+        val job3 = resolver.scheduleResolution(scope = this, objects = listOf(obj1, obj2), onResolved = {})
+        assertNotNull(job3)
+        activeJob = replaceBuildStudioAssetResolutionJob(previousJob = activeJob, nextJob = job3)
+        assertSame(job3, activeJob)
+        advanceUntilIdle()
+        assertSame(mesh1, resolver.peekMesh(meshId1))
+    }
+
+    @Test
+    fun offlineBuildStudioSessionClearCachesEvictsSculptFacesFromSharedPool() {
+        val sculptId = UUID.randomUUID()
+        val sculptImageA = J2kImage(
+            width = 4,
+            height = 4,
+            components = 3,
+            data = ByteArray(4 * 4 * 3) { 40.toByte() },
+        )
+        val sculptImageB = J2kImage(
+            width = 4,
+            height = 4,
+            components = 3,
+            data = ByteArray(4 * 4 * 3) { 215.toByte() },
+        )
+        var activeSculpt: J2kImage? = sculptImageA
+        val session = OfflineBuildStudioSession(
+            localSculptResolver = { id -> if (id == sculptId) activeSculpt else null },
+        )
+        val sculptPrim = SimObject(
+            localId = 500L,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0.5f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+            sculpt = SculptInfo(assetId = sculptId, type = 1),
+        )
+        session.scene.putObject(sculptPrim)
+
+        val facesA = session.pickingSupport.cpuFacesForPick(sculptPrim, 3f)
+        assertNotNull(facesA)
+        val firstVertexXA = facesA!!.single().positions[0]
+
+        // Switch away (resolver now returns null) and clear session caches: sharedPool must be evicted too.
+        activeSculpt = null
+        session.clearCaches()
+        assertNull(session.pickingSupport.cpuFacesForPick(sculptPrim, 3f))
+
+        // New grid provides a different sculpt image under the same UUID: picking must rebuild from sculptImageB.
+        activeSculpt = sculptImageB
+        val facesB = session.pickingSupport.cpuFacesForPick(sculptPrim, 3f)
+        assertNotNull(facesB)
+        assertNotEquals(firstVertexXA, facesB!!.single().positions[0], 1e-4f)
     }
 }

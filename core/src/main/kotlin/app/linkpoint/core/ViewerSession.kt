@@ -38,7 +38,7 @@ import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
-import app.linkpoint.core.parcel.ParcelOverlaySnapshot
+import app.linkpoint.core.parcel.*
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
@@ -937,18 +937,8 @@ class ViewerSession(
     )
     internal var regionTransitionAttachmentGraceMs: Long = AttachmentStateReconciler.DEFAULT_REGION_TRANSITION_GRACE_MS
     internal val regionTransitionReconcileJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
-    internal val attachmentRlvaGate by lazy {
-        AttachmentRlvaGate(
-            rlva = rlva,
-            wornAttachmentTracker = wornAttachmentTracker,
-            scene = scene,
-            selfIdProvider = { selfId },
-            inventoryProvider = { _inventory.value },
-            attachedItemIdsProvider = { attachmentStateReconciler.snapshotAttachedItemIds() },
-            objectNameProvider = { fullId -> _objectProperties.value[fullId]?.name },
-            expandAttachmentItemIds = ::expandAttachmentItemIds,
-        )
-    }
+    internal val attachmentRlvaGate by lazy { AttachmentRlvaGate(rlva, wornAttachmentTracker, scene, { selfId }, { _inventory.value }, { attachmentStateReconciler.snapshotAttachedItemIds() }, { _objectProperties.value[it]?.name }, ::expandAttachmentItemIds) }
+    internal val worldInteractionRlvaGate by lazy { WorldInteractionRlvaGate(rlva, scene, ::resolveSelfAvatarAndPosition) { val _ = _notices.tryEmit(it) } }
     internal val outfitFolderResolver = OutfitFolderResolver(
         inventoryProvider = { _inventory.value },
         fetchFoldersBatch = { folderIds ->
@@ -1076,7 +1066,9 @@ class ViewerSession(
 
     /** Assembled 64x64 (4m cell) region parcel overlay from inbound `ParcelOverlay` (Low 196) packets. */
     val parcelOverlay: StateFlow<ParcelOverlayGrid> = _parcelOverlay
-    internal val parcelPropertiesRequestSeq = AtomicInteger(1)
+    internal val parcelPropertiesState = ParcelPropertiesSessionState()
+    val inspectedParcel: StateFlow<ParcelInfo?> get() = parcelPropertiesState.inspectedParcel
+    val inspectedParcelPropertiesRevision: StateFlow<Long> get() = parcelPropertiesState.inspectedParcelPropertiesRevision
 
     /** 64x64 region parcel boundary, ownership, and restricted-parcel overlay grid (4m x 4m cells) for 3D and minimap rendering. */
     val parcelOverlayState = ParcelOverlayRenderGrid()
@@ -3633,22 +3625,27 @@ class ViewerSession(
     internal fun recordPreSitOriginLocked(self: SimObject?) = inventoryRlvaHandler.recordPreSitOriginLocked(self)
     internal fun confirmSit(response: Incoming.AvatarSitResponse) = inventoryRlvaHandler.confirmSit(response)
 
-    /**
-     * Side-effect-free result of evaluating RLVa touch reachability (`@fartouch`).
-     */
+    /** Side-effect-free result of evaluating RLVa touch eligibility and reachability. */
     data class RlvaTouchReach(
         val allowed: Boolean,
         val maxDistanceMeters: Float? = null,
         val avatarDistanceMeters: Float? = null,
         val exemptAsHudOrSelfAttachment: Boolean = false,
+        val blockReason: RlvaTouchBlockReason = if (allowed) {
+            RlvaTouchBlockReason.NONE
+        } else if (maxDistanceMeters != null) {
+            RlvaTouchBlockReason.DISTANCE_EXCEEDED
+        } else {
+            RlvaTouchBlockReason.TOUCH_RESTRICTED
+        },
     ) {
         val blockedByRlva: Boolean get() = !allowed
     }
 
-    /**
-     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`,
-     * and `@unsit=n` while seated).
-     */
+    /** Side-effect-free check for whether RLVa permits editing the target object. */
+    fun canEditObjectByRlva(localId: Long? = null, objectId: UUID? = null, rlvaEnabled: Boolean = rlva.enabled): Boolean = worldInteractionRlvaGate.canEditObject(localId = localId, objectId = objectId, rlvaEnabled = rlvaEnabled).isAllowed
+
+    /** Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`, `@unsit=n`). */
     data class RlvaSitReach(
         val allowed: Boolean,
         val blockedBySitRestriction: Boolean = false,
@@ -4423,7 +4420,8 @@ class ViewerSession(
         item: InventoryItem,
         attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
-    ): OutfitActionResult = groupNotecardHandler.attachInventoryItemResultInternal(item, attachmentPt, add)
+        sourceItemId: UUID = item.id,
+    ): OutfitActionResult = groupNotecardHandler.attachInventoryItemResultInternal(item, attachmentPt, add, sourceItemId)
     fun attachInventoryItem(
         item: InventoryItem,
         attachmentPt: Int = 0,
@@ -5393,7 +5391,8 @@ class ViewerSession(
         east: Float,
         north: Float,
         snapSelection: Boolean = false,
-    ): Boolean = profileLandMapHandler.requestParcelProperties(west, south, east, north, snapSelection)
+        intent: ParcelPropertiesRequestIntent = ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY,
+    ): Boolean = profileLandMapHandler.requestParcelProperties(west, south, east, north, snapSelection, intent)
     fun divideParcel(
         west: Float,
         south: Float,
@@ -5993,11 +5992,7 @@ class ViewerSession(
     internal var lastUnparentedRegionHandle = 0L
     internal var lastUnparentedPosition: Vec3? = null
 
-    @Volatile internal var primaryFireHeld = false
-
-    @Volatile internal var primaryFireMouselook = false
-
-    @Volatile internal var pendingFireUpFlags = 0L
+    internal val primaryFireState = PrimaryFireControlState()
 
     @Volatile internal var pendingSitRequest: PendingSitRequest? = null
 

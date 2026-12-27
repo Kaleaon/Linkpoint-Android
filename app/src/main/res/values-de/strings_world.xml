@@ -483,8 +483,13 @@
     <string name="hud_layout_edit_2d_banner_title">2D-HUD-Layout bearbeiten</string>
     <string name="hud_layout_edit_2d_button">2D-HUD-Layout bearbeiten</string>
     <string name="hud_layout_edit_2d_handle_cd">Ziehgriff für %1$s in Rasterspalte %2$d, Zeile %3$d</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">%1$s kann nicht weiter nach unten verschoben werden</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">%1$s kann nicht weiter nach links verschoben werden</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">%1$s kann nicht weiter nach rechts verschoben werden</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">%1$s kann nicht weiter nach oben verschoben werden</string>
     <string name="hud_layout_edit_2d_nudge_down">%1$s eine Rasterzelle nach unten verschieben</string>
     <string name="hud_layout_edit_2d_nudge_left">%1$s eine Rasterzelle nach links verschieben</string>
+    <string name="hud_layout_edit_2d_nudge_moved">%1$s in Rasterspalte %2$d, Zeile %3$d verschoben</string>
     <string name="hud_layout_edit_2d_nudge_right">%1$s eine Rasterzelle nach rechts verschieben</string>
     <string name="hud_layout_edit_2d_nudge_up">%1$s eine Rasterzelle nach oben verschieben</string>
     <string name="hud_layout_edit_2d_reset_button">%1$s-Positionen zurücksetzen</string>
@@ -4553,6 +4558,10 @@
     <string name="world_quick_prefs_audio_section">Audio &amp; Signaltöne</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI-Klänge</string>
     <string name="world_quick_prefs_audio_world">Welt</string>
+    <string name="world_quick_prefs_avatar_group_titles">Gruppentitel</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Kurz</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Aus</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">Ein</string>
     <string name="world_quick_prefs_avatar_nameplates">Avatar-Namensschilder</string>
     <string name="world_quick_prefs_ban_lines_collision">Bei Kollision</string>
     <string name="world_quick_prefs_ban_lines_hide">Ausblenden</string>
@@ -4844,6 +4853,7 @@
     <string name="world_sound_radar_open_mixer">Mixer öffnen</string>
     <string name="world_sound_radar_popover_close_cd">Schnellsteuerung für Ton schließen</string>
     <string name="world_sound_radar_popover_hint">Nur Sitzungston · Zum Schließen außen tippen</string>
+    <string name="world_sound_radar_unknown_speaker">Avatar %1$s</string>
     <string name="world_sound_recent_tracks_clear">Verlauf löschen</string>
     <string name="world_sound_recent_tracks_clear_message">Dadurch wird der gesamte gespeicherte Titelverlauf auf diesem Gerät entfernt.</string>
     <string name="world_sound_recent_tracks_clear_title">Titelverlauf löschen?</string>

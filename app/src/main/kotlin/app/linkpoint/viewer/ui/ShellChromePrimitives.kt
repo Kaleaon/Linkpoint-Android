@@ -2289,13 +2289,16 @@ internal fun resolveDecoratedChromeSurfaceStyle(
     shadowElevation: Dp,
     applySurfaceTreatment: Boolean,
     glassEnabled: Boolean = true,
+    highContrast: Boolean = false,
 ): DecoratedChromeSurfaceStyle {
-    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled)
+    val usesShaderBackdrop = applySurfaceTreatment &&
+        chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = glassEnabled, highContrast = highContrast)
     val effectiveColor = if (applySurfaceTreatment) {
         resolveChromeSurfaceContainerColor(
             pack = pack,
             fallbackContainerColor = color,
             glassEnabled = glassEnabled,
+            highContrast = highContrast,
         )
     } else {
         color
@@ -2324,6 +2327,7 @@ private fun DecoratedChromeSurface(
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isRectangularEdgeChrome = shape == RectangleShape
@@ -2335,6 +2339,7 @@ private fun DecoratedChromeSurface(
         shadowElevation = shadowElevation,
         applySurfaceTreatment = applySurfaceTreatment,
         glassEnabled = glassEnabled,
+        highContrast = look.highContrast,
     )
     val effectiveBottomCornerRadius = when {
         isRectangularEdgeChrome -> 0.dp
@@ -2384,7 +2389,7 @@ private fun DecoratedChromeSurface(
     ) {
         FrostedBackdropScope(
             active = surfaceStyle.usesShaderBackdrop &&
-                LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED,
+                look.surfaceTreatment == SurfaceTreatment.FROSTED,
             containerTint = cs.surfaceContainerHigh,
             rawContentColor = contentColor,
             glassAlpha = glassAlpha,

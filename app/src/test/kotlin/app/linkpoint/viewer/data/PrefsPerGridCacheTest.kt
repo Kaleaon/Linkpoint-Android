@@ -897,7 +897,11 @@ class PrefsPerGridCacheTest {
             File("../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
             File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
         )
-        val viewerHostSrc = candidates.first { it.isFile }.readText()
+        val viewerHostFile = candidates.first { it.isFile }
+        val viewerHostSrc = listOf(
+            viewerHostFile,
+            File(viewerHostFile.parentFile, "ViewerHostCacheTopologyExtensions.kt"),
+        ).joinToString("\n") { it.readText() }
         assertTrue(viewerHostSrc.contains("prefs.canonicalAccountScope("))
         assertTrue(viewerHostSrc.contains("prefs.clearGridSessionCaches("))
         assertTrue(viewerHostSrc.contains("prefs.clearAllGridSessionCaches()"))
