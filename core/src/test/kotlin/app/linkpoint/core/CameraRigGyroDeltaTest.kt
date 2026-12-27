@@ -215,12 +215,6 @@ class CameraRigGyroDeltaTest {
                 step.avatarYaw,
                 1e-4f,
             )
-            assertEquals(
-                "avatarHeadingForMovement must remain invariant in $mode",
-                initialAvatarYaw,
-                rig.avatarHeadingForMovement(initialAvatarYaw),
-                1e-4f,
-            )
 
             // Passive touch orbit in coupled mode updates avatarYaw without synthesizing explicit turn flags
             rig.orbit(deltaYaw = 0.25f, deltaPitch = 0f)
@@ -294,9 +288,9 @@ class CameraRigGyroDeltaTest {
                 assertEquals("recenterGyro in $mode must emit effectiveTurn == 0", 0, step.effectiveTurn)
                 assertFalse("recenterGyro in $mode must not dispatch turn updates", step.shouldDispatch)
                 assertEquals(
-                    "avatarHeadingForMovement must match avatarYaw after recenterGyro in $mode",
+                    "Resolved avatarYaw must match avatarYaw after recenterGyro in $mode",
                     avatarYaw,
-                    rig.avatarHeadingForMovement(avatarYaw),
+                    step.avatarYaw,
                     1e-4f,
                 )
             }

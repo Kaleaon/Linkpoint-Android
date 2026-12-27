@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.Manifest
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,6 +26,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.TestLinkpointApp
@@ -62,9 +62,9 @@ class ThemeStudioVoiceBarAndSwitchAudioCuesComposeTest {
         val captured = mutableListOf<UiInteractionSound>()
 
         composeRule.setContent {
-            val paletteKey by host.palette.collectAsState()
-            val layoutKey by host.layout.collectAsState()
-            val customTheme by host.customTheme.collectAsState()
+            val paletteKey by host.palette.collectAsStateWithLifecycle()
+            val layoutKey by host.layout.collectAsStateWithLifecycle()
+            val customTheme by host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),

@@ -97,7 +97,7 @@ class PhototoolsAndEepStudioTest {
         val eep = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt")
 
         assertTrue("EepEditorDialog must wrap content in ThemedToolPanel", eep.contains("ThemedToolPanel("))
-        assertTrue("EepEditorDialog must render tabs with ThemedHudChip", eep.contains("ThemedHudChip("))
+        assertTrue("EepEditorDialog must render tabs with ThemedChip", eep.contains("ThemedChip("))
         assertTrue("EepEditorDialog tabs must declare Role.Tab", eep.contains("role = Role.Tab"))
         assertTrue("EepEditorDialog sliders must use ThemedLabeledSlider", eep.contains("ThemedLabeledSlider("))
 
