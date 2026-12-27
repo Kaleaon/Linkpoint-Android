@@ -800,18 +800,8 @@ private fun ProfileHeroHeader(
                 .testTag("profile_hero_banner"),
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                // guardrail-allow-literal-padding: avatar hero banner overlap offset
-                .padding(
-                    start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                    end = LocalLinkpointDensity.current.screenPadding,
-                    top = bannerHeight - portraitOverlap,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.cardPadding),
-            verticalAlignment = Alignment.Top,
-        ) {
+        val fontScale = currentEffectiveFontScale()
+        val portraitBox: @Composable () -> Unit = {
             Box(
                 modifier = Modifier
                     .size(76.dp)
@@ -829,15 +819,10 @@ private fun ProfileHeroHeader(
                         .testTag("profile_hero_portrait"),
                 )
             }
-
+        }
+        val identityColumn: @Composable (Modifier) -> Unit = { colModifier ->
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    // guardrail-allow-literal-padding: align resident name and status below the 158dp hero banner
-                    .padding(
-                        top = portraitOverlap + LocalLinkpointDensity.current.rowVerticalPadding,
-                        bottom = LocalLinkpointDensity.current.rowVerticalPadding,
-                    ),
+                modifier = colModifier,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
             ) {
                 Text(
@@ -857,6 +842,51 @@ private fun ProfileHeroHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("profile_status_line"),
                 )
+            }
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                // guardrail-allow-literal-padding: avatar hero banner overlap offset
+                .padding(
+                    start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                    end = LocalLinkpointDensity.current.screenPadding,
+                    top = bannerHeight - portraitOverlap,
+                ),
+        ) {
+            val stackPortraitAbove =
+                maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+                    fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+            if (stackPortraitAbove) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    portraitBox()
+                    identityColumn(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = LocalLinkpointDensity.current.rowVerticalPadding),
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.cardPadding),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    portraitBox()
+                    identityColumn(
+                        Modifier
+                            .weight(1f)
+                            // guardrail-allow-literal-padding: align resident name and status below the 158dp hero banner
+                            .padding(
+                                top = portraitOverlap + LocalLinkpointDensity.current.rowVerticalPadding,
+                                bottom = LocalLinkpointDensity.current.rowVerticalPadding,
+                            ),
+                    )
+                }
             }
         }
     }
