@@ -823,7 +823,7 @@ class ViewerHost(
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     private val mcpController by lazy { ViewerHostMcpController(this) }
-    private val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
+    internal val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
 
     /** Domain facade for Aurora sky/weather effects, EEP handoff, and cinematic look presets. */
     val auroraWeather: AuroraWeatherFacade get() = auroraWeatherController
