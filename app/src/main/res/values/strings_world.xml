@@ -1593,6 +1593,17 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Stop animations, revoke script permissions, and release controls</string>
     <string name="world_avatar_health_stop_revoke_title">Stop Animations &amp; Revoke Permissions</string>
     <string name="world_avatar_health_title">Avatar Health</string>
+    <string name="world_beacon_chip_clear_cd">Clear beacon: %1$s</string>
+    <plurals name="world_beacon_chip_clear_cd_with_distance">
+        <item quantity="one">Clear beacon: %1$s, %2$d meter</item>
+        <item quantity="other">Clear beacon: %1$s, %2$d meters</item>
+    </plurals>
+    <string name="world_beacon_chip_clear_fallback_cd">Clear active beacon</string>
+    <plurals name="world_beacon_chip_clear_fallback_cd_with_distance">
+        <item quantity="one">Clear active beacon, %1$d meter</item>
+        <item quantity="other">Clear active beacon, %1$d meters</item>
+    </plurals>
+    <string name="world_beacon_chip_distance_suffix">· %1$dm</string>
     <string name="world_beacon_media">Media</string>
     <string name="world_beacon_media_title">Media Source Beacons</string>
     <string name="world_beacon_particle">Particles</string>
