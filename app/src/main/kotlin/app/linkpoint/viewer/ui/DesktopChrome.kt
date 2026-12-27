@@ -1376,7 +1376,7 @@ internal fun DesktopTaskbar(
                         } else if (isFrutigerAero) {
                             FrutigerAeroStartOrb(
                                 selected = state.isDestinationActive(NavDestination.MORE),
-                                glassEnabled = glassEnabled,
+                                glassEnabled = isGloss,
                                 rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                                 onClick = { state.onSelectDestination(NavDestination.MORE) },
                                 size = DESKTOP_MIN_TARGET_SIZE,
