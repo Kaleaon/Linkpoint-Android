@@ -215,8 +215,6 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 GridSearchScreen(
                     host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.EVENTS,
                 )
             }
         }
@@ -262,8 +260,6 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 GridSearchScreen(
                     host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.GROUPS,
                 )
             }
         }
@@ -304,8 +300,6 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 GridSearchScreen(
                     host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.GROUPS,
                 )
             }
         }
@@ -345,8 +339,6 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 GridSearchScreen(
                     host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.CLASSIFIEDS,
                 )
             }
         }

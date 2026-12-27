@@ -143,7 +143,7 @@ class SafUriGrantLifecycleRobolectricTest {
             ): Cursor? {
                 val entry = filesByPath[uri.path] ?: return null
                 return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
-                    addRow(arrayOf(entry.first, entry.second.length()))
+                    addRow(arrayOf<Any>(entry.first, entry.second.length()))
                 }
             }
 

@@ -3318,6 +3318,7 @@ class BrutalistLayoutContractRobolectricTest {
             ) {
                 observedCaptureShape = resolveJoystickCaptureShape(LocalLinkpointLook.current)
                 VirtualTouchJoystick(
+                    horizontalMode = app.linkpoint.viewer.data.JoystickHorizontalMode.TURN,
                     onStateChanged = {},
                 )
             }
