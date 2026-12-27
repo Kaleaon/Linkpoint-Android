@@ -1,9 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -14,9 +18,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
@@ -44,6 +51,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -390,5 +398,106 @@ class TextureConsoleComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("texture_console_evict_$fullId")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp")
+    fun narrow320dpAt2xFontScaleStacksSearchSortAndCardActionsWithoutClipping() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    TextureConsoleSheet(
+                        snapshot = sampleSnapshot(),
+                        trackedGpuMb = 184,
+                        vramBudgetMb = 256,
+                        assetTelemetry = null,
+                        streamerStats = null,
+                        isFrozen = false,
+                        onToggleFreeze = {},
+                        onEvictTexture = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val searchBounds = composeRule.onNodeWithTag("texture_console_search_input")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val sortBounds = composeRule.onNodeWithTag("texture_console_sort_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected UUID search field to retain usable width >= 200.dp on 320dp screen, got ${searchBounds.width}",
+            searchBounds.width >= 200.dp,
+        )
+        assertTrue(
+            "Expected Sort button ($sortBounds) to stack below Search input ($searchBounds) at 320dp/2.0x",
+            sortBounds.top >= searchBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Expected Sort button ($sortBounds) to stay within 320.dp width",
+            sortBounds.right <= 320.dp + 1.dp,
+        )
+
+        composeRule.onNodeWithTag("texture_console_evict_$fullId").performScrollTo()
+        val metaBounds = composeRule.onNodeWithTag("texture_console_row_meta_$fullId")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val copyBounds = composeRule.onNodeWithTag("texture_console_copy_$fullId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val evictBounds = composeRule.onNodeWithTag("texture_console_evict_$fullId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Copy ($copyBounds) to stack below metadata ($metaBounds) on narrow 320dp/2.0x card",
+            copyBounds.top >= metaBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Expected Copy ($copyBounds) and Evict ($evictBounds) to stay unclipped within 320.dp",
+            copyBounds.right <= 320.dp + 1.dp && evictBounds.right <= 320.dp + 1.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscapeCompactHeightUsesUnifiedScrollWithoutNestedLazyColumnTrap() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+                ) {
+                    TextureConsoleSheet(
+                        snapshot = sampleSnapshot(),
+                        trackedGpuMb = 184,
+                        vramBudgetMb = 256,
+                        assetTelemetry = null,
+                        streamerStats = null,
+                        isFrozen = false,
+                        onToggleFreeze = {},
+                        onEvictTexture = {},
+                        onDismiss = {},
+                        modifier = Modifier.heightIn(max = 260.dp),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("texture_console_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("texture_console_row_$fullId").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("texture_console_row_$previewId").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("texture_console_row_$failedId").performScrollTo().assertIsDisplayed()
     }
 }
