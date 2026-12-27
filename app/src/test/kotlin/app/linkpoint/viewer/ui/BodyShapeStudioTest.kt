@@ -2782,7 +2782,7 @@ class BodyShapeStudioTest {
             assertFalse("Expected SHAPE to remain clean", host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE))
 
             val beforeCloseCount = closeCount
-            val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").performClick()
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
 
@@ -2845,7 +2845,7 @@ class BodyShapeStudioTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("shape_sheet_close").performClick()
         composeRule.waitForIdle()
 
         assertFalse("Closing with dirty SHAPE must prompt before closing", closed)
@@ -3949,7 +3949,7 @@ class BodyShapeStudioTest {
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
-            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").assertIsEnabled().performClick()
             composeRule.mainClock.advanceTimeByFrame()
             assertEquals("Active save close must invoke onClose cleanly", 1, closeCount)
             assertEquals("Active save close must emit modal close audio", 1, closeAudioCount)
@@ -3963,7 +3963,7 @@ class BodyShapeStudioTest {
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
-            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").assertIsEnabled().performClick()
             composeRule.mainClock.advanceTimeByFrame()
             assertEquals(2, closeCount)
             composeRule.onAllNodesWithTag("shape_sheet_discard_confirm").assertCountEquals(0)
@@ -3972,7 +3972,7 @@ class BodyShapeStudioTest {
             setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
             composeRule.mainClock.autoAdvance = true
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").assertIsEnabled().performClick()
             composeRule.waitForIdle()
             assertEquals("Dirty Idle close must prompt instead of closing immediately", 2, closeCount)
             val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").assertIsDisplayed()

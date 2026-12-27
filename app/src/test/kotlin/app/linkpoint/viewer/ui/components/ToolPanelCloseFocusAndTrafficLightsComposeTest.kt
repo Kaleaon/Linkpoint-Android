@@ -119,7 +119,7 @@ class ToolPanelCloseFocusAndTrafficLightsComposeTest {
             val _ = composeRule.onNodeWithText("Inspector ${pack.key}", substring = true, ignoreCase = true).assertIsFocused()
             composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
 
-            val closeNode = composeRule.onNodeWithTag("tool_panel_close")
+            val closeNode = composeRule.onNodeWithTag("custom_close_${pack.key}")
             val bounds = closeNode.getUnclippedBoundsInRoot()
             assertTrue(
                 "${pack.key} close button width ${bounds.width} must be >= 48.dp",
@@ -197,7 +197,7 @@ class ToolPanelCloseFocusAndTrafficLightsComposeTest {
         composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
         composeRule.onNodeWithContentDescription("Close window").assertDoesNotExist()
 
-        val closeNode = composeRule.onNodeWithTag("tool_panel_close")
+        val closeNode = composeRule.onNodeWithTag("aqua_panel_close")
         val bounds = closeNode.getUnclippedBoundsInRoot()
         assertTrue("MAC_AQUA close button width ${bounds.width} must be >= 48.dp", bounds.width >= 48.dp)
         assertTrue("MAC_AQUA close button height ${bounds.height} must be >= 48.dp", bounds.height >= 48.dp)
@@ -234,7 +234,7 @@ class ToolPanelCloseFocusAndTrafficLightsComposeTest {
         composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
         composeRule.onNodeWithContentDescription("Close window").assertDoesNotExist()
 
-        val closeNode = composeRule.onNodeWithTag("tool_panel_close")
+        val closeNode = composeRule.onNodeWithTag("aqua_dialog_close")
         val bounds = closeNode.getUnclippedBoundsInRoot()
         assertTrue("MAC_AQUA dialog close width ${bounds.width} must be >= 48.dp", bounds.width >= 48.dp)
         assertTrue("MAC_AQUA dialog close height ${bounds.height} must be >= 48.dp", bounds.height >= 48.dp)
