@@ -1959,6 +1959,7 @@
     <string name="core_notice_rlva_edit_restricted">Редактирование объектов заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_environment_restricted">Активно ограничение RLVa: нельзя изменить настройки окружения</string>
     <string name="core_notice_rlva_flying_restricted">Активно ограничение RLVa: полёт отключён</string>
+    <string name="core_notice_rlva_gesture_restricted">Воспроизведение жестов заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Посадка на землю заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_im_restricted">Активно ограничение RLVa: личные сообщения заблокированы</string>
     <string name="core_notice_rlva_outfit_restricted">Смена наряда заблокирована ограничениями RLVa.</string>

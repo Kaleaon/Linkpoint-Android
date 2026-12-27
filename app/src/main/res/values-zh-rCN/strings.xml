@@ -1800,6 +1800,7 @@
     <string name="core_notice_rlva_edit_restricted">编辑对象已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_environment_restricted">RLVa 限制生效中：无法更改环境设置</string>
     <string name="core_notice_rlva_flying_restricted">RLVa 限制生效中：飞行已禁用</string>
+    <string name="core_notice_rlva_gesture_restricted">播放手势已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_ground_sitting_restricted">坐在地上已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_im_restricted">RLVa 限制生效中：即时消息已被阻止</string>
     <string name="core_notice_rlva_outfit_restricted">更换服装已被 RLVa 限制阻止。</string>

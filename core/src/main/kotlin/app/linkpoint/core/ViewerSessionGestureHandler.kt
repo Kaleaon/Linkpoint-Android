@@ -724,7 +724,7 @@ internal class ViewerSessionGestureHandler(
         val _ = session._notices.tryEmit(
             ViewerNotice.Error(
                 text = reason,
-                typedReason = SessionNoticeReason.Generic(reason),
+                typedReason = SessionNoticeReason.RlvaGestureRestricted,
             ),
         )
     }

@@ -284,6 +284,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.RlvaImRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_im_restricted)
 
+    SessionNoticeReason.RlvaGestureRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_gesture_restricted)
+
     SessionNoticeReason.RlvaTeleportLocationRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_teleport_location_restricted)
 
