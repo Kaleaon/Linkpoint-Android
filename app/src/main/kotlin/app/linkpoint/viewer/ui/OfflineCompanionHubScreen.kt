@@ -599,6 +599,8 @@ private fun OfflineChatLogsTab(
         }
     }
 
+    val look = LocalLinkpointLook.current
+    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -609,17 +611,25 @@ private fun OfflineChatLogsTab(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("offline_hub_chat_list"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
         ) {
             if (hubHeaderContent != null) {
                 item(key = "offline_hub_header") {
-                    hubHeaderContent()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = headerExtraBottomSpace),
+                    ) {
+                        hubHeaderContent()
+                    }
                 }
             }
             item(key = "offline_hub_chat_controls") {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -1130,12 +1140,14 @@ private fun OfflineLandmarksTab(
                 )
             }
         } else {
+            val look = LocalLinkpointLook.current
+            val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("offline_hub_landmarks_list"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
             ) {
                 if (favorites.isNotEmpty()) {
@@ -1146,7 +1158,7 @@ private fun OfflineLandmarksTab(
                             fontWeight = FontWeight.SemiBold,
                             color = cs.primary,
                             modifier = Modifier
-                                .padding(top = 4.dp)
+                                .padding(top = 4.dp, bottom = headerExtraBottomSpace)
                                 .linkpointHeading()
                                 .testTag("offline_hub_favorites_header"),
                         )
@@ -1178,7 +1190,10 @@ private fun OfflineLandmarksTab(
                             fontWeight = FontWeight.SemiBold,
                             color = cs.secondary,
                             modifier = Modifier
-                                .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                                .padding(
+                                    top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                    bottom = headerExtraBottomSpace,
+                                )
                                 .linkpointHeading()
                                 .testTag("offline_hub_recents_header"),
                         )

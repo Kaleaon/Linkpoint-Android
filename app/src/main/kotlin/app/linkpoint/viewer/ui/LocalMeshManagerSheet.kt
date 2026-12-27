@@ -934,6 +934,7 @@ internal fun LocalMeshManagerSheet(
             // Scrollable list of registered Local Meshes (with header chrome scrolled inside the
             // list whenever unified sheet scroll is inactive so 533dp viewports never starve the
             // list viewport).
+            val headerExtraBottomSpace = (density.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -944,11 +945,17 @@ internal fun LocalMeshManagerSheet(
                         useWeightOnBottomSheet = true,
                     )
                     .testTag("local_mesh_list"),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             ) {
                 if (!unifiedScroll) {
                     item(key = "local_mesh_header_chrome") {
-                        headerChrome()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
+                        ) {
+                            headerChrome()
+                        }
                     }
                 }
                 if (entries.isEmpty()) {
