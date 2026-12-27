@@ -82,3 +82,13 @@ fun ViewerHost.runBackgroundCacheMaintenanceNowImpl() {
         }
     }
 }
+
+internal fun ViewerHost.applyMeshCacheLimits(profile: MemoryBudgetProfile) {
+    meshes.updateCacheLimits(
+        maxRawCacheBytes = profile.meshRawCacheBytes,
+        maxDecodedEntries = profile.meshDecodedCacheEntries,
+        maxDecodedCacheBytes = profile.meshDecodedCacheBytes,
+        maxPhysicsEntries = profile.meshPhysicsCacheEntries,
+        maxPhysicsCacheBytes = profile.meshPhysicsCacheBytes,
+    )
+}
