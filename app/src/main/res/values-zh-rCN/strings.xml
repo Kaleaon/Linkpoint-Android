@@ -1700,6 +1700,7 @@
     <string name="notecard_loading">正在加载记事卡…</string>
     <string name="notif_channel_radar_alerts_desc">Linkpoint 在后台运行时雷达检测到的虚拟人物进出提醒</string>
     <string name="notif_channel_radar_alerts_name">雷达出现提醒</string>
+    <string name="notification_external_web_link">外部网页链接</string>
     <string name="notification_web_link_in_chat">聊天中的网页链接</string>
     <string name="offline_grid_account_setup_btn">账号设置</string>
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>

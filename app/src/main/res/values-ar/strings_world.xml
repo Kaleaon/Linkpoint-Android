@@ -5569,6 +5569,7 @@
     <string name="world_sound_radar_open_mixer">فتح المازج</string>
     <string name="world_sound_radar_popover_close_cd">إغلاق عناصر التحكم السريعة بالصوت</string>
     <string name="world_sound_radar_popover_hint">صوت الجلسة فقط · انقر خارجًا للإغلاق</string>
+    <string name="world_sound_radar_unknown_speaker">أفاتار %1$s</string>
     <string name="world_sound_recent_tracks_clear">مسح السجل</string>
     <string name="world_sound_recent_tracks_clear_message">سيؤدي هذا إلى إزالة كل سجل الأغاني المحفوظ من هذا الجهاز.</string>
     <string name="world_sound_recent_tracks_clear_title">مسح المقاطع الأخيرة؟</string>
