@@ -488,6 +488,7 @@ fun WearCompanionScreen(
                 }
             }
 
+            // ui-audio-quiet: WearAudioAlertDialog emits MODAL_DISMISS when visible transitions to false
             BackHandler(enabled = showTeleportConfirm) {
                 showTeleportConfirm = false
             }

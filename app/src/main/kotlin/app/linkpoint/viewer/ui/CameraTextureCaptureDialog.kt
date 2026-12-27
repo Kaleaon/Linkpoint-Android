@@ -77,7 +77,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -936,12 +935,9 @@ internal fun CameraTextureCaptureDialog(
                         .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                         .testTag("camera_capture_viewfinder"),
                 ) {
-                    AndroidView(
-                        factory = { viewCtx ->
-                            PreviewView(viewCtx).also { previewView = it }
-                        },
-                        update = {},
-                        onRelease = { releasedView ->
+                    DialogCameraPreview(
+                        onPreviewViewCreated = { previewView = it },
+                        onPreviewViewReleased = { releasedView ->
                             if (previewView === releasedView) {
                                 previewView = null
                             }
@@ -1431,12 +1427,11 @@ internal fun CameraColorEyedropperDialog(
                         .testTag("camera_eyedropper_viewfinder"),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        AndroidView(
-                            factory = { viewCtx ->
-                                PreviewView(viewCtx).apply {
-                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                                    scaleType = PreviewView.ScaleType.FILL_CENTER
-                                    previewView = this
+                        DialogCameraPreview(
+                            onPreviewViewCreated = { previewView = it },
+                            onPreviewViewReleased = { releasedView ->
+                                if (previewView === releasedView) {
+                                    previewView = null
                                 }
                             },
                             modifier = Modifier.fillMaxSize(),

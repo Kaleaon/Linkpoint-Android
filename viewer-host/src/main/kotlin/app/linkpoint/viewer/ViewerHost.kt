@@ -1742,6 +1742,7 @@ class ViewerHost(
         onNotecardCached = { assetId ->
             val _ = recordCachedNotecardAsync(assetId)
         },
+        initialLocalMeshMaxTotalBytes = memoryBudgetProfile.localMeshCacheBytes,
     ).apply {
         lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
         lslLocalIncludeReader = { folderUri, includeName -> lslFolders.readSafLslInclude(includeName, folderUri) }
@@ -2241,6 +2242,8 @@ class ViewerHost(
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
         notificationToneProvider = { channel -> notificationToneUris.value[channel] },
+        soundFetcher = sounds,
+        stagedSoundDirProvider = { soundController.currentCacheDirectory() },
     ).also { uiSoundsRef = it }
 
     /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
@@ -2464,6 +2467,7 @@ class ViewerHost(
         isAppInForeground = { appInForeground.value },
         isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
         isVipFriend = { it in vipFriendIds.value },
+        moneyChangeSoundThresholdProvider = { audioSettings.value.moneyChangeSoundThreshold },
         playCompanionSound = { accountScope, effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
@@ -2705,6 +2709,7 @@ class ViewerHost(
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val navigationLayoutSettings = MutableStateFlow(prefs.navigationLayoutSettings)
     val quickPrefsLayoutSettings = MutableStateFlow(prefs.quickPrefsLayoutSettings)
+    val hudToolbarLayoutSettings = MutableStateFlow(prefs.hudToolbarLayoutSettings)
     private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     private val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
@@ -3542,6 +3547,9 @@ class ViewerHost(
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
+
+    /** Max nearby full-detail non-impostor avatars (`-1` = Auto, `0` = Unlimited, `1..65` = numeric cap). */
+    val maxNonImpostorAvatars = MutableStateFlow(prefs.maxNonImpostorAvatars)
 
     /** Avatar physics simulation detail (`0f..1f`, matching SL `RenderAvatarPhysicsLODFactor`). */
     val avatarPhysicsDetail = MutableStateFlow(prefs.avatarPhysicsDetail)
@@ -5132,7 +5140,6 @@ class ViewerHost(
             updateLindenSession = effectiveGrid.kind != DestinationKind.LINKPOINT_WORLD,
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
-        val _ = drainPendingGridStoragePurgesLocked()
         return caches.activeGridKey() != previousCacheKey
     }
 
@@ -6449,18 +6456,17 @@ class ViewerHost(
                 if (clearTransientForRelog) {
                     parcelAudio.resetMeteredAudioOverride()
                 }
+                invalidateSessionPersistenceScope()
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
-                val _ = beginSessionPersistenceScope(
-                    gridKey = activeSessionGridKey,
-                    residentName = activeSessionResidentName,
-                    selfId = nextSelfId,
-                )
                 switchActiveGridCache(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
                 )
                 session.connect(result, grid, isAutoReconnect = isAutoReconnect)
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    val _ = ensureConnectedPersistenceScope(session.selfId ?: nextSelfId)
+                }
                 _pendingHandoffSession.value?.let { pending ->
                     requestAppNavigation(
                         tab = pending.tab,
@@ -6741,6 +6747,7 @@ class ViewerHost(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
         clearUntilRelogGroupSnoozes: Boolean = true,
+        drainPendingPurges: Boolean = updateLindenSession || worldSession.value == null,
         shouldProceedLocked: () -> Boolean = { true },
     ) {
         gridCacheMutex.withLock {
@@ -6749,6 +6756,7 @@ class ViewerHost(
                 grid = grid,
                 updateLindenSession = updateLindenSession,
                 clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+                drainPendingPurges = drainPendingPurges,
             )
         }
     }
@@ -6895,15 +6903,19 @@ class ViewerHost(
     internal fun syncOutfitMetadataAsync(
         entries: List<CachedOutfitMetadata>,
         accountScope: String? = resolveActiveAccountScopeOrNull(),
+        persistenceScope: SessionPersistenceScope? = null,
     ): Job? {
-        val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
         return trackLookbookWriteJob(targetScope) { epoch ->
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
             val merged = outfitLookbookStore.syncOutfitMetadataPreservingTagsOrNull(
                 accountScope = targetScope,
                 entries = entries,
                 expectedEpoch = epoch,
             ) ?: return@trackLookbookWriteJob
             if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
             if (outfitLookbookStore.currentWriteEpoch(targetScope) != epoch) return@trackLookbookWriteJob
             outfitTagsByFolder.value = merged
                 .asSequence()
@@ -9306,6 +9318,9 @@ class ViewerHost(
         prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
         prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
         prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
+        prefs.uiSoundMutedEventNames = n.mutedUiSoundEffects.mapTo(LinkedHashSet()) { it.name }
+        prefs.uiSoundCustomUuids = n.customUiSoundUuids.entries.associate { (effect, id) -> effect.name to id.toString() }
+        prefs.uiSoundMoneyThreshold = n.moneyChangeSoundThreshold
         prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
@@ -9326,6 +9341,9 @@ class ViewerHost(
         prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
+        if (prev.customUiSoundUuids != n.customUiSoundUuids) {
+            uiSounds.preloadConfiguredSounds(n)
+        }
         spokenReadout.onSettingsChanged(n)
         if (prev.effectiveUiInteractionOn != n.effectiveUiInteractionOn) {
             val _ = WearPresencePublisher.publishAudioPreferencesUpdate(app)
@@ -9982,6 +10000,7 @@ class ViewerHost(
         backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
         streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
         mapTileLoader.updateCacheLimits(maxMemoryBytes = profile.mapTileCacheBytes)
+        localMeshController.syncLocalMeshBudget(deviceTier)
     }
 
     private fun mapTileMaxDimensionPx(tier: DeviceTier): Int = if (tier == DeviceTier.CONSTRAINED) {
@@ -10051,6 +10070,11 @@ class ViewerHost(
     fun setMaxAvatarComplexity(arc: Int) {
         prefs.maxAvatarComplexity = arc
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
+    }
+
+    fun setMaxNonImpostorAvatars(limit: Int) {
+        prefs.maxNonImpostorAvatars = limit
+        maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
     }
 
     fun setAvatarPhysicsDetail(detail: Float) {
@@ -12407,7 +12431,6 @@ class ViewerHost(
         appSearchSyncController.resetCachedSnapshots()
         session.applyDeviceTier(newTier, syncLocalMeshBudget = false)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
-        localMeshController.syncLocalMeshBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
             maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
                 ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -12459,6 +12482,7 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
         }
         applyRenderMemoryBudget(resolvedVramMb)
+        localMeshController.syncLocalMeshBudget(newTier)
         mapTileLoader.updateCacheLimits(
             maxMemoryEntries = nextDefaults.worldMapTileBitmapCacheEntries,
             maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
@@ -12493,6 +12517,9 @@ class ViewerHost(
         }
         if (!prefs.hasPersistedKey("max_avatar_complexity")) {
             maxAvatarComplexity.value = prefs.maxAvatarComplexity
+        }
+        if (!prefs.hasPersistedKey("max_non_impostor_avatars")) {
+            maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
         }
         if (!prefs.hasPersistedKey("avatar_physics_detail")) {
             avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
@@ -12659,6 +12686,7 @@ class ViewerHost(
         vramBudgetMb = vramBudgetMb.value,
         maxTextureDimension = maxTextureDimension.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
+        maxNonImpostorAvatars = maxNonImpostorAvatars.value,
         avatarPhysicsDetail = avatarPhysicsDetail.value,
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
@@ -12686,6 +12714,7 @@ class ViewerHost(
         setVramBudgetMb(s.vramBudgetMb)
         setMaxTextureDimension(s.maxTextureDimension)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
+        setMaxNonImpostorAvatars(s.maxNonImpostorAvatars)
         setAvatarPhysicsDetail(s.avatarPhysicsDetail)
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
@@ -13082,6 +13111,7 @@ class ViewerHost(
         val removed = existingCustomGrids.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
             ?: customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        requireCustomGridDeletionAllowed(cleanKey = cleanKey, removedCacheKey = removedCacheKey)
         val gridLabel = removed?.label?.takeIf { it.isNotBlank() } ?: resolveGridDisplayLabel(removedCacheKey)
         val removingLabel = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_REMOVE_RUNNING), gridLabel)
         if (!cacheOperationCoordinator.tryBegin(removingLabel)) return
@@ -13185,15 +13215,27 @@ class ViewerHost(
                                     removedCacheKey == caches.activeGridKey() ||
                                     removedCacheKey == activeGridCacheKey.value ||
                                     removedCacheKey == prefs.activeGridCacheKey
-                                if (isActiveCache) {
-                                    switchActiveGridCacheLocked(Grid.AGNI)
+                                val primaryActive = isPrimarySessionActiveOrReconnecting()
+                                val primaryUsesRemovedCache = primaryActive &&
+                                    (
+                                        removedCacheKey == caches.activeGridKey() ||
+                                            removedCacheKey == GridCacheKey.fromGrid(resolveActiveGrid())
+                                        )
+                                val companionUsesRemovedCache =
+                                    companionSessionManager.hasActiveOrReconnectingCacheKey(removedCacheKey)
+                                if ((isActiveCache && primaryActive) || primaryUsesRemovedCache || companionUsesRemovedCache) {
+                                    prefs.addPendingGridStoragePurge(removedCacheKey)
+                                } else {
+                                    if (isActiveCache) {
+                                        switchActiveGridCacheLocked(Grid.AGNI)
+                                    }
+                                    purgeUnusedGridStorageLocked(
+                                        gridCacheKey = removedCacheKey,
+                                        exclusiveScopesToPurge = exclusiveScopesToPurge,
+                                        legacyGridKey = cleanKey,
+                                        clearDiskCache = { caches.clearGrid(removedCacheKey) },
+                                    )
                                 }
-                                purgeUnusedGridStorageLocked(
-                                    gridCacheKey = removedCacheKey,
-                                    exclusiveScopesToPurge = exclusiveScopesToPurge,
-                                    legacyGridKey = cleanKey,
-                                    clearDiskCache = { caches.clearGrid(removedCacheKey) },
-                                )
                             }
                             publishCacheOverview(caches.overview())
                         }
@@ -13860,7 +13902,8 @@ class ViewerHost(
         if (aggressive && (!_worldTabActive.value || !appInForeground.value)) {
             _releaseParkedWorldSignal.value += 1L
         }
-        streamingCache.clearMemoryCache()
+        evictAllHttpIdleConnections()
+        streamingCache.trimMemory(tier)
         mapTileLoader.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
@@ -13915,6 +13958,9 @@ class ViewerHost(
         chatIntelligenceController.trimMemory(tier)
         voiceLiveCaptions.trimMemory(tier)
         bugReporter.trimMemory(tier)
+        if (updatesDelegate.isInitialized()) {
+            updatesDelegate.value.trimMemory(tier)
+        }
         companionSessionManager.trimMemory(tier)
         uiSounds.trimMemory(aggressive = aggressive)
         meshes.clearPhysicsGeometryCache()
