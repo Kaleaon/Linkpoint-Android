@@ -754,7 +754,10 @@ internal fun ProfileExtrasDialog(
                             TeleportMessageMode.OFFER -> R.string.social_profile_error_send_tp_offer
                             TeleportMessageMode.REQUEST -> R.string.social_profile_request_tp_failed
                         }
-                        setStatus(err?.message ?: context.getString(fallbackRes), isError = true)
+                        setStatus(
+                            err?.toUserFacingError(context, fallbackResId = fallbackRes) ?: context.getString(fallbackRes),
+                            isError = true,
+                        )
                     }
                 },
                 onDismiss = { pendingTeleportPrompt = null },
@@ -806,7 +809,7 @@ internal fun ProfileExtrasDialog(
                         setStatus(context.getString(R.string.social_profile_status_deleted_pick))
                     } else {
                         setStatus(
-                            del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_pick),
+                            del.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_delete_pick),
                             isError = true,
                         )
                     }
@@ -839,7 +842,7 @@ internal fun ProfileExtrasDialog(
                         setStatus(context.getString(R.string.social_profile_status_deleted_classified))
                     } else {
                         setStatus(
-                            del.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_delete_classified),
+                            del.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_delete_classified),
                             isError = true,
                         )
                     }
@@ -1223,7 +1226,10 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                                     editingBio = false
                                     setStatus(context.getString(R.string.social_profile_status_saved))
                                 } else {
-                                    setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_profile), isError = true)
+                                    setStatus(
+                                        result.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_save_profile),
+                                        isError = true,
+                                    )
                                 }
                             },
                             testTag = "profile_save_own_btn",
@@ -1503,7 +1509,10 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                                 showPickForm = false
                                 setStatus(context.getString(if (isEditingPick) R.string.social_profile_status_updated_pick else R.string.social_profile_status_saved_pick))
                             } else {
-                                setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_pick), isError = true)
+                                setStatus(
+                                    result.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_save_pick),
+                                    isError = true,
+                                )
                             }
                         },
                         testTag = "profile_save_pick_btn",
@@ -1808,7 +1817,10 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                                 showAdForm = false
                                 setStatus(context.getString(if (isEditingAd) R.string.social_profile_status_updated_classified else R.string.social_profile_status_published_classified))
                             } else {
-                                setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_publish_classified), isError = true)
+                                setStatus(
+                                    result.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_publish_classified),
+                                    isError = true,
+                                )
                             }
                         },
                         testTag = "profile_save_classified_btn",
@@ -2166,7 +2178,10 @@ private fun ProfileExtrasDialogState.NotesTabContent(
                         notesState = AsyncLoadState.Loaded(notes)
                         setStatus(context.getString(R.string.social_profile_status_saved_notes))
                     } else {
-                        setStatus(result.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_save_notes), isError = true)
+                        setStatus(
+                            result.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_save_notes),
+                            isError = true,
+                        )
                     }
                 },
                 modifier = Modifier
@@ -2334,8 +2349,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                         )
                     } else {
                         setStatus(
-                            res.exceptionOrNull()?.message
-                                ?: context.getString(R.string.social_profile_error_update_block_status),
+                            res.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_update_block_status),
                             isError = true,
                         )
                     }

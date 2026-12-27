@@ -81,6 +81,11 @@
     <string name="bom_layer_channels_title">Bakes on Mesh 通道 (11)</string>
     <string name="bom_layer_clear_filter">清除</string>
     <string name="bom_layer_clear_slot_cd">清空所有 %1$s 图层</string>
+    <string name="bom_layer_clear_slot_confirm_action">清空槽位</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="other">要移除 %2$s 中所有 %1$d 个已穿戴图层吗？</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">清空 %1$s 图层？</string>
     <plurals name="bom_layer_count">
         <item quantity="other">%1$d 个图层</item>
     </plurals>
