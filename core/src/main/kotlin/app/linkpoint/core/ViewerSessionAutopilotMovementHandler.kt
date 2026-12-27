@@ -1729,8 +1729,8 @@ internal class ViewerSessionAutopilotMovementHandler(
                 }
             }
 
-            // When built-in posture animations are absent (custom HUD AO), keep local posture
-            // reconciled with physics and control inputs during followOwnAvatar ticks.
+            // When built-in locomotion posture animations are absent (custom HUD AO, including
+            // while typing), keep local posture reconciled with physics and control inputs.
             if (self != null && AvatarAnimations.inferPostureState(cachedAnimations) == null) {
                 val customTypingAnimId = synchronized(outgoingTypingLock) { activeTypingAnimationId }
                     ?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
@@ -1879,10 +1879,16 @@ internal class ViewerSessionAutopilotMovementHandler(
                 )
             }
             if (posture == null) {
+                val typingActive = AvatarAnimations.isTypingActive(animations, customTypingAnimId)
                 _locomotion.update { cur ->
                     val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&
                         !_isSeated.value && !_isGroundSitting.value
-                    if (cur.isSwimming == effectiveSwimming) cur else cur.copy(isSwimming = effectiveSwimming)
+                    val nextTyping = cur.isTyping || typingActive
+                    if (cur.isSwimming == effectiveSwimming && cur.isTyping == nextTyping) {
+                        cur
+                    } else {
+                        cur.copy(isSwimming = effectiveSwimming, isTyping = nextTyping)
+                    }
                 }
                 return
             }
