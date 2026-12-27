@@ -533,6 +533,51 @@ class UiInteractionAudioAuditTest {
     }
 
     @Test
+    fun scannerCatchesWearAlertDialogNewerMaterial3ControlsAndClickableWearCards() {
+        val wearScreen =
+            """
+            package app.linkpoint.wear.ui
+            fun SampleModernWearScreen() {
+                AlertDialog(visible = true, onDismissRequest = {}, title = {}) {}
+                FilledTonalButton(onClick = {}, label = {})
+                OutlinedButton(onClick = {}, label = {})
+                SwitchButton(checked = true, onCheckedChange = {}, label = {})
+                CheckboxButton(checked = false, onCheckedChange = {}, label = {})
+                RadioButton(selected = true, onSelect = {}, label = {})
+                IconButton(onClick = {}) {}
+                Slider(value = 0.5f, onValueChange = {})
+                Card(onClick = {}) {}
+                AppCard(onClick = {}, appName = {}, time = {}, title = {}) {}
+                OutlinedCard(onClick = {}) {}
+                Card(onClick = {}, enabled = false) {}
+                WearAudioAlertDialog(visible = true, onDismissRequest = {}, title = {}) {}
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanWearSource("SampleModernWearScreen.kt", wearScreen)
+        assertEquals(
+            listOf(
+                "AlertDialog",
+                "FilledTonalButton",
+                "OutlinedButton",
+                "SwitchButton",
+                "CheckboxButton",
+                "RadioButton",
+                "IconButton",
+                "Slider",
+                UiInteractionAudioScanner.CLICKABLE_WEAR_CARD_VIOLATION,
+                UiInteractionAudioScanner.CLICKABLE_WEAR_CARD_VIOLATION,
+                UiInteractionAudioScanner.CLICKABLE_WEAR_CARD_VIOLATION,
+            ),
+            violations.map { it.modifierName },
+        )
+        assertTrue(
+            "All Wear violations must recommend WearAudio* wrappers: $violations",
+            violations.all { it.toString().contains("WearAudio") },
+        )
+    }
+
+    @Test
     fun allowlistContainsOnlyDedicatedPrimitiveAndOverlayHostFiles() {
         assertEquals(
             setOf(

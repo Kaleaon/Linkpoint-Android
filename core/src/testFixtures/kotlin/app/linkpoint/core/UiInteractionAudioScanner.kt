@@ -94,6 +94,10 @@ object UiInteractionAudioScanner {
                 "$filePath:$lineNumber: clickable Wear TitleCard(onClick = ...) bypasses Wear UI interaction audio. " +
                     "Use WearAudioTitleCard or set enabled = false for display-only cards -> ${line.trim()}"
 
+            modifierName == CLICKABLE_WEAR_CARD_VIOLATION ->
+                "$filePath:$lineNumber: clickable Wear Card(onClick = ...) bypasses Wear UI interaction audio. " +
+                    "Use WearAudioTitleCard or set enabled = false for display-only cards -> ${line.trim()}"
+
             isWear && modifierName in WEAR_CONTROL_GUIDANCE ->
                 "$filePath:$lineNumber: raw Wear $modifierName(...) bypasses Wear UI interaction audio. " +
                     "Use ${WEAR_CONTROL_GUIDANCE.getValue(modifierName)} -> ${line.trim()}"
@@ -122,6 +126,7 @@ object UiInteractionAudioScanner {
     const val SILENT_KEY_EVENT_VIOLATION = "onKeyEvent"
     const val DOUBLE_FIRING_GESTURE_VIOLATION = "detectTapGestures+audioClickable"
     const val CLICKABLE_WEAR_TITLE_CARD_VIOLATION = "TitleCard(onClick)"
+    const val CLICKABLE_WEAR_CARD_VIOLATION = "WearCard(onClick)"
 
     val RAW_CONTROL_GUIDANCE: Map<String, String> = mapOf(
         "Button" to "ThemedButton",
@@ -176,6 +181,24 @@ object UiInteractionAudioScanner {
         "CompactButton" to "WearAudioCompactButton",
         "Chip" to "WearAudioButton or WearAudioCompactButton",
         "ToggleButton" to "WearAudioButton with LocalWearUiAudioFeedback",
+        "AlertDialog" to "WearAudioAlertDialog",
+        "FilledTonalButton" to "WearAudioButton",
+        "OutlinedButton" to "WearAudioButton",
+        "ChildButton" to "WearAudioButton or WearAudioCompactButton",
+        "IconButton" to "WearAudioCompactButton or WearAudio* wrapper",
+        "FilledIconButton" to "WearAudioCompactButton or WearAudio* wrapper",
+        "FilledTonalIconButton" to "WearAudioCompactButton or WearAudio* wrapper",
+        "OutlinedIconButton" to "WearAudioCompactButton or WearAudio* wrapper",
+        "TextButton" to "WearAudioButton or WearAudioCompactButton",
+        "SwitchButton" to "WearAudioButton with LocalWearUiAudioFeedback",
+        "CheckboxButton" to "WearAudioButton with LocalWearUiAudioFeedback",
+        "RadioButton" to "WearAudioButton with LocalWearUiAudioFeedback",
+        "SplitSwitchButton" to "WearAudioButton with LocalWearUiAudioFeedback",
+        "SplitCheckboxButton" to "WearAudioButton with LocalWearUiAudioFeedback",
+        "SplitRadioButton" to "WearAudioButton with LocalWearUiAudioFeedback",
+        "IconToggleButton" to "WearAudioCompactButton with LocalWearUiAudioFeedback",
+        "TextToggleButton" to "WearAudioCompactButton with LocalWearUiAudioFeedback",
+        "Slider" to "WearAudio* wrapper with LocalWearUiAudioFeedback",
     )
 
     private val PRIMITIVE_MARKER_REGEX = Regex("""//\s*ui-audio-primitive\s*:\s*\S+""")
@@ -201,6 +224,7 @@ object UiInteractionAudioScanner {
     private val RAW_SURFACE_REGEX = Regex("""(?<![A-Za-z0-9_])Surface\s*\(""")
     private val RAW_CARD_REGEX = Regex("""(?<![A-Za-z0-9_])(Card|ElevatedCard|OutlinedCard)\s*\(""")
     private val WEAR_TITLE_CARD_REGEX = Regex("""(?<![A-Za-z0-9_])TitleCard\s*\(""")
+    private val WEAR_CARD_REGEX = Regex("""(?<![A-Za-z0-9_])(Card|AppCard|OutlinedCard)\s*\(""")
     private val TOP_LEVEL_ON_CLICK_REGEX = Regex("""(?<![A-Za-z0-9_])onClick\s*=""")
     private val TOP_LEVEL_ON_CHECKED_CHANGE_REGEX = Regex("""(?<![A-Za-z0-9_])onCheckedChange\s*=""")
     private val TOP_LEVEL_ENABLED_FALSE_REGEX = Regex("""(?<![A-Za-z0-9_])enabled\s*=\s*false(?![A-Za-z0-9_])""")
@@ -418,6 +442,27 @@ object UiInteractionAudioScanner {
                     filePath = normalizedPath,
                     lineNumber = lineNumber,
                     modifierName = CLICKABLE_WEAR_TITLE_CARD_VIOLATION,
+                    line = rawLines.getOrElse(lineNumber - 1) { "" },
+                    isWear = true,
+                )
+            }
+        }
+
+        for (match in WEAR_CARD_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            if (isNonComposeQualifiedCallBefore(sanitized, match.range.first)) continue
+            val openParenIndex = match.range.last
+            val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
+            if (
+                TOP_LEVEL_ON_CLICK_REGEX.containsMatchIn(topLevelArgs) &&
+                !TOP_LEVEL_ENABLED_FALSE_REGEX.containsMatchIn(topLevelArgs)
+            ) {
+                val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+                if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
+                indexedViolations += match.range.first to Violation(
+                    filePath = normalizedPath,
+                    lineNumber = lineNumber,
+                    modifierName = CLICKABLE_WEAR_CARD_VIOLATION,
                     line = rawLines.getOrElse(lineNumber - 1) { "" },
                     isWear = true,
                 )

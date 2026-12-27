@@ -169,6 +169,7 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.CustomThemeJsonCodec
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -367,6 +368,8 @@ class ViewerHostSettingsBackupController(
         host.reloadHudClusterVisibilityFromPrefs()
         host.quickTouchEnabled.value = prefs.quickTouchEnabled
         host.radialPieMenuEnabled.value = prefs.radialPieMenuEnabled
+        val prevHapticsEnabled = host.hapticFeedbackEnabled.value
+        val prevEffectiveUiInteractionOn = host.audioSettings.value.effectiveUiInteractionOn
         host.hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
         host.worldHapticsEnabled.value = prefs.worldHapticsEnabled
         host.gamepadRumbleEnabled.value = prefs.gamepadRumbleEnabled
@@ -401,6 +404,11 @@ class ViewerHostSettingsBackupController(
         host._disableCameraConstraints.value = prefs.disableCameraConstraints
         host.audioSettings.value = AudioSettings.load(prefs)
         host.uiSounds.onSettingsChanged(host.audioSettings.value)
+        if (prevHapticsEnabled != host.hapticFeedbackEnabled.value ||
+            prevEffectiveUiInteractionOn != host.audioSettings.value.effectiveUiInteractionOn
+        ) {
+            val _ = WearPresencePublisher.publishAudioPreferencesUpdate(host.app)
+        }
         host.voiceHardwarePttBinding.value = prefs.voiceHardwarePttBinding
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
 

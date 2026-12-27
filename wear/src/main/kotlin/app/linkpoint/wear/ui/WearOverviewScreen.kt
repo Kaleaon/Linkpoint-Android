@@ -42,6 +42,8 @@ internal fun WearOverviewScreen(
     commandFeedback: WearCommandFeedback?,
     inFlightCommand: WearCommand?,
     isSending: Boolean,
+    localUiAudioMuted: Boolean,
+    onToggleLocalUiAudioMuted: (Boolean) -> Unit,
     onCommand: (WearCommand) -> Unit,
     onNavigate: (WearDestination) -> Unit,
     onRequestTeleportHome: () -> Unit,
@@ -593,6 +595,51 @@ internal fun WearOverviewScreen(
                         .testTag(WearCompanionTestTags.SYNC_CHIP),
                 )
             }
+        }
+
+        item {
+            val soundLabel = if (localUiAudioMuted) {
+                stringResource(R.string.wear_audio_sounds_muted)
+            } else {
+                stringResource(R.string.wear_audio_sounds_on)
+            }
+            val soundSecondary = when {
+                localUiAudioMuted -> stringResource(R.string.wear_audio_tap_to_unmute)
+                !norm.uiSoundsEnabled -> stringResource(R.string.wear_audio_phone_muted)
+                else -> stringResource(R.string.wear_audio_tap_to_mute)
+            }
+            val soundColors = if (localUiAudioMuted) {
+                ButtonDefaults.buttonColors(
+                    containerColor = WearStatusPalette.VoiceMuted,
+                    contentColor = WearStatusPalette.TextPrimary,
+                    secondaryContentColor = WearStatusPalette.TextPrimary,
+                )
+            } else {
+                ButtonDefaults.filledTonalButtonColors()
+            }
+            WearAudioButton(
+                onClick = { onToggleLocalUiAudioMuted(!localUiAudioMuted) },
+                colors = soundColors,
+                transformation = SurfaceTransformation(transformationSpec),
+                label = {
+                    Text(
+                        text = soundLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                secondaryLabel = {
+                    Text(
+                        text = soundSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
+                    .testTag(WearCompanionTestTags.LOCAL_AUDIO_MUTE_CHIP),
+            )
         }
     }
 }

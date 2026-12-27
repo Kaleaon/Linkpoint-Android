@@ -348,6 +348,7 @@ import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
@@ -9238,7 +9239,8 @@ class ViewerHost(
     }
 
     fun setAudio(change: (AudioSettings) -> AudioSettings) {
-        val n = change(audioSettings.value)
+        val prev = audioSettings.value
+        val n = change(prev)
         prefs.masterMuted = n.masterMuted
         prefs.masterVolume = n.masterVolume
         prefs.soundOn = n.soundOn
@@ -9276,6 +9278,9 @@ class ViewerHost(
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
         spokenReadout.onSettingsChanged(n)
+        if (prev.effectiveUiInteractionOn != n.effectiveUiInteractionOn) {
+            val _ = WearPresencePublisher.publishAudioPreferencesUpdate(app)
+        }
     }
 
     fun setSpokenReadoutEnabled(enabled: Boolean) {
