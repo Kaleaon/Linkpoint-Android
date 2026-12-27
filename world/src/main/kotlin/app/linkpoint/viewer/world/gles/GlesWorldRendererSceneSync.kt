@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
+import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -17,6 +19,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ReflectionProbeEvaluator
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
@@ -29,12 +32,15 @@ import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.resolveTerrainPbrEnabled
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
+import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -43,6 +49,7 @@ import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
+import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -151,14 +158,17 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     }
     val activeCubemapPose = activeFrameCubemapToken.pose
     val activePose = activeCubemapPose ?: pose
+    val drawDistForCull = effectiveDrawDistanceMeters()
     frustumCuller =
         if (activeCubemapPose != null) {
+            occlusionViewProjValid = false
             CubemapCaptureCoordinator.buildCubemapFrustumCuller(
                 cubemapPose = activeCubemapPose,
                 near = CAMERA_NEAR,
-                far = effectiveDrawDistanceMeters(),
+                far = drawDistForCull,
             )
         } else if (stereoEyesForFrame != null) {
+            occlusionViewProjValid = false
             val halfW = viewportWidth / 2
             val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
             val (leftEye, rightEye) = stereoEyesForFrame
@@ -167,14 +177,23 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
                 rightEye = rightEye.copy(fovYDegrees = fovDegrees),
                 stereoAspect = stereoAspect,
                 near = CAMERA_NEAR,
-                far = effectiveDrawDistanceMeters(),
+                far = drawDistForCull,
             )
         } else {
-            FrustumCuller.fromCamera(
-                pose = pose.copy(fovYDegrees = fovDegrees),
-                aspect = aspect.coerceAtLeast(0.1f),
+            val safeAspect = aspect.coerceAtLeast(0.1f)
+            val monoPose = pose.copy(fovYDegrees = fovDegrees)
+            occlusionViewProjValid = OcclusionViewProj.buildFromCamera(
+                pose = monoPose,
+                aspect = safeAspect,
                 near = CAMERA_NEAR,
-                far = effectiveDrawDistanceMeters(),
+                far = drawDistForCull,
+                outMatrix = occlusionViewProj,
+            )
+            FrustumCuller.fromCamera(
+                pose = monoPose,
+                aspect = safeAspect,
+                near = CAMERA_NEAR,
+                far = drawDistForCull,
             )
         }
 
@@ -791,12 +810,13 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         fovDegrees = fovDegrees,
     )
     if (cullingParams.bypassBackgroundPrepCache) return
+    val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
     bgPrepWorker.scheduleIfStale(
         cullingParams = cullingParams,
         scene = session.scene,
         drawDistanceMeters = effectiveDrawDistanceMeters(),
         culler = frustumCuller,
-        filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId),
+        filter = filter,
         selfLocalId = selfLocalId,
         isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
         waterHiddenLocalIds = waterHiddenLocalIds,
@@ -821,6 +841,7 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         localProbeVolume = reflectionCulling.localProbeCullingVolume,
         planarMirrorCuller = reflectionCulling.planarMirrorFrustumCuller,
         planarMirrorLocalId = reflectionCulling.activePlanarMirror?.localId,
+        occlusionConfig = buildOcclusionConfig(filter),
     )
 }
 
@@ -933,9 +954,12 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             localProbeVolume = localProbeVol,
             planarMirrorCuller = mirrorCuller,
             scratch = sceneCullerScratch,
+            occlusionConfig = buildOcclusionConfig(filter),
         )
     cubemapCapture.markSceneSynced(activeFrameCubemapToken)
     val candidates = culling.candidates
+    val occludedLocalIds = culling.occludedLocalIds
+    val occludedCount = culling.occludedCount
     lastVisibleCandidateIds.clear()
     for (c in candidates) {
         lastVisibleCandidateIds += c.obj.localId
@@ -1064,7 +1088,19 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         updateObjectTransform(d, o, c.pos, c.rot, ownerAv, attachRoot, nowNanos = nowNanos)
     }
 
-    val toRemove = drawn.keys.filter { it !in keep }
+    val toRemove = ArrayList<Long>()
+    for ((localId, d) in drawn.entries) {
+        if (localId !in keep) {
+            if (occludedLocalIds.isNotEmpty() &&
+                localId in occludedLocalIds &&
+                d.occludedFramesRetained < WorldRenderer.OCCLUSION_BUFFER_RETENTION_FRAMES
+            ) {
+                d.occludedFramesRetained++
+                continue
+            }
+            toRemove += localId
+        }
+    }
     for (id in toRemove) {
         drawn.remove(id)?.let { removed ->
             ownedDrawnGeometryTracker.onRemove(removed)
@@ -1076,6 +1112,16 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         avatarRevealCoordinator.remove(id)
         readyAttachmentsVersion++
         drawSetMutated = true
+    }
+    for ((localId, d) in drawn.entries) {
+        val hideByOcclusion = localId !in keep && occludedLocalIds.isNotEmpty() && localId in occludedLocalIds
+        if (!hideByOcclusion) {
+            d.occludedFramesRetained = 0
+        }
+        if (d.hiddenByOcclusion != hideByOcclusion) {
+            d.hiddenByOcclusion = hideByOcclusion
+            drawSetMutated = true
+        }
     }
     avatarRevealCoordinator.pruneAbsent(drawn.keys)
     if (drawSetMutated) {
@@ -1116,7 +1162,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         lastA11ySyncNanos = nowNanos
         var a11yFp = (displayedHudId?.hashCode() ?: 0) * 31 + wornHuds.size
         for ((localId, d) in drawn.entries) {
-            if (localId == selfLocalId || d.isBodyAttachment) continue
+            if (d.hiddenByOcclusion || localId == selfLocalId || d.isBodyAttachment) continue
             val o = session.scene.get(localId) ?: continue
             val interactive =
                 o.isAvatar ||
@@ -1144,12 +1190,34 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             avatars = avatarsCount,
             attachments = attachmentsCount,
             culled = culled,
+            occluded = occludedCount,
             jellyDolls = avatarTracker.jellyDollCount(),
             gpuSkinned = gpuSkinnedCount,
             lights = activeLights.size,
             waterPrims = waterPrimRenderer.activeCount,
             engineLabel = glContext.engineLabel,
         )
+}
+
+internal fun GlesWorldRenderer.buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? {
+    if (!SoftwareOcclusionPolicy.isEnabled(deviceTier, filter)) return null
+    if (!occlusionViewProjValid) return null
+    return OcclusionCullingConfig(
+        enabled = true,
+        viewProj = occlusionViewProj,
+        pbrAlphaModeForFace = occlusionPbrAlphaResolver,
+        textureHasAlpha = occlusionTextureAlphaResolver,
+    )
+}
+
+internal fun GlesWorldRenderer.resolvePbrAlphaModeNoFetch(o: SimObject, faceIndex: Int): AlphaMode? {
+    if (!pbrMaterialsEnabled) return null
+    val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+    val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+    if (id == null && override == null) return null
+    if (override?.alphaMode != null) return override.alphaMode
+    val base = if (id != null) materialFetcher?.peek(id) ?: return null else null
+    return ResolvedPbr.resolve(base, override).alphaMode
 }
 
 internal fun GlesWorldRenderer.resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
