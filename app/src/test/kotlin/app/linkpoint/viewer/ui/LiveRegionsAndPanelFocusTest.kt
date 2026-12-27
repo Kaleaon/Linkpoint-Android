@@ -342,9 +342,11 @@ class LiveRegionsAndPanelFocusTest {
     @Test
     fun standardizedInlineStatusAndLoadingSurfacesEnforceLiveRegionPrimitives() {
         val requiredTokensByFile: Map<String, List<String>> = mapOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleToggleAndMenuControls.kt" to listOf(
                 "fun ThemedInlineStatusText(",
                 "LiveRegionMode.Assertive",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleSemanticsAndAnnouncers.kt" to listOf(
                 "fun Modifier.linkpointPoliteStatus(",
                 "fun Modifier.linkpointAssertiveAlert(",
             ),

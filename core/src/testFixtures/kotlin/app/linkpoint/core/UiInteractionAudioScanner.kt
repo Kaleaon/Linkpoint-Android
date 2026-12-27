@@ -26,7 +26,9 @@ object UiInteractionAudioScanner {
 
     val ALLOWED_AUDIO_PRIMITIVE_FILES: Set<String> = setOf(
         "components/LinkpointUiAudio.kt",
-        "components/AccessibleControls.kt",
+        "components/AccessibleFocusAndTextField.kt",
+        "components/AccessibleToggleAndMenuControls.kt",
+        "components/AccessiblePrecisionSliders.kt",
         "components/ThemedControls.kt",
         "components/ThemedSelectionControls.kt",
         "components/ThemedSurfacesAndCards.kt",
@@ -34,7 +36,7 @@ object UiInteractionAudioScanner {
         "components/ThemedDialog.kt",
         "components/ThemedBottomSheet.kt",
         "components/AccessibleModalOverlayHost.kt",
-        "components/SkinNativeControls.kt",
+        "components/SkinSliderControl.kt",
     )
 
     val ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES: Set<String> = setOf(

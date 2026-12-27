@@ -88,7 +88,7 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun sharedOverflowMenuAndFlowActionRowAreDefinedInAccessibleControls() {
-        val src = uiFile("components/AccessibleControls.kt")
+        val src = uiFile("components/AccessibleToggleAndMenuControls.kt")
         assertTrue(src.contains("fun ThemedOverflowActionMenu("))
         assertTrue(src.contains("fun ThemedFlowActionRow("))
         assertTrue(src.contains("minimumInteractiveComponentSize()"))
@@ -201,7 +201,7 @@ class ReflowAndOverflowUiTest {
             // 3: Shared adaptive compact nav bar primitives
             "ShellChromePrimitives.kt" to 3,
             // 1: Shared focus-safe horizontal scroll strip primitive (LinkpointHorizontalScrollStrip)
-            "components/AccessibleControls.kt" to 1,
+            "components/AccessibleFocusAndTextField.kt" to 1,
             // 1: Shared ThemedSegmentedSubViewBar scroll-mode primitive
             "components/ThemedSegmentedSubViewBar.kt" to 1,
         )

@@ -157,9 +157,10 @@ class AccessibleControlsTest {
         // Production triggers must not fall back to English state labels: the composable
         // dropdown selector defaults to the localized a11y resources, and the non-composable
         // modifier requires callers to pass localized labels explicitly.
-        val controlsSrc = resolveAppFile(
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt",
-        ).readText()
+        val controlsSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleToggleAndMenuControls.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleSemanticsAndAnnouncers.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         val selectorFn = controlsSrc
             .substringAfter("fun ThemedDropdownSelector(")
             .substringBefore("menuContent:")
@@ -3876,7 +3877,7 @@ class AccessibleControlsTest {
 
     @Test
     fun allUiBasicTextFieldsAttachFocusRing() {
-        val approvedWrapperFiles = setOf("components/AccessibleControls.kt")
+        val approvedWrapperFiles = setOf("components/AccessibleFocusAndTextField.kt")
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
             if (relPath in approvedWrapperFiles) continue
@@ -3885,7 +3886,7 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 raw BasicTextField calls without linkpointFocusRing/interactionSource wiring " +
-                "outside components/AccessibleControls.kt, found:\n${violations.joinToString("\n")}",
+                "outside components/AccessibleFocusAndTextField.kt, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )
@@ -3917,7 +3918,7 @@ class AccessibleControlsTest {
 
     @Test
     fun allUiFilesAvoidRawMaterial3InteractiveControls() {
-        val excludedWrapperFiles = setOf("components/SkinNativeControls.kt")
+        val excludedWrapperFiles = setOf("components/SkinSliderControl.kt")
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
             if (relPath in excludedWrapperFiles) continue
@@ -3926,7 +3927,7 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 raw Material 3 Switch/Checkbox/RadioButton/Slider imports or calls " +
-                "outside components/SkinNativeControls.kt, found:\n${violations.joinToString("\n")}",
+                "outside components/SkinSliderControl.kt, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )
