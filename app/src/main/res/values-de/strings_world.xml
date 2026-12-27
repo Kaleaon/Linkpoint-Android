@@ -4379,6 +4379,7 @@
     <string name="world_phototools_quality_ssr_title">Screen-Space-Reflexionen (SSR)</string>
     <string name="world_phototools_quality_thermal_note">SSAO, TAA und SSR sind pausiert, solange der Überhitzungsschutz aktiv ist.</string>
     <string name="world_phototools_reset_cam">Cam zurücksetzen</string>
+    <string name="world_phototools_reset_cam_feedback">Kamera auf Standardbildausschnitt zurückgesetzt (FOV 60°, Rollen 0°).</string>
     <string name="world_phototools_reset_look">Look zurücksetzen</string>
     <string name="world_phototools_saturation_label">Sättigung</string>
     <string name="world_phototools_save_look">Look speichern</string>

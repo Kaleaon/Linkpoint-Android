@@ -197,6 +197,10 @@ class AvatarSystemTest {
             AvatarAnimations.classify(listOf(id("a2e76fcd-9360-4f6d-a924-000000000003")), 0f),
         )
         assertEquals(
+            AvatarMotionPose.SIT_GROUND,
+            AvatarAnimations.classify(listOf(id("1a2bd58e-87ff-0df8-0b4c-53e047b0bb6e")), 0f),
+        )
+        assertEquals(
             AvatarMotionPose.SIT,
             AvatarAnimations.classify(listOf(id("b1709c8d-ecd3-54a1-4f28-d55ac0840782")), 0f),
         )

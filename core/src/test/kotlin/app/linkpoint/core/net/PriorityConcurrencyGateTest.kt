@@ -10,8 +10,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -21,7 +19,7 @@ class PriorityConcurrencyGateTest {
         val gate = PriorityConcurrencyGate<Int>(initialLimit = 1)
         val holderStarted = CompletableDeferred<Unit>()
         val releaseHolder = CompletableDeferred<Unit>()
-        val wakeOrder = CopyOnWriteArrayList<String>()
+        val wakeOrder = mutableListOf<String>()
 
         val holder = launch {
             gate.withPermit(priority = 10) {
@@ -31,6 +29,7 @@ class PriorityConcurrencyGateTest {
         }
         runCurrent()
         assertTrue(holderStarted.isCompleted)
+        assertEquals(1, gate.activePermits)
 
         val jobs = listOf(
             "low-1" to 30,
@@ -38,22 +37,20 @@ class PriorityConcurrencyGateTest {
             "high-1" to 10,
             "mid-2" to 20,
             "high-2" to 10,
-        ).mapIndexed { idx, (label, prio) ->
-            launch {
+        ).mapIndexed { index, (label, prio) ->
+            val job = launch {
                 gate.withPermit(priority = prio) {
                     wakeOrder += label
                 }
-            }.also {
-                // Ensure deterministic enqueue order for FIFO tie-breaking assertions.
-                runCurrent()
-                assertEquals(idx + 1, gate.waitingCount)
             }
+            // Ensure deterministic enqueue order for FIFO tie-breaking assertions.
+            runCurrent()
+            assertEquals(index + 1, gate.waitingCount)
+            job
         }
-
         assertEquals(5, gate.waitingCount)
 
         releaseHolder.complete(Unit)
-        runCurrent()
         holder.join()
         jobs.forEach { it.join() }
 
@@ -67,7 +64,7 @@ class PriorityConcurrencyGateTest {
         val gate = PriorityConcurrencyGate<Int>(initialLimit = 1)
         val holderStarted = CompletableDeferred<Unit>()
         val releaseHolder = CompletableDeferred<Unit>()
-        val wakeOrder = CopyOnWriteArrayList<String>()
+        val wakeOrder = mutableListOf<String>()
 
         val holder = launch {
             gate.withPermit(priority = 0) {
@@ -77,6 +74,7 @@ class PriorityConcurrencyGateTest {
         }
         runCurrent()
         assertTrue(holderStarted.isCompleted)
+        assertEquals(1, gate.activePermits)
 
         val midToken = PriorityToken(20)
         val promotedToken = PriorityToken(100)
@@ -101,7 +99,6 @@ class PriorityConcurrencyGateTest {
         assertTrue(promotedToken.promote(5))
 
         releaseHolder.complete(Unit)
-        runCurrent()
         holder.join()
         midJob.join()
         promotedJob.join()
@@ -130,6 +127,7 @@ class PriorityConcurrencyGateTest {
         }
         runCurrent()
         assertTrue(holderStarted.isCompleted)
+        assertEquals(1, gate.activePermits)
 
         val token = PriorityToken(80)
         val waiter = launch {
@@ -146,7 +144,6 @@ class PriorityConcurrencyGateTest {
         assertTrue("Promoted waiter must wake immediately on reserved permit", promotedEntered.isCompleted)
 
         releaseHolder.complete(Unit)
-        runCurrent()
         holder.join()
         waiter.join()
         assertEquals(0, gate.activePermits)
@@ -155,23 +152,24 @@ class PriorityConcurrencyGateTest {
     @Test
     fun updateLimitLowersAndRaisesCeilingWithoutCancellingActiveHolders() = runTest {
         val gate = PriorityConcurrencyGate<Int>(initialLimit = 3)
-        val enteredInitial = AtomicInteger(0)
+        var enteredInitial = 0
         val releaseInitial = CompletableDeferred<Unit>()
-        val active = AtomicInteger(0)
-        val peakAfterDowngrade = AtomicInteger(0)
+        var active = 0
+        var peakAfterDowngrade = 0
 
         val initial = List(3) {
             launch {
                 gate.withPermit(priority = 10) {
-                    active.incrementAndGet()
-                    enteredInitial.incrementAndGet()
+                    active++
+                    enteredInitial++
                     releaseInitial.await()
-                    active.decrementAndGet()
+                    active--
                 }
             }
         }
         runCurrent()
-        assertEquals(3, enteredInitial.get())
+        assertEquals(3, enteredInitial)
+        assertEquals(3, gate.activePermits)
 
         // Lower ceiling from 3 to 1 while 3 holders are active.
         gate.updateLimit(1)
@@ -180,34 +178,34 @@ class PriorityConcurrencyGateTest {
 
         // Release active holders: all must complete cleanly.
         releaseInitial.complete(Unit)
-        runCurrent()
         initial.forEach { it.join() }
         assertEquals(0, gate.activePermits)
 
         // Queue 3 waiters under limit 1, then raise ceiling to 3 and verify all wake.
-        val enteredWave = AtomicInteger(0)
+        var enteredWave = 0
         val releaseWave = CompletableDeferred<Unit>()
         val wave = List(3) { idx ->
             launch {
                 gate.withPermit(priority = idx) {
-                    val now = active.incrementAndGet()
-                    peakAfterDowngrade.accumulateAndGet(now, ::maxOf)
-                    enteredWave.incrementAndGet()
+                    val now = ++active
+                    peakAfterDowngrade = maxOf(peakAfterDowngrade, now)
+                    enteredWave++
                     releaseWave.await()
-                    active.decrementAndGet()
+                    active--
                 }
             }
         }
         runCurrent()
-        assertEquals(1, enteredWave.get())
+        assertEquals(1, enteredWave)
         assertEquals(2, gate.waitingCount)
-        assertEquals(1, peakAfterDowngrade.get())
+        assertEquals(1, peakAfterDowngrade)
 
         gate.updateLimit(3)
         runCurrent()
-        assertEquals("Raising limit must wake queued waiters", 3, enteredWave.get())
+        assertEquals("Raising limit must wake queued waiters", 3, enteredWave)
+        assertEquals(3, gate.activePermits)
+        assertEquals(0, gate.waitingCount)
         releaseWave.complete(Unit)
-        runCurrent()
         wave.forEach { it.join() }
         assertEquals(0, gate.activePermits)
     }
@@ -226,6 +224,7 @@ class PriorityConcurrencyGateTest {
         }
         runCurrent()
         assertTrue(holderStarted.isCompleted)
+        assertEquals(1, gate.activePermits)
 
         val cancelledJob = async {
             gate.withPermit(priority = 2) {
@@ -245,7 +244,6 @@ class PriorityConcurrencyGateTest {
         assertEquals(1, gate.waitingCount)
 
         releaseHolder.complete(Unit)
-        runCurrent()
         holder.join()
         assertEquals("live-ok", liveJob.await())
         assertEquals(0, gate.activePermits)
@@ -264,20 +262,21 @@ class PriorityConcurrencyGateTest {
             maxConsecutiveHighPriorityGrants = 3,
         )
 
-        val highHoldersStarted = AtomicInteger(0)
+        var highHoldersStarted = 0
         val releaseHolders = CompletableDeferred<Unit>()
         val holders = List(2) {
             launch {
                 gate.withPermit(priority = 1) {
-                    highHoldersStarted.incrementAndGet()
+                    highHoldersStarted++
                     releaseHolders.await()
                 }
             }
         }
         runCurrent()
-        assertEquals(2, highHoldersStarted.get())
+        assertEquals(2, highHoldersStarted)
+        assertEquals(2, gate.activePermits)
 
-        val wakeOrder = CopyOnWriteArrayList<String>()
+        val wakeOrder = mutableListOf<String>()
         val lowJob = launch {
             gate.withPermit(priority = 100) {
                 wakeOrder += "low"
@@ -297,7 +296,6 @@ class PriorityConcurrencyGateTest {
         assertEquals(7, gate.waitingCount)
 
         releaseHolders.complete(Unit)
-        runCurrent()
         holders.forEach { it.join() }
         lowJob.join()
         highJobs.forEach { it.join() }

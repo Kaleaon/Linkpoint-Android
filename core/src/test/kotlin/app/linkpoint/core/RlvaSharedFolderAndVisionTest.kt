@@ -461,21 +461,22 @@ class RlvaSharedFolderAndVisionTest {
                 assertTrue(session.touchObject(2L, 0, nearPos, Vec3.ZERO, Vec3.ZERO))
 
                 // 2. Non-exempt teleport lure is blocked (no TeleportLureRequest sent).
+                // Seed each lure as a pending offer first: acceptOffer claims the
+                // exact pending lure once (cec4eb79), so an unseeded lure is
+                // dropped as a stale callback regardless of the RLVa gate.
                 val luresBefore = grid.lureAccepted.size
-                val blockedLureId = UUID.randomUUID()
-                val blockedLure = PendingOffer.Lure(id = blockedLureId, fromName = "Stranger", text = "Come here", fromAgentId = blockedSender)
+                val blockedLure = PendingOffer.Lure(id = UUID.randomUUID(), fromName = "Stranger", text = "Come here", fromAgentId = blockedSender)
                 session._offers.value = session._offers.value + blockedLure
                 session.acceptOffer(blockedLure)
                 delay(50)
                 assertEquals(luresBefore, grid.lureAccepted.size)
 
                 // Exempt sender's lure IS allowed.
-                val exemptLureId = UUID.randomUUID()
-                val exemptLure = PendingOffer.Lure(id = exemptLureId, fromName = "Trusted", text = "Come here", fromAgentId = exemptSender)
+                val exemptLure = PendingOffer.Lure(id = UUID.randomUUID(), fromName = "Trusted", text = "Come here", fromAgentId = exemptSender)
                 session._offers.value = session._offers.value + exemptLure
                 session.acceptOffer(exemptLure)
                 grid.awaitCondition(timeoutMs = 3_000L, what = "exempt lure accepted") {
-                    exemptLureId in it.lureAccepted
+                    exemptLure.id in it.lureAccepted
                 }
 
                 // 3. teleportHome is blocked by @tploc=n.
@@ -1405,9 +1406,10 @@ class RlvaSharedFolderAndVisionTest {
                             ),
                         ),
                     )
-                    val blockedLureId = UUID.randomUUID()
+                    // Seed as pending so the seated gate (not the claim-once
+                    // guard) is what blocks it; see exempt-lure test note.
                     val blockedLure = PendingOffer.Lure(
-                        id = blockedLureId,
+                        id = UUID.randomUUID(),
                         fromName = "Friend",
                         text = "Come here",
                         fromAgentId = UUID.randomUUID(),
@@ -1455,9 +1457,8 @@ class RlvaSharedFolderAndVisionTest {
 
                     // Clear in-flight state from MockGrid's silent TeleportLocationRequest so acceptOffer(Lure) does not block in settleChildren().
                     session.cancelTeleportSession()
-                    val allowedLureId = UUID.randomUUID()
                     val allowedLure = PendingOffer.Lure(
-                        id = allowedLureId,
+                        id = UUID.randomUUID(),
                         fromName = "Friend",
                         text = "Come here",
                         fromAgentId = UUID.randomUUID(),
@@ -1465,7 +1466,7 @@ class RlvaSharedFolderAndVisionTest {
                     session._offers.value = session._offers.value + allowedLure
                     session.acceptOffer(allowedLure)
                     grid.awaitCondition(timeoutMs = 3_000L, what = "unseated lure allowed under @unsit=n") {
-                        allowedLureId in it.lureAccepted
+                        allowedLure.id in it.lureAccepted
                     }
                 } finally {
                     noticeCollector.cancel()

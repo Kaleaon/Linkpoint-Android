@@ -5075,6 +5075,7 @@
     <string name="world_phototools_quality_ssr_title">انعكاسات فضاء الشاشة (SSR)</string>
     <string name="world_phototools_quality_thermal_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل الحماية الحرارية.</string>
     <string name="world_phototools_reset_cam">إعادة تعيين الكاميرا</string>
+    <string name="world_phototools_reset_cam_feedback">تمت إعادة ضبط الكاميرا إلى الإطار القياسي (مجال الرؤية 60°، الميل 0°).</string>
     <string name="world_phototools_reset_look">\"اسمعوا\"</string>
     <string name="world_phototools_saturation_label">التشبع</string>
     <string name="world_phototools_save_look">حفظ المظهر</string>
