@@ -261,6 +261,7 @@ class GlesSoftwareOcclusionCullingTest {
             )
             texCache.beginFrame()
             assertNotNull(texCache.get(opaqueTexId))
+            texCache.beginFrame()
             assertNotNull(texCache.get(alphaTexId))
 
             assertEquals(false, renderer.occlusionTextureAlphaResolver(opaqueTexId))
