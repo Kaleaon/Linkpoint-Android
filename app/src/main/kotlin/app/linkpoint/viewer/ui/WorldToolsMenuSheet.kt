@@ -12,18 +12,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -214,7 +209,7 @@ private fun WorldToolMoreLinkPill(
                 overflow = TextOverflow.Ellipsis,
             )
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                imageVector = LinkpointIcons.Nav.Forward,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
@@ -427,7 +422,7 @@ internal fun WorldToolsMenuSheetContent(
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_gestures_title),
-                    icon = Icons.Filled.RecordVoiceOver,
+                    icon = LinkpointIcons.Comms.VoiceSpeaking,
                     selected = activeTool == ActiveWorldTool.GESTURES,
                     onClick = { onSelectTool(ActiveWorldTool.GESTURES) },
                     modifier = Modifier.testTag("world_gestures_chip"),
@@ -496,7 +491,7 @@ internal fun WorldToolsMenuSheetContent(
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_quick_touch),
-                    icon = Icons.Filled.TouchApp,
+                    icon = LinkpointIcons.Action.TouchInteract,
                     selected = quickTouch,
                     onClick = onToggleQuickTouch,
                     modifier = Modifier.testTag("world_quick_touch_chip"),
@@ -634,7 +629,7 @@ internal fun WorldToolsMenuSheetContent(
                     add(
                         WorldToolChipSpec(
                             label = stringResource(R.string.world_tools_animation_explorer),
-                            icon = Icons.Filled.Animation,
+                            icon = LinkpointIcons.Avatar.Animation,
                             selected = activeTool == ActiveWorldTool.ANIMATION_EXPLORER,
                             onClick = { onSelectTool(ActiveWorldTool.ANIMATION_EXPLORER) },
                             modifier = Modifier.testTag("world_animation_explorer_chip"),
@@ -643,7 +638,7 @@ internal fun WorldToolsMenuSheetContent(
                     add(
                         WorldToolChipSpec(
                             label = stringResource(R.string.world_script_debug_hud_chip),
-                            icon = Icons.Filled.BugReport,
+                            icon = LinkpointIcons.System.BugReport,
                             selected = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
                             onClick = { onSelectTool(ActiveWorldTool.SCRIPT_DEBUG) },
                             modifier = Modifier.testTag("world_script_debug_tools_chip"),

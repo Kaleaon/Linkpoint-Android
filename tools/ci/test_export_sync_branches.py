@@ -2584,5 +2584,95 @@ class ExportSyncBranchesTest(unittest.TestCase):
                 )
 
 
+    def test_external_mirror_isolates_inherited_askpass_and_preserves_git_config(self) -> None:
+        _, work, _ = self._create_synthetic_repo()
+        sha1 = self._git(work, "rev-parse", "HEAD").strip()
+        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "out"
+        export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
+
+        real_run_git = export_sync_branches._run_git
+        inherited_env = {
+            "GIT_ASKPASS": "/tmp/origin-askpass.sh",
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "http.followRedirects",
+            "GIT_CONFIG_VALUE_0": "false",
+            "GIT_CONFIG_KEY_1": "credential.helper",
+            "GIT_CONFIG_VALUE_1": "",
+        }
+
+        with self.subTest(case="with external token overrides inherited GIT_ASKPASS"):
+            captured_envs: list[dict[str, str]] = []
+
+            def fake_git(args, cwd, env=None):
+                if args and args[0] == "ls-remote":
+                    if env is not None:
+                        captured_envs.append(dict(env))
+                    return subprocess.CompletedProcess(["git", *args], 0, "", "")
+                if args and args[0] == "push":
+                    if env is not None:
+                        captured_envs.append(dict(env))
+                    return subprocess.CompletedProcess(["git", *args], 0, "", "")
+                return real_run_git(args, cwd=cwd, env=env)
+
+            with (
+                mock.patch.dict(os.environ, inherited_env, clear=False),
+                mock.patch.object(export_sync_branches, "_run_git", side_effect=fake_git),
+            ):
+                new_sha = export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=out_dir / "tests-only",
+                    external_repo="Kaleaon/Linkpoint-Android-Tests",
+                    token="ghp_external_token_1234567890",
+                    source_sha=sha1,
+                    author_name="CI",
+                    author_email="ci@example.com",
+                )
+
+            self.assertIsNotNone(new_sha)
+            self.assertEqual(len(captured_envs), 2)
+            for git_env in captured_envs:
+                self.assertNotEqual(git_env.get("GIT_ASKPASS"), "/tmp/origin-askpass.sh")
+                self.assertTrue(git_env.get("GIT_ASKPASS", "").endswith("git-askpass.sh"))
+                self.assertEqual(git_env.get("LINKPOINT_EXTERNAL_TESTS_TOKEN"), "ghp_external_token_1234567890")
+                self.assertEqual(git_env.get("GIT_CONFIG_COUNT"), "2")
+                self.assertEqual(git_env.get("GIT_CONFIG_KEY_0"), "http.followRedirects")
+                self.assertEqual(git_env.get("GIT_CONFIG_VALUE_0"), "false")
+                self.assertEqual(git_env.get("GIT_CONFIG_KEY_1"), "credential.helper")
+                self.assertEqual(git_env.get("GIT_CONFIG_VALUE_1"), "")
+
+        with self.subTest(case="without external token clears inherited GIT_ASKPASS"):
+            captured_envs = []
+
+            def fake_git_no_token(args, cwd, env=None):
+                if args and args[0] == "ls-remote":
+                    if env is not None:
+                        captured_envs.append(dict(env))
+                    return subprocess.CompletedProcess(["git", *args], 0, "", "")
+                if args and args[0] == "push":
+                    if env is not None:
+                        captured_envs.append(dict(env))
+                    return subprocess.CompletedProcess(["git", *args], 0, "", "")
+                return real_run_git(args, cwd=cwd, env=env)
+
+            with (
+                mock.patch.dict(os.environ, inherited_env, clear=False),
+                mock.patch.object(export_sync_branches, "_run_git", side_effect=fake_git_no_token),
+            ):
+                new_sha = export_sync_branches._mirror_tests_only_to_external_repo(
+                    tests_dir=out_dir / "tests-only",
+                    external_repo="Kaleaon/Linkpoint-Android-Tests",
+                    token=None,
+                    source_sha=sha1,
+                    author_name="CI",
+                    author_email="ci@example.com",
+                )
+
+            self.assertIsNotNone(new_sha)
+            self.assertEqual(len(captured_envs), 2)
+            for git_env in captured_envs:
+                self.assertNotIn("GIT_ASKPASS", git_env)
+                self.assertEqual(git_env.get("GIT_CONFIG_COUNT"), "2")
+
+
 if __name__ == "__main__":
     unittest.main()

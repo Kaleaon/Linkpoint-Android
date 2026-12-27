@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -776,7 +775,7 @@ private fun GroupRoleCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTagForRoleId("group_role_delete", role.roleId),
                         ) {
-                            Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.group_role_action_delete))
                         }

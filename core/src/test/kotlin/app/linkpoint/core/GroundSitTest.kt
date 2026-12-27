@@ -1043,13 +1043,13 @@ class GroundSitTest {
 
         val engine = RlvaEngine(enabled = true)
         assertEquals(
-            listOf(RlvaEffect.ForceSitGround),
+            listOf(RlvaEffect.ForceSitGround(sourceObjectId = objectId)),
             engine.processCommand(objectId, "Collar", "@sitground=force"),
         )
         assertTrue("Force command must not add a sitground restriction", engine.canSitGround())
 
         assertEquals(
-            listOf(RlvaEffect.ForceSitGround),
+            listOf(RlvaEffect.ForceSitGround(sourceObjectId = objectId)),
             engine.processCommand(objectId, "Collar", "@SitGround=FORCE"),
         )
 
@@ -1064,7 +1064,7 @@ class GroundSitTest {
         assertTrue(engine.canSitGround())
 
         assertEquals(
-            listOf(RlvaEffect.ForceSitGround),
+            listOf(RlvaEffect.ForceSitGround(sourceObjectId = objectId)),
             engine.processCommand(objectId, "Collar", "@sit=n,sitground=n,sitground=force"),
         )
         assertFalse(engine.canSit())

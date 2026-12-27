@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -555,7 +554,7 @@ fun VisualLensCropOverlay(
                         )
                         ThemedHudChip(
                             label = resetLabel,
-                            icon = Icons.Filled.RestartAlt,
+                            icon = LinkpointIcons.Action.Restart,
                             onClick = { updateCrop(NormalizedCropRect.DEFAULT) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

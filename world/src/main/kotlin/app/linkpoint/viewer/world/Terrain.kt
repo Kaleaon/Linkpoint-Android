@@ -993,9 +993,9 @@ class TerrainRenderer(
     internal val secondaryTrimCooldown: TerrainSecondaryTrimCooldown = TerrainSecondaryTrimCooldown()
     private var lastDetailUpdateNanos: Long = 0L
     private var hasDetailUpdateNanos: Boolean = false
-    private val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
+    internal val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
     internal val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
-    private val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
+    internal val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
 
     /** Resident GPU byte estimate for [TerrainRenderer]-owned 4-layer PBR texture arrays. */
     val estimatedGpuTextureBytes: Long get() = pbrArrayUploader.estimatedGpuBytes

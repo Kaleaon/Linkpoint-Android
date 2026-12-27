@@ -479,7 +479,11 @@ class BoundedRenderCachesTest {
             worldEngine.flushCalls,
         )
         assertEquals(listOf(Triple(true, false, true)), secondaryInvalidations)
-        assertTrue(plainTrimmableTrims.isEmpty())
+        assertEquals(
+            "Registering secondaryRenderer over plainTrimmable triggers fallback trim",
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL),
+            plainTrimmableTrims,
+        )
 
         // Unregistering world engine leaves only secondary + plain trimmable: secondary still receives invalidations.
         registry.unregister(worldEngine)
@@ -520,6 +524,12 @@ class BoundedRenderCachesTest {
         // Mount primary world engine, then open a secondary 3D overlay renderer on top.
         registry.register(worldEngine)
         registry.register(overlayEngine)
+        assertEquals(
+            "Registering overlayEngine trims previously registered worldEngine without trimming overlayEngine",
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL),
+            worldEngine.trimTiers,
+        )
+        assertTrue(overlayTrims.isEmpty())
 
         assertSame(overlayEngine, registry.current())
         assertSame(worldEngine, registry.currentWorldRenderEngine())
@@ -528,7 +538,10 @@ class BoundedRenderCachesTest {
         // Memory trims and DeviceTier updates fan out to BOTH live engines.
         assertTrue(registry.dispatchTrimMemory(app.linkpoint.core.MemoryTrimTier.NORMAL))
         assertTrue(registry.dispatchDeviceTier(app.linkpoint.core.DeviceTier.CONSTRAINED))
-        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), worldEngine.trimTiers)
+        assertEquals(
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.NORMAL),
+            worldEngine.trimTiers,
+        )
         assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), overlayTrims)
         assertEquals(listOf(app.linkpoint.core.DeviceTier.CONSTRAINED), worldEngine.appliedTiers)
         assertEquals(listOf(app.linkpoint.core.DeviceTier.CONSTRAINED), overlayTiers)
@@ -558,7 +571,11 @@ class BoundedRenderCachesTest {
         assertTrue(registry.dispatchEvictLocalTextures())
 
         assertEquals(
-            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.AGGRESSIVE),
+            listOf(
+                app.linkpoint.core.MemoryTrimTier.NORMAL,
+                app.linkpoint.core.MemoryTrimTier.NORMAL,
+                app.linkpoint.core.MemoryTrimTier.AGGRESSIVE,
+            ),
             worldEngine.trimTiers,
         )
         assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), overlayTrims)
@@ -596,8 +613,14 @@ class BoundedRenderCachesTest {
         assertEquals(firstEye, registry.currentCameraEyePosition())
 
         assertTrue(registry.dispatchTrimMemory(app.linkpoint.core.MemoryTrimTier.MODERATE))
-        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.MODERATE), firstWorld.trimTiers)
-        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.MODERATE), secondWorld.trimTiers)
+        assertEquals(
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.MODERATE),
+            firstWorld.trimTiers,
+        )
+        assertEquals(
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.MODERATE),
+            secondWorld.trimTiers,
+        )
 
         // Re-entrant unregister inside a trim callback must not deadlock or throw ConcurrentModificationException.
         var selfUnregisterCalls = 0
@@ -611,8 +634,8 @@ class BoundedRenderCachesTest {
         registry.register(selfUnregistering)
         assertTrue(registry.dispatchTrimMemory(app.linkpoint.core.MemoryTrimTier.NORMAL))
         assertEquals(1, selfUnregisterCalls)
-        assertEquals(2, firstWorld.trimTiers.size)
-        assertEquals(2, secondWorld.trimTiers.size)
+        assertEquals(4, firstWorld.trimTiers.size)
+        assertEquals(4, secondWorld.trimTiers.size)
 
         // Subsequent trim no longer reaches selfUnregistering.
         assertTrue(registry.dispatchTrimMemory(app.linkpoint.core.MemoryTrimTier.NORMAL))
@@ -1299,5 +1322,102 @@ class BoundedRenderCachesTest {
         immediateQueue.removeAt(0).run()
         assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), drainedTiers)
         assertFalse(pendingTrim.isPending)
+    }
+
+    @Test
+    fun `resolveOverlayEngineTrimTier selects AGGRESSIVE for constrained tier or memory and NORMAL for standard devices`() {
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.AGGRESSIVE,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.CONSTRAINED,
+                isLowRamDevice = false,
+                totalDeviceRamBytes = 8L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.AGGRESSIVE,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.STANDARD,
+                isLowRamDevice = true,
+                totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.AGGRESSIVE,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.STANDARD,
+                isLowRamDevice = false,
+                totalDeviceRamBytes = 4L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.AGGRESSIVE,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.HIGH_END,
+                isLowRamDevice = false,
+                totalDeviceRamBytes = 8L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 256L * 1024L * 1024L,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.NORMAL,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.STANDARD,
+                isLowRamDevice = false,
+                totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.MemoryTrimTier.NORMAL,
+            resolveOverlayEngineTrimTier(
+                deviceTier = DeviceTier.HIGH_END,
+                isLowRamDevice = false,
+                totalDeviceRamBytes = 12L * 1024L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+    }
+
+    @Test
+    fun `activeRenderEngineRegistry register trims previously registered engines without trimming newly registered engine`() {
+        val registry = ActiveRenderEngineRegistry()
+        val worldEngine = RecordingRenderEngine(RenderEngineBackend.FILAMENT)
+        val studioTrims = CopyOnWriteArrayList<app.linkpoint.core.MemoryTrimTier>()
+        val studioEngine = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: app.linkpoint.core.MemoryTrimTier) {
+                val _ = studioTrims.add(tier)
+            }
+        }
+        val arTrims = CopyOnWriteArrayList<app.linkpoint.core.MemoryTrimTier>()
+        val arEngine = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: app.linkpoint.core.MemoryTrimTier) {
+                val _ = arTrims.add(tier)
+            }
+        }
+
+        registry.register(worldEngine)
+        assertTrue("First registered engine must not be trimmed on registration", worldEngine.trimTiers.isEmpty())
+
+        registry.register(studioEngine, trimPriorEnginesTier = app.linkpoint.core.MemoryTrimTier.NORMAL)
+        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), worldEngine.trimTiers)
+        assertTrue("Newly registered studioEngine must not be trimmed", studioTrims.isEmpty())
+
+        registry.register(arEngine, trimPriorEnginesTier = app.linkpoint.core.MemoryTrimTier.AGGRESSIVE)
+        assertEquals(
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.AGGRESSIVE),
+            worldEngine.trimTiers,
+        )
+        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.AGGRESSIVE), studioTrims)
+        assertTrue("Newly registered arEngine must not be trimmed", arTrims.isEmpty())
+
+        // Pre-launch dispatchTrimMemoryExcept skips the excluded engine and trims all other live engines.
+        assertTrue(registry.dispatchTrimMemoryExcept(app.linkpoint.core.MemoryTrimTier.AGGRESSIVE, exclude = arEngine))
+        assertEquals(3, worldEngine.trimTiers.size)
+        assertEquals(2, studioTrims.size)
+        assertTrue("Excluded engine must not be trimmed by dispatchTrimMemoryExcept", arTrims.isEmpty())
     }
 }

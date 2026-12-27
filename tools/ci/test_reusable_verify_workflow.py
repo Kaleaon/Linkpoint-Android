@@ -20,6 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_YML = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 PRUNE_ACTIONS_CACHES_YML = REPO_ROOT / ".github" / "workflows" / "prune-actions-caches.yml"
 OPENSIM_LIVE_YML = REPO_ROOT / ".github" / "workflows" / "opensim-live.yml"
+REUSABLE_OPENSIM_LIVE_YML = REPO_ROOT / ".github" / "workflows" / "reusable-opensim-live.yml"
 REUSABLE_VERIFY_YML = REPO_ROOT / ".github" / "workflows" / "reusable-verify.yml"
 BENCHMARK_BASELINE_REFRESH_YML = (
     REPO_ROOT / ".github" / "workflows" / "benchmark-baseline-refresh.yml"
@@ -932,7 +933,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
 
     def test_opensim_live_workflow_uses_readonly_setup_gradle_and_main_seeded_opensim_dist(self) -> None:
-        wf = _load_workflow(OPENSIM_LIVE_YML)
+        wf = _load_workflow(REUSABLE_OPENSIM_LIVE_YML)
         for job_id, expects_save in (
             ("opensim-live-gate", True),
             ("opensim-workload-benchmarks", True),
@@ -4053,10 +4054,11 @@ fi
         # opensim-live.yml must not duplicate baseline refresh or PR opt-in workload jobs.
         opensim_dispatch_inputs = opensim_triggers.get("workflow_dispatch", {}).get("inputs", {})
         self.assertNotIn("refresh_baseline", opensim_dispatch_inputs)
-        opensim_jobs = opensim_wf["jobs"]
+        reusable_opensim_wf = _load_workflow(REUSABLE_OPENSIM_LIVE_YML)
+        opensim_jobs = reusable_opensim_wf["jobs"]
         self.assertNotIn("opensim-workload-baseline-refresh", opensim_jobs)
         self.assertNotIn("opensim-workload-pr", opensim_jobs)
-        opensim_raw = opensim_wf_path.read_text(encoding="utf-8")
+        opensim_raw = opensim_wf_path.read_text(encoding="utf-8") + REUSABLE_OPENSIM_LIVE_YML.read_text(encoding="utf-8")
         self.assertNotIn("run-opensim-workload", opensim_raw)
         self.assertIn("run-opensim-benchmarks", str(opensim_jobs["opensim-workload-benchmarks"].get("if") or ""))
 

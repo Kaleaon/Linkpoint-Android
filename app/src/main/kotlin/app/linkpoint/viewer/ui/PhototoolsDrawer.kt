@@ -20,9 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1279,7 +1277,7 @@ internal fun PhototoolsCameraRailSection(
             )
             ThemedChip(
                 label = stringResource(R.string.phototools_camera_rail_clear),
-                icon = Icons.Filled.RestartAlt,
+                icon = LinkpointIcons.Action.Restart,
                 enabled = selectedPreset != null || selectedIds.isNotEmpty(),
                 onClick = {
                     selectedPreset = null
@@ -1778,7 +1776,7 @@ internal fun PhototoolsDofControls(
                     .testTag("phototools_dof_lock_toggle"),
             ) {
                 Icon(
-                    imageVector = if (isLocked) Icons.Filled.LockOpen else LinkpointIcons.System.Locked,
+                    imageVector = if (isLocked) LinkpointIcons.System.Unlocked else LinkpointIcons.System.Locked,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -2092,7 +2090,7 @@ internal fun CustomSnapshotDimensionsRow(
                         .testTag("${testTagPrefix}_custom_lock_aspect"),
                 ) {
                     Icon(
-                        imageVector = if (clamped.lockAspectRatio) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
+                        imageVector = if (clamped.lockAspectRatio) LinkpointIcons.System.Locked else LinkpointIcons.System.Unlocked,
                         contentDescription = lockCd,
                         tint = if (clamped.lockAspectRatio) cs.primary else cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),

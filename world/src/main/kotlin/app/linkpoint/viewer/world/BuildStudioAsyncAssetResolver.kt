@@ -4,7 +4,6 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
-import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
@@ -47,8 +46,8 @@ internal data class PendingBuildStudioAssets(
  * Strictly offline, async asset resolver and in-memory cache for [OfflineBuildStudioRenderer] and
  * [OfflineBuildStudioSession].
  *
- * All disk reads (`CacheBucket.GLTF_ASSETS`, `CacheBucket.MESHES_ASSETS`, `CacheBucket.TEXTURES`),
- * [LlMesh.decode], and [J2kDecoder.decode] execute exclusively on [ioDispatcher]. Main-thread
+ * All disk reads (`CacheBucket.GLTF_ASSETS`, `CacheBucket.MESHES_ASSETS`, `CacheBucket.TEXTURES`)
+ * and [OfflineAssetDecoder] mesh/sculpt decodes execute exclusively on [ioDispatcher]. Main-thread
  * callers (`rebuildPrimScene`, `scheduleCachedTextureLoads`, and `OfflineBuildStudioSession`
  * picking) only invoke [peekBaseMaterial], [peekMesh], and [peekSculpt], which perform pure
  * in-memory lookups without touching disk or decoders.
@@ -75,30 +74,17 @@ class BuildStudioAsyncAssetResolver(
         }
     },
     private val meshDecoder: (ByteArray, String?, Int) -> LlMesh.Decoded? = { bytes, lod, maxInflatedBytes ->
-        try {
-            LlMesh.decode(
-                asset = bytes,
-                preferred = lod,
-                maxInflatedBytes = maxInflatedBytes,
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            null
-        }
+        OfflineAssetDecoder.decodeMesh(
+            bytes = bytes,
+            preferredLod = lod,
+            maxInflatedBytes = maxInflatedBytes,
+        )
     },
     private val sculptDecoder: (ByteArray, Long) -> J2kImage? = { bytes, maxSourcePixels ->
-        try {
-            J2kDecoder.decode(
-                bytes = bytes,
-                discardLevels = 0,
-                maxSourcePixels = maxSourcePixels.coerceAtLeast(1L),
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            null
-        }
+        OfflineAssetDecoder.decodeSculpt(
+            bytes = bytes,
+            maxSourcePixels = maxSourcePixels,
+        )
     },
 ) {
     private val lock = Any()
@@ -212,15 +198,7 @@ class BuildStudioAsyncAssetResolver(
         }
 
         val effectiveGrid = effectiveGridKeyProvider()
-        val deviceTier = deviceTierProvider()
-        val maxInflatedMeshBytes = if (deviceTier == DeviceTier.CONSTRAINED) {
-            LlMesh.CONSTRAINED_MAX_INFLATED_BYTES
-        } else {
-            LlMesh.DEFAULT_MAX_INFLATED_BYTES
-        }
-        val maxSculptSourcePixels = DressingRoomTextureBudget.forDeviceTier(deviceTier)
-            .maxSourcePixels
-            .coerceAtLeast(1L)
+        val decodePolicy = OfflineAssetDecodePolicy.forDeviceTier(deviceTierProvider())
 
         return scope.launch(ioDispatcher) {
             var materialsResolved = 0
@@ -244,7 +222,9 @@ class BuildStudioAsyncAssetResolver(
                 val bytes = projectMeshBytesProvider(meshId)
                     ?: assetCacheManager
                         ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.MESHES_ASSETS, "mesh_$meshId")
-                val decoded = bytes?.let { meshDecoder(it, DEFAULT_PREFERRED_MESH_LOD, maxInflatedMeshBytes) }
+                val decoded = bytes?.let {
+                    meshDecoder(it, decodePolicy.preferredMeshLod, decodePolicy.meshMaxInflatedBytes)
+                }
                 if (decoded != null && decoded.faces.isNotEmpty()) {
                     synchronized(lock) {
                         resolvedMeshes[meshId] = decoded
@@ -257,7 +237,7 @@ class BuildStudioAsyncAssetResolver(
                 val bytes = projectSculptBytesProvider(sculptId)
                     ?: assetCacheManager
                         ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$sculptId")
-                val decoded = bytes?.let { sculptDecoder(it, maxSculptSourcePixels) }
+                val decoded = bytes?.let { sculptDecoder(it, decodePolicy.sculptMaxSourcePixels) }
                 if (decoded != null) {
                     synchronized(lock) {
                         resolvedSculpts[sculptId] = decoded
@@ -301,9 +281,5 @@ class BuildStudioAsyncAssetResolver(
             attemptedMeshes.clear()
             attemptedSculpts.clear()
         }
-    }
-
-    companion object {
-        private const val DEFAULT_PREFERRED_MESH_LOD = "high_lod"
     }
 }

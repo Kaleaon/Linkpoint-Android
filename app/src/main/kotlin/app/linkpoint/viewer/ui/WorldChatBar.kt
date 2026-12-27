@@ -2141,6 +2141,7 @@ fun WorldChatBar(
                             color = resolvePipBoyTacticalAccentColor(
                                 accentColor = cs.primary,
                                 surfaceBackground = chatBarSurfaceConfig.containerColor,
+                                highContrast = highContrast,
                             ),
                         )
 
@@ -3453,6 +3454,7 @@ internal fun NearbyChatOverlayStrip(
                             color = resolvePipBoyTacticalAccentColor(
                                 accentColor = cs.primary,
                                 surfaceBackground = pillContainerColor,
+                                highContrast = highContrast,
                             ),
                             armLength = 6.dp,
                             strokeWidth = 1.5.dp,
