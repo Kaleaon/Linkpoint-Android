@@ -549,10 +549,10 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
                             scope.launch {
                                 session.cancelConnection()
-                                stopViewerService()
+                                stopSessionForegroundService()
                             }
                         } else {
-                            stopViewerService()
+                            stopSessionForegroundService(primaryConnectionState = ConnectionState.DISCONNECTED)
                         }
                         backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                             clearSessionNotifications()

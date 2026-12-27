@@ -650,7 +650,7 @@ open class ViewerService : Service() {
 
     open fun hasLiveHost(): Boolean = resolveHost() != null
 
-    open fun hasActiveCompanionSessions(): Boolean = resolveHost()?.companionSessionManager?.hasActiveCompanionSessions() ?: (lastCompanionCount > 0)
+    open fun hasActiveCompanionSessions(): Boolean = resolveHost()?.companionSessionManager?.let { it.hasActiveCompanionSessions() || it.hasActiveAutoReconnect() } ?: (lastCompanionCount > 0)
 
     open fun invokeHostLogout() {
         resolveHost()?.logout()
