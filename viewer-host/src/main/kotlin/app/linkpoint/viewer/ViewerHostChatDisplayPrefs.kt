@@ -6,6 +6,7 @@ import app.linkpoint.viewer.data.chatFontSize
 import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.WeakHashMap
 
 /**
  * Reactive state holder for independent chat display preferences (font size and timestamps),
@@ -38,6 +39,13 @@ class ViewerHostChatDisplayPrefs(
         showChatTimestampSeconds.value = enabled
     }
 }
+
+private val chatDisplayPrefsByHost = WeakHashMap<ViewerHost, ViewerHostChatDisplayPrefs>()
+
+val ViewerHost.chatDisplayPrefs: ViewerHostChatDisplayPrefs
+    get() = synchronized(chatDisplayPrefsByHost) {
+        chatDisplayPrefsByHost.getOrPut(this) { ViewerHostChatDisplayPrefs(prefs) }
+    }
 
 val ViewerHost.chatFontSize: MutableStateFlow<ChatFontSize>
     get() = chatDisplayPrefs.chatFontSize

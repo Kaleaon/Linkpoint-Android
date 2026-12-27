@@ -124,6 +124,11 @@ internal fun GroupsChat(
 
     val chatAnnounceLabels = chatAnnouncementLabels()
     val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
 
     val chatNavState by chatNavigationState.state.collectAsStateWithLifecycle()
     val openGroupId = chatNavState.activeGroup?.groupId
@@ -298,8 +303,18 @@ internal fun GroupsChat(
                         val noticeCount = groupNotices.count { it.groupId == g.id }
                         val groupUnread = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
                         val preview = when {
-                            last != null -> "${last.fromName}: ${last.text}"
+                            last != null -> formatRedactedChatPreview(
+                                fromName = last.fromName,
+                                fromId = last.fromId,
+                                outgoing = last.outgoing,
+                                text = last.text,
+                                selfId = host.session.selfId,
+                                hideNames = hideNames,
+                                residentFallback = residentFallback,
+                            )
+
                             isActive -> stringResource(R.string.chat_group_session_active_preview)
+
                             else -> stringResource(R.string.chat_group_tap_to_join_preview)
                         }
                         ThemedCard(
@@ -477,11 +492,13 @@ internal fun GroupsChat(
                 val groupSearchState = rememberPersistedTranscriptSearchState(chatNavigationState, ChatConversationKey.Group(gid))
                 val persistedGroupList = rememberPersistedChatListState(chatNavigationState, ChatConversationKey.Group(gid))
                 val groupListState = persistedGroupList.listState
-                val transcriptMessages = remember(lines, chatAnnounceLabels, residentFallback) {
+                val transcriptMessages = remember(lines, chatAnnounceLabels, residentFallback, hideNames, host.session.selfId) {
                     lines.map {
                         it.toTranscriptMessage(
                             labels = chatAnnounceLabels,
                             residentFallback = residentFallback,
+                            hideNames = hideNames,
+                            selfId = host.session.selfId,
                         )
                     }
                 }
@@ -897,7 +914,7 @@ internal fun GroupsChat(
                                 mapServerUrl = mapServerUrl,
                                 mapTileLoader = host.mapTileLoader,
                                 onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
-                                resolveAgentName = { host.session.knownName(it) },
+                                resolveAgentName = { if (hideNames && it != host.session.selfId) null else host.session.knownName(it) },
                                 resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
                                 resolveGroupName = { id -> host.session.groups.value.firstOrNull { it.id == id }?.name },
                                 onOpenFullLog = onOpenFullLog,

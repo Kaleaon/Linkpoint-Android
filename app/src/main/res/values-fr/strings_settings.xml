@@ -653,6 +653,19 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Activé — la dictée vocale dans la barre de chat 3D est envoyée immédiatement dès la fin de la reconnaissance</string>
     <string name="settings_auto_send_dictated_chat_title">Envoyer automatiquement les messages dictés</string>
     <string name="settings_automation_default_rule_name">Règle automatique</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_summary">Appliquer les couleurs des groupes de contacts aux plaques 3D (les personnes bloquées restent neutres)</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_title">Couleurs des groupes de contacts</string>
+    <string name="settings_avatar_nameplates_fade_label">Fondu après</string>
+    <string name="settings_avatar_nameplates_group_titles_all">Tous</string>
+    <string name="settings_avatar_nameplates_group_titles_label">Titres de groupe</string>
+    <string name="settings_avatar_nameplates_group_titles_off">Désactivé</string>
+    <string name="settings_avatar_nameplates_group_titles_own">Le mien uniquement</string>
+    <string name="settings_avatar_nameplates_highlight_friends_summary">Mettre en valeur les plaques des amis avec une teinte chaude</string>
+    <string name="settings_avatar_nameplates_highlight_friends_title">Mettre en valeur les amis</string>
+    <string name="settings_avatar_nameplates_panel_title">Plaques d\u2019avatar</string>
+    <string name="settings_avatar_nameplates_show_own_summary">Afficher votre nom et titre de groupe au-dessus de votre avatar</string>
+    <string name="settings_avatar_nameplates_show_own_title">Afficher ma plaque</string>
+    <string name="settings_avatar_nameplates_visibility_label">Mode d\u2019affichage</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimisé</string>
     <string name="settings_background_battery_opt_badge_restricted">Restreint</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Sans restriction</string>
@@ -2637,6 +2650,7 @@
     <string name="settings_search_keywords_advanced">avancé restrictions propriétaires commandes contrôle</string>
     <string name="settings_search_keywords_appearance">apparence thème disposition palette couleur sombre clair style</string>
     <string name="settings_search_keywords_audio_voice">audio volume muet voix spatial vivox son musique parcelle médias moap lecture automatique</string>
+    <string name="settings_search_keywords_avatar_nameplates">plaques noms titres groupe amis contacts brièvement fondu avatar</string>
     <string name="settings_search_keywords_backup_restore_reset">sauvegarde restaurer réinitialiser exporter importer paramètres par défaut stockage</string>
     <string name="settings_search_keywords_brand_header">aperçu version canal palette disposition application informations</string>
     <string name="settings_search_keywords_chat_ai">chat ia résumé réponses rapides aicore local</string>

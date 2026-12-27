@@ -11,19 +11,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -81,12 +76,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.chat.DiceRoller
 import app.linkpoint.core.chat.LocalChatCommandParser
-import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
@@ -98,6 +93,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.chatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -110,33 +106,24 @@ import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
-import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
-import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -145,7 +132,6 @@ import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
-import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.retroInputWell
@@ -2529,12 +2515,14 @@ fun WorldChatBar(
                                 ).size.width.toDp()
                             }
                         }
-                        promptGlyphWidthDp + look.densityTokens.compactSpacing
+                        with(density) {
+                            (promptGlyphWidthDp.roundToPx() + look.densityTokens.compactSpacing.roundToPx()).toDp()
+                        }
                     } else {
                         0.dp
                     }
                     val retroInputWellChromeWidth = if (look.retroControlBevel.enabled) {
-                        WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH
+                        with(density) { ((WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH / 2).roundToPx() * 2).toDp() }
                     } else {
                         0.dp
                     }
@@ -2543,13 +2531,19 @@ fun WorldChatBar(
                         speechRecognitionAvailable = speechRecognitionAvailable,
                         showHistoryRecallTrigger = showHistoryRecallTrigger,
                     )
-                    val nonCompactRangeButtonWidth = maxOf(
-                        resolvedTargetSize,
-                        rangeTextWidthDp + (LocalLinkpointDensity.current.textButtonHorizontalPadding * 2) + 4.dp,
-                    )
-                    val nonCompactInlineChromeWidth = (channelTextWidthDp + 10.dp) +
-                        look.densityTokens.compactSpacing +
-                        extraInputChromeWidth
+                    val rangeHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
+                    val nonCompactRangeButtonWidth = with(density) {
+                        maxOf(
+                            resolvedTargetSize.roundToPx(),
+                            rangeTextWidthDp.roundToPx() + rangeHorizontalPadding.roundToPx() * 2 + 2.dp.roundToPx() * 2,
+                        ).toDp()
+                    }
+                    val nonCompactInlineChromeWidth = with(density) {
+                        (
+                            channelTextWidthDp.roundToPx() + 5.dp.roundToPx() * 2 +
+                                look.densityTokens.compactSpacing.roundToPx() + extraInputChromeWidth.roundToPx()
+                            ).toDp()
+                    }
                     val effectiveCompactLayout = compactLayout || shouldUseCompactChatBarForWidthBudget(
                         availableWidth = maxWidth,
                         targetSize = resolvedTargetSize,
@@ -2559,6 +2553,7 @@ fun WorldChatBar(
                         itemSpacing = look.densityTokens.microSpacing,
                         inputRowHorizontalPadding = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
                         inlineChromeWidth = nonCompactInlineChromeWidth,
+                        layoutDensity = density.density,
                     )
                     if (effectiveCompactLayout) {
                         val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, rangeShortLabel, activeChannelLabel)
@@ -2577,6 +2572,7 @@ fun WorldChatBar(
                             horizontalPadding = compactHorizontalPadding,
                             itemSpacing = compactItemSpacing,
                             extraInputChromeWidth = extraInputChromeWidth,
+                            layoutDensity = density.density,
                         )
                         val layoutMode = if (useTwoRowCompact) 2 else 1
                         if (lastChatBarLayoutMode != -1 && lastChatBarLayoutMode != layoutMode && inputFocused) {
@@ -2925,19 +2921,21 @@ internal fun shouldUseTwoRowCompactChatBarLayout(
     itemSpacing: Dp = 2.dp,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
     extraInputChromeWidth: Dp = 0.dp,
+    layoutDensity: Float? = null,
 ): Boolean {
-    if (availableWidth <= 0.dp) return false
-    val resolvedTarget = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-    val resolvedChipWidth = stackedChipWidth.coerceAtLeast(resolvedTarget)
-    val resolvedExtraChromeWidth = extraInputChromeWidth.coerceAtLeast(0.dp)
-    val remainingInputWidth = availableWidth -
-        (horizontalPadding * 2) -
-        (itemSpacing * 3) -
-        resolvedTarget -
-        resolvedChipWidth -
-        resolvedTarget -
-        resolvedExtraChromeWidth
-    return remainingInputWidth < minInputWidth
+    if (!availableWidth.isSpecified || availableWidth <= 0.dp) return false
+    val requiredWidth = computeNonCompactChatBarMinWidthDp(
+        targetSize = targetSize,
+        buttonCount = 3,
+        rangeButtonWidth = stackedChipWidth,
+        outerHorizontalPadding = horizontalPadding,
+        itemSpacing = itemSpacing,
+        inputRowHorizontalPadding = 0.dp,
+        inlineChromeWidth = extraInputChromeWidth,
+        minInputWidth = minInputWidth,
+        layoutDensity = layoutDensity,
+    )
+    return availableWidth < requiredWidth
 }
 
 @Composable
@@ -3579,234 +3577,6 @@ internal fun NearbyChatOverlayStrip(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorldChatMiniFeed(
-    lines: List<ChatEntry>,
-    translationStates: Map<Long, MessageTranslationState>,
-    containerColor: Color,
-    border: BorderStroke?,
-    shape: Shape,
-    onOpenFullChat: () -> Unit,
-    onLinkClick: (uri: String, sender: String) -> Unit,
-    chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val pack = LocalLinkpointLayout.current
-    val chatAnnounceLabels = chatAnnouncementLabels()
-    val listState = rememberLazyListState()
-    val scrollItems = remember(lines) {
-        lines.map { TranscriptScrollItem(id = it.id, isOutgoing = it.outgoing) }
-    }
-    val autoScroll = rememberTranscriptAutoScrollState(
-        listState = listState,
-        items = scrollItems,
-        animateScroll = false,
-    )
-    val frameModifier = when (pack.navChrome) {
-        NavChrome.STARGATE_COMMAND -> {
-            val tactical = stargateTacticalColors(
-                colorScheme = cs,
-                accentColor = cs.primary,
-                surfaceBackground = containerColor,
-            )
-            Modifier.stargateTacticalFrame(
-                borderColor = tactical.border,
-                chevronColor = tactical.chevronActive,
-                chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
-                showChevronNotches = false,
-            )
-        }
-
-        NavChrome.CYBERPUNK -> {
-            Modifier.cyberpunkTacticalFrameForSurface(
-                accentColor = cs.primary,
-                containerColor = containerColor,
-                colorScheme = cs,
-                cutSize = pack.cornerMedium.coerceAtLeast(6.dp),
-                showTopEdgeTicks = false,
-                highContrast = look.highContrast,
-            )
-        }
-
-        NavChrome.LEFT_RAIL -> {
-            Modifier.artDecoSteppedFrame(
-                fallbackAccent = look.inputUnfocusedBorder,
-                isFocused = false,
-                surfaceBackground = containerColor,
-            )
-        }
-
-        NavChrome.BOTTOM_DOCK,
-        NavChrome.BOTTOM_TERMINAL,
-        NavChrome.LCARS_SPLIT_FRAME,
-        NavChrome.TOP_PIVOT,
-        NavChrome.BOTTOM_EDITORIAL,
-        NavChrome.ORBITAL_HUD,
-        NavChrome.COMPACT_DOCK,
-        NavChrome.PIP_BOY,
-        NavChrome.LIQUID_GLASS,
-        NavChrome.M3_EXPRESSIVE,
-        NavChrome.WINAMP_CLASSIC,
-        NavChrome.WIN95_CLASSIC,
-        NavChrome.SKEUOMORPH,
-        NavChrome.FRUTIGER_AERO,
-        NavChrome.PSP_XMB,
-        NavChrome.MAC_AQUA,
-        NavChrome.SWISS_GRID,
-        NavChrome.BRUTALIST,
-        -> Modifier
-    }
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
-        shape = shape,
-        containerColor = containerColor,
-        contentColor = cs.onSurface,
-        border = border,
-        useDefaultBorder = false,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(frameModifier)
-            .testTag("world_chat_feed"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(contentCs.hudOverlaySurface(look))
-                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.world_world_chat_bar_local_chat),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentCs.primary,
-                )
-                ThemedButton(
-                    onClick = onOpenFullChat,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_chat_open_full"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_world_chat_bar_full_chat), style = MaterialTheme.typography.labelMedium)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        imageVector = LinkpointIcons.Action.OpenExternal,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            if (lines.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.world_world_chat_bar_no_nearby_chat_yet),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                    modifier = Modifier.padding(
-                        horizontal = LocalLinkpointDensity.current.screenPadding,
-                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                    ),
-                )
-            } else {
-                Box(Modifier.fillMaxWidth()) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 144.dp)
-                            .padding(
-                                horizontal = LocalLinkpointDensity.current.screenPadding,
-                                vertical = LocalLinkpointDensity.current.compactSpacing,
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        items(lines, key = { it.id }) { entry ->
-                            val sender = AccessibleControlsDefaults.formatChatSenderHeader(
-                                entry,
-                                chatAnnounceLabels,
-                            )
-                            val body = AccessibleControlsDefaults.formatChatBodyText(
-                                entry,
-                                chatAnnounceLabels,
-                            )
-                            val translationState = translationStates[entry.id]
-                            val translatedActive = translationState is MessageTranslationState.Translated &&
-                                !translationState.showingOriginal
-                            val displayBody = if (translatedActive) {
-                                translationState.translatedText
-                            } else {
-                                body
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .semantics(mergeDescendants = true) {},
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                            ) {
-                                Text(
-                                    text = "$sender:",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (entry.outgoing) contentCs.primary else contentCs.tertiary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 120.dp),
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                ) {
-                                    LinkifiedMessageText(
-                                        messageId = entry.id,
-                                        rawText = displayBody,
-                                        onLinkClick = { uri -> onLinkClick(uri, sender) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        style = MaterialTheme.typography.bodySmall.scaledBy(chatFontSize),
-                                        color = contentCs.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (translatedActive) {
-                                        Text(
-                                            text = stringResource(
-                                                R.string.social_chat_translated_from,
-                                                SupportedTranslationLanguages.displayNameFor(translationState.sourceLanguage),
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = contentCs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.testTag("world_chat_feed_translated_${entry.id}"),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    TranscriptJumpToBottomPill(
-                        visible = autoScroll.showJumpPill,
-                        unreadBelowCount = autoScroll.unreadBelowCount,
-                        onClick = autoScroll.jumpToBottom,
-                        compact = true,
-                        testTag = "world_chat_jump_to_bottom_pill",
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(
-                                end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                            ),
-                    )
                 }
             }
         }

@@ -99,10 +99,13 @@ internal fun ConferenceInvitationBanner(
     onJoin: () -> Unit,
     onDecline: () -> Unit,
     modifier: Modifier = Modifier,
+    hideNames: Boolean = false,
+    residentFallback: String = "Resident",
 ) {
+    val inviterLabel = if (hideNames) residentFallback else invite.fromName.ifBlank { "—" }
     ThemedToolPanel(
         title = invite.sessionName.ifBlank { stringResource(R.string.chat_conference_invite_title) },
-        subtitle = stringResource(R.string.chat_conference_invite_from, LocaleFormatters.isolateBidi(invite.fromName.ifBlank { "—" })),
+        subtitle = stringResource(R.string.chat_conference_invite_from, LocaleFormatters.isolateBidi(inviterLabel)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("conference_invite_banner_${invite.sessionId}"),
@@ -170,6 +173,12 @@ internal fun ConferenceConversationView(
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val confContactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val chatDisplayPrefs = rememberChatDisplayPrefs(host)
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
+    val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
     val conferenceDraftKey = ChatDraftKey.Conference(conference.sessionId)
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
@@ -199,16 +208,21 @@ internal fun ConferenceConversationView(
     val listState = persistedList.listState
     val confSearchState = rememberPersistedTranscriptSearchState(chatNavigationState, conferenceConversationKey)
     val reducedMotion = rememberReducedMotionEnabled()
-    val confSearchableItems = remember(visibleEntries, confContactSetState, mutedIds) {
+    val confSearchableItems = remember(visibleEntries, confContactSetState, mutedIds, hideNames, residentFallback, host.session.selfId) {
         visibleEntries.mapIndexed { idx, line ->
             val senderId = line.fromId
             val isMuted = senderId != null && senderId in mutedIds
-            val resolvedSenderSet = if (!line.outgoing && senderId != null) {
+            val redactSender = hideNames && !line.outgoing && senderId != host.session.selfId
+            val resolvedSenderSet = if (!redactSender && !line.outgoing && senderId != null) {
                 ContactSets.resolve(confContactSetState, senderId, isBlocked = isMuted)
             } else {
                 null
             }
-            val senderLabel = resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
+            val senderLabel = if (redactSender) {
+                residentFallback
+            } else {
+                resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
+            }
             SearchableTranscriptItem(
                 messageIndex = idx,
                 messageId = line.id,
@@ -435,12 +449,17 @@ internal fun ConferenceConversationView(
                         val confMutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
                         val lineSenderId = line.fromId
                         val lineIsMuted = lineSenderId != null && lineSenderId in confMutedIds
-                        val resolvedSenderSet = if (!line.outgoing && lineSenderId != null) {
+                        val redactSender = hideNames && !line.outgoing && lineSenderId != host.session.selfId
+                        val resolvedSenderSet = if (!redactSender && !line.outgoing && lineSenderId != null) {
                             ContactSets.resolve(confContactSetState, lineSenderId, isBlocked = lineIsMuted)
                         } else {
                             null
                         }
-                        val senderLabel = resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
+                        val senderLabel = if (redactSender) {
+                            residentFallback
+                        } else {
+                            resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
+                        }
                         val activeConfSearchQuery = if (confSearchState.isOpen) confSearchState.query else ""
                         val isActiveSearchMessage = activeConfSearchMatch != null && activeConfSearchMatch.messageId == line.id
                         val activeSenderOccurrence = if (
@@ -588,12 +607,16 @@ internal fun ConferenceConversationView(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
         val defaultLocale = Locale.getDefault()
-        val participants = remember(conference.participantIds, conference.participantNames, knownNames, activeLocaleTags, defaultLocale) {
+        val participants = remember(conference.participantIds, conference.participantNames, knownNames, activeLocaleTags, defaultLocale, hideNames, residentFallback, host.session.selfId) {
             conference.participantIds
                 .map { pid ->
-                    val resolved = conference.participantNames[pid]?.takeIf { it.isNotBlank() && it != "—" }
-                        ?: knownNames[pid]?.takeIf { it.isNotBlank() }
-                        ?: "—"
+                    val resolved = if (hideNames && pid != host.session.selfId) {
+                        residentFallback
+                    } else {
+                        conference.participantNames[pid]?.takeIf { it.isNotBlank() && it != "—" }
+                            ?: knownNames[pid]?.takeIf { it.isNotBlank() }
+                            ?: "—"
+                    }
                     pid to resolved
                 }
                 .sortedWith(
