@@ -112,7 +112,6 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -1070,7 +1069,7 @@ fun AreaSearchPanel(
 
                 if (activeBeacon != null) {
                     item(key = "area_search_beacon_banner") {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.world_area_search_clear_active_beacon, activeBeacon!!.label),
                             icon = LinkpointIcons.Action.ClearInput,
                             active = true,
@@ -3154,7 +3153,7 @@ private fun AreaSearchResultRow(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (!item.isAvatar) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = touchLabel,
                         icon = Icons.Filled.TouchApp,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, item.name),
@@ -3165,7 +3164,7 @@ private fun AreaSearchResultRow(
                     )
                 }
                 if (!item.isAvatar && isSeatedOnItem && onStand != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = standLabel,
                         icon = Icons.Filled.EventSeat,
                         active = true,
@@ -3177,7 +3176,7 @@ private fun AreaSearchResultRow(
                             .testTag("area_search_stand_${item.localId}"),
                     )
                 } else if (!item.isAvatar && !item.isAttachment && onSit != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = sitLabel,
                         icon = Icons.Filled.EventSeat,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(sitLabel, item.name),
@@ -3188,7 +3187,7 @@ private fun AreaSearchResultRow(
                     )
                 }
                 if (inspectAction != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = inspectLabel,
                         icon = LinkpointIcons.Action.Search,
                         accent = cs.primary,
@@ -3199,7 +3198,7 @@ private fun AreaSearchResultRow(
                             .testTag("area_search_inspect_${item.localId}"),
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = trackLabel,
                     icon = LinkpointIcons.World.Compass,
                     active = isBeaconActive,
@@ -3211,7 +3210,7 @@ private fun AreaSearchResultRow(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_search_beacon_${item.localId}"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = focusLabel,
                     icon = Icons.Filled.CenterFocusStrong,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(focusLabel, item.name),
@@ -3219,7 +3218,7 @@ private fun AreaSearchResultRow(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 )
                 if (onTeleport != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = teleportLabel,
                         icon = LinkpointIcons.World.LocationPlace,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(teleportLabel, item.name),
@@ -3234,7 +3233,7 @@ private fun AreaSearchResultRow(
                         R.string.commerce_area_search_buy_price,
                         LocaleFormatters.formatLinden(item.salePrice),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = buyLabel,
                         icon = Icons.Filled.ShoppingCart,
                         active = buyEnabled,
@@ -3249,7 +3248,7 @@ private fun AreaSearchResultRow(
                     )
                 }
                 if (onTake != null && !item.isAvatar) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = takeLabel,
                         icon = LinkpointIcons.Inventory.Object,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(takeLabel, item.name),
@@ -3260,7 +3259,7 @@ private fun AreaSearchResultRow(
                     )
                 }
                 if (onDerez != null && !item.isAvatar) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = derezLabel,
                         icon = LinkpointIcons.Action.Trash,
                         accent = cs.error,

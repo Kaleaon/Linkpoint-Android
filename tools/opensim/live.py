@@ -167,6 +167,8 @@ WORKLOAD_BENCHMARK_TEST = "app.linkpoint.core.OpenSimWorkloadBenchmarkTest"
 DEFAULT_WORKLOAD_SEED = 1337
 CANONICAL_WORKLOADS_PATH = os.path.join(ROOT, "tools", "ci", "canonical_workloads.json")
 CANONICAL_WORKLOADS_SCHEMA_VERSION = 1
+EXECUTION_MODE_HEADLESS_JVM_PROTOCOL = "headless-jvm-protocol"
+EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING = "android-device-frame-timing"
 
 _CANONICAL_REGION_TEMPLATES = (
     (REGION, "11111111-2222-3333-4444-aaaaaaaaaaaa"),
@@ -187,6 +189,20 @@ def load_canonical_workloads(path=None):
     tiers = data.get("tiers")
     if not isinstance(tiers, list) or not tiers:
         raise ValueError(f"canonical workloads manifest {manifest_path!r} must define a non-empty 'tiers' list")
+    for tier in tiers:
+        if not isinstance(tier, dict) or not isinstance(tier.get("id"), str) or not tier["id"].strip():
+            raise ValueError(f"canonical workloads manifest {manifest_path!r} contains a tier missing a valid 'id'")
+        dims = tier.get("textureDimensions")
+        if (
+            not isinstance(dims, list)
+            or not dims
+            or any(isinstance(d, bool) or not isinstance(d, int) or d <= 0 or (d & (d - 1)) != 0 for d in dims)
+            or dims != sorted(set(dims))
+        ):
+            raise ValueError(
+                f"canonical workloads tier {tier['id']!r} in {manifest_path!r} must define strictly ascending "
+                f"positive power-of-two 'textureDimensions' (got {dims!r})"
+            )
     return data
 
 
@@ -1120,7 +1136,14 @@ def main(argv=None):
     if a.all_profiles:
         report_dir = os.path.abspath(a.report_dir) if a.report_dir else os.path.join(WORK, "reports")
         os.makedirs(report_dir, exist_ok=True)
-        summary = {"seed": a.seed, "profiles": {}}
+        manifest = load_canonical_workloads()
+        summary = {
+            "manifestVersion": manifest["schemaVersion"],
+            "manifestSha256": compute_manifest_sha256(manifest),
+            "executionMode": EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+            "seed": a.seed,
+            "profiles": {},
+        }
         overall_rc = 0
         for profile_name in CANONICAL_WORKLOAD_PROFILES:
             rc, report_path, report_data = run_workload_profile(

@@ -1023,11 +1023,12 @@ internal fun PipBoyTerminalLogRow(
                         )
                         .testTag(actionsRowTestTag),
                 ) {
-                    Text(
-                        text = "[$formattedTime]",
+                    PipBoyBracketedLabel(
+                        label = formattedTime,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = look.monoFontFamily,
                         ),
+                        fontWeight = null,
                         color = if (isHistorical) {
                             contrastTokens.timestampHistoricalColor
                         } else {

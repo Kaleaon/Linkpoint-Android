@@ -346,13 +346,14 @@ internal data class LcarsCheckboxColors(
 internal fun resolveLcarsCheckboxColors(
     colorScheme: ColorScheme,
     checked: Boolean,
+    highContrast: Boolean = false,
 ): LcarsCheckboxColors = LcarsCheckboxColors(
     boxFill = if (checked) colorScheme.primary else colorScheme.surfaceContainerHigh,
     checkTint = ColorContrast.bestOnColor(
         colorScheme.primary,
         colorScheme.onPrimary,
         colorScheme.onSurface,
-        ColorContrast.WCAG_AA_TEXT,
+        ColorContrast.textFloor(highContrast),
     ),
 )
 
@@ -479,7 +480,7 @@ private fun SkinSwitchIndicatorContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+    val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
 
     when (profile.switchStyle) {
         SwitchControlStyle.TERMINAL_BRACKET -> {
@@ -511,6 +512,7 @@ private fun SkinSwitchIndicatorContent(
                             R.string.shell_skin_switch_terminal_off
                         },
                     ),
+                    modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = fg,
@@ -571,7 +573,7 @@ private fun SkinSwitchIndicatorContent(
             // LCARS pill ON/OFF toggle matching approved Stitch design
             val pillShape = resolved.controlTrackShape
             val trackBg = if (checked) cs.primary else cs.surfaceContainerHigh
-            val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
+            val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, resolved.textFloor)
             Row(
                 modifier = modifier
                     .testTag("skin_switch_lcars")
@@ -1977,7 +1979,7 @@ private fun SkinCheckboxIndicatorContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+    val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
 
     when (profile.checkboxStyle) {
         CheckboxControlStyle.TERMINAL_BOX -> {
@@ -2016,7 +2018,7 @@ private fun SkinCheckboxIndicatorContent(
 
         CheckboxControlStyle.LCARS_PILL -> {
             val boxShape = resolved.checkboxShape
-            val lcarsCheckboxColors = resolveLcarsCheckboxColors(cs, checked)
+            val lcarsCheckboxColors = resolveLcarsCheckboxColors(cs, checked, highContrast = resolved.highContrast)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -2508,7 +2510,7 @@ private fun SkinRadioIndicatorContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+    val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
 
     when (profile.radioStyle) {
         RadioControlStyle.TERMINAL_RING -> {
@@ -2563,7 +2565,7 @@ private fun SkinRadioIndicatorContent(
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    val indicatorFg = ColorContrast.bestOnColor(cs.primary, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
+                    val indicatorFg = ColorContrast.bestOnColor(cs.primary, cs.onPrimary, cs.onSurface, resolved.textFloor)
                     Box(
                         modifier = Modifier
                             .size(width = 10.dp, height = 6.dp)
@@ -3033,7 +3035,16 @@ private fun SkinRadioIndicatorContent(
  * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
  * TalkBack range semantics while rendering theme-authentic tracks and fader handles across all 17 skins.
  */
-internal fun resolveSkinSliderAlpha(enabled: Boolean): Float = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+internal fun resolveSkinSliderAlpha(
+    enabled: Boolean,
+    highContrast: Boolean = false,
+): Float = if (enabled) {
+    1f
+} else if (highContrast) {
+    ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+} else {
+    ThemedControlStateTokens.DISABLED_ALPHA
+}
 
 internal fun resolveChamferedSliderInactiveStrokeColor(
     controlBorder: Color,

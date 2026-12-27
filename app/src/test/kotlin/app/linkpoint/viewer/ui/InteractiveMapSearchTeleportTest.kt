@@ -217,7 +217,13 @@ class InteractiveMapSearchTeleportTest {
     fun mapAndRadarNeverHardcodeSecondLifeMapServerHost() {
         val mapTilesSrc = readRepoFile("core/src/main/kotlin/app/linkpoint/core/tools/MapTiles.kt")
         val mapScreenSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt")
-        val peopleScreensSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val peopleScreensSrc = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/$it") }
 
         assertFalse("MapTiles.kt must not hardcode map.secondlife.com", mapTilesSrc.contains("map.secondlife.com"))
         assertFalse("MapScreen.kt must not hardcode map.secondlife.com", mapScreenSrc.contains("map.secondlife.com"))
