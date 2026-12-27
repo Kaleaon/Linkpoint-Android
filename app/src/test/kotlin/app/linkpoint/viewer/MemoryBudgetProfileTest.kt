@@ -151,6 +151,8 @@ class MemoryBudgetProfileTest {
                 assertEquals(MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES, profile.meshRawCacheBytes)
                 assertEquals(MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES, profile.meshDecodedCacheBytes)
                 assertEquals(MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES, profile.meshDecodedCacheEntries)
+                assertEquals(MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES, profile.meshPhysicsCacheBytes)
+                assertEquals(MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES, profile.meshPhysicsCacheEntries)
                 assertEquals(MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES, profile.materialCacheBytes)
                 assertEquals(SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES, profile.sculptCacheBytes)
                 assertEquals(AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES, profile.animCacheBytes)
@@ -286,6 +288,8 @@ class MemoryBudgetProfileTest {
                 assertTrue("$label meshRaw must scale down", profile.meshRawCacheBytes < MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
                 assertTrue("$label meshDecoded must scale down", profile.meshDecodedCacheBytes < MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
                 assertTrue("$label meshDecodedEntries must scale down", profile.meshDecodedCacheEntries < MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
+                assertTrue("$label meshPhysics must scale down", profile.meshPhysicsCacheBytes < MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES)
+                assertTrue("$label meshPhysicsEntries must scale down", profile.meshPhysicsCacheEntries < MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES)
                 assertTrue("$label material must scale down", profile.materialCacheBytes < MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
                 assertTrue("$label sculpt must scale down", profile.sculptCacheBytes < SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
                 assertTrue("$label anim must scale down", profile.animCacheBytes < AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES)
@@ -986,6 +990,7 @@ class MemoryBudgetProfileTest {
             constrainedLowRam.textureStagedRawBytes +
             constrainedLowRam.meshRawCacheBytes +
             constrainedLowRam.meshDecodedCacheBytes +
+            constrainedLowRam.meshPhysicsCacheBytes +
             constrainedLowRam.materialCacheBytes +
             constrainedLowRam.sculptCacheBytes +
             constrainedLowRam.animCacheBytes +

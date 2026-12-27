@@ -800,6 +800,9 @@ _INLINE_LCARS_SHAPE_RE = re.compile(r"\bRoundedCornerShape\s*\(")
 _INLINE_LITERAL_LCARS_SHAPE_RE = re.compile(
     r"\bRoundedCornerShape\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
 )
+_PILL_999_DP_ARG_RE = re.compile(r"\b999(?:\.0+)?\.dp\b")
+_NON_ZERO_DP_LITERAL_RE = re.compile(r"\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b")
+_LCARS_CHROME_TOKENS_DECL_RE = re.compile(r"\bdata\s+class\s+LcarsChromeTokens\s*\(")
 _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(")
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -1752,6 +1755,79 @@ def _has_arrow_outside_parens(masked_line: str, initial_paren_depth: int) -> boo
     return False
 
 
+def is_dedicated_lcars_ui_file(rel_ui: str) -> bool:
+    """Return True for UI files whose filename contains 'Lcars' (case-insensitive), excluding components/LcarsPrimitives.kt."""
+    if rel_ui == "components/LcarsPrimitives.kt":
+        return False
+    file_name = rel_ui.rsplit("/", 1)[-1]
+    return "lcars" in file_name.lower()
+
+
+def collect_non_comment_lines(source: str) -> list[tuple[int, str, str]]:
+    """Return list of (1-based line_no, raw_line, masked_line) for all non-comment code lines."""
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    collected: list[tuple[int, str, str]] = []
+    for idx, mline in enumerate(masked_lines):
+        raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+        trimmed_raw = raw_line.strip()
+        if trimmed_raw.startswith("//") or trimmed_raw.startswith("*") or trimmed_raw.startswith("/*"):
+            continue
+        if not mline.strip():
+            continue
+        collected.append((idx + 1, raw_line, mline))
+    return collected
+
+
+def extract_rounded_corner_shape_calls(source: str) -> list[tuple[int, str, str]]:
+    """Extract (1-based start_line, raw_opening_line, masked_args_text) for balanced RoundedCornerShape(...) calls."""
+    if not source or "RoundedCornerShape" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "RoundedCornerShape" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    calls: list[tuple[int, str, str]] = []
+    for match in _INLINE_LCARS_SHAPE_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx <= open_idx:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        raw_line = raw_lines[line_idx] if line_idx < len(raw_lines) else ""
+        args_text = masked[open_idx + 1 : close_idx]
+        calls.append((line_idx + 1, raw_line, args_text))
+    return calls
+
+
+def _lcars_chrome_tokens_declaration_lines(source: str) -> set[int]:
+    """Return 1-based line numbers belonging to `data class LcarsChromeTokens(...) { ... }`."""
+    if not source or "LcarsChromeTokens" not in source:
+        return set()
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    line_starts = _get_line_starts(source)
+    exempt_lines: set[int] = set()
+    for match in _LCARS_CHROME_TOKENS_DECL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx <= open_idx:
+            continue
+        end_idx = close_idx
+        cursor = close_idx + 1
+        n = len(masked)
+        while cursor < n and masked[cursor].isspace():
+            cursor += 1
+        if cursor < n and masked[cursor] == "{":
+            brace_close = _find_matching_delimiter(masked, cursor, "{", "}")
+            if brace_close > cursor:
+                end_idx = brace_close
+        start_line = _line_index_for_offset(line_starts, match.start()) + 1
+        end_line = _line_index_for_offset(line_starts, end_idx) + 1
+        exempt_lines.update(range(start_line, end_line + 1))
+    return exempt_lines
+
+
 def collect_lcars_branch_lines(
     source: str,
     context_header_re: re.Pattern[str] = _LCARS_CONTEXT_HEADER_RE,
@@ -1773,6 +1849,8 @@ def collect_lcars_branch_lines(
         raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
         trimmed_raw = raw_line.strip()
         if trimmed_raw.startswith("//") or trimmed_raw.startswith("*") or trimmed_raw.startswith("/*"):
+            continue
+        if _IMPORT_STATEMENT_RE.search(mline) is not None:
             continue
         is_header = context_header_re.search(mline) is not None
         trimmed_code = mline.strip()
@@ -3247,15 +3325,16 @@ def check_ui_semantic_token_invariants(
 
         # 28-33. LCARS branch checks in UI files outside components/LcarsPrimitives.kt
         if rel_ui != "components/LcarsPrimitives.kt":
-            lcars_branch_lines = collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
+            dedicated_lcars_module = is_dedicated_lcars_ui_file(rel_ui)
+            lcars_branch_lines = (
+                collect_non_comment_lines(source)
+                if dedicated_lcars_module
+                else collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
+            )
             if lcars_branch_lines:
+                lcars_line_numbers = {line_no for line_no, _, _ in lcars_branch_lines}
                 for line_no, raw_line, mline in lcars_branch_lines:
                     trimmed = raw_line.strip()
-                    if _LITERAL_PILL_999_RE.search(mline) is not None:
-                        violations.append(
-                            f"{display}:{line_no}: literal RoundedCornerShape(999.dp) in LCARS branch "
-                            f"(use LcarsPrimitives / LcarsChromeTokens): {trimmed}"
-                        )
                     if _INLINE_LCARS_ELBOW_CANVAS_RE.search(mline) is not None:
                         violations.append(
                             f"{display}:{line_no}: inline LCARS Canvas elbow path outside LcarsPrimitives.kt: {trimmed}"
@@ -3264,14 +3343,22 @@ def check_ui_semantic_token_invariants(
                         violations.append(
                             f"{display}:{line_no}: hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt: {trimmed}"
                         )
-                    if _INLINE_LCARS_SHAPE_RE.search(mline) is not None:
-                        violations.append(
-                            f"{display}:{line_no}: inline RoundedCornerShape(...) in LCARS branch outside LcarsPrimitives.kt: {trimmed}"
-                        )
                     if _HARDCODED_LCARS_LETTER_SPACING_SP_RE.search(mline) is not None:
                         violations.append(
                             f"{display}:{line_no}: hardcoded LCARS letterSpacing .sp literal: {trimmed}"
                         )
+                for start_line, raw_line, args_text in extract_rounded_corner_shape_calls(source):
+                    if start_line not in lcars_line_numbers:
+                        continue
+                    trimmed = raw_line.strip()
+                    if _PILL_999_DP_ARG_RE.search(args_text) is not None:
+                        violations.append(
+                            f"{display}:{start_line}: literal RoundedCornerShape(999.dp) in LCARS branch "
+                            f"(use LcarsPrimitives / LcarsChromeTokens): {trimmed}"
+                        )
+                    violations.append(
+                        f"{display}:{start_line}: inline RoundedCornerShape(...) in LCARS branch outside LcarsPrimitives.kt: {trimmed}"
+                    )
                 violations.extend(find_excessive_font_weight_violations(lcars_branch_lines, display))
             violations.extend(
                 find_lcars_branch_violations(
@@ -3282,6 +3369,8 @@ def check_ui_semantic_token_invariants(
                     context_header_re=_LCARS_FLOATER_ELBOW_CONTEXT_HEADER_RE,
                 )
             )
+            if dedicated_lcars_module:
+                violations.extend(find_lcars_isolation_import_violations(source, display))
         else:
             # LcarsPrimitives.kt checks: letterSpacing, FontWeight > 700, import isolation
             raw_lines = source.splitlines()
@@ -3526,17 +3615,20 @@ def check_ui_semantic_token_invariants(
             raw_lines = source.splitlines()
             masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
 
-            if rel_theme.startswith("Look") and rel_theme.endswith("Resolver.kt"):
+            theme_file_name = rel_theme.rsplit("/", 1)[-1]
+            if theme_file_name.startswith("Look") and theme_file_name.endswith(".kt"):
                 violations.extend(find_look_resolver_raw_color_black_violations(source, display))
 
             if rel_theme not in manifest.canonical_theme_registry_files:
                 lcars_branch_lines = collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
+                lcars_line_numbers = {line_no for line_no, _, _ in lcars_branch_lines}
+                exempt_shape_lines = (
+                    _lcars_chrome_tokens_declaration_lines(source)
+                    if rel_theme == "LookTokenModels.kt"
+                    else frozenset()
+                )
                 for line_no, raw_line, mline in lcars_branch_lines:
                     trimmed = raw_line.strip()
-                    if _LITERAL_PILL_999_RE.search(mline) is not None:
-                        violations.append(
-                            f"{display}:{line_no}: literal RoundedCornerShape(999.dp) in LCARS branch: {trimmed}"
-                        )
                     if _INLINE_LCARS_ELBOW_CANVAS_RE.search(mline) is not None:
                         violations.append(
                             f"{display}:{line_no}: inline LCARS Canvas elbow path outside LcarsPrimitives.kt: {trimmed}"
@@ -3545,14 +3637,23 @@ def check_ui_semantic_token_invariants(
                         violations.append(
                             f"{display}:{line_no}: hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt: {trimmed}"
                         )
-                    if _INLINE_LITERAL_LCARS_SHAPE_RE.search(mline) is not None:
-                        violations.append(
-                            f"{display}:{line_no}: inline literal RoundedCornerShape(...) in LCARS branch: {trimmed}"
-                        )
                     if _HARDCODED_LCARS_LETTER_SPACING_SP_RE.search(mline) is not None:
                         violations.append(
                             f"{display}:{line_no}: hardcoded LCARS letterSpacing .sp literal: {trimmed}"
                         )
+                if lcars_line_numbers:
+                    for start_line, raw_line, args_text in extract_rounded_corner_shape_calls(source):
+                        if start_line not in lcars_line_numbers or start_line in exempt_shape_lines:
+                            continue
+                        trimmed = raw_line.strip()
+                        if _PILL_999_DP_ARG_RE.search(args_text) is not None:
+                            violations.append(
+                                f"{display}:{start_line}: literal RoundedCornerShape(999.dp) in LCARS branch: {trimmed}"
+                            )
+                        if _NON_ZERO_DP_LITERAL_RE.search(args_text) is not None:
+                            violations.append(
+                                f"{display}:{start_line}: inline literal RoundedCornerShape(...) in LCARS branch: {trimmed}"
+                            )
                 violations.extend(
                     find_lcars_branch_violations(
                         source,

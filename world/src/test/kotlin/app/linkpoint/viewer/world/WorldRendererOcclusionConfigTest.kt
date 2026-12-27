@@ -69,4 +69,27 @@ class WorldRendererOcclusionConfigTest {
             ),
         )
     }
+
+    @Test
+    fun buildOcclusionConfigClearsHeightmapSnapshotWhenShowTerrainIsFalse() {
+        val vp = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+        val snapshot = HeightmapSnapshot(
+            version = 4,
+            heights = FloatArray(Heightmap.SIZE * Heightmap.SIZE) { 20f },
+            have = BooleanArray(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE) { true },
+        )
+
+        val cfg = WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+            deviceTier = DeviceTier.STANDARD,
+            filter = RenderDebugFilter(enableOcclusionCulling = true, showTerrain = false),
+            viewProjValid = true,
+            viewProj = vp,
+            pbrAlphaModeForFace = { _, _ -> null },
+            textureHasAlpha = { false },
+            meshOccluderProxyBox = { null },
+            heightmapSnapshot = snapshot,
+        )
+        assertNotNull(cfg)
+        assertNull(cfg!!.heightmapSnapshot)
+    }
 }
