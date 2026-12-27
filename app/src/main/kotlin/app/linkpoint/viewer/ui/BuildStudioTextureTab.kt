@@ -761,7 +761,7 @@ internal fun BuildStudioTextureTab(
                                 Modifier
                                     .weight(1f)
                                     .preserveBuildStudioFocus(focusKey = "build_repeat_u")
-                                    .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
+                                    .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
                                     .testTag("build_repeat_u"),
                             )
                             Spacer(Modifier.width(repeatSpacing))
@@ -786,7 +786,7 @@ internal fun BuildStudioTextureTab(
                                 Modifier
                                     .weight(1f)
                                     .preserveBuildStudioFocus(focusKey = "build_repeat_v")
-                                    .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
+                                    .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
                                     .testTag("build_repeat_v"),
                             )
                         },

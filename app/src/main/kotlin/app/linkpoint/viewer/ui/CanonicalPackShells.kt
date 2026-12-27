@@ -477,12 +477,13 @@ internal fun BrutalistShell(
                     modifier = Modifier.testTag("shell_brutalist_bar"),
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
+                    val tabHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp))
                     AdaptiveCompactNavBar(
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
                         ),
-                        horizontalArrangement = Arrangement.Start,
-                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
+                        horizontalArrangement = tabHorizontalArrangement,
+                        scrollHorizontalArrangement = tabHorizontalArrangement,
                     ) {
                         val scrollableBar = isScrollable
                         state.navLayout.compactItems.forEach { dest ->
@@ -493,6 +494,7 @@ internal fun BrutalistShell(
                                 shape = navShape,
                                 color = if (active) cs.primary else cs.surface,
                                 contentColor = if (active) cs.onPrimary else cs.onSurface,
+                                border = chromeBorder ?: state.look.borderStroke(cs.outline, chromeRuleWidth),
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = dockBarHeight)

@@ -201,7 +201,11 @@ fun ThemedHoldActionButton(
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                val cancelled = change.isConsumed
                                 change.consume()
+                                if (cancelled) {
+                                    break
+                                }
                                 if (!change.pressed) {
                                     releasedNormally = event.type == PointerEventType.Release
                                     break

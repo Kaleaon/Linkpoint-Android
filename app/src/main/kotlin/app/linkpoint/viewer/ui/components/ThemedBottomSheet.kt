@@ -1045,8 +1045,9 @@ private fun ThemedBottomSheetImpl(
                                         .weight(1f, fill = false),
                                     contentAlignment = Alignment.TopCenter,
                                 ) {
+                                    val hasBoundedHeight = constraints.hasBoundedHeight
                                     val useCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
-                                        constraints.hasBoundedHeight && maxHeight < COMPACT_HEIGHT_MIN_DP.dp
+                                        hasBoundedHeight && maxHeight < COMPACT_HEIGHT_MIN_DP.dp
                                     CompositionLocalProvider(
                                         LocalCompactChromeUnifiedScroll provides useCompactUnifiedScroll,
                                     ) {
@@ -1058,7 +1059,7 @@ private fun ThemedBottomSheetImpl(
                                                     // (unbounded dialog/bottom-sheet hosts in compact
                                                     // landscape, tabletop and flip configs); only
                                                     // scroll when the host bounds our height.
-                                                    if (constraints.hasBoundedHeight && useCompactUnifiedScroll) {
+                                                    if (hasBoundedHeight && useCompactUnifiedScroll) {
                                                         Modifier.verticalScroll(bodyScrollState)
                                                     } else {
                                                         Modifier
@@ -1084,7 +1085,7 @@ private fun ThemedBottomSheetImpl(
                                                         },
                                                     )
                                                     .then(
-                                                        if (this@BoxWithConstraints.constraints.hasBoundedHeight &&
+                                                        if (hasBoundedHeight &&
                                                             !useCompactUnifiedScroll &&
                                                             currentScrollableBody
                                                         ) {

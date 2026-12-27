@@ -530,7 +530,7 @@ internal fun BuildStudioPbrSection(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
+                        .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
                         .testTag("build_pbr_base_uuid"),
                 )
             }

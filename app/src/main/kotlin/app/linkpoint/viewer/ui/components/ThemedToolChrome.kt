@@ -719,7 +719,16 @@ internal fun ToolPanelCloseButton(
                         .size(squareSize)
                         .clip(RectangleShape)
                         .themedEnabledState(closeEnabled)
-                        .bevel3DFrame(raised = raised, thickness = bevelThickness)
+                        .then(
+                            if (retroBevel.enabled) {
+                                Modifier.retroBevelChrome(
+                                    look = look,
+                                    polarity = if (raised) RetroBevelPolarity.RAISED else RetroBevelPolarity.PRESSED,
+                                )
+                            } else {
+                                Modifier.bevel3DFrame(raised = raised, thickness = bevelThickness) // guardrail-allow-raw-bevel3d: non-retro BEVELED_SQUARE fallback
+                            },
+                        )
                         .background(cs.surfaceContainer)
                         .testTag("tool_panel_close_bevel_square"),
                     contentAlignment = Alignment.Center,

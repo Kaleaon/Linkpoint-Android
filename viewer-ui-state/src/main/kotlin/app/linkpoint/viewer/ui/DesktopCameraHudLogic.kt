@@ -113,10 +113,17 @@ fun resolveDesktopCameraHudBorder(
     tokens: DesktopCameraHudTokens,
     layout: LayoutPack,
     outlineColor: Color,
-): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL || (layout.look.card == CardStyle.TONAL && layout.borderWidth <= 0.dp)) {
+    highContrast: Boolean = false,
+): BorderStroke? = if (
+    tokens.shadow == ShadowPolicy.BEVEL ||
+    (layout.look.card == CardStyle.TONAL && !highContrast && layout.borderWidth <= 0.dp)
+) {
     null
 } else {
-    LookResolver.borderStroke(color = outlineColor, width = layout.borderWidth.coerceAtLeast(1.dp))
+    LookResolver.borderStroke(
+        color = outlineColor,
+        width = layout.borderWidth.coerceAtLeast(if (highContrast) 2.dp else 1.dp),
+    )
 }
 
 /**

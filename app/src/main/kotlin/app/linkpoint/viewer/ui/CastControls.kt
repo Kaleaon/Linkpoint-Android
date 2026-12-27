@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,10 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.FragmentActivity
-import androidx.mediarouter.app.MediaRouteChooserDialogFragment
-import androidx.mediarouter.app.MediaRouteControllerDialogFragment
-import androidx.mediarouter.media.MediaRouteSelector
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.CastRouteState
@@ -37,8 +32,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import com.google.android.gms.cast.CastMediaControlIntent
-import com.google.android.gms.cast.framework.CastContext
+import app.linkpoint.viewer.media.showCastRouteDialog as showMediaCastRouteDialog
 
 /**
  * Cast route button following Linkpoint's themed icon button conventions (>= 48 dp touch target).
@@ -253,30 +247,5 @@ internal fun showCastRouteDialog(
     context: Context,
     isConnected: Boolean,
 ) {
-    val activity = context.findHostActivity() ?: return
-    val _ = runCatching {
-        val fm = activity.supportFragmentManager
-        if (isConnected) {
-            MediaRouteControllerDialogFragment().show(fm, "linkpoint_cast_controller")
-        } else {
-            val selector = runCatching {
-                CastContext.getSharedInstance()?.mergedSelector
-            }.getOrNull() ?: MediaRouteSelector.Builder()
-                .addControlCategory(
-                    CastMediaControlIntent.categoryForCast(
-                        CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID,
-                    ),
-                )
-                .build()
-            MediaRouteChooserDialogFragment().apply {
-                routeSelector = selector
-            }.show(fm, "linkpoint_cast_chooser")
-        }
-    }
-}
-
-private tailrec fun Context.findHostActivity(): FragmentActivity? = when (this) {
-    is FragmentActivity -> this
-    is ContextWrapper -> baseContext.findHostActivity()
-    else -> null
+    showMediaCastRouteDialog(context = context, isConnected = isConnected)
 }

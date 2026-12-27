@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import android.app.UiModeManager
 import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -40,6 +41,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -418,16 +420,16 @@ class MaterialYouThemeRobolectricTest {
         val hcScheme = checkNotNull(observedScheme)
         val hcExtra = checkNotNull(observedExtra)
         assertTrue(
-            "High-contrast LinkpointTheme dynamic ok token must meet WCAG AA against high-contrast surface",
-            ColorContrast.contrastRatio(hcExtra.ok, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_AA_TEXT,
+            "High-contrast LinkpointTheme dynamic ok token must meet WCAG high-contrast 7.0:1 against high-contrast surface",
+            ColorContrast.contrastRatio(hcExtra.ok, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
         )
         assertTrue(
-            "High-contrast LinkpointTheme dynamic warn token must meet WCAG AA against high-contrast surface",
-            ColorContrast.contrastRatio(hcExtra.warn, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_AA_TEXT,
+            "High-contrast LinkpointTheme dynamic warn token must meet WCAG high-contrast 7.0:1 against high-contrast surface",
+            ColorContrast.contrastRatio(hcExtra.warn, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
         )
         assertTrue(
-            "High-contrast LinkpointTheme dynamic info token must meet WCAG AA against high-contrast surface",
-            ColorContrast.contrastRatio(hcExtra.info, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_AA_TEXT,
+            "High-contrast LinkpointTheme dynamic info token must meet WCAG high-contrast 7.0:1 against high-contrast surface",
+            ColorContrast.contrastRatio(hcExtra.info, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
         )
 
         val _ = composeRule.onNodeWithTag("theme_studio_save")
@@ -439,6 +441,184 @@ class MaterialYouThemeRobolectricTest {
             "Forked Material You custom theme must update when high-contrast mode is toggled",
             forkedWallpaperB.colors,
             forkedHighContrast.colors,
+        )
+    }
+
+    @Test
+    fun runtimeSystemContrastUpdateRebuildsDynamicColorSchemeWithoutUiModeOrBaseSwatchChange() {
+        val baseContext = composeRule.activity
+        val uiModeManager = checkNotNull(baseContext.getSystemService(UiModeManager::class.java))
+        val shadowUiModeManager = Shadows.shadowOf(uiModeManager)
+        val initialPrimaryArgb = 0xFF1E4E8C.toInt()
+        val highContrastPrimaryArgb = 0xFF0B2545.toInt()
+        val colorOverrides = mutableMapOf(
+            android.R.color.system_accent1_500 to 0xFF2B6CB0.toInt(),
+            android.R.color.system_accent1_600 to initialPrimaryArgb,
+            android.R.color.system_primary_light to initialPrimaryArgb,
+            android.R.color.system_accent2_500 to 0xFF4A5568.toInt(),
+            android.R.color.system_accent2_600 to 0xFF2D3748.toInt(),
+            android.R.color.system_secondary_light to 0xFF2D3748.toInt(),
+            android.R.color.system_accent3_500 to 0xFF6B46C1.toInt(),
+            android.R.color.system_accent3_600 to 0xFF553C9A.toInt(),
+            android.R.color.system_tertiary_light to 0xFF553C9A.toInt(),
+            android.R.color.system_neutral1_500 to 0xFF718096.toInt(),
+        )
+        val mutableResources = MutableSystemColorsResources(baseContext.resources, colorOverrides)
+        val wrappedContext = object : ContextWrapper(baseContext) {
+            override fun getResources(): Resources = mutableResources
+        }
+
+        var observedRawDynamic: ColorScheme? = null
+        var observedContrastLevel = -1f
+        var observedHighContrast = false
+        var observedThemeScheme: ColorScheme? = null
+        var observedThemeExtra: LinkpointColors? = null
+
+        shadowUiModeManager.setContrast(0f)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalContext provides wrappedContext) {
+                    observedContrastLevel = rememberSystemContrastLevel()
+                    observedHighContrast = rememberSystemHighContrastEnabled()
+                    observedRawDynamic = rememberPlatformDynamicColorScheme(darkTheme = false)
+                    LinkpointTheme(
+                        palette = Palettes.MATERIAL_YOU,
+                        layout = LayoutPacks.M3_EXPRESSIVE,
+                    ) {
+                        observedThemeScheme = MaterialTheme.colorScheme
+                        observedThemeExtra = LocalLinkpoint.current
+                        Text("Material You Runtime Contrast")
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val initialRawDynamic = checkNotNull(observedRawDynamic)
+            assertEquals(0f, observedContrastLevel, 1e-6f)
+            assertFalse(observedHighContrast)
+            assertEquals(initialPrimaryArgb, initialRawDynamic.primary.toArgb())
+
+            // Trigger an Android 14+ runtime system contrast change without altering
+            // Configuration.uiMode or any base system_*_500 swatches.
+            composeRule.runOnUiThread {
+                colorOverrides[android.R.color.system_primary_light] = highContrastPrimaryArgb
+                shadowUiModeManager.setContrast(1.0f)
+            }
+            Shadows.shadowOf(baseContext.mainLooper).idle()
+            composeRule.waitForIdle()
+
+            val refreshedRawDynamic = checkNotNull(observedRawDynamic)
+            assertEquals(1.0f, observedContrastLevel, 1e-6f)
+            assertTrue(observedHighContrast)
+            assertNotSame(
+                "Runtime system contrast change must invalidate cached Material You ColorScheme",
+                initialRawDynamic,
+                refreshedRawDynamic,
+            )
+            assertEquals(highContrastPrimaryArgb, refreshedRawDynamic.primary.toArgb())
+
+            val hcScheme = checkNotNull(observedThemeScheme)
+            val hcExtra = checkNotNull(observedThemeExtra)
+            assertTrue(
+                "Runtime high-contrast dynamic ok token must meet WCAG 7.0:1 against surface",
+                ColorContrast.contrastRatio(hcExtra.ok, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+            assertTrue(
+                "Runtime high-contrast dynamic warn token must meet WCAG 7.0:1 against surface",
+                ColorContrast.contrastRatio(hcExtra.warn, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+            assertTrue(
+                "Runtime high-contrast dynamic info token must meet WCAG 7.0:1 against surface",
+                ColorContrast.contrastRatio(hcExtra.info, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+
+            // Changing contrast level alone (even with unchanged semantic color tokens) must still rebuild.
+            composeRule.runOnUiThread {
+                shadowUiModeManager.setContrast(0.5f)
+            }
+            Shadows.shadowOf(baseContext.mainLooper).idle()
+            composeRule.waitForIdle()
+
+            val mediumContrastRawDynamic = checkNotNull(observedRawDynamic)
+            assertEquals(0.5f, observedContrastLevel, 1e-6f)
+            assertTrue(observedHighContrast)
+            assertNotSame(
+                "Numeric contrast level change must invalidate cached Material You ColorScheme even when primary token is unchanged",
+                refreshedRawDynamic,
+                mediumContrastRawDynamic,
+            )
+        } finally {
+            shadowUiModeManager.setContrast(0f)
+        }
+    }
+
+    @Test
+    fun tertiaryAccentTokenUpdateRefreshesDynamicColorSchemeAndPreviewSwatches() {
+        val baseContext = composeRule.activity
+        val initialTertiaryArgb = 0xFF553C9A.toInt()
+        val updatedTertiaryArgb = 0xFFB83280.toInt()
+        val colorOverrides = mutableMapOf(
+            android.R.color.system_accent1_500 to 0xFF2B6CB0.toInt(),
+            android.R.color.system_accent1_600 to 0xFF1E4E8C.toInt(),
+            android.R.color.system_primary_light to 0xFF1E4E8C.toInt(),
+            android.R.color.system_accent2_500 to 0xFF4A5568.toInt(),
+            android.R.color.system_accent2_600 to 0xFF2D3748.toInt(),
+            android.R.color.system_secondary_light to 0xFF2D3748.toInt(),
+            android.R.color.system_accent3_500 to 0xFF6B46C1.toInt(),
+            android.R.color.system_accent3_600 to initialTertiaryArgb,
+            android.R.color.system_tertiary_light to initialTertiaryArgb,
+            android.R.color.system_neutral1_500 to 0xFF718096.toInt(),
+        )
+        val mutableResources = MutableSystemColorsResources(baseContext.resources, colorOverrides)
+        val wrappedContext = object : ContextWrapper(baseContext) {
+            override fun getResources(): Resources = mutableResources
+        }
+
+        var configState by mutableStateOf(Configuration(baseContext.resources.configuration))
+        var observedRawDynamic: ColorScheme? = null
+        var observedSwatches: List<Color> = emptyList()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalContext provides wrappedContext,
+                LocalConfiguration provides configState,
+            ) {
+                observedRawDynamic = rememberPlatformDynamicColorScheme(darkTheme = false)
+                observedSwatches = rememberMaterialYouPreviewSwatches()
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialRawDynamic = checkNotNull(observedRawDynamic)
+        val initialSwatchTertiary = observedSwatches[4]
+        assertEquals(initialTertiaryArgb, initialRawDynamic.tertiary.toArgb())
+        assertEquals(initialTertiaryArgb, initialSwatchTertiary.toArgb())
+
+        // Update only tertiary accent tokens while keeping uiMode, accent1, accent2, neutral1,
+        // system_primary_light, and system contrast unchanged.
+        composeRule.runOnUiThread {
+            colorOverrides[android.R.color.system_accent3_500] = 0xFFD53F8C.toInt()
+            colorOverrides[android.R.color.system_accent3_600] = updatedTertiaryArgb
+            colorOverrides[android.R.color.system_tertiary_light] = updatedTertiaryArgb
+            configState = Configuration(configState).apply {
+                fontScale += 0.01f
+            }
+        }
+        composeRule.waitForIdle()
+
+        val refreshedRawDynamic = checkNotNull(observedRawDynamic)
+        val refreshedSwatchTertiary = observedSwatches[4]
+        assertNotSame(
+            "Changing system_accent3_500 must invalidate cached Material You ColorScheme",
+            initialRawDynamic,
+            refreshedRawDynamic,
+        )
+        assertEquals(updatedTertiaryArgb, refreshedRawDynamic.tertiary.toArgb())
+        assertEquals(updatedTertiaryArgb, refreshedSwatchTertiary.toArgb())
+        assertNotEquals(
+            "Appearance Studio Material You preview tertiary swatch must refresh when system_accent3_500 changes",
+            initialSwatchTertiary,
+            refreshedSwatchTertiary,
         )
     }
 

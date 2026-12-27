@@ -97,7 +97,7 @@ fun resolveFloaterChromeInternal(
         !isStargateTacticalFrame &&
         (layout.navChrome == NavChrome.MAC_AQUA || isAquaPorcelainTreatment)
     val isTonalCard = layout.look.card == CardStyle.TONAL
-    val isBorderlessTonal = isTonalCard && wc.borderWidth <= 0.dp
+    val isBorderlessTonal = isTonalCard && !highContrast && wc.borderWidth <= 0.dp
     val windowSurface = when {
         isMacAquaChrome -> colorScheme.surfaceContainerLowest
         isTonalCard -> colorScheme.surfaceContainerHigh
@@ -225,6 +225,7 @@ fun resolveFloaterChromeInternal(
         isSweepDesk -> wc.borderWidth.coerceAtLeast(0.dp)
         isChamferFrame -> wc.borderWidth.coerceAtLeast(1.25.dp)
         isBorderlessTonal -> 0.dp
+        isTonalCard && highContrast -> wc.borderWidth.coerceAtLeast(2.dp)
         else -> wc.borderWidth.coerceAtLeast(1.dp)
     }
     val border: BorderStroke? = if (isBevelFrame || borderWidth <= 0.dp) {
@@ -319,6 +320,7 @@ fun resolveFloaterChromeInternal(
             -> when {
                 isActive -> colorScheme.primary
                 isTitlebarChrome -> colorScheme.secondary
+                isTonalCard -> colorScheme.surfaceContainerHighest
                 else -> colorScheme.surfaceContainerHigh
             }
         }

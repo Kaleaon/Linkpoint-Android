@@ -266,7 +266,7 @@ fun resolveWorldChatBarBorder(
 
     pack.navChrome == NavChrome.STARGATE_COMMAND || pack.navChrome == NavChrome.LEFT_RAIL -> null
 
-    pack.navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
+    pack.navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused && !look.highContrast -> null
 
     else -> look.borderStroke(
         color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,

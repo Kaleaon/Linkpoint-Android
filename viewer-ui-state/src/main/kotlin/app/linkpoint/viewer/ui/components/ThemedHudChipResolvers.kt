@@ -539,7 +539,7 @@ fun hudChipBorder(
     }
 } else {
     when {
-        resolvedLook.look.card == CardStyle.TONAL -> null
+        resolvedLook.look.card == CardStyle.TONAL && !resolvedLook.highContrast -> null
 
         resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(
             color = chipBorderColor,

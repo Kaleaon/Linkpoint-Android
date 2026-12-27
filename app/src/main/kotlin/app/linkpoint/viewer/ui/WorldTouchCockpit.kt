@@ -480,7 +480,7 @@ private fun TouchCockpitSeatedStandBanner(
                     containerColor = cs.tertiaryContainer,
                     contentColor = cs.onTertiaryContainer,
                 ),
-                border = if (look.look.card == CardStyle.TONAL) {
+                border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
                     null
                 } else {
                     look.borderStroke(color = cs.hudOverlayBorderColor(look, cs.tertiary))

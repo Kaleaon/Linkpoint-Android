@@ -21,9 +21,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -205,15 +206,39 @@ internal fun rememberPlatformDynamicColorScheme(
         return null
     }
     val context = LocalContext.current
-    // Reading LocalConfiguration.current alongside live Android 12+ system color resources ensures
-    // same-polarity wallpaper updates re-evaluate the tokens and refresh the dynamic scheme,
-    // while unrelated configuration changes (e.g., rotation or keyboard) with identical tokens
-    // reuse the cached ColorScheme without rebuilding.
+    // Reading LocalConfiguration.current alongside live Android 12+ system color resources,
+    // Android 14+ contrast level, and polarity-matched semantic primary token ensures
+    // same-polarity wallpaper, tertiary accent, and runtime contrast updates refresh the
+    // dynamic scheme, while unrelated configuration changes (e.g., rotation or keyboard)
+    // with identical tokens and contrast reuse the cached ColorScheme without rebuilding.
     val uiMode = LocalConfiguration.current.uiMode
     val systemAccent1 = colorResource(android.R.color.system_accent1_500)
     val systemAccent2 = colorResource(android.R.color.system_accent2_500)
+    val systemAccent3 = colorResource(android.R.color.system_accent3_500)
     val systemNeutral1 = colorResource(android.R.color.system_neutral1_500)
-    return remember(context, darkTheme, uiMode, systemAccent1, systemAccent2, systemNeutral1) {
+    val systemContrast = rememberSystemContrastLevel()
+    val systemPrimary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        colorResource(
+            if (darkTheme) {
+                android.R.color.system_primary_dark
+            } else {
+                android.R.color.system_primary_light
+            },
+        )
+    } else {
+        Color.Unspecified
+    }
+    return remember(
+        context,
+        darkTheme,
+        uiMode,
+        systemAccent1,
+        systemAccent2,
+        systemAccent3,
+        systemNeutral1,
+        systemContrast,
+        systemPrimary,
+    ) {
         if (darkTheme) {
             dynamicDarkColorScheme(context)
         } else {
@@ -223,22 +248,21 @@ internal fun rememberPlatformDynamicColorScheme(
 }
 
 /**
- * Observes Android API 34+ [UiModeManager.getContrast] (`>= 0.5f`) and recomposes when the
- * user toggles system contrast at runtime. Falls back safely to `false` on older APIs or
- * inspection/preview hosts.
+ * Observes Android API 34+ [UiModeManager.getContrast] and recomposes when the user toggles
+ * system contrast at runtime. Falls back safely to `0f` on older APIs or inspection/preview hosts.
  */
 @Composable
-internal fun rememberSystemHighContrastEnabled(): Boolean {
+internal fun rememberSystemContrastLevel(): Float {
     if (LocalInspectionMode.current || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        return false
+        return 0f
     }
     val context = LocalContext.current
-    var highContrast by remember(context) {
-        mutableStateOf(
+    var contrastLevel by remember(context) {
+        mutableFloatStateOf(
             runCatching {
                 val uiModeManager = context.getSystemService(UiModeManager::class.java)
-                (uiModeManager?.contrast ?: 0f) >= 0.5f
-            }.getOrDefault(false),
+                uiModeManager?.contrast ?: 0f
+            }.getOrDefault(0f),
         )
     }
     DisposableEffect(context) {
@@ -247,7 +271,7 @@ internal fun rememberSystemHighContrastEnabled(): Boolean {
         }.getOrNull()
         val listener = if (uiModeManager != null) {
             UiModeManager.ContrastChangeListener { contrast ->
-                highContrast = contrast >= 0.5f
+                contrastLevel = contrast
             }
         } else {
             null
@@ -256,15 +280,23 @@ internal fun rememberSystemHighContrastEnabled(): Boolean {
             uiModeManager.addContrastChangeListener(context.mainExecutor, listener)
         }.isSuccess
         // Sync once after registering in case system contrast changed between remember and effect.
-        highContrast = runCatching { (uiModeManager?.contrast ?: 0f) >= 0.5f }.getOrDefault(false)
+        contrastLevel = runCatching { uiModeManager?.contrast ?: 0f }.getOrDefault(0f)
         onDispose {
             if (registered) {
                 val _ = runCatching { uiModeManager.removeContrastChangeListener(listener) }
             }
         }
     }
-    return highContrast
+    return contrastLevel
 }
+
+/**
+ * Observes Android API 34+ [UiModeManager.getContrast] (`>= 0.5f`) and recomposes when the
+ * user toggles system contrast at runtime. Falls back safely to `false` on older APIs or
+ * inspection/preview hosts.
+ */
+@Composable
+internal fun rememberSystemHighContrastEnabled(): Boolean = rememberSystemContrastLevel() >= 0.5f
 
 @Composable
 fun LinkpointTheme(

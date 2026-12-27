@@ -410,7 +410,7 @@ object QuickPrefsCatalog {
             ),
         ),
         catalogEntry(
-            prefKey = Prefs.KEY_SHOW_CHAT_BUBBLES,
+            prefKey = "show_chat_bubbles",
             titleRes = R.string.world_quick_prefs_catalog_item_show_chat_bubbles,
             control = simpleToggle(
                 read = { host -> host.showChatBubbles.collectAsStateWithLifecycle().value },
