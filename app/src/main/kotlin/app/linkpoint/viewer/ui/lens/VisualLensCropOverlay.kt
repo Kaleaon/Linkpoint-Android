@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.lens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.components.AudioBackHandler
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -140,8 +140,17 @@ fun VisualLensCropOverlay(
         latestCrop = updated
         onCropChange(updated)
     }
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val currentPlayCancelInteractionSound by rememberUpdatedState(playCancelInteractionSound)
     val currentOnConfirmScan by rememberUpdatedState(onConfirmScan)
     val currentOnCancel by rememberUpdatedState(onCancel)
+    fun cancelWithAudio(performUiAudio: (UiInteractionSound) -> Unit = currentPerformUiAudio) {
+        if (currentPlayCancelInteractionSound) {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        }
+        currentOnCancel()
+    }
     val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
     RegisterSoftKeys(
@@ -160,17 +169,19 @@ fun VisualLensCropOverlay(
         ),
     )
 
-    BackHandler(onBack = onCancel)
+    AudioBackHandler(
+        sound = null,
+        onBack = { cancelWithAudio(performUiAudio = currentPerformUiAudio) },
+    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(cs.scrim)
             .accessibleOverlayPane(title = cropTitle)
-            // ui-audio-quiet: Escape key delegates crop overlay cancellation to onCancel callback
             .onKeyEvent { event ->
                 if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
-                    onCancel()
+                    cancelWithAudio(performUiAudio = currentPerformUiAudio)
                     true
                 } else {
                     false
@@ -185,7 +196,6 @@ fun VisualLensCropOverlay(
             modifier = Modifier.fillMaxSize(),
         )
 
-        val performUiAudio = rememberUiAudioPerformer()
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
