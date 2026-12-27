@@ -86,6 +86,7 @@ internal fun BuildStudioContentsTab(
     loadState: TaskInventoryLoadState?,
     scriptStatusMap: Map<Pair<UUID, UUID>, ScriptRunStatus>,
     isConnected: Boolean = backend.canMutate,
+    rlvaAllowsEdit: Boolean = true,
     host: ViewerHost? = null,
     copyingContents: Boolean = false,
     copyWearFeedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
@@ -113,17 +114,17 @@ internal fun BuildStudioContentsTab(
     val selfId = host?.session?.selfId ?: UUID(0L, 0L)
     val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
     val canModify =
-        remember(backend.isLiveSession, inspectInfo, selfId, activeGroupId, isOfflineLocked) {
+        remember(backend.isLiveSession, inspectInfo, selfId, activeGroupId, isOfflineLocked, rlvaAllowsEdit) {
             if (!backend.isLiveSession) {
                 !isOfflineLocked
             } else {
-                ObjectPermissionsLogic.canModifyObject(inspectInfo, selfId, activeGroupId)
+                rlvaAllowsEdit && ObjectPermissionsLogic.canModifyObject(inspectInfo, selfId, activeGroupId)
             }
         }
     val canMutateContents = if (!backend.isLiveSession) {
         canMutate && !isOfflineLocked
     } else {
-        canMutateTaskContents(canMutate, inspectInfo, selfId, activeGroupId)
+        rlvaAllowsEdit && canMutateTaskContents(canMutate, inspectInfo, selfId, activeGroupId)
     }
     val canControlLiveScripts = canMutateContents && supportsLiveScripts
     val readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only)

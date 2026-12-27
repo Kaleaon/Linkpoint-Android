@@ -682,6 +682,19 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Enabled — voice dictation in the 3D chat bar sends immediately when recognition finishes</string>
     <string name="settings_auto_send_dictated_chat_title">Auto-send dictated messages</string>
     <string name="settings_automation_default_rule_name">Auto Rule</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_summary">Apply Contact Set colors to 3D nameplates (blocked residents stay uncolored)</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_title">Contact Set Colors</string>
+    <string name="settings_avatar_nameplates_fade_label">Fade After</string>
+    <string name="settings_avatar_nameplates_group_titles_all">All</string>
+    <string name="settings_avatar_nameplates_group_titles_label">Group Titles</string>
+    <string name="settings_avatar_nameplates_group_titles_off">Off</string>
+    <string name="settings_avatar_nameplates_group_titles_own">Mine Only</string>
+    <string name="settings_avatar_nameplates_highlight_friends_summary">Tint friends\u2019 nameplates with a warm accent color</string>
+    <string name="settings_avatar_nameplates_highlight_friends_title">Highlight Friends</string>
+    <string name="settings_avatar_nameplates_panel_title">Avatar Nameplates</string>
+    <string name="settings_avatar_nameplates_show_own_summary">Display your own name and group title above your avatar</string>
+    <string name="settings_avatar_nameplates_show_own_title">Show My Nameplate</string>
+    <string name="settings_avatar_nameplates_visibility_label">Visibility Mode</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimized</string>
     <string name="settings_background_battery_opt_badge_restricted">Restricted</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Unrestricted</string>
@@ -821,6 +834,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">COLLADA Export Staging</string>
     <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">Gesture Soundboard</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
@@ -2260,7 +2274,7 @@
     <string name="settings_outfits_appearance_texture_uuid_label">Texture UUID</string>
     <string name="settings_outfits_appearance_textures_section">%1$s Textures</string>
     <string name="settings_outfits_appearance_tint_apply">Apply</string>
-    <string name="settings_outfits_appearance_tint_hex_hint">#FFFFFF</string>
+    <string name="settings_outfits_appearance_tint_hex_hint" translatable="false">#FFFFFF</string>
     <string name="settings_outfits_appearance_tint_hex_invalid">Enter a 3- or 6-digit hex color (e.g. #FF8800)</string>
     <string name="settings_outfits_appearance_tint_hex_label">Hex Color</string>
     <string name="settings_outfits_appearance_tint_pick">Pick Color</string>
@@ -2656,6 +2670,7 @@
     <string name="settings_search_keywords_advanced">advanced rlva rlv restrained love restrictions owners commands</string>
     <string name="settings_search_keywords_appearance">appearance theme layout palette color colour crt dark light style</string>
     <string name="settings_search_keywords_audio_voice">audio volume mute voice spatial vivox sound music parcel media moap autoplay</string>
+    <string name="settings_search_keywords_avatar_nameplates">nameplates name tags group titles friends contact sets brief fade own avatar</string>
     <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults storage</string>
     <string name="settings_search_keywords_brand_header">linkpoint overview version channel palette layout app info</string>
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>

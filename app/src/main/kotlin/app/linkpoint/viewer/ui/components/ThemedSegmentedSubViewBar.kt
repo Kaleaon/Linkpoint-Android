@@ -19,6 +19,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -991,13 +992,15 @@ fun <T> ThemedSegmentedSelector(
         // Avoid BoxWithConstraints (SubcomposeLayout) so IntrinsicSize.Min parents (e.g. LCARS
         // PanelSpineContainer) can measure safely without throwing.
         val frostedContainerModifier = if (useFrostedGlass) {
-            Modifier.themedLiquidGlass(
-                cornerRadius = layout.cornerLarge,
-                alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
-                refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-                borderColor = frostedOuterBorder,
-                tintOverride = if (useHudScrim) cs.hudOverlaySurface(look) else inactiveContainer,
-            )
+            Modifier
+                .themedLiquidGlass(
+                    cornerRadius = layout.cornerLarge,
+                    alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                    borderColor = frostedOuterBorder,
+                    tintOverride = if (useHudScrim) cs.hudOverlaySurface(look) else inactiveContainer,
+                )
+                .clip(RoundedCornerShape(layout.cornerLarge))
         } else {
             Modifier
         }

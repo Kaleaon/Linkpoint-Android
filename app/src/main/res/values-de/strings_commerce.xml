@@ -338,8 +338,8 @@
     <string name="commerce_object_buy_err_waiting_balance">Warten auf Synchronisierung des L$-Guthabens…</string>
     <string name="commerce_object_buy_err_waiting_contents">Warten auf das Laden des Objektinhalts…</string>
     <string name="commerce_object_buy_failed">Kauf fehlgeschlagen.</string>
-    <string name="commerce_object_buy_insufficient_balance">Unzureichendes Gleichgewicht: Sie benötigen %1$s, aber %2$s.</string>
-    <string name="commerce_object_buy_insufficient_balance_short">Unzureichendes Gleichgewicht (haben L$%1$d, brauchen L$%2$d).</string>
+    <string name="commerce_object_buy_insufficient_balance">Unzureichendes Guthaben: Sie benötigen %1$s, haben aber %2$s.</string>
+    <string name="commerce_object_buy_insufficient_balance_short">Unzureichendes Guthaben (verfügbar: L$%1$d, benötigt: L$%2$d).</string>
     <string name="commerce_object_buy_loading_contents">Inhalt des Objekts laden…</string>
     <string name="commerce_object_buy_no_contained_items">Keine enthaltenen Elemente, die für dieses Objekt gemeldet wurden.</string>
     <string name="commerce_object_buy_no_extra_items">Keine zusätzlichen Gegenstände im Inneren; kauft das Objekt selbst.</string>

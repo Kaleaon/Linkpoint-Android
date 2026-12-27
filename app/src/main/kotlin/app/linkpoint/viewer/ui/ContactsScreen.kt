@@ -443,7 +443,9 @@ internal fun ContactsScreen(
                                             message = stringResource(R.string.social_contacts_empty_hint),
                                             actionLabel = stringResource(R.string.social_contacts_add_contact),
                                             onAction = { showAddDialog = true },
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState()),
                                         )
                                     }
 
@@ -455,7 +457,9 @@ internal fun ContactsScreen(
                                             ),
                                             actionLabel = stringResource(R.string.social_contacts_clear_search),
                                             onAction = { searchQuery = "" },
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState()),
                                         )
                                     }
 

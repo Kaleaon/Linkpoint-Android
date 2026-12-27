@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,14 +46,18 @@ import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -61,6 +66,16 @@ import java.util.UUID
 internal enum class PathfindingSubView(val testTag: String) {
     LINKSETS("pathfinding_subview_linksets"),
     CHARACTERS("pathfinding_subview_characters"),
+}
+
+internal data class WalkabilityFieldErrors(
+    val aInvalid: Boolean = false,
+    val bInvalid: Boolean = false,
+    val cInvalid: Boolean = false,
+    val dInvalid: Boolean = false,
+) {
+    val hasAnyError: Boolean
+        get() = aInvalid || bInvalid || cInvalid || dInvalid
 }
 
 internal object EstatePathfindingLogic {
@@ -83,17 +98,34 @@ internal object EstatePathfindingLogic {
 
     fun sortCharactersByCpuDesc(characters: List<PathfindingCharacter>): List<PathfindingCharacter> = characters.sortedByDescending { it.cpuTimeUs }
 
+    fun isValidWalkabilityValue(raw: String): Boolean {
+        val value = raw.trim().toIntOrNull() ?: return false
+        return value in 0..100
+    }
+
+    fun validateWalkabilityDraft(
+        aRaw: String,
+        bRaw: String,
+        cRaw: String,
+        dRaw: String,
+    ): WalkabilityFieldErrors = WalkabilityFieldErrors(
+        aInvalid = !isValidWalkabilityValue(aRaw),
+        bInvalid = !isValidWalkabilityValue(bRaw),
+        cInvalid = !isValidWalkabilityValue(cRaw),
+        dInvalid = !isValidWalkabilityValue(dRaw),
+    )
+
     fun parseWalkabilityDraft(
         aRaw: String,
         bRaw: String,
         cRaw: String,
         dRaw: String,
     ): PathfindingWalkability? {
-        val a = aRaw.trim().toIntOrNull() ?: return null
-        val b = bRaw.trim().toIntOrNull() ?: return null
-        val c = cRaw.trim().toIntOrNull() ?: return null
-        val d = dRaw.trim().toIntOrNull() ?: return null
-        return PathfindingWalkability(a, b, c, d).clamped()
+        val a = aRaw.trim().toIntOrNull()?.takeIf { it in 0..100 } ?: return null
+        val b = bRaw.trim().toIntOrNull()?.takeIf { it in 0..100 } ?: return null
+        val c = cRaw.trim().toIntOrNull()?.takeIf { it in 0..100 } ?: return null
+        val d = dRaw.trim().toIntOrNull()?.takeIf { it in 0..100 } ?: return null
+        return PathfindingWalkability(a, b, c, d)
     }
 }
 
@@ -172,6 +204,7 @@ internal fun EstatePathfindingTabContent(
                 borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointPoliteStatus()
                     .testTag("pathfinding_unavailable_banner"),
             ) {
                 Column(
@@ -182,6 +215,7 @@ internal fun EstatePathfindingTabContent(
                         text = stringResource(R.string.settings_estate_pathfinding_unavailable_title),
                         style = MaterialTheme.typography.titleSmall,
                         color = cs.onSurface,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     Text(
                         text = stringResource(R.string.settings_estate_pathfinding_unavailable_body),
@@ -228,7 +262,10 @@ internal fun EstatePathfindingTabContent(
         )
 
         // 2. Sub-view Toggle Chips (Linksets / Characters)
-        ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+        ThemedFlowActionRow(
+            horizontalSpacing = 8.dp,
+            modifier = Modifier.selectableGroup(),
+        ) {
             val linksetsSelected = activeSubView == PathfindingSubView.LINKSETS
             ThemedChip(
                 selected = linksetsSelected,
@@ -313,6 +350,7 @@ internal fun EstatePathfindingTabContent(
                         borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .linkpointPoliteStatus()
                             .testTag("pathfinding_linksets_empty"),
                     ) {
                         Text(
@@ -354,6 +392,7 @@ internal fun EstatePathfindingTabContent(
                                     text = stringResource(R.string.settings_estate_pathfinding_terrain_walkability),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = cs.onSurface,
+                                    modifier = Modifier.linkpointHeading(),
                                 )
                                 Text(
                                     text = stringResource(
@@ -396,6 +435,7 @@ internal fun EstatePathfindingTabContent(
                         borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .linkpointPoliteStatus()
                             .testTag("pathfinding_characters_empty"),
                     ) {
                         Text(
@@ -600,6 +640,7 @@ private fun PathfindingNavMeshStatusBanner(
         borderColor = borderColor,
         modifier = Modifier
             .fillMaxWidth()
+            .linkpointPoliteStatus(mergeDescendants = false)
             .testTag("pathfinding_navmesh_banner"),
     ) {
         AdaptiveCompactEntityHeader(
@@ -856,7 +897,6 @@ internal fun PathfindingLinksetEditDialog(
     onDismiss: () -> Unit,
     onSave: (PathfindingLinksetUseType, PathfindingWalkability?) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     var selectedType by remember(linkset.objectId) {
         mutableStateOf(
@@ -871,7 +911,7 @@ internal fun PathfindingLinksetEditDialog(
     var bText by remember(linkset.objectId) { mutableStateOf(linkset.walkability.b.toString()) }
     var cText by remember(linkset.objectId) { mutableStateOf(linkset.walkability.c.toString()) }
     var dText by remember(linkset.objectId) { mutableStateOf(linkset.walkability.d.toString()) }
-    var invalidInput by remember(linkset.objectId) { mutableStateOf(false) }
+    var fieldErrors by remember(linkset.objectId) { mutableStateOf(WalkabilityFieldErrors()) }
 
     ThemedDialog(
         title = linkset.name.ifBlank { stringResource(R.string.settings_estate_pathfinding_edit_linkset_title) },
@@ -880,9 +920,10 @@ internal fun PathfindingLinksetEditDialog(
             ThemedButton(
                 onClick = {
                     val walkability = if (selectedType.supportsWalkability) {
+                        val errors = EstatePathfindingLogic.validateWalkabilityDraft(aText, bText, cText, dText)
                         val parsed = EstatePathfindingLogic.parseWalkabilityDraft(aText, bText, cText, dText)
-                        if (parsed == null) {
-                            invalidInput = true
+                        if (parsed == null || errors.hasAnyError) {
+                            fieldErrors = errors
                             return@ThemedButton
                         }
                         parsed
@@ -914,6 +955,7 @@ internal fun PathfindingLinksetEditDialog(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
                 verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                modifier = Modifier.selectableGroup(),
             ) {
                 for (useType in PathfindingLinksetUseType.EDITABLE_ENTRIES) {
                     val isSelected = selectedType == useType
@@ -933,30 +975,31 @@ internal fun PathfindingLinksetEditDialog(
                     bText = bText,
                     cText = cText,
                     dText = dText,
+                    fieldErrors = fieldErrors,
                     onAChange = {
                         aText = it
-                        invalidInput = false
+                        fieldErrors = fieldErrors.copy(aInvalid = false)
                     },
                     onBChange = {
                         bText = it
-                        invalidInput = false
+                        fieldErrors = fieldErrors.copy(bInvalid = false)
                     },
                     onCChange = {
                         cText = it
-                        invalidInput = false
+                        fieldErrors = fieldErrors.copy(cInvalid = false)
                     },
                     onDChange = {
                         dText = it
-                        invalidInput = false
+                        fieldErrors = fieldErrors.copy(dInvalid = false)
                     },
                     worldInput = worldInput,
                     tagPrefix = "pathfinding_linkset_walk",
                 )
-                if (invalidInput) {
-                    Text(
-                        text = stringResource(R.string.settings_estate_pathfinding_invalid_walkability),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                if (fieldErrors.hasAnyError) {
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.settings_estate_pathfinding_invalid_walkability),
+                        tone = StatusBadgeTone.ERROR,
+                        modifier = Modifier.testTag("pathfinding_linkset_walkability_error_banner"),
                     )
                 }
             }
@@ -971,13 +1014,12 @@ internal fun PathfindingTerrainWalkabilityDialog(
     onDismiss: () -> Unit,
     onSave: (PathfindingWalkability) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     var aText by remember(initial) { mutableStateOf(initial.a.toString()) }
     var bText by remember(initial) { mutableStateOf(initial.b.toString()) }
     var cText by remember(initial) { mutableStateOf(initial.c.toString()) }
     var dText by remember(initial) { mutableStateOf(initial.d.toString()) }
-    var invalidInput by remember(initial) { mutableStateOf(false) }
+    var fieldErrors by remember(initial) { mutableStateOf(WalkabilityFieldErrors()) }
 
     ThemedDialog(
         title = stringResource(R.string.settings_estate_pathfinding_terrain_walkability),
@@ -985,9 +1027,10 @@ internal fun PathfindingTerrainWalkabilityDialog(
         confirmButton = {
             ThemedButton(
                 onClick = {
+                    val errors = EstatePathfindingLogic.validateWalkabilityDraft(aText, bText, cText, dText)
                     val parsed = EstatePathfindingLogic.parseWalkabilityDraft(aText, bText, cText, dText)
-                    if (parsed == null) {
-                        invalidInput = true
+                    if (parsed == null || errors.hasAnyError) {
+                        fieldErrors = errors
                         return@ThemedButton
                     }
                     onSave(parsed)
@@ -1017,30 +1060,31 @@ internal fun PathfindingTerrainWalkabilityDialog(
                 bText = bText,
                 cText = cText,
                 dText = dText,
+                fieldErrors = fieldErrors,
                 onAChange = {
                     aText = it
-                    invalidInput = false
+                    fieldErrors = fieldErrors.copy(aInvalid = false)
                 },
                 onBChange = {
                     bText = it
-                    invalidInput = false
+                    fieldErrors = fieldErrors.copy(bInvalid = false)
                 },
                 onCChange = {
                     cText = it
-                    invalidInput = false
+                    fieldErrors = fieldErrors.copy(cInvalid = false)
                 },
                 onDChange = {
                     dText = it
-                    invalidInput = false
+                    fieldErrors = fieldErrors.copy(dInvalid = false)
                 },
                 worldInput = worldInput,
                 tagPrefix = "pathfinding_terrain_walk",
             )
-            if (invalidInput) {
-                Text(
-                    text = stringResource(R.string.settings_estate_pathfinding_invalid_walkability),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+            if (fieldErrors.hasAnyError) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.settings_estate_pathfinding_invalid_walkability),
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("pathfinding_terrain_walkability_error_banner"),
                 )
             }
         }
@@ -1053,6 +1097,7 @@ private fun WalkabilityFieldsGrid(
     bText: String,
     cText: String,
     dText: String,
+    fieldErrors: WalkabilityFieldErrors,
     onAChange: (String) -> Unit,
     onBChange: (String) -> Unit,
     onCChange: (String) -> Unit,
@@ -1062,30 +1107,35 @@ private fun WalkabilityFieldsGrid(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val numberOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+    val invalidMessage = stringResource(R.string.settings_estate_pathfinding_invalid_walkability)
     val fields = listOf(
         WalkabilityFieldSpec(
             value = aText,
             onValueChange = onAChange,
             label = stringResource(R.string.settings_estate_pathfinding_walkability_a),
             testTag = "${tagPrefix}_a",
+            isError = fieldErrors.aInvalid,
         ),
         WalkabilityFieldSpec(
             value = bText,
             onValueChange = onBChange,
             label = stringResource(R.string.settings_estate_pathfinding_walkability_b),
             testTag = "${tagPrefix}_b",
+            isError = fieldErrors.bInvalid,
         ),
         WalkabilityFieldSpec(
             value = cText,
             onValueChange = onCChange,
             label = stringResource(R.string.settings_estate_pathfinding_walkability_c),
             testTag = "${tagPrefix}_c",
+            isError = fieldErrors.cInvalid,
         ),
         WalkabilityFieldSpec(
             value = dText,
             onValueChange = onDChange,
             label = stringResource(R.string.settings_estate_pathfinding_walkability_d),
             testTag = "${tagPrefix}_d",
+            isError = fieldErrors.dInvalid,
         ),
     )
     AdaptiveTwoColumnGrid(
@@ -1097,6 +1147,8 @@ private fun WalkabilityFieldsGrid(
             value = field.value,
             onValueChange = field.onValueChange,
             label = { Text(field.label) },
+            isError = field.isError,
+            errorMessage = if (field.isError) invalidMessage else null,
             singleLine = true,
             keyboardOptions = numberOptions,
             modifier = itemModifier
@@ -1111,4 +1163,5 @@ private data class WalkabilityFieldSpec(
     val onValueChange: (String) -> Unit,
     val label: String,
     val testTag: String,
+    val isError: Boolean,
 )

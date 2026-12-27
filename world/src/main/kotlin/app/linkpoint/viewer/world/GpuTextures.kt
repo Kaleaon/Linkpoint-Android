@@ -497,6 +497,20 @@ class GpuTextures(
     /** Inspect any already-uploaded GPU texture variant (media, SRGB, LINEAR, or TANGENT_NORMAL) without triggering a fetch. */
     fun peekAnyResident(id: UUID): GpuTexture? = coordinator.peekAnyResident(id)
 
+    /**
+     * Thread-safe, non-blocking lookup of whether texture [id] has an alpha channel.
+     *
+     * Checks resident GPU alpha metadata first and falls back to [SharedRenderResourcePool.peekTexture].
+     * Returns `null` for unknown, unloaded, or sentinel texture IDs (fail-closed).
+     */
+    fun peekTextureHasAlpha(id: UUID): Boolean? {
+        coordinator.peekHasAlpha(id)?.let { return it }
+        return sharedPool?.peekTexture(id)?.data?.hasAlpha
+    }
+
+    /** Alias for [peekTextureHasAlpha] matching [SharedTextureCacheCoordinator.peekHasAlpha]. */
+    fun peekHasAlpha(id: UUID): Boolean? = peekTextureHasAlpha(id)
+
     /** True when this texture is already resident on the GPU at full resolution (not a preview mip). Thread-safe. */
     fun isResidentFull(id: UUID): Boolean = coordinator.isResidentFull(id)
 
@@ -513,6 +527,12 @@ class GpuTextures(
         id: UUID,
         resident: Boolean,
     ) = coordinator.markResidentFullForTest(id, resident)
+
+    /** Test helper for concurrent [peekTextureHasAlpha] verification on JVM without a native Filament Engine. */
+    internal fun setHasAlphaForTest(
+        id: UUID,
+        hasAlpha: Boolean?,
+    ) = coordinator.setHasAlphaForTest(id, hasAlpha)
 
     /** Record a predictive prefetch usage hint so ready prefetches warm in the matching color space. */
     fun recordPrefetchHint(

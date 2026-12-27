@@ -1388,7 +1388,7 @@ internal fun resolveLiquidGlassCanvasTokens(
     val highlight = extraColors?.specularHighlight
         ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
 
-    if (!glassEnabled) {
+    if (!glassEnabled || look.highContrast) {
         val opaqueEnvelope = listOf(opaqueBase)
         val rimBorder = ColorContrast.ensureMinContrastAgainstAll(
             fg = rimBorderBaseColor,
@@ -4444,19 +4444,22 @@ internal class ThemedLiquidGlassNode(
         )
 
         val look = currentValueOf(LocalLinkpointLook)
-        if (!glassEnabled) {
+        val highContrast = currentValueOf(LocalHighContrastEnabled) || look.highContrast
+        if (!glassEnabled || highContrast) {
+            val fallbackWidth = if (highContrast) rimWidth.coerceAtLeast(look.controlBorderWidth.coerceAtLeast(2.dp)) else rimWidth
+            val fallbackRimStroke = if (drawRim) drawCache.rimStroke(strokeWidthPx = fallbackWidth.toPx()) else null
             val opaqueBorderColor = drawCache.resolvedBorderColor(
                 explicitBorderColor = borderColor,
                 outlineVariant = cs.outlineVariant,
                 surfaceContainerHigh = opaqueSurfaceColor,
-                minChromeContrast = look.chromeFloor,
+                minChromeContrast = maxOf(look.chromeFloor, ColorContrast.chromeFloor(highContrast)),
             )
             drawOpaqueGlassFallback(
                 fillColor = opaqueSurfaceColor,
                 topCorner = topCorner,
                 asymmetricPath = asymmetricPath,
                 borderColor = opaqueBorderColor,
-                rimStroke = rimStroke,
+                rimStroke = fallbackRimStroke,
             )
             drawContent()
             return

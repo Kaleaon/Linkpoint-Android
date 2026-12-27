@@ -889,12 +889,32 @@ object AvatarAnimations {
     }
 
     /**
+     * Returns `true` when [activeAnimations] contains a built-in typing overlay UUID or
+     * [customTypingAnimationId]. Typing is an upper-body overlay independent of locomotion
+     * posture, so callers check it separately from built-in locomotion classification.
+     */
+    fun isTypingActive(
+        activeAnimations: List<UUID>,
+        customTypingAnimationId: UUID? = null,
+    ): Boolean {
+        if (activeAnimations.isEmpty()) return false
+        for (i in activeAnimations.indices) {
+            val id = activeAnimations[i]
+            if (id in TYPE_IDS || (customTypingAnimationId != null && id == customTypingAnimationId)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
      * Infers simulator-authoritative falling, pre-jumping, jumping, landing, soft-landing,
      * slow-flying, crouching, crouch-walking, and typing flags from built-in locomotion UUIDs
      * in an `AvatarAnimation` packet.
      *
-     * Returns `null` when [activeAnimations] is empty or contains only custom non-locomotion UUIDs
-     * (such as gestures or AO overrides) so existing reconciled posture state is preserved.
+     * Returns `null` when [activeAnimations] is empty or contains no built-in locomotion UUIDs
+     * (such as gestures, AO overrides, or typing-only overlays) so physics fallback and existing
+     * reconciled posture state are preserved.
      */
     fun inferPostureState(
         activeAnimations: List<UUID>,
@@ -902,7 +922,7 @@ object AvatarAnimations {
     ): InferredPostureState? {
         if (activeAnimations.isEmpty()) return null
         val active = activeAnimations.toHashSet()
-        val typing = active.any { it in TYPE_IDS || (customTypingAnimationId != null && it == customTypingAnimationId) }
+        val typing = isTypingActive(activeAnimations, customTypingAnimationId)
         if (active.any { it in FLY_SLOW_IDS }) {
             return InferredPostureState(isFlyingSlow = true, isTyping = typing)
         }
@@ -916,7 +936,7 @@ object AvatarAnimations {
         val softLanding = active.any { it in SOFT_LAND_IDS }
         val crouching = active.any { it in CROUCH_IDS }
         val crouchWalking = active.any { it in CROUCH_WALK_IDS }
-        if (falling || preJumping || jumping || landing || softLanding || crouching || crouchWalking || typing) {
+        if (falling || preJumping || jumping || landing || softLanding || crouching || crouchWalking) {
             return InferredPostureState(
                 isFalling = falling,
                 isJumping = jumping,
@@ -929,7 +949,7 @@ object AvatarAnimations {
             )
         }
         if (active.any { it in STAND_IDS || it in WALK_IDS || it in RUN_IDS }) {
-            return InferredPostureState()
+            return InferredPostureState(isTyping = typing)
         }
         return null
     }
