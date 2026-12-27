@@ -203,9 +203,9 @@ class ProxySettingsUiRobolectricTest {
 
     @Test
     fun proxySettingsSheetShowsRebindErrorWhenActiveSessionCannotReachSocks5() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val testApp = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(
-            app = app,
+            app = testApp,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         val mockGrid = MockGrid().start()
@@ -244,7 +244,7 @@ class ProxySettingsUiRobolectricTest {
 
             composeRule.onNodeWithTag("proxy_save_button").performClick()
 
-            val expectedError = app.getString(R.string.settings_proxy_rebind_failed_banner)
+            val expectedError = testApp.getString(R.string.settings_proxy_rebind_failed_banner)
             composeRule.waitUntil(timeoutMillis = 10_000L) {
                 composeRule.onAllNodes(androidx.compose.ui.test.hasText(expectedError)).fetchSemanticsNodes().isNotEmpty()
             }
@@ -270,7 +270,7 @@ class ProxySettingsUiRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.ALL.first { !it.light },
+                    palette = Palettes.byKey("material_design_dark"),
                     layout = LayoutPacks.CYBERPUNK,
                     highContrastOverride = true,
                 ) {

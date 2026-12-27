@@ -4,9 +4,11 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.pm.ProviderInfo
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -1436,7 +1438,12 @@ class OfflineBuildStudioComposeRobolectricTest {
             selection: String?,
             selectionArgs: Array<out String>?,
             sortOrder: String?,
-        ): Cursor? = null
+        ): Cursor? {
+            val file = filesByPath[uri.path] ?: return null
+            return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf<Any>(file.name, file.length()))
+            }
+        }
 
         override fun getType(uri: Uri): String = "application/zip"
 
@@ -2076,8 +2083,8 @@ class OfflineBuildStudioComposeRobolectricTest {
             prims = seedState.buildLocalScenePrims(),
             pbrMaterials = mapOf(
                 pbrMatId to GltfMaterial(
-                    textures = mapOf(TextureSlot.BASE_COLOR to pbrTexId),
                     metallicFactor = 0.65f,
+                    textures = mapOf(TextureSlot.BASE_COLOR to pbrTexId),
                 ),
             ),
             assets = mapOf(

@@ -166,7 +166,7 @@ class RlvaGesturesScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.ALL.first(),
+                    palette = Palettes.byKey("material_design_dark"),
                     layout = LayoutPacks.DEFAULT,
                 ) {
                     GesturesScreen(host = host)
@@ -206,7 +206,7 @@ class RlvaGesturesScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.ALL.first(),
+                    palette = Palettes.byKey("material_design_dark"),
                     layout = LayoutPacks.DEFAULT,
                 ) {
                     GesturesScreen(host = host)
@@ -248,7 +248,7 @@ class RlvaGesturesScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.ALL.first(),
+                    palette = Palettes.byKey("material_design_dark"),
                     layout = LayoutPacks.DEFAULT,
                 ) {
                     WorldGesturesSheet(
@@ -302,7 +302,7 @@ class RlvaGesturesScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.ALL.first(),
+                    palette = Palettes.byKey("material_design_dark"),
                     layout = LayoutPacks.DEFAULT,
                 ) {
                     GestureEditorLoaderDialog(
@@ -342,7 +342,7 @@ class RlvaGesturesScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.ALL.first(),
+                    palette = Palettes.byKey("material_design_dark"),
                     layout = LayoutPacks.DEFAULT,
                 ) {
                     GestureEditorDialog(
