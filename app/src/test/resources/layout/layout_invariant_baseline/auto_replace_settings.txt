@@ -1,3 +1,0 @@
-auto_replace_settings|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Export List'
-auto_replace_settings|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Import List'
-auto_replace_settings|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Replacement Lists (Priority Order)'

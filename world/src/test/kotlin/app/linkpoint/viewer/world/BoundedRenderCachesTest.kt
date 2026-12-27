@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -8,7 +9,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -122,50 +122,7 @@ class BoundedRenderCachesTest {
         }
     }
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(
-            File(relPath),
-            File("app", relPath),
-            File("../app", relPath),
-            File("world", relPath),
-            File("viewer-host", relPath),
-            File("../viewer-host", relPath),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-            )
-
-            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            "Materials.kt" -> listOf(
-                file,
-                File(file.parentFile, "MaterialBindingLogic.kt"),
-                File(file.parentFile, "MaterialLightingAndFog.kt"),
-                File(file.parentFile, "MaterialLifecycleLogic.kt"),
-                File(file.parentFile, "MaterialsFaceInstances.kt"),
-                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     private fun <T> identitySetOf(vararg items: T): MutableSet<T> {
         val set: MutableSet<T> = Collections.newSetFromMap(IdentityHashMap())
@@ -934,14 +891,20 @@ class BoundedRenderCachesTest {
 
     @Test
     fun `renderers, materials, host, and worldScreen wire bounded caches and thread-safe trim hooks`() {
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val materials = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val hud = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/HudRenderer.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "flushStoppedTrimTexturesBounded") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererDiagnosticsDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererHudDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "createPrimCache") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "destroyWorldRenderer")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val materials = loadPackage("world", "app.linkpoint.viewer.world")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val hud = loadPackage("world", "app.linkpoint.viewer.world")
 
-        val pickingSupport = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedWorldPickingSupport.kt")
+        val pickingSupport = loadPackage("world", "app.linkpoint.viewer.world.shared")
 
         assertTrue("WorldRenderer uses BoundedGpuGeometryCache", worldRenderer.contains("BoundedGpuGeometryCache<PrimCacheKey, GpuFace>"))
         assertTrue("WorldRenderer sweeps active HUD faces", worldRenderer.contains("hudRenderer.collectActiveFaces(active)"))

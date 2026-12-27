@@ -21,6 +21,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.HudTapOutcome
 import app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData
@@ -239,6 +240,14 @@ abstract class BaseWorldRenderEngine internal constructor(
         set(value) {
             projectedLabels.allowAvatarNameplateLabels = value
         }
+
+    override var avatarNameplateConfig: AvatarNameplateRenderConfig
+        get() = projectedLabels.avatarNameplateConfig
+        set(value) {
+            projectedLabels.avatarNameplateConfig = value
+        }
+
+    override fun revealAvatarNameplate(avatarId: UUID, nowMs: Long) = projectedLabels.revealAvatarNameplate(avatarId, nowMs)
 
     override var showComplexityXRay: Boolean
         get() = projectedLabels.showComplexityXRay

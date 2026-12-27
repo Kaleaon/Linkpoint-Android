@@ -625,7 +625,9 @@ class WorkflowCacheContractsTest(unittest.TestCase):
 
     def test_emulator_smoke_apk_restores_debug_x86_64_ccache_read_only(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "emulator-smoke-apk.yml"])["emulator-smoke-apk.yml"]
-        steps = wf["jobs"]["build"]["steps"]
+        build_job = wf["jobs"]["build"]
+        self.assertEqual(build_job.get("timeout-minutes"), 45)
+        steps = build_job["steps"]
         restore_steps = [
             s for s in steps
             if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-ccache"
@@ -633,11 +635,43 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         save_steps = [
             s for s in steps
             if _is_cache_save_step(s)
-            and (s.get("with") or {}).get("path") == "~/.cache/ccache"
         ]
         self.assertEqual(len(restore_steps), 1)
         self.assertEqual(restore_steps[0]["with"]["profile"], "debug-x86_64")
         self.assertEqual(len(save_steps), 0)
+
+        build_cache_restores = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/restore@")
+            and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(len(build_cache_restores), 1)
+        restore_keys = [
+            line.strip()
+            for line in str(build_cache_restores[0]["with"].get("restore-keys") or "").splitlines()
+            if line.strip()
+        ]
+        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-app-debug-", restore_keys)
+
+        config_cache_restores = [
+            s for s in steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        self.assertEqual(len(config_cache_restores), 1)
+        self.assertEqual(config_cache_restores[0]["with"]["scope"], "emulator-smoke-apk")
+
+        gradle_steps = [
+            str(s.get("run") or "")
+            for s in steps
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(gradle_steps), 1)
+        gradle_run = gradle_steps[0]
+        self.assertIn("--build-cache", gradle_run)
+        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
+        self.assertNotIn("--no-build-cache", gradle_run)
+        self.assertNotIn("--no-configuration-cache", gradle_run)
 
     def test_synthetic_parallel_job_cache_collision_fails_and_safe_variants_pass(self) -> None:
         colliding_wf = {
