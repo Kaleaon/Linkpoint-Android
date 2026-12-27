@@ -642,10 +642,12 @@ class ViewerHostSettingsBackupController(
                         host.notificationChannelRevisions.value[channel]
                             ?: prefs.notificationChannelRevision(channel.channelId)
                         ).coerceAtLeast(1)
+                    var persisted = false
                     host.withToneRotationLock {
                         if (host.isLatestToneRequest(channelKey, seq)) {
                             prefs.setNotificationToneUri(channel.channelId, cleanNext)
                             host.notificationToneUris.update { it + (channel to cleanNext) }
+                            persisted = true
                         }
                     }
                     val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
@@ -658,6 +660,11 @@ class ViewerHostSettingsBackupController(
                         onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                     )
                     host.notificationChannelRevisions.update { it + (channel to result.newRevision) }
+                    releaseReplacedToneGrant(
+                        persisted = persisted,
+                        cleanPrevious = cleanPrevious,
+                        cleanNext = cleanNext,
+                    )
                 }
             }
         }
@@ -697,10 +704,12 @@ class ViewerHostSettingsBackupController(
                 }
                 val previousRevision = host.incomingVoiceCallChannelRevision.value
                     .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+                var persisted = false
                 host.withToneRotationLock {
                     if (host.isLatestToneRequest(channelKey, seq)) {
                         prefs.incomingVoiceCallRingtoneUri = cleanNext
                         host.incomingVoiceCallRingtoneUri.value = cleanNext
+                        persisted = true
                     }
                 }
                 val result = NotificationChannelRotationCoordinator.rotateIncomingVoiceCallChannel(
@@ -711,6 +720,11 @@ class ViewerHostSettingsBackupController(
                     onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                 )
                 host.incomingVoiceCallChannelRevision.value = result.newRevision
+                releaseReplacedToneGrant(
+                    persisted = persisted,
+                    cleanPrevious = cleanPrevious,
+                    cleanNext = cleanNext,
+                )
             }
         }
 
@@ -749,10 +763,12 @@ class ViewerHostSettingsBackupController(
                 }
                 val previousRevision = host.missedVoiceCallChannelRevision.value
                     .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+                var persisted = false
                 host.withToneRotationLock {
                     if (host.isLatestToneRequest(channelKey, seq)) {
                         prefs.missedVoiceCallToneUri = cleanNext
                         host.missedVoiceCallToneUri.value = cleanNext
+                        persisted = true
                     }
                 }
                 val result = NotificationChannelRotationCoordinator.rotateMissedVoiceCallChannel(
@@ -763,6 +779,11 @@ class ViewerHostSettingsBackupController(
                     onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                 )
                 host.missedVoiceCallChannelRevision.value = result.newRevision
+                releaseReplacedToneGrant(
+                    persisted = persisted,
+                    cleanPrevious = cleanPrevious,
+                    cleanNext = cleanNext,
+                )
             }
         }
 
@@ -801,10 +822,12 @@ class ViewerHostSettingsBackupController(
                 }
                 val previousRevision = host.appUpdatesChannelRevision.value
                     .coerceAtLeast(app.linkpoint.viewer.update.UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+                var persisted = false
                 host.withToneRotationLock {
                     if (host.isLatestToneRequest(channelKey, seq)) {
                         prefs.appUpdatesToneUri = cleanNext
                         host.appUpdatesToneUri.value = cleanNext
+                        persisted = true
                     }
                 }
                 val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
@@ -815,7 +838,24 @@ class ViewerHostSettingsBackupController(
                     onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                 )
                 host.appUpdatesChannelRevision.value = result.newRevision
+                releaseReplacedToneGrant(
+                    persisted = persisted,
+                    cleanPrevious = cleanPrevious,
+                    cleanNext = cleanNext,
+                )
             }
+        }
+    }
+
+    private fun releaseReplacedToneGrant(
+        persisted: Boolean,
+        cleanPrevious: String?,
+        cleanNext: String?,
+    ) {
+        if (cleanPrevious == cleanNext) return
+        val _ = host.safUriGrantReleaser.releaseIfUnreferenced(cleanPrevious)
+        if (!persisted) {
+            val _ = host.safUriGrantReleaser.releaseIfUnreferenced(cleanNext)
         }
     }
 
