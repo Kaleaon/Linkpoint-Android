@@ -2033,9 +2033,10 @@ class BodyShapeStudioTest {
             .withSliderNormalized(sleeveSpec, 0.30f)
             .withSliderNormalized(bottomSpec, 0.45f)
 
+        val wornOrder = listOf<UUID?>(shirtLayerB, shirtLayerA)
         var state = BodyShapeEditorState.initial(null)
-            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
-            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB, wornOrder)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA, wornOrder)
         val initialBaseline = requireNotNull(state.baselineParams)
         val baselineSleeveByte = initialBaseline[sleeveSpec.paramIndex]
         val baselineBottomByte = initialBaseline[bottomSpec.paramIndex]

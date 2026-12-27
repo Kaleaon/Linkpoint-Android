@@ -1469,13 +1469,12 @@ data class BodyShapeEditorState(
             activeLayerIds
         }
         val nextBaseline = if (slot.allowsMultipleLayers && savedWearable != null) {
-            val projected = projectStackableBaseline(
+            projectStackableBaseline(
                 slot = slot,
                 currentBaseline = currentBaseline,
                 savedMap = nextSaved,
                 orderMap = nextLayerOrder,
             )
-            if (hasDirtySibling) savedWearable.applyToVisualParams(projected) else projected
         } else {
             val baseWithSaved = savedWearable?.applyToVisualParams(currentBaseline) ?: currentBaseline
             if (hasDirtySibling) {
