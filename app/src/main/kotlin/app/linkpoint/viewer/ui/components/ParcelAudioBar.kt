@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Vibration
@@ -34,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -62,6 +65,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
@@ -232,6 +236,20 @@ object ParcelAudioBarLogic {
 }
 
 /**
+ * Resolves the corner radius for [ParcelAudioBar]. Returns [LayoutPack.cornerLarge] when the bar
+ * floats as a World overlay beneath Liquid Glass chrome, and `0.dp` for docked or non-Liquid Glass
+ * surfaces so docked screens remain flush and rectangular.
+ */
+internal fun resolveParcelAudioBarCornerRadius(
+    floatingOverlay: Boolean,
+    layout: LayoutPack,
+): Dp = if (floatingOverlay && layout.navChrome == NavChrome.LIQUID_GLASS) {
+    layout.cornerLarge
+} else {
+    0.dp
+}
+
+/**
  * Persistent, pack-tokenized parcel music bar mounted in the authenticated shell chrome.
  *
  * Wired directly to [ViewerHost.parcelAudio] and [ViewerHost.audioSettings] so playback, mute,
@@ -243,6 +261,7 @@ fun ParcelAudioBar(
     host: ViewerHost,
     modifier: Modifier = Modifier,
     compactOverride: Boolean? = null,
+    floatingOverlay: Boolean = false,
 ) {
     val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
@@ -279,6 +298,7 @@ fun ParcelAudioBar(
         onToggleBeatHaptics = {
             host.setMusicBeatHapticsEnabled(!beatHapticsEnabled)
         },
+        floatingOverlay = floatingOverlay,
         modifier = modifier,
     )
 }
@@ -300,6 +320,7 @@ fun ParcelAudioBarContent(
     packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(LocalLinkpointLayout.current.key),
     beatHapticsEnabled: Boolean = false,
     onToggleBeatHaptics: (() -> Unit)? = null,
+    floatingOverlay: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -426,6 +447,11 @@ fun ParcelAudioBarContent(
         (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+    val barCornerRadius = resolveParcelAudioBarCornerRadius(
+        floatingOverlay = floatingOverlay,
+        layout = layout,
+    )
+    val barShape: Shape = if (barCornerRadius > 0.dp) RoundedCornerShape(barCornerRadius) else RectangleShape
     val surfaceTreatmentModifier = when {
         isSharpBevel -> Modifier.bevel3DFrame(
             sunken = false,
@@ -489,7 +515,7 @@ fun ParcelAudioBarContent(
             tint = frostedBarSpec.surface.effectiveTint,
             accent = cs.primary,
             highlight = highlightColor,
-            cornerRadius = 0.dp,
+            cornerRadius = barCornerRadius,
             isLight = frostedBarSpec.surface.isLight,
             refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
             glassEnabled = true,
@@ -509,8 +535,9 @@ fun ParcelAudioBarContent(
         modifier = modifier
             .fillMaxWidth()
             .then(surfaceTreatmentModifier)
+            .then(if (barCornerRadius > 0.dp) Modifier.clip(barShape) else Modifier)
             .testTag("parcel_audio_bar"),
-        shape = RectangleShape,
+        shape = barShape,
         containerColor = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
         useDefaultBorder = false,
         tonalElevation = barTonalElevation,
