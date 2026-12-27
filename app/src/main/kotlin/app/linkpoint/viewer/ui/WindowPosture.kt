@@ -36,6 +36,9 @@ internal val COMPACT_WORLD_OVERLAY_MIN_HEIGHT: Dp = 420.dp
 internal val COMPACT_ALT_MONITOR_FEED_MIN_HEIGHT: Dp = 380.dp
 internal val COMPACT_INSPECTOR_CALLOUT_ROW_MIN_HEIGHT: Dp = 120.dp
 internal val COMPACT_FOOTER_FOLD_MIN_HEIGHT: Dp = 420.dp
+internal val COMPACT_SEARCH_HEADER_FOLD_MIN_HEIGHT: Dp = 480.dp
+internal val COMPACT_DEBUG_FILTER_STACK_MIN_WIDTH: Dp = 400.dp
+internal val COMPACT_DEBUG_ROW_VALUE_STACK_MIN_WIDTH: Dp = 360.dp
 internal val COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT: Dp = 280.dp
 internal val COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT: Dp = 280.dp
 internal val COMPACT_DESTINATIONS_SCROLL_MIN_HEIGHT: Dp = 460.dp
@@ -481,6 +484,45 @@ internal fun shouldFoldSettingsFooterIntoList(
 ): Boolean {
     val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
     return availableHeight < COMPACT_FOOTER_FOLD_MIN_HEIGHT ||
+        safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+}
+
+/**
+ * Returns `true` when a screen's search and filter header should fold into the scrolling
+ * `LazyColumn` on compact-height containers (`< 480.dp`) or large font scales (`>= 1.5f`).
+ */
+internal fun shouldFoldSearchFilterHeaderIntoList(
+    availableHeight: Dp,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return (availableHeight != Dp.Unspecified && availableHeight < COMPACT_SEARCH_HEADER_FOLD_MIN_HEIGHT) ||
+        safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+}
+
+/**
+ * Returns `true` when the Debug Settings `"Changed only"` toggle should stack below the
+ * horizontal category chip strip on narrow widths (`< 400.dp`) or large font scales (`>= 1.5f`).
+ */
+internal fun shouldStackDebugFilterToggle(
+    availableWidth: Dp,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return (availableWidth != Dp.Unspecified && availableWidth < COMPACT_DEBUG_FILTER_STACK_MIN_WIDTH) ||
+        safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+}
+
+/**
+ * Returns `true` when a `DebugSettingRow` should stack its value below the key column on narrow
+ * widths (`< 360.dp`) or large font scales (`>= 1.5f`) so long values never crush the key name.
+ */
+internal fun shouldStackDebugSettingValue(
+    availableWidth: Dp,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return (availableWidth != Dp.Unspecified && availableWidth < COMPACT_DEBUG_ROW_VALUE_STACK_MIN_WIDTH) ||
         safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
 }
 

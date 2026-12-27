@@ -2511,4 +2511,52 @@ class WindowPostureTest {
             ),
         )
     }
+
+    @Test
+    fun shouldFoldSearchFilterHeaderIntoList_handlesCompactHeightImePortraitAndLargeFont() {
+        // Compact-height landscape (< 480.dp) and IME-reduced (< 280.dp) fold into LazyColumn.
+        assertTrue(shouldFoldSearchFilterHeaderIntoList(availableHeight = 479.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldFoldSearchFilterHeaderIntoList(availableHeight = 360.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldFoldSearchFilterHeaderIntoList(availableHeight = 279.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldFoldSearchFilterHeaderIntoList(availableHeight = 180.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldFoldSearchFilterHeaderIntoList(availableHeight = 0.dp, effectiveFontScale = 1.0f))
+
+        // Standard portrait and tablet heights stay pinned at normal font scales.
+        assertFalse(shouldFoldSearchFilterHeaderIntoList(availableHeight = 480.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldFoldSearchFilterHeaderIntoList(availableHeight = 891.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldFoldSearchFilterHeaderIntoList(availableHeight = 1024.dp, effectiveFontScale = 1.49f))
+
+        // Large font scales (>= 1.5f) fold even on tall viewports.
+        assertTrue(shouldFoldSearchFilterHeaderIntoList(availableHeight = 891.dp, effectiveFontScale = 1.5f))
+        assertTrue(shouldFoldSearchFilterHeaderIntoList(availableHeight = 1024.dp, effectiveFontScale = 2.0f))
+
+        // Unspecified height and non-finite font scale degrade safely.
+        assertFalse(shouldFoldSearchFilterHeaderIntoList(availableHeight = Dp.Unspecified, effectiveFontScale = 1.0f))
+        assertTrue(shouldFoldSearchFilterHeaderIntoList(availableHeight = Dp.Unspecified, effectiveFontScale = 1.5f))
+        assertFalse(shouldFoldSearchFilterHeaderIntoList(availableHeight = 891.dp, effectiveFontScale = Float.NaN))
+        assertFalse(shouldFoldSearchFilterHeaderIntoList(availableHeight = 891.dp, effectiveFontScale = Float.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun shouldStackDebugFilterToggleAndSettingValue_handlesNarrowWidthsAndLargeFont() {
+        // 320dp phone stacks both filter toggle and setting value.
+        assertTrue(shouldStackDebugFilterToggle(availableWidth = 320.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldStackDebugSettingValue(availableWidth = 320.dp, effectiveFontScale = 1.0f))
+
+        // 360dp phone stacks filter toggle, keeps setting value side-by-side with bounded max width.
+        assertTrue(shouldStackDebugFilterToggle(availableWidth = 360.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackDebugSettingValue(availableWidth = 360.dp, effectiveFontScale = 1.0f))
+
+        // 400dp+ stays side-by-side at normal font scale.
+        assertFalse(shouldStackDebugFilterToggle(availableWidth = 400.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackDebugSettingValue(availableWidth = 400.dp, effectiveFontScale = 1.0f))
+
+        // Large font scale (>= 1.5f) stacks both even on wider viewports.
+        assertTrue(shouldStackDebugFilterToggle(availableWidth = 640.dp, effectiveFontScale = 1.5f))
+        assertTrue(shouldStackDebugSettingValue(availableWidth = 640.dp, effectiveFontScale = 2.0f))
+
+        // Unspecified width and non-finite font scale degrade safely.
+        assertFalse(shouldStackDebugFilterToggle(availableWidth = Dp.Unspecified, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackDebugSettingValue(availableWidth = 480.dp, effectiveFontScale = Float.NaN))
+    }
 }
