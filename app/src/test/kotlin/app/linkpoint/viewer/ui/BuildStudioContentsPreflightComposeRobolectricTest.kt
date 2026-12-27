@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -16,14 +17,17 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -192,5 +196,37 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("contents_item_fix_${leakItem.itemId}").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("contents_preflight_fix_all").assertIsNotEnabled()
+    }
+
+    @Test
+    fun contentsTabRendersLocalizedOfflineNoticeUnderGermanLocale() {
+        RuntimeEnvironment.setQualifiers("+de")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedGerman = app.getString(R.string.world_build_studio_offline_script_execution_unsupported)
+        assertNotEquals(OfflineSceneBuildBackend.OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE, expectedGerman)
+
+        val objId = UUID.randomUUID()
+        val selected = SimObject(localId = 203L, fullId = objId)
+        val offlineBackend = OfflineSceneBuildBackend(OfflineBuildStudioState())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioContentsTab(
+                        backend = offlineBackend,
+                        selectedObject = selected,
+                        inspectInfo = null,
+                        items = emptyList(),
+                        loadState = TaskInventoryLoadState.Loaded(emptyList()),
+                        scriptStatusMap = emptyMap(),
+                        isConnected = true,
+                        host = null,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("contents_offline_notice").assertTextEquals(expectedGerman)
     }
 }

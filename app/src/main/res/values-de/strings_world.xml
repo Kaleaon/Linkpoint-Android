@@ -2233,6 +2233,10 @@
     <string name="world_build_studio_notecard_object_id_unavailable">Objekt-ID ist nicht verfügbar.</string>
     <string name="world_build_studio_object_contains_no_items">Objekt enthält keine Elemente.</string>
     <string name="world_build_studio_object_contents_count">Objektinhalt (%1$s)</string>
+    <string name="world_build_studio_offline_group_deed_unsupported">Gruppenzuweisung und Übertragung erfordern eine aktive Simulatorverbindung</string>
+    <string name="world_build_studio_offline_locked_object">Objekt ist gesperrt. Entsperre es vor der Bearbeitung im Tab „Berechtigungen“.</string>
+    <string name="world_build_studio_offline_script_execution_unsupported">Skriptausführung, Zurücksetzen und Neukompilierung erfordern eine aktive Simulatorverbindung</string>
+    <string name="world_build_studio_offline_simulator_only">Erfordert eine aktive Simulatorverbindung</string>
     <string name="world_build_studio_offset_u">Versatz U</string>
     <string name="world_build_studio_offset_v">Versatz V</string>
     <string name="world_build_studio_opacity">Deckkraft</string>

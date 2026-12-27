@@ -2645,6 +2645,10 @@
     <string name="world_build_studio_notecard_object_id_unavailable">معرّف الكائن غير متاح.</string>
     <string name="world_build_studio_object_contains_no_items">الاعتراض لا يحتوي على أي بنود.</string>
     <string name="world_build_studio_object_contents_count">محتويات الجسم (%1$s)</string>
+    <string name="world_build_studio_offline_group_deed_unsupported">يتطلب تعيين المجموعة ونقل الملكية اتصالاً مباشراً بالمحاكي</string>
+    <string name="world_build_studio_offline_locked_object">الكائن مقفل. افتح القفل من تبويب الأذونات قبل التعديل.</string>
+    <string name="world_build_studio_offline_script_execution_unsupported">يتطلب تشغيل البرامج النصية وإعادة تعيينها وإعادة ترجمتها اتصالاً مباشراً بالمحاكي</string>
+    <string name="world_build_studio_offline_simulator_only">يتطلب اتصالاً مباشراً بالمحاكي</string>
     <string name="world_build_studio_offset_u">إزاحة U</string>
     <string name="world_build_studio_offset_v">إزاحة V</string>
     <string name="world_build_studio_opacity">العتامة</string>

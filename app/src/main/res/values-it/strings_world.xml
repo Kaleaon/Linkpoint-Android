@@ -2336,6 +2336,10 @@
     <string name="world_build_studio_notecard_object_id_unavailable">ID oggetto non disponibile.</string>
     <string name="world_build_studio_object_contains_no_items">L\'oggetto non contiene elementi.</string>
     <string name="world_build_studio_object_contents_count">Contenuto oggetto (%1$s)</string>
+    <string name="world_build_studio_offline_group_deed_unsupported">L\'assegnazione a un gruppo e la cessione richiedono una connessione attiva al simulatore</string>
+    <string name="world_build_studio_offline_locked_object">L\'oggetto è bloccato. Sbloccalo nella scheda Permessi prima di modificarlo.</string>
+    <string name="world_build_studio_offline_script_execution_unsupported">L\'esecuzione, il ripristino e la ricompilazione degli script richiedono una connessione attiva al simulatore</string>
+    <string name="world_build_studio_offline_simulator_only">Richiede una connessione attiva al simulatore</string>
     <string name="world_build_studio_offset_u">Scostamento U</string>
     <string name="world_build_studio_offset_v">Scostamento V</string>
     <string name="world_build_studio_opacity">Opacità</string>

@@ -1618,4 +1618,117 @@ class OfflineSceneBuildBackendTest {
         assertTrue(backend.renameObject(child.localId, name = "Unlocked Child", description = "OK"))
         assertEquals("Unlocked Child", state.inspectInfoFor(child.localId)?.name)
     }
+
+    @Test
+    fun injectedLocalizedMessagesPropagateThroughOfflineErrorPaths() = runBlocking {
+        val state = OfflineBuildStudioState()
+        val simOnlyMsg = "Erfordert eine aktive Simulatorverbindung"
+        val groupDeedMsg = "Gruppenzuweisung und Übertragung erfordern eine aktive Simulatorverbindung"
+        val scriptExecMsg = "Skriptausführung, Zurücksetzen und Neukompilierung erfordern eine aktive Simulatorverbindung"
+        val lockedMsg = "Objekt ist gesperrt."
+        val backend = OfflineSceneBuildBackend(
+            state = state,
+            simulatorOnlyMessage = simOnlyMsg,
+            groupDeedUnsupportedMessage = groupDeedMsg,
+            scriptExecutionUnsupportedMessage = scriptExecMsg,
+            lockedObjectMessage = lockedMsg,
+        )
+
+        assertEquals(simOnlyMsg, backend.disconnectedMessage)
+
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = state.primarySelectedPrim()!!
+        val primUuid = prim.fullId!!
+        val dummyGroupId = UUID.randomUUID()
+        val dummyItemId = UUID.randomUUID()
+        val dummyTaskItem = app.linkpoint.core.model.TaskInventoryItem(
+            itemId = dummyItemId,
+            parentId = primUuid,
+            assetId = UUID.randomUUID(),
+            name = "Script",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            nextOwnerMask = ObjectPermissionsLogic.PERM_ALL,
+            baseMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val dummyInventoryItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Texture",
+            description = "",
+            assetType = 0,
+            invType = 0,
+            assetId = UUID.randomUUID(),
+        )
+
+        var err: String? = null
+        assertFalse(backend.setObjectGroup(prim.localId, dummyGroupId) { err = it })
+        assertEquals(groupDeedMsg, err)
+
+        err = null
+        assertFalse(backend.deedObjectToGroup(prim.localId, dummyGroupId) { err = it })
+        assertEquals(groupDeedMsg, err)
+
+        err = null
+        assertFalse(backend.requestTaskInventory(prim.localId) { err = it })
+        assertEquals(simOnlyMsg, err)
+
+        err = null
+        assertFalse(backend.setScriptRunning(primUuid, dummyItemId, running = true) { err = it })
+        assertEquals(scriptExecMsg, err)
+
+        err = null
+        assertFalse(backend.resetScript(primUuid, dummyItemId) { err = it })
+        assertEquals(scriptExecMsg, err)
+
+        err = null
+        assertFalse(backend.copyInventoryToTask(prim.localId, dummyInventoryItem) { err = it })
+        assertEquals(simOnlyMsg, err)
+
+        err = null
+        assertFalse(
+            backend.updateTaskInventoryItemPermissions(
+                localId = prim.localId,
+                objectId = primUuid,
+                item = dummyTaskItem,
+                desiredNextOwnerMask = ObjectPermissionsLogic.PERM_COPY,
+            ) { err = it },
+        )
+        assertEquals(simOnlyMsg, err)
+
+        // Lock the prim and verify locked-object message propagates across single, multi, and media paths.
+        val lockedOwnerMask = ObjectPermissionsLogic.PERM_ALL and ObjectPermissionsLogic.PERM_MOVE.inv()
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = prim.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+        )
+
+        err = null
+        assertFalse(backend.renameObject(prim.localId, name = "Blocked", description = "") { err = it })
+        assertEquals(lockedMsg, err)
+
+        err = null
+        assertFalse(backend.deleteObject(prim.localId) { err = it })
+        assertEquals(lockedMsg, err)
+
+        err = null
+        val mediaResult = backend.updateObjectMedia(
+            localId = prim.localId,
+            faceIndices = listOf(0),
+            entry = MediaEntry(
+                homeUrl = "https://example.invalid",
+                currentUrl = "https://example.invalid",
+            ),
+            onError = { err = it },
+        )
+        assertTrue(mediaResult.isFailure)
+        assertEquals(lockedMsg, err)
+        assertEquals(lockedMsg, mediaResult.exceptionOrNull()?.message)
+    }
 }

@@ -2439,6 +2439,10 @@
     <string name="world_build_studio_notecard_object_id_unavailable">Идентификатор объекта недоступен.</string>
     <string name="world_build_studio_object_contains_no_items">Объект не содержит предметов.</string>
     <string name="world_build_studio_object_contents_count">Содержимое объекта (%1$s)</string>
+    <string name="world_build_studio_offline_group_deed_unsupported">Назначение группы и передача прав требуют активного подключения к симулятору</string>
+    <string name="world_build_studio_offline_locked_object">Объект заблокирован. Разблокируйте его на вкладке «Права» перед редактированием.</string>
+    <string name="world_build_studio_offline_script_execution_unsupported">Выполнение, сброс и перекомпиляция скриптов требуют активного подключения к симулятору</string>
+    <string name="world_build_studio_offline_simulator_only">Требуется активное подключение к симулятору</string>
     <string name="world_build_studio_offset_u">Смещение U</string>
     <string name="world_build_studio_offset_v">Смещение V</string>
     <string name="world_build_studio_opacity">Непрозрачность</string>

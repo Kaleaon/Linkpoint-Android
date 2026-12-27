@@ -527,7 +527,19 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
-    val backend = remember(state) { OfflineSceneBuildBackend(state) }
+    val offlineSimOnlyMsg = stringResource(R.string.world_build_studio_offline_simulator_only)
+    val offlineGroupDeedMsg = stringResource(R.string.world_build_studio_offline_group_deed_unsupported)
+    val offlineScriptExecMsg = stringResource(R.string.world_build_studio_offline_script_execution_unsupported)
+    val offlineLockedMsg = stringResource(R.string.world_build_studio_offline_locked_object)
+    val backend = remember(state, offlineSimOnlyMsg, offlineGroupDeedMsg, offlineScriptExecMsg, offlineLockedMsg) {
+        OfflineSceneBuildBackend(
+            state = state,
+            simulatorOnlyMessage = offlineSimOnlyMsg,
+            groupDeedUnsupportedMessage = offlineGroupDeedMsg,
+            scriptExecutionUnsupportedMessage = offlineScriptExecMsg,
+            lockedObjectMessage = offlineLockedMsg,
+        )
+    }
     var activeTab by rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
     var createPreset by rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
     var showWeightBreakdown by rememberSaveable { mutableStateOf(false) }

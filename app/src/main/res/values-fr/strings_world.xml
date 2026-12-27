@@ -2336,6 +2336,10 @@
     <string name="world_build_studio_notecard_object_id_unavailable">L\'identifiant de l\'objet est indisponible.</string>
     <string name="world_build_studio_object_contains_no_items">L\'objet ne contient aucun élément.</string>
     <string name="world_build_studio_object_contents_count">Contenu de l\'objet (%1$s)</string>
+    <string name="world_build_studio_offline_group_deed_unsupported">L\'attribution de groupe et la cession nécessitent une connexion active au simulateur</string>
+    <string name="world_build_studio_offline_locked_object">L\'objet est verrouillé. Déverrouillez-le dans l\'onglet Permissions avant de le modifier.</string>
+    <string name="world_build_studio_offline_script_execution_unsupported">L\'exécution, la réinitialisation et la recompilation de scripts nécessitent une connexion active au simulateur</string>
+    <string name="world_build_studio_offline_simulator_only">Nécessite une connexion active au simulateur</string>
     <string name="world_build_studio_offset_u">Décalage U</string>
     <string name="world_build_studio_offset_v">Décalage V</string>
     <string name="world_build_studio_opacity">Opacité</string>

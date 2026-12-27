@@ -50,6 +50,10 @@ import java.util.UUID
  */
 internal class OfflineSceneBuildBackend(
     private val state: OfflineBuildStudioState,
+    private val simulatorOnlyMessage: String = OFFLINE_SIMULATOR_ONLY_MESSAGE,
+    private val groupDeedUnsupportedMessage: String = OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE,
+    private val scriptExecutionUnsupportedMessage: String = OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE,
+    private val lockedObjectMessage: String = OFFLINE_LOCKED_OBJECT_MESSAGE,
 ) : BuildMutationBackend {
 
     override val scene: SceneStore
@@ -71,7 +75,7 @@ internal class OfflineSceneBuildBackend(
 
     override val activeGroupId: UUID? = null
 
-    override val disconnectedMessage: String = OFFLINE_SIMULATOR_ONLY_MESSAGE
+    override val disconnectedMessage: String = simulatorOnlyMessage
 
     override fun inspectInfoFor(localId: Long): ObjectInspectInfo? = state.inspectInfoFor(localId)
 
@@ -86,7 +90,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (!state.isPrimLocked(localId)) return false
-        onError(OFFLINE_LOCKED_OBJECT_MESSAGE)
+        onError(lockedObjectMessage)
         return true
     }
 
@@ -95,7 +99,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (localIds.none { state.isPrimLocked(it) }) return false
-        onError(OFFLINE_LOCKED_OBJECT_MESSAGE)
+        onError(lockedObjectMessage)
         return true
     }
 
@@ -482,7 +486,7 @@ internal class OfflineSceneBuildBackend(
         )
         val unlockedUpdates = result.updates.filterNot { state.isPrimLocked(it.localId) }
         if (unlockedUpdates.size < result.updates.size && unlockedUpdates.isEmpty()) {
-            onError(OFFLINE_LOCKED_OBJECT_MESSAGE)
+            onError(lockedObjectMessage)
             return result.copy(updates = emptyList())
         }
         if (unlockedUpdates.isNotEmpty()) {
@@ -593,7 +597,7 @@ internal class OfflineSceneBuildBackend(
         val obj = scene.get(localId)
             ?: return Result.failure(IllegalArgumentException("Object #$localId not found"))
         if (rejectIfLocked(localId, onError)) {
-            return Result.failure(IllegalStateException(OFFLINE_LOCKED_OBJECT_MESSAGE))
+            return Result.failure(IllegalStateException(lockedObjectMessage))
         }
         val validFaces = faceIndices.filter { it >= 0 }.distinct()
         if (validFaces.isEmpty()) {
@@ -848,7 +852,7 @@ internal class OfflineSceneBuildBackend(
         groupId: UUID,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE)
+        onError(groupDeedUnsupportedMessage)
         return false
     }
 
@@ -857,7 +861,7 @@ internal class OfflineSceneBuildBackend(
         groupId: UUID,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE)
+        onError(groupDeedUnsupportedMessage)
         return false
     }
 
@@ -865,7 +869,7 @@ internal class OfflineSceneBuildBackend(
         localId: Long,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        onError(simulatorOnlyMessage)
         return false
     }
 
@@ -954,7 +958,7 @@ internal class OfflineSceneBuildBackend(
         running: Boolean,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE)
+        onError(scriptExecutionUnsupportedMessage)
         return false
     }
 
@@ -963,7 +967,7 @@ internal class OfflineSceneBuildBackend(
         itemId: UUID,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE)
+        onError(scriptExecutionUnsupportedMessage)
         return false
     }
 
@@ -972,7 +976,7 @@ internal class OfflineSceneBuildBackend(
         item: InventoryItem,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        onError(simulatorOnlyMessage)
         return false
     }
 
@@ -983,7 +987,7 @@ internal class OfflineSceneBuildBackend(
         desiredNextOwnerMask: Long,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        onError(simulatorOnlyMessage)
         return false
     }
 

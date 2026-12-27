@@ -2241,6 +2241,10 @@
     <string name="world_build_studio_notecard_object_id_unavailable">Object ID is unavailable.</string>
     <string name="world_build_studio_object_contains_no_items">Object contains no items.</string>
     <string name="world_build_studio_object_contents_count">Object Contents (%1$s)</string>
+    <string name="world_build_studio_offline_group_deed_unsupported">Group assignment and deeding require a live simulator connection</string>
+    <string name="world_build_studio_offline_locked_object">Object is locked. Unlock it in the Permissions tab before editing.</string>
+    <string name="world_build_studio_offline_script_execution_unsupported">Script execution, reset, and recompilation require a live simulator connection</string>
+    <string name="world_build_studio_offline_simulator_only">Requires a live simulator connection</string>
     <string name="world_build_studio_offset_u">Offset U</string>
     <string name="world_build_studio_offset_v">Offset V</string>
     <string name="world_build_studio_opacity">Opacity</string>

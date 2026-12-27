@@ -2130,6 +2130,10 @@
     <string name="world_build_studio_notecard_object_id_unavailable">오브젝트 ID를 사용할 수 없습니다.</string>
     <string name="world_build_studio_object_contains_no_items">개체는 항목이 없습니다.</string>
     <string name="world_build_studio_object_contents_count">오브젝트 내용 (%1$s)</string>
+    <string name="world_build_studio_offline_group_deed_unsupported">그룹 지정 및 양도에는 라이브 시뮬레이터 연결이 필요합니다</string>
+    <string name="world_build_studio_offline_locked_object">오브젝트가 잠겨 있습니다. 편집하기 전에 권한 탭에서 잠금을 해제하세요.</string>
+    <string name="world_build_studio_offline_script_execution_unsupported">스크립트 실행, 재설정 및 재컴파일에는 라이브 시뮬레이터 연결이 필요합니다</string>
+    <string name="world_build_studio_offline_simulator_only">라이브 시뮬레이터 연결이 필요합니다</string>
     <string name="world_build_studio_offset_u">오프셋 U</string>
     <string name="world_build_studio_offset_v">오프셋 V</string>
     <string name="world_build_studio_opacity">불투명도</string>

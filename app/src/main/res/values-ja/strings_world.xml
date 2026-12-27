@@ -2130,6 +2130,10 @@
     <string name="world_build_studio_notecard_object_id_unavailable">オブジェクトIDが利用できません。</string>
     <string name="world_build_studio_object_contains_no_items">オブジェクトにはアイテムが含まれていません。</string>
     <string name="world_build_studio_object_contents_count">オブジェクトの中身 (%1$s)</string>
+    <string name="world_build_studio_offline_group_deed_unsupported">グループの割り当てと譲渡にはライブシミュレーターへの接続が必要です</string>
+    <string name="world_build_studio_offline_locked_object">オブジェクトはロックされています。編集する前に権限タブでロックを解除してください。</string>
+    <string name="world_build_studio_offline_script_execution_unsupported">スクリプトの実行、リセット、再コンパイルにはライブシミュレーターへの接続が必要です</string>
+    <string name="world_build_studio_offline_simulator_only">ライブシミュレーターへの接続が必要です</string>
     <string name="world_build_studio_offset_u">オフセット U</string>
     <string name="world_build_studio_offset_v">オフセット V</string>
     <string name="world_build_studio_opacity">不透明度</string>

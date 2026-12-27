@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +24,7 @@ import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -33,12 +36,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.net.InetSocketAddress
 import java.util.UUID
 
@@ -415,5 +420,32 @@ class BuildStudioClickLockGroupDeedComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("build_perm_deed").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_perm_deed_hint").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun groupDeedSectionRendersLocalizedOfflineNoticeUnderGermanLocale() {
+        RuntimeEnvironment.setQualifiers("+de")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedGerman = app.getString(R.string.world_build_studio_offline_group_deed_unsupported)
+        assertNotEquals(OfflineSceneBuildBackend.OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE, expectedGerman)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column {
+                    BuildStudioGroupDeedSection(
+                        inspectInfo = null,
+                        groups = emptyList(),
+                        knownNames = emptyMap(),
+                        isConnected = true,
+                        supportsGroupDeed = false,
+                        onOpenGroupPicker = {},
+                        onOpenDeedConfirm = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("build_perm_deed_hint").assertTextEquals(expectedGerman)
     }
 }

@@ -293,7 +293,7 @@ internal fun BuildStudioGroupDeedSection(
     }
     if (!supportsGroupDeed) {
         Text(
-            text = OfflineSceneBuildBackend.OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE,
+            text = stringResource(R.string.world_build_studio_offline_group_deed_unsupported),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("build_perm_deed_hint"),

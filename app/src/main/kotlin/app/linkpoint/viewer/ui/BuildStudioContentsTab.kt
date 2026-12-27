@@ -204,7 +204,7 @@ internal fun BuildStudioContentsTab(
     }
     if (!supportsLiveScripts) {
         Text(
-            text = OfflineSceneBuildBackend.OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE,
+            text = stringResource(R.string.world_build_studio_offline_script_execution_unsupported),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("contents_offline_notice"),

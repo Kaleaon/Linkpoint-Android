@@ -2130,6 +2130,10 @@
     <string name="world_build_studio_notecard_object_id_unavailable">物体 ID 不可用。</string>
     <string name="world_build_studio_object_contains_no_items">对象没有项目 。</string>
     <string name="world_build_studio_object_contents_count">物体内容 (%1$s)</string>
+    <string name="world_build_studio_offline_group_deed_unsupported">指定群组和转让需要连接到实时模拟器</string>
+    <string name="world_build_studio_offline_locked_object">对象已锁定。编辑前请在权限标签页中解锁。</string>
+    <string name="world_build_studio_offline_script_execution_unsupported">脚本运行、重置和重新编译需要连接到实时模拟器</string>
+    <string name="world_build_studio_offline_simulator_only">需要连接到实时模拟器</string>
     <string name="world_build_studio_offset_u">偏移 U</string>
     <string name="world_build_studio_offset_v">偏移 V</string>
     <string name="world_build_studio_opacity">不透明度</string>
