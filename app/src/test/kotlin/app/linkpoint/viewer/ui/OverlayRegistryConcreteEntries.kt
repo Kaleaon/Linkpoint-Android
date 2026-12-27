@@ -25,6 +25,10 @@ import app.linkpoint.core.audio.MediaFilterPromptRequest
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.TextureConsoleEntry
+import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
+import app.linkpoint.core.diagnostics.TextureConsoleStreamState
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.model.AccountMaturityState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
@@ -186,7 +190,30 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 04. BuildStudioScriptRecompileSheet.kt
+        // 04. BuildStudioBulkContentPermissionsSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "build_studio_bulk_content_permissions_sheet",
+            displayName = "Build Studio Bulk Content Permissions Sheet",
+            relativeFilePath = "BuildStudioBulkContentPermissionsSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "build_bulk_content_permissions_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                BuildStudioBulkContentPermissionsSheet(
+                    objectName = "Ahern Plaza Kiosk",
+                    totalLinksetPrims = 4,
+                    modifiableLinksetPrimCount = 3,
+                    canMutate = true,
+                    applying = false,
+                    progress = null,
+                    result = null,
+                    onApply = {},
+                    onCancelApply = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 04b. BuildStudioScriptRecompileSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "build_studio_script_recompile_sheet",
             displayName = "Build Studio Bulk Script Recompile Sheet",
@@ -1203,6 +1230,21 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
+        // 61b. ProxySettingsSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "proxy_settings_sheet",
+            displayName = "Proxy Settings Sheet",
+            relativeFilePath = "ProxySettingsSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "proxy_settings_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                ProxySettingsSheet(
+                    host = host,
+                    onDismiss = {},
+                )
+            },
+        ),
         // 62. QuickPrefsDrawer.kt (catalog)
         catalogBacked("QuickPrefsDrawer.kt"),
         // 63. ReportAbuseDialog.kt
@@ -1341,6 +1383,63 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onRaiseMaturityAndRetry = {},
                     onOpenMaturitySettings = {},
                     onSkipAndRetryLater = {},
+                )
+            },
+        ),
+        // 70b. TextureConsoleSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "texture_console_sheet",
+            displayName = "Texture Console Sheet",
+            relativeFilePath = "TextureConsoleSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "texture_console_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                TextureConsoleSheet(
+                    snapshot = TextureConsoleSnapshot(
+                        entries = listOf(
+                            TextureConsoleEntry(
+                                id = OverlayFixtureFactory.TEXTURE_ITEM_ID,
+                                width = 1024,
+                                height = 1024,
+                                targetMaxDimension = 1024,
+                                streamState = TextureConsoleStreamState.POOLED_FULL,
+                                priorityTier = TextureConsoleEntry.TIER_SELF_AVATAR,
+                                distanceMeters = 2.4f,
+                                isPreviewMip = false,
+                                residentGpuBytes = 4L * 1024L * 1024L,
+                            ),
+                            TextureConsoleEntry(
+                                id = OverlayFixtureFactory.OBJECT_ID,
+                                width = 256,
+                                height = 256,
+                                targetMaxDimension = 512,
+                                streamState = TextureConsoleStreamState.STREAMING,
+                                priorityTier = 2,
+                                distanceMeters = 18.5f,
+                                isPreviewMip = true,
+                                residentGpuBytes = 256L * 1024L,
+                            ),
+                        ),
+                        totalResidentCount = 2,
+                        totalTrackedCount = 2,
+                        totalResidentGpuBytes = 4L * 1024L * 1024L + 256L * 1024L,
+                        truncated = false,
+                    ),
+                    trackedGpuMb = 48,
+                    vramBudgetMb = 256,
+                    assetTelemetry = null,
+                    streamerStats = TextureStreamerTelemetry(
+                        queuedCount = 1,
+                        activeCount = 1,
+                        readyForGpuCount = 2,
+                        readyForGpuBytes = 4L * 1024L * 1024L,
+                        asyncStreamsCompleted = 14L,
+                    ),
+                    isFrozen = true,
+                    onToggleFreeze = {},
+                    onEvictTexture = {},
+                    onDismiss = {},
                 )
             },
         ),
