@@ -1586,6 +1586,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                     (rootObj.fullId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.fullId)) ||
                         (rootObj.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.attachItemId))
                 if (isOptimisticallyDetached) return
+                if (!attachmentRlvaGate.canForceDetachSelf(issuingId, sceneObj = sceneObj, rootObj = rootObj).isAllowed) {
+                    return
+                }
                 c.send(Messages.objectDetach(agentId, sessionId, listOf(rootObj.localId)))
                 detached = true
                 rootObj.fullId?.let { nonCofDetachIds += it }
@@ -1606,6 +1609,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                 val attachedIds = attachmentStateReconciler.snapshotAttachedItemIds()
                 val isTrackedAttached = issuingId in attachedIds || targetId in attachedIds
                 if ((isInCof || isTrackedAttached) && targetId != Messages.NULL_UUID) {
+                    if (!attachmentRlvaGate.canForceDetachSelf(issuingId, itemId = invItem?.id ?: issuingId, targetId = targetId).isAllowed) {
+                        return
+                    }
                     c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
                     detached = true
                     detachedTargetIds += issuingId
