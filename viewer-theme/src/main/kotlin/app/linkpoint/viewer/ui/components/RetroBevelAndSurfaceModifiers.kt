@@ -200,12 +200,15 @@ class RoundedTactileBevelNode(
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val highlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
         val shadow = cs.scrim
+        val look = currentValueOf(LocalLinkpointLook)
+        val highContrast = currentValueOf(LocalHighContrastEnabled) || look.highContrast
         val palette = resolveRoundedTactileBevelPalette(
             isLight = lp.isLight,
             highlight = highlight,
             shadow = shadow,
             raised = raised,
             enabled = enabled,
+            highContrast = highContrast,
         )
 
         val maxRadius = minOf(w, h) * 0.5f
@@ -213,7 +216,12 @@ class RoundedTactileBevelNode(
         val topRightR = (cornerRadii?.topRight(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadius)
         val bottomRightR = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadius)
         val bottomLeftR = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadius)
-        val rimPx = 1.dp.toPx().coerceAtLeast(1f)
+        val rimWidth = if (highContrast) {
+            look.controlBorderWidth.coerceAtLeast(2.dp)
+        } else {
+            1.dp
+        }
+        val rimPx = rimWidth.toPx().coerceAtLeast(1f)
         val bottomIsFlat = if (cornerRadii != null) {
             cornerRadii!!.bottomStart <= 0.dp && cornerRadii!!.bottomEnd <= 0.dp
         } else {
