@@ -430,7 +430,14 @@ class OfflineOutboxSyncCoordinatorTest {
         val edit = store.updateStudioBuildSync(scope, build.id, true, 0, StudioBuildConflictResolution.PAUSE_ON_CONFLICT)
         val removed = store.removeItem(scope, build.id)
         val replacement = store.stageStudioBuild(scope, "p") { it.write(byteArrayOf(2)) }
-        val replaced = store.enqueueStudioBuildSync(scope, "p", "Replacement", replacement.absolutePath, approvedUploadFeeLinden = 0)
+        val replaced = store.enqueueStudioBuildSync(
+            scope,
+            "p",
+            "Replacement",
+            replacement.absolutePath,
+            approvedUploadFeeLinden = 0,
+            replaceExistingItemId = build.id,
+        )
         val recovered = store.recoverInterruptedSyncingItems(scope) as OfflineOutboxLoadResult.Ok
         store.updateLimits(100, 1024 * 1024L, maxStagedBuildBytes = 1L)
         val beforeResume = store.loadItems(scope)

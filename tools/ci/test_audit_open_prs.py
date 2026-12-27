@@ -460,18 +460,18 @@ class ClassificationTest(unittest.TestCase):
             for c in make_passing_checks()
         )
         pending_required = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pending_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-14T10:30:00Z",
                 "completedAt": None,
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -589,14 +589,14 @@ class ClassificationTest(unittest.TestCase):
         checks = list(make_passing_checks())
         checks[0] = {
             "__typename": "CheckRun",
-            "name": "Sensitive Path Gate",
+            "name": "sensitive-path-gate / Sensitive Path Gate",
             "status": "IN_PROGRESS",
             "conclusion": None,
             "startedAt": "2026-12-14T10:30:00Z",
             "completedAt": None,
         }
         # Also omit OpenSim Live Gate to test missing check detection
-        checks = [c for c in checks if c["name"] != "OpenSim Live Gate"]
+        checks = [c for c in checks if c["name"] != "opensim-live / OpenSim Live Gate"]
         pr = make_pr(check_contexts=tuple(checks))
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
@@ -606,23 +606,23 @@ class ClassificationTest(unittest.TestCase):
         self.assertFalse(decision.should_direct_merge)
         self.assertEqual(
             set(decision.pending_checks),
-            {"Sensitive Path Gate", "OpenSim Live Gate"},
+            {"sensitive-path-gate / Sensitive Path Gate", "opensim-live / OpenSim Live Gate"},
         )
 
     def test_eager_auto_merge_blocked_when_clean_draft_excluded_conflicting_or_incomplete(self) -> None:
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pending_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-14T10:30:00Z",
                 "completedAt": None,
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in pending_checks
         )
@@ -664,7 +664,7 @@ class ClassificationTest(unittest.TestCase):
 
     def test_auto_merge_preserved_when_clean_pr_waits_only_for_pending_checks(self) -> None:
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pr = make_pr(
             auto_merge_enabled=True,
@@ -822,13 +822,13 @@ class ClassificationTest(unittest.TestCase):
         failing_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:05:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -881,14 +881,14 @@ class ClassificationTest(unittest.TestCase):
 
     def test_protected_path_is_waiting_when_gate_queued_or_in_progress(self) -> None:
         base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
         )
         for status in ("QUEUED", "IN_PROGRESS"):
             with self.subTest(gate_status=status):
                 active_gate_checks = base_other_checks + (
                     {
                         "__typename": "CheckRun",
-                        "name": "Sensitive Path Gate",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
                         "status": status,
                         "conclusion": None,
                         "startedAt": "2026-12-14T10:30:00Z" if status == "IN_PROGRESS" else None,
@@ -912,12 +912,12 @@ class ClassificationTest(unittest.TestCase):
 
     def test_protected_path_stays_excluded_when_gate_failing_or_incomplete(self) -> None:
         base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
         )
         failing_gate = base_other_checks + (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:30:00Z",
@@ -944,11 +944,11 @@ class ClassificationTest(unittest.TestCase):
 
     def test_protected_path_is_waiting_without_excluded_label_when_gate_missing_or_zero_checks(self) -> None:
         base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
         )
         scenarios = (
             ("zero_check_contexts", (), audit.DEFAULT_REQUIRED_CHECKS),
-            ("missing_gate_only", base_other_checks, ("Sensitive Path Gate",)),
+            ("missing_gate_only", base_other_checks, ("sensitive-path-gate / Sensitive Path Gate",)),
         )
         for label, check_contexts, expected_missing in scenarios:
             with self.subTest(case=label):
@@ -973,7 +973,7 @@ class ClassificationTest(unittest.TestCase):
         contexts = (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-22T10:00:00Z",
@@ -993,18 +993,18 @@ class ClassificationTest(unittest.TestCase):
             contexts,
             include_missing=True,
         )
-        self.assertEqual(passing, ("Sensitive Path Gate",))
+        self.assertEqual(passing, ("sensitive-path-gate / Sensitive Path Gate",))
         self.assertEqual(failing, ())
         self.assertEqual(active_pending, ("verify / Verify Gate",))
-        self.assertEqual(missing, ("OpenSim Live Gate",))
+        self.assertEqual(missing, ("opensim-live / OpenSim Live Gate",))
 
         passing_3, failing_3, pending_3 = audit.evaluate_required_checks(
             audit.DEFAULT_REQUIRED_CHECKS,
             contexts,
         )
-        self.assertEqual(passing_3, ("Sensitive Path Gate",))
+        self.assertEqual(passing_3, ("sensitive-path-gate / Sensitive Path Gate",))
         self.assertEqual(failing_3, ())
-        self.assertEqual(pending_3, ("verify / Verify Gate", "OpenSim Live Gate"))
+        self.assertEqual(pending_3, ("verify / Verify Gate", "opensim-live / OpenSim Live Gate"))
 
     def test_evaluate_required_checks_classifies_completed_skipped_as_missing_not_failing(self) -> None:
         skipped_contexts = (
@@ -1303,13 +1303,13 @@ class ClassificationTest(unittest.TestCase):
         pending_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-14T11:00:00Z",
                 "completedAt": None,
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1334,13 +1334,13 @@ class ClassificationTest(unittest.TestCase):
         failing_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T11:00:00Z",
                 "completedAt": "2026-12-14T11:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1413,13 +1413,13 @@ class ClassificationTest(unittest.TestCase):
         unapproved_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1911,13 +1911,13 @@ class IdempotentActionsTest(unittest.TestCase):
         unapproved_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1998,13 +1998,13 @@ class IdempotentActionsTest(unittest.TestCase):
         unapproved_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -2065,7 +2065,7 @@ class IdempotentActionsTest(unittest.TestCase):
 
         client = UnprocessableOnFirstPrClient()
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pr1 = make_pr(
             number=101,
@@ -2593,7 +2593,7 @@ class IdempotentActionsTest(unittest.TestCase):
             behind_by=0,
         )
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pr_pending = make_pr(
             number=102,
@@ -4549,7 +4549,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-18T10:00:00Z",
@@ -4565,7 +4565,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-18T10:00:00Z",
@@ -4578,7 +4578,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-18T10:00:00Z",
@@ -4594,7 +4594,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-18T10:16:00Z",
@@ -5980,7 +5980,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     check_contexts=(
                         {
                             "__typename": "CheckRun",
-                            "name": "Sensitive Path Gate",
+                            "name": "sensitive-path-gate / Sensitive Path Gate",
                             "status": active_status,
                             "conclusion": None,
                             "startedAt": "2026-12-22T11:55:00Z" if active_status == "IN_PROGRESS" else None,
@@ -7420,7 +7420,16 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             ),
             "opensim-live-OpenSim Live Tests-merge_group-refs/heads/gh-readonly-queue/main/pr-42-abc",
         )
-        opensim_job = opensim_wf["jobs"]["opensim-live-gate"]
+        opensim_caller = opensim_wf["jobs"]["opensim-live"]
+        self.assertEqual(opensim_caller.get("uses"), "./.github/workflows/reusable-opensim-live.yml")
+        opensim_caller_if = str(opensim_caller.get("if") or "")
+        self.assertIn("github.event.action != 'labeled'", opensim_caller_if)
+        self.assertIn("github.event.action != 'unlabeled'", opensim_caller_if)
+        self.assertIn("github.event.label.name == 'duplicate-pr'", opensim_caller_if)
+        self.assertIn("github.event.label.name == 'run-opensim-benchmarks'", opensim_caller_if)
+
+        reusable_opensim_wf = load_wf(".github/workflows/reusable-opensim-live.yml")
+        opensim_job = reusable_opensim_wf["jobs"]["opensim-live-gate"]
         self.assertNotIn("duplicate-pr", str(opensim_job.get("if") or ""))
         self.assertNotIn("labeled", str(opensim_job.get("if") or ""))
         first_opensim_step = opensim_job["steps"][0]
@@ -7486,7 +7495,15 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             ),
             "sensitive-path-gate-42",
         )
-        sensitive_job = sensitive_wf["jobs"]["sensitive-path-gate"]
+        sensitive_caller = sensitive_wf["jobs"]["sensitive-path-gate"]
+        self.assertEqual(sensitive_caller.get("uses"), "./.github/workflows/reusable-sensitive-path-gate.yml")
+        sensitive_caller_if = str(sensitive_caller.get("if") or "")
+        self.assertIn("github.event.action != 'labeled'", sensitive_caller_if)
+        self.assertIn("github.event.action != 'unlabeled'", sensitive_caller_if)
+        self.assertIn("github.event.label.name == 'duplicate-pr'", sensitive_caller_if)
+
+        reusable_sensitive_wf = load_wf(".github/workflows/reusable-sensitive-path-gate.yml")
+        sensitive_job = reusable_sensitive_wf["jobs"]["sensitive-path-gate"]
         self.assertNotIn("duplicate-pr", str(sensitive_job.get("if") or ""))
         self.assertNotIn("labeled", str(sensitive_job.get("if") or ""))
         first_sensitive_step = sensitive_job["steps"][0]
@@ -7993,7 +8010,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-24T10:00:00Z",
@@ -8009,7 +8026,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-24T10:00:00Z",
@@ -8031,7 +8048,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             check_contexts=(
                 {
                     "__typename": "CheckRun",
-                    "name": "Sensitive Path Gate",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
                     "status": "COMPLETED",
                     "conclusion": "FAILURE",
                     "startedAt": "2026-12-24T10:00:00Z",
@@ -8047,7 +8064,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 },
                 {
                     "__typename": "CheckRun",
-                    "name": "OpenSim Live Gate",
+                    "name": "opensim-live / OpenSim Live Gate",
                     "status": "COMPLETED",
                     "conclusion": "SUCCESS",
                     "startedAt": "2026-12-24T10:00:00Z",

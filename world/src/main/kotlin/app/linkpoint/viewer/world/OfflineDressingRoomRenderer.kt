@@ -1145,6 +1145,7 @@ class OfflineDressingRoomRenderer(
                 maxSourcePixels = budget.maxSourcePixels,
                 maxDecodedBytes = budget.maxDecodedBytes,
                 gridCacheKeyResolver = gridCacheKeyResolver,
+                deviceTier = deviceTier,
             )
             withContext(Dispatchers.Main) {
                 if (destroyed) return@withContext

@@ -461,7 +461,7 @@ jobs:
         with:
           ref: ${{ steps.validate.outputs.head_sha }}
           fetch-depth: 0
-          token: ${{ secrets.VERIFICATION_REFRESH_TOKEN || github.token }}
+          persist-credentials: false
 
       - name: Validate strict invariants, apply artifact files, and generate diff summary
         id: summary
@@ -504,6 +504,7 @@ jobs:
         if: steps.validate.outputs.should_run == 'true' && steps.summary.outputs.changed == 'true'
         env:
           HEAD_REF: ${{ steps.validate.outputs.head_ref }}
+          GIT_PUSH_TOKEN: ${{ secrets.VERIFICATION_REFRESH_TOKEN || github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -513,6 +514,27 @@ jobs:
             git add -- gradle/verification-keyring.keys
           fi
           git commit -m "chore(deps): refresh gradle/verification-metadata.xml"
+
+          ORIGIN_URL="$(git remote get-url origin)"
+          if [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}" ] &&
+             [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}.git" ]; then
+            echo "::error::Unexpected origin; refusing verification metadata push authentication."
+            exit 1
+          fi
+          ASKPASS_FILE="$(mktemp "${RUNNER_TEMP}/refresh-verification-askpass.XXXXXX")"
+          trap 'rm -f "${ASKPASS_FILE}"' EXIT
+          cat > "${ASKPASS_FILE}" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "${GIT_PUSH_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "${ASKPASS_FILE}"
+          export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
+          export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
           git push origin "HEAD:refs/heads/${HEAD_REF}"
 
       - name: Post PR diff summary comment
