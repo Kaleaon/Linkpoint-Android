@@ -25,6 +25,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.bugAutoCaptureEnabled
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -19,29 +19,157 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.data.alwaysShowFriends
+import app.linkpoint.viewer.data.appUpdatesChannelRevision
+import app.linkpoint.viewer.data.appUpdatesToneUri
+import app.linkpoint.viewer.data.autoAcceptFriendTp
+import app.linkpoint.viewer.data.autoAwayOnBackground
+import app.linkpoint.viewer.data.autoAwayTimeoutSeconds
+import app.linkpoint.viewer.data.autoResponseEnabled
+import app.linkpoint.viewer.data.autoResponseMessage
+import app.linkpoint.viewer.data.autoResponseMutedEnabled
+import app.linkpoint.viewer.data.autoResponseMutedMessage
+import app.linkpoint.viewer.data.autoResponseNonFriendsEnabled
+import app.linkpoint.viewer.data.autoResponseNonFriendsMessage
+import app.linkpoint.viewer.data.autoSendDictatedChat
 import app.linkpoint.viewer.data.avatarGroupTitleMode
 import app.linkpoint.viewer.data.avatarNameplateBriefSeconds
 import app.linkpoint.viewer.data.avatarNameplateMode
+import app.linkpoint.viewer.data.avatarPhysicsDetail
+import app.linkpoint.viewer.data.awayMessage
+import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.data.biometricPaymentConfirmEnabled
+import app.linkpoint.viewer.data.biometricPaymentThresholdLinden
+import app.linkpoint.viewer.data.biometricSavedAccountUnlockEnabled
+import app.linkpoint.viewer.data.busyAutoDeclineInventory
+import app.linkpoint.viewer.data.busyAutoDeclineTp
+import app.linkpoint.viewer.data.busyExemptFriendsFromTpDecline
+import app.linkpoint.viewer.data.busyMessage
+import app.linkpoint.viewer.data.chatAiDigestEnabled
+import app.linkpoint.viewer.data.chatAiDigestUnreadThreshold
+import app.linkpoint.viewer.data.chatAiOptOutThreadIds
+import app.linkpoint.viewer.data.chatAiSmartReplyAutoSend
+import app.linkpoint.viewer.data.chatAiSmartReplyEnabled
+import app.linkpoint.viewer.data.chatAiWifiOnly
+import app.linkpoint.viewer.data.chatAllowMuPose
+import app.linkpoint.viewer.data.chatAutoCloseOoc
+import app.linkpoint.viewer.data.chatAutoReplaceEnabled
+import app.linkpoint.viewer.data.chatAutoSplitLongMessages
+import app.linkpoint.viewer.data.chatBarCommandLineEnabled
 import app.linkpoint.viewer.data.chatFontSize
+import app.linkpoint.viewer.data.chatLogsEnabled
+import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
+import app.linkpoint.viewer.data.chatTranslationLocalAuto
+import app.linkpoint.viewer.data.chatTranslationTargetLanguage
+import app.linkpoint.viewer.data.chatTranslationWifiOnly
 import app.linkpoint.viewer.data.colorizeContactSetNameplates
 import app.linkpoint.viewer.data.compactGroupsSlot
+import app.linkpoint.viewer.data.developerModeEnabled
+import app.linkpoint.viewer.data.disableCameraConstraints
+import app.linkpoint.viewer.data.displayNameFormat
+import app.linkpoint.viewer.data.drawDistanceMeters
+import app.linkpoint.viewer.data.dynamicResolutionEnabled
+import app.linkpoint.viewer.data.exportSettingsBackup
+import app.linkpoint.viewer.data.frameRateCapKey
+import app.linkpoint.viewer.data.friendPresenceLocalChat
+import app.linkpoint.viewer.data.friendPresenceSound
+import app.linkpoint.viewer.data.friendPresenceToast
+import app.linkpoint.viewer.data.gamepadRumbleEnabled
+import app.linkpoint.viewer.data.gpuSkinningEnabled
+import app.linkpoint.viewer.data.handheldGyroEnabled
+import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.highlightFriendsNameplates
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
+import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
+import app.linkpoint.viewer.data.inputConfigRaw
 import app.linkpoint.viewer.data.inspectDebugSetting
 import app.linkpoint.viewer.data.inspectDebugSettings
+import app.linkpoint.viewer.data.isChatTranslationFollowingAppLanguage
+import app.linkpoint.viewer.data.loadAvatarOverrideRecords
+import app.linkpoint.viewer.data.loadCameraBookmarks
+import app.linkpoint.viewer.data.loadCameraRails
+import app.linkpoint.viewer.data.loadChatAiOptOutThreadIds
+import app.linkpoint.viewer.data.loadChatAutoReplaceLists
+import app.linkpoint.viewer.data.loadChatRecentEmojis
+import app.linkpoint.viewer.data.loadChatTranslationAutoThreadIds
+import app.linkpoint.viewer.data.loadContacts
+import app.linkpoint.viewer.data.loadCustomGrids
+import app.linkpoint.viewer.data.loadKeywordAlertConfig
+import app.linkpoint.viewer.data.loadRlvaTrustPolicy
+import app.linkpoint.viewer.data.loadRlvaTrustedOwners
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.loadSavedGraphicsPresets
+import app.linkpoint.viewer.data.loadVoiceProcessingSettings
+import app.linkpoint.viewer.data.lodFactor
+import app.linkpoint.viewer.data.maxAvatarComplexity
+import app.linkpoint.viewer.data.maxDrawnObjects
+import app.linkpoint.viewer.data.maxTextureDimension
+import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
+import app.linkpoint.viewer.data.missedVoiceCallToneUri
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
+import app.linkpoint.viewer.data.notificationChannelRevision
+import app.linkpoint.viewer.data.notificationToneUri
+import app.linkpoint.viewer.data.notifyAppUpdates
+import app.linkpoint.viewer.data.notifyEventReminders
+import app.linkpoint.viewer.data.notifyGroupChat
+import app.linkpoint.viewer.data.notifyIncomingVoiceCalls
+import app.linkpoint.viewer.data.notifyInventoryOffers
+import app.linkpoint.viewer.data.notifyLocalChat
+import app.linkpoint.viewer.data.notifyMcpApprovals
+import app.linkpoint.viewer.data.notifyMissedVoiceCalls
+import app.linkpoint.viewer.data.notifyPrivateIm
+import app.linkpoint.viewer.data.notifyRadarAlerts
+import app.linkpoint.viewer.data.notifyVipFriendIm
+import app.linkpoint.viewer.data.notifyWorldAlerts
+import app.linkpoint.viewer.data.performanceMonitorEnabled
+import app.linkpoint.viewer.data.playTypingAnimation
+import app.linkpoint.viewer.data.predictiveTexturePreloading
 import app.linkpoint.viewer.data.quickPrefsLayoutSettings
+import app.linkpoint.viewer.data.quickTouchEnabled
+import app.linkpoint.viewer.data.radarAlertChatRange
+import app.linkpoint.viewer.data.radarAlertDrawDistance
+import app.linkpoint.viewer.data.radarAlertLocalChat
+import app.linkpoint.viewer.data.radarAlertRegion
+import app.linkpoint.viewer.data.radarAlertSound
+import app.linkpoint.viewer.data.radarAlertToast
+import app.linkpoint.viewer.data.radialPieMenuEnabled
+import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.data.resetDebugSetting
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.resolveChatTranslationTargetLanguage
 import app.linkpoint.viewer.data.restoreDebugSettingRollback
+import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.data.rlvaEnabled
+import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
+import app.linkpoint.viewer.data.sendImTypingIndicators
+import app.linkpoint.viewer.data.sendLocalTypingIndicators
+import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
+import app.linkpoint.viewer.data.setNotificationToneUri
+import app.linkpoint.viewer.data.shadowResolutionScale
 import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
 import app.linkpoint.viewer.data.showOwnNameplate
+import app.linkpoint.viewer.data.showRenderStats
+import app.linkpoint.viewer.data.stereoPreviewEnabled
+import app.linkpoint.viewer.data.syncAndroidDndToBusy
+import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
+import app.linkpoint.viewer.data.voiceHardwarePttBinding
+import app.linkpoint.viewer.data.vramBudgetMb
+import app.linkpoint.viewer.data.vsyncModeKey
+import app.linkpoint.viewer.data.worldHapticsEnabled
+import app.linkpoint.viewer.data.worldHapticsIntensity
+import app.linkpoint.viewer.data.worldHapticsQuietMode
 import app.linkpoint.viewer.data.writeDebugSetting
+import app.linkpoint.viewer.data.xrHeadTrackingEnabled
+import app.linkpoint.viewer.data.xrIpdMm
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.CustomThemeJsonCodec
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -240,6 +368,8 @@ class ViewerHostSettingsBackupController(
         host.reloadHudClusterVisibilityFromPrefs()
         host.quickTouchEnabled.value = prefs.quickTouchEnabled
         host.radialPieMenuEnabled.value = prefs.radialPieMenuEnabled
+        val prevHapticsEnabled = host.hapticFeedbackEnabled.value
+        val prevEffectiveUiInteractionOn = host.audioSettings.value.effectiveUiInteractionOn
         host.hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
         host.worldHapticsEnabled.value = prefs.worldHapticsEnabled
         host.gamepadRumbleEnabled.value = prefs.gamepadRumbleEnabled
@@ -274,6 +404,11 @@ class ViewerHostSettingsBackupController(
         host._disableCameraConstraints.value = prefs.disableCameraConstraints
         host.audioSettings.value = AudioSettings.load(prefs)
         host.uiSounds.onSettingsChanged(host.audioSettings.value)
+        if (prevHapticsEnabled != host.hapticFeedbackEnabled.value ||
+            prevEffectiveUiInteractionOn != host.audioSettings.value.effectiveUiInteractionOn
+        ) {
+            val _ = WearPresencePublisher.publishAudioPreferencesUpdate(host.app)
+        }
         host.voiceHardwarePttBinding.value = prefs.voiceHardwarePttBinding
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
 
@@ -507,10 +642,12 @@ class ViewerHostSettingsBackupController(
                         host.notificationChannelRevisions.value[channel]
                             ?: prefs.notificationChannelRevision(channel.channelId)
                         ).coerceAtLeast(1)
+                    var persisted = false
                     host.withToneRotationLock {
                         if (host.isLatestToneRequest(channelKey, seq)) {
                             prefs.setNotificationToneUri(channel.channelId, cleanNext)
                             host.notificationToneUris.update { it + (channel to cleanNext) }
+                            persisted = true
                         }
                     }
                     val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
@@ -523,6 +660,11 @@ class ViewerHostSettingsBackupController(
                         onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                     )
                     host.notificationChannelRevisions.update { it + (channel to result.newRevision) }
+                    releaseReplacedToneGrant(
+                        persisted = persisted,
+                        cleanPrevious = cleanPrevious,
+                        cleanNext = cleanNext,
+                    )
                 }
             }
         }
@@ -562,10 +704,12 @@ class ViewerHostSettingsBackupController(
                 }
                 val previousRevision = host.incomingVoiceCallChannelRevision.value
                     .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+                var persisted = false
                 host.withToneRotationLock {
                     if (host.isLatestToneRequest(channelKey, seq)) {
                         prefs.incomingVoiceCallRingtoneUri = cleanNext
                         host.incomingVoiceCallRingtoneUri.value = cleanNext
+                        persisted = true
                     }
                 }
                 val result = NotificationChannelRotationCoordinator.rotateIncomingVoiceCallChannel(
@@ -576,6 +720,11 @@ class ViewerHostSettingsBackupController(
                     onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                 )
                 host.incomingVoiceCallChannelRevision.value = result.newRevision
+                releaseReplacedToneGrant(
+                    persisted = persisted,
+                    cleanPrevious = cleanPrevious,
+                    cleanNext = cleanNext,
+                )
             }
         }
 
@@ -614,10 +763,12 @@ class ViewerHostSettingsBackupController(
                 }
                 val previousRevision = host.missedVoiceCallChannelRevision.value
                     .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+                var persisted = false
                 host.withToneRotationLock {
                     if (host.isLatestToneRequest(channelKey, seq)) {
                         prefs.missedVoiceCallToneUri = cleanNext
                         host.missedVoiceCallToneUri.value = cleanNext
+                        persisted = true
                     }
                 }
                 val result = NotificationChannelRotationCoordinator.rotateMissedVoiceCallChannel(
@@ -628,6 +779,11 @@ class ViewerHostSettingsBackupController(
                     onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                 )
                 host.missedVoiceCallChannelRevision.value = result.newRevision
+                releaseReplacedToneGrant(
+                    persisted = persisted,
+                    cleanPrevious = cleanPrevious,
+                    cleanNext = cleanNext,
+                )
             }
         }
 
@@ -666,10 +822,12 @@ class ViewerHostSettingsBackupController(
                 }
                 val previousRevision = host.appUpdatesChannelRevision.value
                     .coerceAtLeast(app.linkpoint.viewer.update.UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+                var persisted = false
                 host.withToneRotationLock {
                     if (host.isLatestToneRequest(channelKey, seq)) {
                         prefs.appUpdatesToneUri = cleanNext
                         host.appUpdatesToneUri.value = cleanNext
+                        persisted = true
                     }
                 }
                 val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
@@ -680,7 +838,24 @@ class ViewerHostSettingsBackupController(
                     onDndOverrideLost = host::recordDndOverrideLostChannelIds,
                 )
                 host.appUpdatesChannelRevision.value = result.newRevision
+                releaseReplacedToneGrant(
+                    persisted = persisted,
+                    cleanPrevious = cleanPrevious,
+                    cleanNext = cleanNext,
+                )
             }
+        }
+    }
+
+    private fun releaseReplacedToneGrant(
+        persisted: Boolean,
+        cleanPrevious: String?,
+        cleanNext: String?,
+    ) {
+        if (cleanPrevious == cleanNext) return
+        val _ = host.safUriGrantReleaser.releaseIfUnreferenced(cleanPrevious)
+        if (!persisted) {
+            val _ = host.safUriGrantReleaser.releaseIfUnreferenced(cleanNext)
         }
     }
 

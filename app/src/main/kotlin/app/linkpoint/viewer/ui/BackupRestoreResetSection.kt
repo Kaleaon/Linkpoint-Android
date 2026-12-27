@@ -48,6 +48,10 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsBackupError
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.captureSettingsSnapshot
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.restoreSettingsRollback
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout

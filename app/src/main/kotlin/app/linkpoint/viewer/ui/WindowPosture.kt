@@ -223,6 +223,7 @@ internal val COMPACT_ALT_MONITOR_FEED_MIN_HEIGHT: Dp = 380.dp
 internal val COMPACT_INSPECTOR_CALLOUT_ROW_MIN_HEIGHT: Dp = 120.dp
 internal val COMPACT_FOOTER_FOLD_MIN_HEIGHT: Dp = 420.dp
 internal val COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT: Dp = 280.dp
+internal val COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT: Dp = 280.dp
 internal val COMPACT_DESTINATIONS_SCROLL_MIN_HEIGHT: Dp = 460.dp
 internal val COMPACT_SCRIPT_EDITOR_BODY_SCROLL_MIN_HEIGHT: Dp = 280.dp
 internal val COMPACT_MAP_SEARCH_HUD_SIDE_BY_SIDE_MAX_HEIGHT: Dp = 220.dp
@@ -1636,6 +1637,12 @@ internal fun shouldFoldSettingsFooterIntoList(
  * short containers (`< 280.dp`).
  */
 internal fun shouldFoldChatTopChromeIntoTranscript(availableHeight: Dp): Boolean = availableHeight < COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT
+
+/**
+ * Returns `true` when group detail bottom actions should fold into the scrolling list in very
+ * short containers (`< 280.dp`).
+ */
+internal fun shouldFoldGroupDetailBottomActionsIntoList(availableHeight: Dp): Boolean = availableHeight < COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT
 
 /**
  * Returns `true` when Destinations Guide should manage its own vertical scroll because the

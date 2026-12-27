@@ -85,7 +85,9 @@ import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -1298,10 +1300,7 @@ internal fun GroupRosterPanel(
                         .fillMaxWidth()
                         .weight(1f, fill = false),
                 ) {
-                    val stackRowActions = shouldStackCompactRosterActions(
-                        containerWidth = maxWidth,
-                        canModerate = canModerate,
-                    )
+                    val stackRowActions = shouldStackCompactRosterActions(containerWidth = maxWidth, canModerate = canModerate)
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2515,9 +2514,14 @@ internal fun ConferenceParticipantPickerSheet(
 internal fun QueuedChatBubble(
     queued: QueuedChatMessage,
     onCancel: (() -> Unit)?,
+    chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
+    showChatTimestamps: Boolean = true,
+    showChatTimestampSeconds: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val isQuietCard = look.look.card == CardStyle.QUIET
     val isFailed = queued.status == QueuedChatStatus.FAILED
     val statusText = when (queued.status) {
         QueuedChatStatus.PENDING -> stringResource(R.string.chat_queued_will_send_on_reconnect)
@@ -2530,10 +2534,16 @@ internal fun QueuedChatBubble(
     } else {
         cs.themedSubtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f)
     }
-    val bubbleBorder = accentColor.copy(alpha = 0.50f)
+    val rowSurfaceStyle = resolveQueuedChatRowSurfaceStyle(
+        look = look,
+        colorScheme = cs,
+        rawAccentColor = accentColor,
+        bubbleBg = bubbleBg,
+        bubbleBorder = accentColor.copy(alpha = 0.50f),
+    )
     val locale = Locale.getDefault()
-    val time = remember(queued.enqueuedAtMs, locale) {
-        LocaleFormatters.formatLocalizedShortTime(queued.enqueuedAtMs, locale = locale)
+    val time = remember(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale) {
+        formatChatTimestamp(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale = locale)
     }
 
     Column(
@@ -2541,7 +2551,7 @@ internal fun QueuedChatBubble(
             .fillMaxWidth()
             .testTag("chat_queued_row_${queued.clientId}"),
         horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -2565,29 +2575,43 @@ internal fun QueuedChatBubble(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "· $time",
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
+            if (time != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "· $time",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                )
+            }
         }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = bubbleBg,
-            borderColor = bubbleBorder,
-            modifier = Modifier.widthIn(max = 320.dp),
+            containerColor = rowSurfaceStyle.containerColor,
+            border = rowSurfaceStyle.border,
+            borderColor = rowSurfaceStyle.borderColor,
+            useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
+            modifier = Modifier
+                .then(
+                    if (isQuietCard) {
+                        Modifier.fillMaxWidth().clip(look.cardShape).chatTranscriptRowDecoration(rowSurfaceStyle)
+                    } else {
+                        Modifier.widthIn(max = 320.dp)
+                    },
+                )
+                .testTag("chat_queued_surface_${queued.clientId}"),
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                modifier = Modifier
+                    .padding(start = rowSurfaceStyle.startAccentBarWidth)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = queued.text,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.scaledBy(chatFontSize),
                     color = cs.onSurface,
                 )
                 if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {

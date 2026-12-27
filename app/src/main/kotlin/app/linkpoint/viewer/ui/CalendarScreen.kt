@@ -321,7 +321,7 @@ internal fun CalendarScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("calendar_upcoming_events_section"),
-                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                         ) {
                             reminders.forEach { reminder ->
                                 UpcomingReminderCard(

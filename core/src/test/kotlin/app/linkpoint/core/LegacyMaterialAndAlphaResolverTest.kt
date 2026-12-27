@@ -1291,6 +1291,44 @@ class LegacyMaterialAndAlphaResolverTest {
         assertEquals(255, clampedSpec.specExp)
         assertEquals(0, clampedSpec.envIntensity)
         assertTrue(clamped.roughness >= LegacyMaterial.MIN_DIELECTRIC_ROUGHNESS)
+
+        // Dark glossy specular tints must not crush dielectric roughness (gloss is decoupled from specPeak).
+        val whiteGlossy = LegacyMaterial(
+            specColorR = 1.0f,
+            specColorG = 1.0f,
+            specColorB = 1.0f,
+            specExp = 204,
+            envIntensity = 0,
+        ).toDielectricPbr()
+        val darkGlossy = LegacyMaterial(
+            specColorR = 0.2f,
+            specColorG = 0.1f,
+            specColorB = 0.05f,
+            specExp = 204,
+            envIntensity = 0,
+        ).toDielectricPbr()
+        val expectedRoughness = 1f - (204f / 255f)
+        assertEquals(expectedRoughness, whiteGlossy.roughness, 1e-6f)
+        assertEquals(
+            "Dark specular tint must retain identical dielectric roughness for equal specExp/envIntensity",
+            whiteGlossy.roughness,
+            darkGlossy.roughness,
+            1e-6f,
+        )
+        val darkSpec = requireNotNull(darkGlossy.legacySpecular)
+        assertEquals(0.2f, darkSpec.specColorR, 1e-6f)
+        assertEquals(0.1f, darkSpec.specColorG, 1e-6f)
+        assertEquals(0.05f, darkSpec.specColorB, 1e-6f)
+        assertEquals(
+            expectedRoughness,
+            LegacyMaterial.deriveDielectricRoughness(specExp = 204, envIntensity = 0),
+            1e-6f,
+        )
+        assertEquals(
+            LegacyMaterial.MIN_DIELECTRIC_ROUGHNESS,
+            LegacyMaterial.deriveDielectricRoughness(specExp = 255, envIntensity = 255),
+            1e-6f,
+        )
     }
 
     @Test

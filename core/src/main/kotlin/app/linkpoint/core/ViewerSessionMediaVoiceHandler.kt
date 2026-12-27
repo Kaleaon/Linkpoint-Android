@@ -59,7 +59,7 @@ internal fun ViewerSession.putResolvedLandmarkForTest(id: UUID, landmark: Resolv
  * Reconfigure live session tier defaults, inventory caps, chat caps, and bounded LRU caches
  * in place when runtime GPU probing reclassifies the device tier.
  */
-internal fun ViewerSession.applyDeviceTierImpl(newTier: DeviceTier) {
+internal fun ViewerSession.applyDeviceTierImpl(newTier: DeviceTier, syncLocalMeshBudget: Boolean = true) {
     val defaults = DeviceTierDefaults.forTier(newTier)
     deviceTier = newTier
     tierDefaults = defaults
@@ -178,6 +178,7 @@ internal fun ViewerSession.applyDeviceTierImpl(newTier: DeviceTier) {
         maxDiskEntries = localTextureBudget.maxDiskEntries,
         maxDiskBytes = localTextureBudget.maxDiskBytes,
     )
+    if (syncLocalMeshBudget) syncLocalMeshBudgetForTier(newTier)
 
     taskInventoriesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
     _taskInventories.value = taskInventoriesBacking.toMap()

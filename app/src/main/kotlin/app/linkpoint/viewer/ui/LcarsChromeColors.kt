@@ -13,6 +13,7 @@ internal data class LcarsRailBlockColors(
     val badgeBackground: Color = foreground,
     val badgeForeground: Color = background,
     val borderColor: Color = Color.Unspecified,
+    val borderSeparatorColor: Color = Color.Unspecified,
 )
 
 @Immutable
@@ -57,11 +58,44 @@ internal fun resolveLcarsChromeColors(
         activePrimaryBg,
         textFloor,
     )
-    val activePrimaryBorderColor = resolveLcarsContrastBandColor(
-        seed = colorScheme.primary.copy(alpha = 1f),
-        backgrounds = primaryBackdrops + activePrimaryBg,
-        minRatio = chromeFloor,
-    )
+    val activePrimaryBorderSeparatorColor: Color
+    val activePrimaryBorderColor: Color
+    if (highContrast) {
+        activePrimaryBorderSeparatorColor = ColorContrast.ensureMinContrast(
+            fg = railBackdrop,
+            bg = activePrimaryBg,
+            minRatio = chromeFloor,
+        )
+        activePrimaryBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.primary.copy(alpha = 1f),
+            backgrounds = primaryBackdrops + activePrimaryBorderSeparatorColor,
+            minRatio = chromeFloor,
+        )
+    } else {
+        val singleBandBorder = resolveLcarsContrastBandColor(
+            seed = colorScheme.primary.copy(alpha = 1f),
+            backgrounds = primaryBackdrops + activePrimaryBg,
+            minRatio = chromeFloor,
+        )
+        val singleBandPasses = (primaryBackdrops + activePrimaryBg).all {
+            ColorContrast.contrastRatio(singleBandBorder, it) >= chromeFloor
+        }
+        if (singleBandPasses) {
+            activePrimaryBorderSeparatorColor = Color.Unspecified
+            activePrimaryBorderColor = singleBandBorder
+        } else {
+            activePrimaryBorderSeparatorColor = ColorContrast.ensureMinContrast(
+                fg = railBackdrop,
+                bg = activePrimaryBg,
+                minRatio = chromeFloor,
+            )
+            activePrimaryBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.primary.copy(alpha = 1f),
+                backgrounds = primaryBackdrops + activePrimaryBorderSeparatorColor,
+                minRatio = chromeFloor,
+            )
+        }
+    }
     val activePrimaryBlock = LcarsRailBlockColors(
         background = activePrimaryBg,
         foreground = activePrimaryFg,
@@ -72,6 +106,7 @@ internal fun resolveLcarsChromeColors(
             highContrast = highContrast,
         ),
         borderColor = activePrimaryBorderColor,
+        borderSeparatorColor = activePrimaryBorderSeparatorColor,
     )
 
     val inactivePrimaryPairs = listOf(
@@ -146,12 +181,11 @@ internal fun resolveLcarsChromeColors(
         alternate = colorScheme.scrim,
         minRatio = textFloor,
     )
-    val activeSubBadgeBg = ensureHighContrastLcarsContainer(
+    val activeSubBadgeBg = resolveLcarsHostCheckedContainer(
         candidate = colorScheme.primary.copy(alpha = 1f),
-        backgrounds = emptyList(),
+        backgrounds = listOf(activeSubBg),
         chromeFloor = chromeFloor,
         textFloor = textFloor,
-        highContrast = highContrast,
     )
     val activeSubBadgeFg = ColorContrast.bestOnColor(
         container = activeSubBadgeBg,
@@ -220,6 +254,56 @@ internal fun resolveLcarsChromeColors(
         lowerSpineBackground = lowerSpineBackground,
         lowerSpineForeground = lowerSpineForeground,
     )
+}
+
+private fun resolveLcarsHostCheckedContainer(
+    candidate: Color,
+    backgrounds: List<Color>,
+    chromeFloor: Double,
+    textFloor: Double,
+): Color {
+    val opaque = candidate.copy(alpha = 1f)
+    val opaqueBgs = backgrounds.map { it.copy(alpha = 1f) }
+    fun supportsText(color: Color): Boolean = maxOf(
+        ColorContrast.contrastRatio(ColorContrast.WHITE, color),
+        ColorContrast.contrastRatio(ColorContrast.BLACK, color),
+    ) >= textFloor
+    fun passesAll(color: Color): Boolean = supportsText(color) &&
+        opaqueBgs.all { ColorContrast.contrastRatio(color, it) >= chromeFloor }
+
+    if (passesAll(opaque)) return opaque
+
+    val avgBgLum = if (opaqueBgs.isEmpty()) {
+        ColorContrast.relativeLuminance(opaque)
+    } else {
+        opaqueBgs.sumOf { ColorContrast.relativeLuminance(it) } / opaqueBgs.size.toDouble()
+    }
+    val targets = if (avgBgLum < 0.35) {
+        listOf(ColorContrast.WHITE, ColorContrast.BLACK)
+    } else {
+        listOf(ColorContrast.BLACK, ColorContrast.WHITE)
+    }
+    for (target in targets) {
+        for (step in 1..64) {
+            val blended = ColorContrast.blend(opaque, target, step / 64f)
+            if (passesAll(blended)) return blended
+        }
+    }
+    val whitePasses = passesAll(ColorContrast.WHITE)
+    val blackPasses = passesAll(ColorContrast.BLACK)
+    return when {
+        whitePasses && blackPasses -> if (avgBgLum < 0.35) ColorContrast.WHITE else ColorContrast.BLACK
+
+        whitePasses -> ColorContrast.WHITE
+
+        blackPasses -> ColorContrast.BLACK
+
+        else -> {
+            val whiteMin = opaqueBgs.minOfOrNull { ColorContrast.contrastRatio(ColorContrast.WHITE, it) } ?: 1.0
+            val blackMin = opaqueBgs.minOfOrNull { ColorContrast.contrastRatio(ColorContrast.BLACK, it) } ?: 1.0
+            if (whiteMin >= blackMin) ColorContrast.WHITE else ColorContrast.BLACK
+        }
+    }
 }
 
 private fun ensureHighContrastLcarsContainer(

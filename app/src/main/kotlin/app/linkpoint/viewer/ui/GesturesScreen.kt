@@ -70,6 +70,7 @@ import java.util.UUID
  */
 @Composable
 fun GesturesScreen(host: ViewerHost) {
+    val rlvaInventoryLocked = rememberRlvaInventoryLocked(host)
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
@@ -80,8 +81,16 @@ fun GesturesScreen(host: ViewerHost) {
     var editingGestureTarget by remember { mutableStateOf<GestureEditorTarget?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(rlvaInventoryLocked) {
+        if (rlvaInventoryLocked) {
+            creatingGestureFolderId = null
+            editingGestureTarget = null
+        }
+    }
+
     // Fetch the Gestures system folder (typeDefault == 21) automatically when opened.
-    LaunchedEffect(inv.folders.size) {
+    LaunchedEffect(inv.folders.size, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked) return@LaunchedEffect
         val gestureFolder = inv.personalSystemFolderId(21)
         if (gestureFolder != null && gestureFolder !in inv.loaded) {
             try {
@@ -98,7 +107,20 @@ fun GesturesScreen(host: ViewerHost) {
     val defaultLocale = Locale.getDefault()
     var inventoryGestures by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedGestures by remember { mutableStateOf(false) }
-    LaunchedEffect(inv.items, inv.folders, inv.libraryRootId, inv.libraryOwnerId, activeLocaleTags, defaultLocale) {
+    LaunchedEffect(
+        inv.items,
+        inv.folders,
+        inv.libraryRootId,
+        inv.libraryOwnerId,
+        activeLocaleTags,
+        defaultLocale,
+        rlvaInventoryLocked,
+    ) {
+        if (rlvaInventoryLocked) {
+            inventoryGestures = emptyList()
+            hasLoadedGestures = false
+            return@LaunchedEffect
+        }
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
             queryChanged = false,
             isCrawling = crawlProgress.isCrawling,
@@ -116,6 +138,17 @@ fun GesturesScreen(host: ViewerHost) {
             locale = defaultLocale,
         )
         hasLoadedGestures = true
+    }
+
+    if (rlvaInventoryLocked) {
+        RlvaLockedScreenPlaceholder(
+            title = stringResource(R.string.world_gestures_title),
+            message = stringResource(R.string.world_rlva_inventory_locked_message),
+            onEmergencyClear = { host.session.clearRlvaRestrictions() },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+            modifier = Modifier.testTag("gestures_rlva_locked"),
+        )
+        return
     }
 
     GesturesScreenContent(
@@ -986,7 +1019,9 @@ private fun GesturesBulkActionBar(
         ),
         horizontalSpacing = densityTokens.listSpacing,
         verticalSpacing = densityTokens.listSpacing,
-        modifier = Modifier.testTag("gestures_bulk_action_bar"),
+        modifier = Modifier
+            .shellOverlayBottomPadding()
+            .testTag("gestures_bulk_action_bar"),
         summary = {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),

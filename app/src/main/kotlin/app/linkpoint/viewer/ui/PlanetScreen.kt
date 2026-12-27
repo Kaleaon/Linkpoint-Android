@@ -730,6 +730,7 @@ fun PlanetScreen(
                             }
                         }
                     }
+                    // ui-audio-quiet: Escape/Back returns focus from HUD controls to 3D viewport
                     .onPreviewKeyEvent { keyEvent ->
                         if (isHudReturnToViewportKey(keyEvent) &&
                             hudControlFocused &&

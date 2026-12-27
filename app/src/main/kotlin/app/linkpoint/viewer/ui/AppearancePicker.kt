@@ -59,6 +59,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -1559,24 +1560,27 @@ internal fun LiveDesignPreviewCard(
                                                         },
                                                     )
 
-                                                    supportsGlass -> SettingsAccentBadge(
-                                                        text = stringResource(
-                                                            when {
-                                                                glassPausedByPowerPolicy ->
-                                                                    R.string.settings_appearance_badge_glass_paused
+                                                    supportsGlass -> {
+                                                        val glassPaused = glassPausedByPowerPolicy || (glassEffectsEnabled && highContrast)
+                                                        SettingsAccentBadge(
+                                                            text = stringResource(
+                                                                when {
+                                                                    glassPaused ->
+                                                                        R.string.settings_appearance_badge_glass_paused
 
-                                                                glassEffectsEnabled ->
-                                                                    R.string.settings_appearance_badge_glass_on
+                                                                    effectiveGlassEnabled ->
+                                                                        R.string.settings_appearance_badge_glass_on
 
-                                                                else -> R.string.settings_appearance_badge_glass_off
+                                                                    else -> R.string.settings_appearance_badge_glass_off
+                                                                },
+                                                            ),
+                                                            accent = when {
+                                                                glassPaused -> lp.warn
+                                                                effectiveGlassEnabled -> lp.info
+                                                                else -> cs.onSurfaceVariant
                                                             },
-                                                        ),
-                                                        accent = when {
-                                                            glassPausedByPowerPolicy -> lp.warn
-                                                            glassEffectsEnabled -> lp.info
-                                                            else -> cs.onSurfaceVariant
-                                                        },
-                                                    )
+                                                        )
+                                                    }
 
                                                     else -> SettingsAccentBadge(
                                                         text = stringResource(
@@ -1853,6 +1857,11 @@ private fun AppearanceLayoutPackSection(
         crtEffectsEnabled && (highContrast || reducedMotion) -> R.string.settings_appearance_crt_accessibility_paused_note
         else -> null
     }
+    val glassPausedNoteRes = when {
+        glassPausedByPowerPolicy -> R.string.settings_appearance_effects_paused_note
+        glassEffectsEnabled && highContrast -> R.string.settings_appearance_glass_high_contrast_paused_note
+        else -> null
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_layout_pack_title, LayoutPacks.ALL.size))
@@ -1925,9 +1934,9 @@ private fun AppearanceLayoutPackSection(
                                 .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                 .testTag("appearance_glass_effects_switch"),
                         )
-                        if (glassPausedByPowerPolicy) {
+                        if (glassPausedNoteRes != null) {
                             Text(
-                                text = stringResource(R.string.settings_appearance_effects_paused_note),
+                                text = stringResource(glassPausedNoteRes),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier

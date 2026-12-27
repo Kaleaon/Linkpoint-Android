@@ -2166,6 +2166,140 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun resolveDesktopTaskbarWidthCaps_deductsLeadingControlReserveMonotonicallyAndShrinksChatBeforeStarvingPills() {
+        val sampleWidths = listOf(
+            400.dp,
+            600.dp,
+            720.dp,
+            840.dp,
+            960.dp,
+            1000.dp,
+            1023.dp,
+            1024.dp,
+            1100.dp,
+            1200.dp,
+            1360.dp,
+            1440.dp,
+        )
+        for (reserve in listOf(56.dp, 80.dp, 124.dp)) {
+            for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+                val capsByWidth = sampleWidths.map { width ->
+                    width to resolveDesktopTaskbarWidthCaps(
+                        taskbarWidth = width,
+                        fontScale = scale,
+                        leadingControlReserve = reserve,
+                    )
+                }
+                for (i in 1 until capsByWidth.size) {
+                    val (prevWidth, prev) = capsByWidth[i - 1]
+                    val (currWidth, curr) = capsByWidth[i]
+                    assertTrue(
+                        "chatMinWidth must not decrease from $prevWidth to $currWidth (reserve=$reserve, scale=$scale)",
+                        curr.chatMinWidth >= prev.chatMinWidth,
+                    )
+                    assertTrue(
+                        "chatMaxWidth must not decrease from $prevWidth to $currWidth (reserve=$reserve, scale=$scale)",
+                        curr.chatMaxWidth >= prev.chatMaxWidth,
+                    )
+                    assertTrue(
+                        "dockMaxWidth must not decrease from $prevWidth to $currWidth (reserve=$reserve, scale=$scale)",
+                        curr.dockMaxWidth >= prev.dockMaxWidth,
+                    )
+                    assertTrue(
+                        "chatMinWidth (${curr.chatMinWidth}) must not exceed chatMaxWidth (${curr.chatMaxWidth}) at $currWidth (reserve=$reserve, scale=$scale)",
+                        curr.chatMinWidth <= curr.chatMaxWidth,
+                    )
+                }
+            }
+        }
+
+        // Negative or zero reserve must match the default zero-reserve path identically.
+        assertEquals(
+            resolveDesktopTaskbarWidthCaps(1024.dp, fontScale = 1.0f),
+            resolveDesktopTaskbarWidthCaps(1024.dp, fontScale = 1.0f, leadingControlReserve = (-12).dp),
+        )
+
+        // At 1024.dp / 1.0x, positive leading reserve deducts from dockMaxWidth while preserving chat and pills reserve.
+        val base1024 = resolveDesktopTaskbarWidthCaps(1024.dp, fontScale = 1.0f)
+        val aero1024 = resolveDesktopTaskbarWidthCaps(1024.dp, fontScale = 1.0f, leadingControlReserve = 56.dp)
+        assertEquals(base1024.chatMaxWidth, aero1024.chatMaxWidth)
+        assertEquals(56f, (base1024.dockMaxWidth - aero1024.dockMaxWidth).value, 0.01f)
+        assertTrue(
+            "Expected at least 120.dp reserved for floater pills at 1024.dp with Frutiger Aero orb",
+            1024.dp - 56.dp - aero1024.chatMaxWidth - aero1024.dockMaxWidth - 120.dp - 48.dp >= DESKTOP_FLOATER_PILLS_MIN_WIDTH - 0.01.dp,
+        )
+
+        // At 720.dp / 2.0x with Win95 Start button reserve, dockMaxWidth hits its 160.dp floor and chatMaxWidth
+        // shrinks down to the 140.dp floor before cutting into the 120.dp floater pills reserve.
+        val win95Compact2x = resolveDesktopTaskbarWidthCaps(
+            taskbarWidth = 720.dp,
+            fontScale = 2.0f,
+            leadingControlReserve = 124.dp,
+        )
+        assertEquals(160.dp, win95Compact2x.dockMaxWidth)
+        assertEquals(140.dp, win95Compact2x.chatMaxWidth)
+        assertEquals(140.dp, win95Compact2x.chatMinWidth)
+    }
+
+    @Test
+    fun resolveDesktopTaskbarLeadingControlReserve_matchesFrutigerAeroWin95AndCustomLeadingContent() {
+        assertEquals(
+            0.dp,
+            resolveDesktopTaskbarLeadingControlReserve(
+                hasCustomLeadingContent = false,
+                isFrutigerAero = false,
+                isWin95Classic = false,
+                fontScale = 1.0f,
+                itemSpacing = 8.dp,
+            ),
+        )
+        assertEquals(
+            56.dp,
+            resolveDesktopTaskbarLeadingControlReserve(
+                hasCustomLeadingContent = false,
+                isFrutigerAero = true,
+                isWin95Classic = false,
+                fontScale = 2.0f,
+                itemSpacing = 8.dp,
+            ),
+        )
+        assertEquals(
+            56.dp,
+            resolveDesktopTaskbarLeadingControlReserve(
+                hasCustomLeadingContent = true,
+                isFrutigerAero = false,
+                isWin95Classic = false,
+                fontScale = 1.0f,
+                itemSpacing = 8.dp,
+            ),
+        )
+        val win95Base = resolveDesktopTaskbarLeadingControlReserve(
+            hasCustomLeadingContent = false,
+            isFrutigerAero = false,
+            isWin95Classic = true,
+            fontScale = 1.0f,
+            itemSpacing = 8.dp,
+        )
+        val win9515x = resolveDesktopTaskbarLeadingControlReserve(
+            hasCustomLeadingContent = false,
+            isFrutigerAero = false,
+            isWin95Classic = true,
+            fontScale = 1.5f,
+            itemSpacing = 8.dp,
+        )
+        val win9520x = resolveDesktopTaskbarLeadingControlReserve(
+            hasCustomLeadingContent = false,
+            isFrutigerAero = false,
+            isWin95Classic = true,
+            fontScale = 2.0f,
+            itemSpacing = 8.dp,
+        )
+        assertTrue("Win95 reserve must exceed 48.dp + gap at 1.0x, got $win95Base", win95Base >= 56.dp)
+        assertTrue("Win95 reserve must grow from 1.0x ($win95Base) to 1.5x ($win9515x)", win9515x > win95Base)
+        assertTrue("Win95 reserve must grow from 1.5x ($win9515x) to 2.0x ($win9520x)", win9520x > win9515x)
+    }
+
+    @Test
     fun resolveCapsuleEndcapHorizontalInset_clearsAll30DensityAndHeightCombinationsWithoutClipping() {
         val barHeights = listOf(48.dp, 52.dp, 56.dp, 60.dp, 64.dp)
         val capsulePacks = listOf(LayoutPacks.ORBITAL, LayoutPacks.LIQUID_GLASS)
