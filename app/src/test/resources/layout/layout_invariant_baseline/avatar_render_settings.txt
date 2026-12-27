@@ -1,4 +1,0 @@
-avatar_render_settings|foldable_book_600dp_polished_glass|sibling_overlap|tag='avatar_render_footer_count' <-> tag='nav_tab_chat'
-avatar_render_settings|foldable_book_600dp_polished_glass|sibling_overlap|tag='avatar_render_footer_count' <-> tag='nav_tab_people'
-avatar_render_settings|foldable_book_600dp_polished_glass|sibling_overlap|tag='nav_tab_map' <-> text='Clear All'
-avatar_render_settings|foldable_book_600dp_polished_glass|sibling_overlap|tag='nav_tab_world' <-> text='Clear All'

@@ -1280,7 +1280,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
                         hingePaneTestTag = "world_hop_itinerary_hinge_pane",
                         defaultModeModifierProvider = { overlayMetrics ->
-                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                            val isBookConstrained = overlayMetrics.isConstrained &&
                                 overlayMetrics.postureKind == DevicePostureKind.BOOK
                             val endPadding = if (isBookConstrained) {
                                 hopItineraryStartPadding
@@ -1295,7 +1295,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         },
                     ) { overlayMetrics ->
                         if (showHopItineraryContent) {
-                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                            val isBookConstrained = overlayMetrics.isConstrained &&
                                 overlayMetrics.postureKind == DevicePostureKind.BOOK
                             val effectiveMaxWidth = if (isBookConstrained) {
                                 minOf(
@@ -1348,7 +1348,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
                         hingePaneTestTag = "world_macro_strip_hinge_pane",
                         defaultModeModifierProvider = { overlayMetrics ->
-                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                            val isBookConstrained = overlayMetrics.isConstrained &&
                                 overlayMetrics.postureKind == DevicePostureKind.BOOK
                             val endPadding = if (isBookConstrained) {
                                 HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
@@ -1393,12 +1393,56 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         metrics = metrics,
                         clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
                         defaultAlignment = Alignment.BottomEnd,
-                        defaultModeModifier = Modifier.padding(
-                            end = desktopCameraHudPlacement.panelEndPaddingDp,
-                            bottom = desktopCameraHudPlacement.panelBottomPaddingDp,
-                        ),
-                    ) {
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val isBookConstrained = overlayMetrics.isConstrained &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val isTabletopConstrained = overlayMetrics.isConstrained &&
+                                overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                            val effectiveStartPadding = if (isBookConstrained) {
+                                HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+                            } else {
+                                0.dp
+                            }
+                            val effectiveEndPadding = if (isBookConstrained) {
+                                HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+                            } else {
+                                desktopCameraHudPlacement.panelEndPaddingDp
+                            }
+                            val effectiveBottomPadding = if (isTabletopConstrained) {
+                                desktopCameraHudPlacement.panelBottomPaddingDp.coerceAtMost(
+                                    (overlayMetrics.paneHeightDp - HUD_MIN_TOUCH_TARGET).coerceAtLeast(0.dp),
+                                )
+                            } else {
+                                desktopCameraHudPlacement.panelBottomPaddingDp
+                            }
+                            Modifier.padding(
+                                start = effectiveStartPadding,
+                                end = effectiveEndPadding,
+                                bottom = effectiveBottomPadding,
+                            )
+                        },
+                    ) { overlayMetrics ->
                         if (showDesktopCameraHudContent) {
+                            val isBookConstrained = overlayMetrics.isConstrained &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val effectiveStartPadding = if (isBookConstrained) {
+                                HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+                            } else {
+                                0.dp
+                            }
+                            val effectiveEndPadding = if (isBookConstrained) {
+                                HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+                            } else {
+                                desktopCameraHudPlacement.panelEndPaddingDp
+                            }
+                            val effectiveMaxWidthDp = if (overlayMetrics.isConstrained) {
+                                minOf(
+                                    desktopCameraHudPlacement.maxPanelWidthDp,
+                                    (overlayMetrics.paneWidthDp - effectiveStartPadding - effectiveEndPadding).coerceAtLeast(0.dp),
+                                )
+                            } else {
+                                desktopCameraHudPlacement.maxPanelWidthDp
+                            }
                             DesktopCameraHud(
                                 camMode = camMode,
                                 onAction = { action ->
@@ -1414,7 +1458,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                         requestViewportFocus(clearComposeFocus = true)
                                     }
                                 },
-                                maxWidthDp = desktopCameraHudPlacement.maxPanelWidthDp,
+                                maxWidthDp = effectiveMaxWidthDp,
                                 hudScale = hudOverlayLayout.desktopCameraHudScale,
                                 onSizeMeasured = { widthPx, heightPx ->
                                     desktopCameraHudWidthPx = widthPx

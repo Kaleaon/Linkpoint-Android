@@ -16,10 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1067,7 +1064,7 @@ internal fun ObjectInspectorHeroCard(
                         .testTag("area_search_inspect_touch"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.TouchApp,
+                        imageVector = LinkpointIcons.Action.TouchInteract,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1090,7 +1087,7 @@ internal fun ObjectInspectorHeroCard(
                         .testTag("area_search_inspect_pay"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.AttachMoney,
+                        imageVector = LinkpointIcons.World.PayLinden,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1214,7 +1211,7 @@ internal fun ObjectInspectorHeroCard(
                         .testTag("area_search_inspect_focus"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CenterFocusStrong,
+                        imageVector = LinkpointIcons.World.FocusCamera,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

@@ -837,4 +837,33 @@ class FontScaleAdaptiveShellTest {
             ),
         )
     }
+
+    @Test
+    fun frostedAndModernShells_useSharedHeaderCollapseResolver() {
+        val root = uiFile("Root.kt")
+        val design = uiFile("DesignPackShells.kt")
+        val classic = uiFile("ClassicAppShells.kt")
+
+        val frostedAndModernShells = listOf(
+            root to "private fun PolishedGlassShell(",
+            root to "private fun OrbitalHudShell(",
+            design to "internal fun LiquidGlassShell(",
+            design to "internal fun M3ExpressiveShell(",
+            classic to "internal fun PspXmbShell(",
+        )
+
+        for ((src, sig) in frostedAndModernShells) {
+            val body = sliceFunction(src, sig)
+            assertTrue(
+                "$sig must use rememberShouldCollapseShellHeader and wire collapseToSingleLine on ShellHeaderRow",
+                "rememberShouldCollapseShellHeader(" in body && "collapseToSingleLine =" in body,
+            )
+        }
+
+        val pspXmbBody = sliceFunction(classic, "internal fun PspXmbShell(")
+        assertTrue(
+            "PspXmbShell must keep portrait pivot strip visibility gated on !compactPolicy.collapseHeaderToSingleLine",
+            "!compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine" in pspXmbBody,
+        )
+    }
 }

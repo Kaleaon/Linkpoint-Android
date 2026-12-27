@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material3.ButtonDefaults
@@ -690,7 +689,7 @@ internal fun WornHudPanel(
                                             .testTag("world_hud_drop_${option.localId}"),
                                     ) {
                                         Icon(
-                                            Icons.Filled.ArrowDownward,
+                                            LinkpointIcons.Nav.ArrowDownward,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
