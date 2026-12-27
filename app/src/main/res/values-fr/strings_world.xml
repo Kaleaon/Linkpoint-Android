@@ -1713,10 +1713,17 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">Impact terrain est. (indicatif) : ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Estimation indicative uniquement ; GetObjectCost du simulateur fait foi une fois connecté.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Poids indicatifs — Téléchargement : %1$s · Physique : %2$s · Serveur : %3$s</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Synchroniser avec la construction locale correspondante</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Lier ce fichier importé à la construction existante \"%1$s\" dans cette région au lieu de créer une nouvelle copie.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Capacité de prims insuffisante : le plan demande %1$d, la parcelle dispose de %2$d.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">Cette parcelle ne vous autorise pas à créer des objets ici.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnectez-vous à une région avant de rezzer un plan studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Ce plan studio ne contient aucun prim à rezzer.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
+        <item quantity="one">Confirmez la mise à jour de %1$d prim actif dans le monde avant de continuer.</item>
+        <item quantity="other">Confirmez la mise à jour de %1$d prims actifs dans le monde avant de continuer.</item>
+        <item quantity="many">Confirmez la mise à jour de %1$d prims actifs dans le monde avant de continuer.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">L’envergure du linkset (%1$.1f m) dépasse le maximum autorisé (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Le nombre de prims du linkset (%1$d) dépasse le maximum autorisé (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">En attente de votre position dans la région avant de créer l\'objet.</string>
@@ -1799,6 +1806,8 @@
         <item quantity="many">%1$d prims supprimés retirés du manifeste de synchronisation.</item>
         <item quantity="other">%1$d prims supprimés retirés du manifeste de synchronisation.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle">Approuver les mises à jour sur place</string>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">Confirmez la modification des prims actifs existants sur cette parcelle avant de démarrer.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Écraser à distance</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorer les conflits</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1812,6 +1821,7 @@
     <string name="world_build_rez_studio_plan_empty_hint">Sélectionnez un fichier PrimForge Studio (.pfs) enregistré pour vérifier la parcelle et les frais d\'importation.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Impossible d\'ouvrir le fichier sélectionné.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Le fichier de plan Studio dépasse la limite de %1$d Mo.</string>
+    <string name="world_build_rez_studio_plan_external_import_isolated_notice">Les fichiers .pfs importés créent par défaut une nouvelle copie afin de ne pas écraser les constructions actives.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Le rez du prim « %1$s » a été bloqué par la session du viewer.</string>
     <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
         <item quantity="one">Le rez s’est arrêté avant tout envoi ou prim : %1$d fichier de données d’asset intégré référencé est manquant. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</item>
@@ -1858,6 +1868,7 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archive de projet studio .pfs invalide ou illisible.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON invalide dans le plan de studio .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Une entrée de texture locale ne possède pas d\'UUID localTextureId valide.</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Le plan studio contient %1$d prims, ce qui dépasse la limite maximale autorisée de %2$d prims.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">L\'index du prim racine %1$d est hors plage pour %2$d prim.</item>
         <item quantity="many">L\'index du prim racine %1$d est hors plage pour %2$d prims.</item>
@@ -1903,12 +1914,19 @@
         <item quantity="other">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezzer le plan</string>
+    <string name="world_build_rez_studio_plan_section_external_import">Identité du projet importé</string>
     <string name="world_build_rez_studio_plan_section_plan">Plan sélectionné</string>
     <string name="world_build_rez_studio_plan_section_preflight">Vérification de la parcelle</string>
     <string name="world_build_rez_studio_plan_section_removed_prims">Prims retirés</string>
     <string name="world_build_rez_studio_plan_section_textures">Textures locales</string>
+    <string name="world_build_rez_studio_plan_section_update_in_place">Mises à jour d\'objets actifs</string>
     <string name="world_build_rez_studio_plan_subtitle">Diffuser un plan .pfs local directement sur cette parcelle</string>
     <string name="world_build_rez_studio_plan_title">Rezzer le plan studio ici</string>
+    <plurals name="world_build_rez_studio_plan_update_in_place_count">
+        <item quantity="one">%1$d prim actif dans le monde sera mis à jour sur place.</item>
+        <item quantity="other">%1$d prims actifs dans le monde seront mis à jour sur place.</item>
+        <item quantity="many">%1$d prims actifs dans le monde seront mis à jour sur place.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Importer les textures locales référencées</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Convertir les textures locales en ressources grille avant le rez ; sinon les UUID locaux synthétiques sont retirés.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
