@@ -74,6 +74,9 @@
 #  19. Validates tools/ci/benchmark_baseline.json schema, sample-floor invariants, and
 #      default-threshold alignment with .github/workflows/benchmark-baseline-refresh.yml
 #      via tools/ci/report_benchmarks.py --validate-baseline --check-refresh-workflow.
+#  20. Rejects direct ${{ ... }} expression interpolation inside run: shell blocks
+#      across .github/workflows/*.yml and .github/actions/*/action.yml so dynamic
+#      values are passed through step env: bindings or runner environment variables.
 
 set -euo pipefail
 
@@ -1590,9 +1593,9 @@ if rsc
   end
 
   expected_contexts = [
-    "Sensitive Path Gate",
+    "sensitive-path-gate / Sensitive Path Gate",
     "verify / Verify Gate",
-    "OpenSim Live Gate"
+    "opensim-live / OpenSim Live Gate"
   ]
   actual_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }
   required_status_check_contexts = actual_contexts
@@ -1601,7 +1604,7 @@ if rsc
   end
   actual_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
-      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/sensitive-path-gate.yml/opensim-live.yml"
+      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/sensitive-path-gate.yml/reusable-sensitive-path-gate.yml/opensim-live.yml/reusable-opensim-live.yml"
     end
   end
 end
@@ -2168,24 +2171,37 @@ else
   end
 
   sensitive_gate_wf_path = File.join(repo_root, ".github", "workflows", "sensitive-path-gate.yml")
+  reusable_sensitive_gate_wf_path = File.join(repo_root, ".github", "workflows", "reusable-sensitive-path-gate.yml")
   if !File.exist?(sensitive_gate_wf_path)
     errors << ".github/workflows/sensitive-path-gate.yml: missing dedicated Sensitive Path Gate workflow"
   else
     sensitive_gate_wf = YAML.safe_load(File.read(sensitive_gate_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
     sensitive_gate_jobs = sensitive_gate_wf.is_a?(Hash) && sensitive_gate_wf["jobs"].is_a?(Hash) ? sensitive_gate_wf["jobs"] : {}
-    sensitive_gate_job = sensitive_gate_jobs["sensitive-path-gate"]
+    sensitive_caller_job = sensitive_gate_jobs["sensitive-path-gate"]
+    if !sensitive_caller_job.is_a?(Hash)
+      errors << "sensitive-path-gate.yml: must define a sensitive-path-gate caller job"
+    elsif sensitive_caller_job["uses"] != "./.github/workflows/reusable-sensitive-path-gate.yml"
+      errors << "sensitive-path-gate.yml (job sensitive-path-gate): must invoke ./.github/workflows/reusable-sensitive-path-gate.yml (got #{sensitive_caller_job["uses"].inspect})"
+    end
+  end
+  if !File.exist?(reusable_sensitive_gate_wf_path)
+    errors << ".github/workflows/reusable-sensitive-path-gate.yml: missing reusable Sensitive Path Gate workflow"
+  else
+    reusable_sensitive_wf = YAML.safe_load(File.read(reusable_sensitive_gate_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+    reusable_sensitive_jobs = reusable_sensitive_wf.is_a?(Hash) && reusable_sensitive_wf["jobs"].is_a?(Hash) ? reusable_sensitive_wf["jobs"] : {}
+    sensitive_gate_job = reusable_sensitive_jobs["sensitive-path-gate"]
     if !sensitive_gate_job.is_a?(Hash)
-      errors << "sensitive-path-gate.yml: must define a sensitive-path-gate job"
+      errors << "reusable-sensitive-path-gate.yml: must define a sensitive-path-gate job"
     else
       unless sensitive_gate_job["name"] == "Sensitive Path Gate"
-        errors << "sensitive-path-gate.yml (job sensitive-path-gate): display name must be \"Sensitive Path Gate\" (got #{sensitive_gate_job["name"].inspect})"
+        errors << "reusable-sensitive-path-gate.yml (job sensitive-path-gate): display name must be \"Sensitive Path Gate\" (got #{sensitive_gate_job["name"].inspect})"
       end
       sensitive_gate_steps = sensitive_gate_job["steps"].is_a?(Array) ? sensitive_gate_job["steps"] : []
       has_check_gate = sensitive_gate_steps.any? do |step|
         step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
       end
       unless has_check_gate
-        errors << "sensitive-path-gate.yml (job sensitive-path-gate): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
+        errors << "reusable-sensitive-path-gate.yml (job sensitive-path-gate): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
       end
     end
   end
@@ -3617,6 +3633,37 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
+# 8a. Reject direct ${{ ... }} expression interpolation inside run: blocks across workflows and composite actions.
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << ["job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      run_script = step["run"]
+      next unless run_script.is_a?(String) && run_script.include?("${{")
+
+      step_label = step["name"] || "step ##{idx + 1}"
+      errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): run: block must not interpolate ${{ ... }} expressions directly; bind them via step env: and reference quoted shell variables instead"
+    end
+  end
+end
+
 # 8b. Reject unallowlisted duplicate .gradle/configuration-cache scopes or static save keys across distinct workflow jobs.
 allowed_shared_config_cache_job_groups = [
   [
@@ -3786,14 +3833,8 @@ workflow_paths.each do |file_path|
   end
 end
 
-# 8c. Enforce persist-credentials: false on every actions/checkout step across workflows and composite actions,
-#     except the strict 3-entry allowlist of git-pushing checkout steps.
-allowed_persisted_checkout_steps = [
-  [".github/workflows/promote-device-baselines.yml", "open-promotion-pr", "Check out main"],
-  [".github/workflows/refresh-verification-metadata.yml", "commit-and-comment", "Check out PR commit"],
-  [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],
-]
-matched_persisted_checkout_steps = Hash.new(0)
+# 8c. Enforce persist-credentials: false on every actions/checkout step across workflows and composite actions
+#     with zero exceptions.
 checkout_workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.{yml,yaml}")).sort
 checkout_action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "**", "action.{yml,yaml}")).sort
 (checkout_workflow_paths + checkout_action_paths).each do |file_path|
@@ -3806,45 +3847,30 @@ checkout_action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "**"
     doc["jobs"].each do |job_id, job|
       next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
 
-      step_groups << [job_id.to_s, "job #{job_id}", job["steps"]]
+      step_groups << ["job #{job_id}", job["steps"]]
     end
   end
   if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
-    step_groups << ["composite", "composite", doc["runs"]["steps"]]
+    step_groups << ["composite", doc["runs"]["steps"]]
   end
 
-  step_groups.each do |group_key, group_label, steps|
+  step_groups.each do |group_label, steps|
     steps.each_with_index do |step, idx|
       next unless step.is_a?(Hash)
 
       uses = step["uses"].to_s.strip.downcase
       next unless uses == "actions/checkout" || uses.start_with?("actions/checkout@")
 
-      step_name = step["name"].to_s.strip
       step_label = step["name"] || "step ##{idx + 1}"
       loc = "#{rel_path} (#{group_label}, #{step_label.inspect})"
       with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       persist = with_cfg["persist-credentials"]
       has_persist_false = (persist == false || persist.to_s.strip.downcase == "false")
 
-      allowlist_key = [rel_path, group_key, step_name]
-      if allowed_persisted_checkout_steps.include?(allowlist_key)
-        matched_persisted_checkout_steps[allowlist_key] += 1
-        if has_persist_false
-          errors << "#{loc}: allowlisted actions/checkout step sets persist-credentials: false; remove stale entry #{allowlist_key.inspect} from allowed_persisted_checkout_steps"
-        end
-      elsif !has_persist_false
+      unless has_persist_false
         errors << "#{loc}: actions/checkout must set persist-credentials: false (got #{persist.inspect})"
       end
     end
-  end
-end
-
-allowed_persisted_checkout_steps.each do |entry|
-  if matched_persisted_checkout_steps[entry] == 0
-    errors << "actions/checkout persist-credentials allowlist: stale allowlist entry #{entry.inspect} does not match any actions/checkout step"
-  elsif matched_persisted_checkout_steps[entry] != 1
-    errors << "actions/checkout persist-credentials allowlist: duplicate checkout matches #{entry.inspect}"
   end
 end
 
@@ -4536,9 +4562,26 @@ unless opensim_group.include?("format('opensim-live-noop-{0}', github.run_id)") 
        opensim_group.include?("github.event.label.name != 'run-opensim-benchmarks'")
   errors << "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events to format('opensim-live-noop-{0}', github.run_id) while preserving duplicate-pr and run-opensim-benchmarks (got #{opensim_group.inspect})"
 end
-opensim_gate_if = opensim_wf.is_a?(Hash) && opensim_wf["jobs"].is_a?(Hash) && opensim_wf["jobs"]["opensim-live-gate"].is_a?(Hash) ? opensim_wf["jobs"]["opensim-live-gate"]["if"].to_s : ""
-if opensim_gate_if.include?("labeled") || opensim_gate_if.include?("duplicate-pr")
-  errors << "opensim-live.yml (job opensim-live-gate): single-job required check must not skip labeled/unlabeled/duplicate-pr events at job if (got #{opensim_gate_if.inspect})"
+opensim_caller_job = opensim_wf.is_a?(Hash) && opensim_wf["jobs"].is_a?(Hash) ? opensim_wf["jobs"]["opensim-live"] : nil
+unless opensim_caller_job.is_a?(Hash) && opensim_caller_job["uses"] == "./.github/workflows/reusable-opensim-live.yml"
+  errors << "opensim-live.yml (job opensim-live): must invoke ./.github/workflows/reusable-opensim-live.yml (got #{opensim_caller_job.is_a?(Hash) ? opensim_caller_job["uses"].inspect : "missing"})"
+end
+opensim_caller_if = opensim_caller_job.is_a?(Hash) ? opensim_caller_job["if"].to_s : ""
+unless opensim_caller_if.include?("github.event.action != 'labeled'") &&
+       opensim_caller_if.include?("github.event.action != 'unlabeled'") &&
+       opensim_caller_if.include?("github.event.label.name == 'duplicate-pr'") &&
+       opensim_caller_if.include?("github.event.label.name == 'run-opensim-benchmarks'")
+  errors << "opensim-live.yml (job opensim-live): if guard must skip unrelated pull_request labeled/unlabeled events while preserving duplicate-pr and run-opensim-benchmarks (got #{opensim_caller_if.inspect})"
+end
+reusable_opensim_path = File.join(repo_root, ".github", "workflows", "reusable-opensim-live.yml")
+if !File.exist?(reusable_opensim_path)
+  errors << "reusable-opensim-live.yml: reusable workflow not found"
+else
+  reusable_opensim_wf = YAML.safe_load(File.read(reusable_opensim_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  opensim_gate_if = reusable_opensim_wf.is_a?(Hash) && reusable_opensim_wf["jobs"].is_a?(Hash) && reusable_opensim_wf["jobs"]["opensim-live-gate"].is_a?(Hash) ? reusable_opensim_wf["jobs"]["opensim-live-gate"]["if"].to_s : ""
+  if opensim_gate_if.include?("labeled") || opensim_gate_if.include?("duplicate-pr")
+    errors << "reusable-opensim-live.yml (job opensim-live-gate): required gate job must not skip labeled/unlabeled/duplicate-pr events at job if (got #{opensim_gate_if.inspect})"
+  end
 end
 
 sensitive_path = File.join(repo_root, ".github", "workflows", "sensitive-path-gate.yml")
@@ -4550,9 +4593,25 @@ unless sensitive_group.include?("format('sensitive-path-gate-noop-{0}', github.r
        sensitive_group.include?("github.event.label.name != 'duplicate-pr'")
   errors << "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('sensitive-path-gate-noop-{0}', github.run_id) (got #{sensitive_group.inspect})"
 end
-sensitive_gate_if = sensitive_wf.is_a?(Hash) && sensitive_wf["jobs"].is_a?(Hash) && sensitive_wf["jobs"]["sensitive-path-gate"].is_a?(Hash) ? sensitive_wf["jobs"]["sensitive-path-gate"]["if"].to_s : ""
-if sensitive_gate_if.include?("labeled") || sensitive_gate_if.include?("duplicate-pr")
-  errors << "sensitive-path-gate.yml (job sensitive-path-gate): single-job required check must not skip labeled/unlabeled/duplicate-pr events at job if (got #{sensitive_gate_if.inspect})"
+sensitive_caller_job = sensitive_wf.is_a?(Hash) && sensitive_wf["jobs"].is_a?(Hash) ? sensitive_wf["jobs"]["sensitive-path-gate"] : nil
+unless sensitive_caller_job.is_a?(Hash) && sensitive_caller_job["uses"] == "./.github/workflows/reusable-sensitive-path-gate.yml"
+  errors << "sensitive-path-gate.yml (job sensitive-path-gate): must invoke ./.github/workflows/reusable-sensitive-path-gate.yml (got #{sensitive_caller_job.is_a?(Hash) ? sensitive_caller_job["uses"].inspect : "missing"})"
+end
+sensitive_caller_if = sensitive_caller_job.is_a?(Hash) ? sensitive_caller_job["if"].to_s : ""
+unless sensitive_caller_if.include?("github.event.action != 'labeled'") &&
+       sensitive_caller_if.include?("github.event.action != 'unlabeled'") &&
+       sensitive_caller_if.include?("github.event.label.name == 'duplicate-pr'")
+  errors << "sensitive-path-gate.yml (job sensitive-path-gate): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events (got #{sensitive_caller_if.inspect})"
+end
+reusable_sensitive_path = File.join(repo_root, ".github", "workflows", "reusable-sensitive-path-gate.yml")
+if !File.exist?(reusable_sensitive_path)
+  errors << "reusable-sensitive-path-gate.yml: reusable workflow not found"
+else
+  reusable_sensitive_wf = YAML.safe_load(File.read(reusable_sensitive_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  sensitive_gate_if = reusable_sensitive_wf.is_a?(Hash) && reusable_sensitive_wf["jobs"].is_a?(Hash) && reusable_sensitive_wf["jobs"]["sensitive-path-gate"].is_a?(Hash) ? reusable_sensitive_wf["jobs"]["sensitive-path-gate"]["if"].to_s : ""
+  if sensitive_gate_if.include?("labeled") || sensitive_gate_if.include?("duplicate-pr")
+    errors << "reusable-sensitive-path-gate.yml (job sensitive-path-gate): required gate job must not skip labeled/unlabeled/duplicate-pr events at job if (got #{sensitive_gate_if.inspect})"
+  end
 end
 
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")

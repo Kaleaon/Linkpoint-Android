@@ -1023,11 +1023,12 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
     @Test
     fun bothWorldRendererAndGlesWorldRendererWireDecodedTrianglesAndThrottlingInputs() {
         val root = File(System.getProperty("user.dir") ?: ".")
+        val baseEngineFile = File(root, "src/main/kotlin/app/linkpoint/viewer/world/BaseWorldRenderEngine.kt")
         val worldRenderer = (File(root, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")).let { f ->
             val parent = f.parentFile
-            (parent?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)).joinToString("\n") { it.readText() }
+            ((parent?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)) + baseEngineFile).joinToString("\n") { it.readText() }
         }
-        val glesRenderer = listOf(File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererLifecycle.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererSceneSync.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererGeometry.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawItems.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawBuckets.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesRendererColorAndLightingHelpers.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesRendererSkinningAndScalingHelpers.kt")).joinToString("\n") { it.readText() }
+        val glesRenderer = listOf(File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt"), baseEngineFile, File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererLifecycle.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererSceneSync.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererGeometry.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawItems.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawBuckets.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesRendererColorAndLightingHelpers.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesRendererSkinningAndScalingHelpers.kt")).joinToString("\n") { it.readText() }
 
         for ((name, src) in listOf("WorldRenderer" to worldRenderer, "GlesWorldRenderer" to glesRenderer)) {
             assertTrue("$name must pass triangleLookup = attachmentTriangleLookup", src.contains("triangleLookup = attachmentTriangleLookup"))

@@ -146,7 +146,7 @@ fun Prefs.importSettingsBackup(
         localeSp.edit(commit = commit) { putString(Prefs.KEY_APP_LANGUAGE_TAG, importedLocaleEntry.value) }
     }
     if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null || clearChatTranslationTargetLang) {
-        sp.edit(commit = commit) {
+        editPrefs(commit = commit) {
             for ((key, typed) in validatedEntries) {
                 writeTypedPref(key, typed)
             }
@@ -233,7 +233,7 @@ fun Prefs.restoreSettingsRollback(
             keysToRemove += storedKey
         }
     }
-    sp.edit {
+    editPrefs {
         for (key in keysToRemove) {
             if (!PrefsKeyRegistry.isExcludedKey(key)) {
                 remove(key)

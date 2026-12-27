@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -596,7 +595,7 @@ fun HudOverlayLayoutControls(
                     .testTag("${tagPrefix}_reset_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.RestartAlt,
+                    imageVector = LinkpointIcons.Action.Restart,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

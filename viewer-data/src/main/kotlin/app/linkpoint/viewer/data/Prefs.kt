@@ -63,12 +63,19 @@ class Prefs(
         private set
 
     private val baseKeepWorldSceneInBackground: Boolean = defaultKeepWorldSceneInBackground
-    internal val startedWithEmptyPrefs: Boolean = !LayoutPackPrefsMigration.hasLegacyPrefs(sp)
+    internal val migrationState = LayoutPackPrefsMigration.State(sp)
 
-    internal fun editSentinelKey(block: SharedPreferences.Editor.() -> Unit) {
-        sp.edit {
-            LayoutPackPrefsMigration.putFreshInstallMarkersIfNeeded(this, sp, startedWithEmptyPrefs)
+    internal inline fun editPrefs(
+        commit: Boolean = false,
+        block: SharedPreferences.Editor.() -> Unit,
+    ) {
+        var persistedMarkers = false
+        sp.edit(commit = commit) {
+            persistedMarkers = migrationState.putFreshInstallMarkersIfNeeded(this)
             block()
+        }
+        if (persistedMarkers) {
+            migrationState.markFreshInstallMarkersPersisted()
         }
     }
 
@@ -122,38 +129,28 @@ class Prefs(
     fun hasPersistedKey(key: String): Boolean = sp.contains(key)
 
     var paletteKey: String
-        get() {
-            if (startedWithEmptyPrefs) {
-                LayoutPackPrefsMigration.markFreshInstallMigrated(sp)
-            }
-            return LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs)
-        }
-        set(v) = LayoutPackPrefsMigration.writePaletteKey(sp, v)
+        get() = migrationState.readPaletteKey()
+        set(v) = editPrefs { LayoutPackPrefsMigration.putPaletteKey(this, v) }
     var layoutKey: String
-        get() {
-            if (startedWithEmptyPrefs) {
-                LayoutPackPrefsMigration.markFreshInstallMigrated(sp)
-            }
-            return LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs)
-        }
-        set(v) = LayoutPackPrefsMigration.writeLayoutKey(sp, v)
+        get() = migrationState.readLayoutKey()
+        set(v) = editPrefs { LayoutPackPrefsMigration.putLayoutKey(this, v) }
 
     var inventoryRecentsStripCollapsed: Boolean
         get() = sp.getBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, false)
-        set(v) = sp.edit { putBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, v) }
+        set(v) = editPrefs { putBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, v) }
 
     var inventorySortSystemFoldersToTop: Boolean
         get() = sp.getBoolean(KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, true)
-        set(v) = sp.edit { putBoolean(KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, v) }
+        set(v) = editPrefs { putBoolean(KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, v) }
 
     var inventoryAlwaysSortFoldersByName: Boolean
         get() = sp.getBoolean(KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, true)
-        set(v) = sp.edit { putBoolean(KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, v) }
+        set(v) = editPrefs { putBoolean(KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, v) }
 
     /** Persisted version 1 custom theme JSON, or empty string when using a built-in palette directly. */
     var customThemeJson: String
         get() = sp.getString(KEY_CUSTOM_THEME_JSON, "") ?: ""
-        set(v) = sp.edit {
+        set(v) = editPrefs {
             if (v.isBlank()) remove(KEY_CUSTOM_THEME_JSON) else putString(KEY_CUSTOM_THEME_JSON, v)
         }
 
@@ -167,7 +164,7 @@ class Prefs(
         get() = readAndMigrateLocaleTag(localeSp, sp)
         set(v) {
             localeSp.edit { putString(KEY_APP_LANGUAGE_TAG, v) }
-            sp.edit {
+            editPrefs {
                 if (localeSp !== sp) {
                     remove(KEY_APP_LANGUAGE_TAG)
                 }
@@ -181,7 +178,7 @@ class Prefs(
      */
     var shareLanguageWithObjects: Boolean
         get() = sp.getBoolean(KEY_SHARE_LANGUAGE_WITH_OBJECTS, true)
-        set(v) = sp.edit { putBoolean(KEY_SHARE_LANGUAGE_WITH_OBJECTS, v) }
+        set(v) = editPrefs { putBoolean(KEY_SHARE_LANGUAGE_WITH_OBJECTS, v) }
 
     /** Read-only legacy BCP-47 language tags key kept only for one-time migration and backup fallback. */
     val appLocaleTags: String
@@ -193,27 +190,27 @@ class Prefs(
      */
     var appLocaleMigratedToPlatform: Boolean
         get() = sp.getBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, false)
-        set(v) = sp.edit { putBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, v) }
+        set(v) = editPrefs { putBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, v) }
 
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
         get() = sp.getBoolean("crt_effects_enabled", deviceTierDefaults.crtEffectsEnabled && defaultUiEffectsEnabled)
-        set(v) = editSentinelKey { putBoolean("crt_effects_enabled", v) }
+        set(v) = editPrefs { putBoolean("crt_effects_enabled", v) }
 
     /** Optional Liquid Glass AGSL refractive shader, frosted blur, and wave atmosphere effects. */
     var glassEffectsEnabled: Boolean
         get() = sp.getBoolean("glass_effects_enabled", deviceTierDefaults.glassEffectsEnabled && defaultUiEffectsEnabled)
-        set(v) = editSentinelKey { putBoolean("glass_effects_enabled", v) }
+        set(v) = editPrefs { putBoolean("glass_effects_enabled", v) }
 
     /** Semantic Large Type typography scale (18sp body / 14sp small labels across all layout packs). */
     var largeTypeEnabled: Boolean
         get() = sp.getBoolean("large_type_enabled", false)
-        set(v) = editSentinelKey { putBoolean("large_type_enabled", v) }
+        set(v) = editPrefs { putBoolean("large_type_enabled", v) }
 
     /** Compact Density Mode override applying tighter margins and list spacing across all layout packs while keeping 48dp touch targets. */
     var compactDensityEnabled: Boolean
         get() = sp.getBoolean(KEY_COMPACT_DENSITY_ENABLED, false)
-        set(v) = sp.edit { putBoolean(KEY_COMPACT_DENSITY_ENABLED, v) }
+        set(v) = editPrefs { putBoolean(KEY_COMPACT_DENSITY_ENABLED, v) }
 
     /**
      * Multi-window Desktop Floaters workspace on flat `>= 1440dp` displays. Defaults to enabled on
@@ -224,20 +221,20 @@ class Prefs(
             KEY_DESKTOP_FLOATERS_ENABLED,
             defaultContext?.let { ViewerDataHostBridge.isDesktopFreeformEnvironment(it) } ?: false,
         )
-        set(v) = sp.edit { putBoolean(KEY_DESKTOP_FLOATERS_ENABLED, v) }
+        set(v) = editPrefs { putBoolean(KEY_DESKTOP_FLOATERS_ENABLED, v) }
 
     /** Master gestures toggle; when disabled, chat triggers and explicit playback are muted while active gestures remain preserved. */
     var gesturesEnabled: Boolean
         get() = sp.getBoolean(KEY_GESTURES_ENABLED, true)
-        set(v) = sp.edit { putBoolean(KEY_GESTURES_ENABLED, v) }
+        set(v) = editPrefs { putBoolean(KEY_GESTURES_ENABLED, v) }
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"
             if (stored != Grid.LEGACY_MOCK_KEY) return stored
-            sp.edit { putString("grid", Grid.LOCAL.key) }
+            editPrefs { putString("grid", Grid.LOCAL.key) }
             return Grid.LOCAL.key
         }
-        set(v) = editSentinelKey { putString("grid", v) }
+        set(v) = editPrefs { putString("grid", v) }
 
     /**
      * Active grid cache namespace key used to isolate per-grid and per-agent cached preferences
@@ -298,19 +295,19 @@ class Prefs(
     }
     var rememberedName: String
         get() = sp.getString("name", "") ?: ""
-        set(v) = editSentinelKey { putString("name", v) }
+        set(v) = editPrefs { putString("name", v) }
     var remember: Boolean
         get() = sp.getBoolean("remember", true)
-        set(v) = editSentinelKey { putBoolean("remember", v) }
+        set(v) = editPrefs { putBoolean("remember", v) }
     var startLocation: String
         get() = sp.getString("start", "last") ?: "last"
-        set(v) = editSentinelKey { putString("start", v) }
+        set(v) = editPrefs { putString("start", v) }
     var localGridEnabled: Boolean
         get() = sp.getBoolean("local_grid_enabled", false)
-        set(v) = sp.edit { putBoolean("local_grid_enabled", v) }
+        set(v) = editPrefs { putBoolean("local_grid_enabled", v) }
     var localGridShareable: Boolean
         get() = sp.getBoolean("local_grid_shareable", false)
-        set(v) = sp.edit { putBoolean("local_grid_shareable", v) }
+        set(v) = editPrefs { putBoolean("local_grid_shareable", v) }
 
     /** Last server-synced account maturity rating wire code (`PG`, `M`, `A`), or empty when unknown, scoped per grid. */
     var lastSyncedMaturityRating: String
@@ -325,7 +322,7 @@ class Prefs(
         }
         if (sp.contains(KEY_ACCOUNT_MATURITY_RATING)) {
             val legacyValue = sp.getString(KEY_ACCOUNT_MATURITY_RATING, "") ?: ""
-            sp.edit {
+            editPrefs {
                 if (legacyValue.isNotBlank()) {
                     putString(canonicalKey, legacyValue)
                 }
@@ -342,7 +339,7 @@ class Prefs(
     ) {
         val scope = resolveGridScope(gridScope)
         val canonicalKey = "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope"
-        sp.edit {
+        editPrefs {
             putString(canonicalKey, rating)
             if (sp.contains(KEY_ACCOUNT_MATURITY_RATING)) {
                 remove(KEY_ACCOUNT_MATURITY_RATING)
@@ -363,7 +360,7 @@ class Prefs(
     // restores the flat-colour skybox and the legacy ambient/directional lighting.
     var dynamicSkyIbl: Boolean
         get() = sp.getBoolean("dynamic_sky_ibl", deviceTierDefaults.dynamicSkyIbl)
-        set(v) = sp.edit { putBoolean("dynamic_sky_ibl", v) }
+        set(v) = editPrefs { putBoolean("dynamic_sky_ibl", v) }
 
     // Shadow detail (design §6, E-3 spot shadows): the viewer's
     // RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors.
@@ -371,7 +368,7 @@ class Prefs(
     // currently a no-op in the trunk (sun shadows are a later gap).
     var shadowDetail: Int
         get() = sp.getInt("shadow_detail", deviceTierDefaults.shadowDetail)
-        set(v) = sp.edit { putInt("shadow_detail", v.coerceIn(0, 2)) }
+        set(v) = editPrefs { putInt("shadow_detail", v.coerceIn(0, 2)) }
 
     // Glow / bloom (design §6, E-5): the viewer's RenderGlow — the bloom
     // post-processing effect. Default on (viewer default); off restores
@@ -379,28 +376,28 @@ class Prefs(
     // colour, so nothing else changes).
     var glowOn: Boolean
         get() = sp.getBoolean("glow_on", deviceTierDefaults.glowOn)
-        set(v) = sp.edit { putBoolean("glow_on", v) }
+        set(v) = editPrefs { putBoolean("glow_on", v) }
 
     /** Show projected in-world `llSetText` object hover text labels over the 3D viewport. */
     var showHoverText: Boolean
         get() = sp.getBoolean("show_hover_text", true)
-        set(v) = sp.edit { putBoolean("show_hover_text", v) }
+        set(v) = editPrefs { putBoolean("show_hover_text", v) }
 
     /** Show projected nearby avatar nameplates over the 3D viewport (still gated by RLVa `shownames`). */
     var showAvatarNameplates: Boolean
         get() = sp.getBoolean("show_avatar_nameplates", true)
-        set(v) = sp.edit { putBoolean("show_avatar_nameplates", v) }
+        set(v) = editPrefs { putBoolean("show_avatar_nameplates", v) }
 
     /** Show fading in-world overhead chat bubbles above speaking avatars (separate from Android OS IM notification bubbles). */
     var showChatBubbles: Boolean
         get() = sp.getBoolean(KEY_SHOW_CHAT_BUBBLES, true)
-        set(v) = sp.edit { putBoolean(KEY_SHOW_CHAT_BUBBLES, v) }
+        set(v) = editPrefs { putBoolean(KEY_SHOW_CHAT_BUBBLES, v) }
 
     /** Opacity (`0.40f..1.00f`) of translucent in-world overhead chat bubbles. */
     var chatBubbleOpacity: Float
         get() = sp.getFloat(KEY_CHAT_BUBBLE_OPACITY, DEFAULT_CHAT_BUBBLE_OPACITY)
             .coerceIn(MIN_CHAT_BUBBLE_OPACITY, MAX_CHAT_BUBBLE_OPACITY)
-        set(v) = sp.edit {
+        set(v) = editPrefs {
             putFloat(KEY_CHAT_BUBBLE_OPACITY, v.coerceIn(MIN_CHAT_BUBBLE_OPACITY, MAX_CHAT_BUBBLE_OPACITY))
         }
 
@@ -409,74 +406,74 @@ class Prefs(
         get() = sanitizeChatBubbleFadeSeconds(
             sp.getInt(KEY_CHAT_BUBBLE_FADE_SECONDS, DEFAULT_CHAT_BUBBLE_FADE_SECONDS),
         )
-        set(v) = sp.edit {
+        set(v) = editPrefs {
             putInt(KEY_CHAT_BUBBLE_FADE_SECONDS, sanitizeChatBubbleFadeSeconds(v))
         }
 
     /** Also show in-world overhead chat bubbles above speaking scripted objects when overhead chat bubbles are enabled. */
     var showObjectChatBubbles: Boolean
         get() = sp.getBoolean(KEY_SHOW_OBJECT_CHAT_BUBBLES, false)
-        set(v) = sp.edit { putBoolean(KEY_SHOW_OBJECT_CHAT_BUBBLES, v) }
+        set(v) = editPrefs { putBoolean(KEY_SHOW_OBJECT_CHAT_BUBBLES, v) }
 
     /** Render 3D and minimap parcel property boundary lines (`ParcelOverlay` west/south flags). */
     var showPropertyLines: Boolean
         get() = sp.getBoolean("show_property_lines", false)
-        set(v) = sp.edit { putBoolean("show_property_lines", v) }
+        set(v) = editPrefs { putBoolean("show_property_lines", v) }
 
     /** Tint 3D terrain and minimap parcels by land ownership category. */
     var showLandOwners: Boolean
         get() = sp.getBoolean("show_land_owners", false)
-        set(v) = sp.edit { putBoolean("show_land_owners", v) }
+        set(v) = editPrefs { putBoolean("show_land_owners", v) }
 
     /** Visibility mode for 40m 3D parcel ban-line fences (`hide`, `collision`, `proximity`). */
     var banLineMode: BanLineMode
         get() = BanLineMode.byKey(sp.getString("ban_line_mode", BanLineMode.HIDE.key))
-        set(v) = sp.edit { putString("ban_line_mode", v.key) }
+        set(v) = editPrefs { putString("ban_line_mode", v.key) }
 
     /** Persisted manual toggle for the unified Privacy Shield (recording auto-activation is never persisted). */
     var privacyShieldManualEnabled: Boolean
         get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
-        set(v) = sp.edit { putBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, v) }
+        set(v) = editPrefs { putBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, v) }
 
     /** Persisted toggle for Pocket 3D-Off mode (unmounts 3D viewport and pauses scene downloads). */
     var pocketModeEnabled: Boolean
         get() = sp.getBoolean(KEY_POCKET_MODE_ENABLED, false)
-        set(v) = sp.edit { putBoolean(KEY_POCKET_MODE_ENABLED, v) }
+        set(v) = editPrefs { putBoolean(KEY_POCKET_MODE_ENABLED, v) }
 
     /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
     var hideLookAtFromOthers: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_HIDE_FROM_OTHERS, false)
-        set(v) = sp.edit { putBoolean(KEY_LOOKAT_HIDE_FROM_OTHERS, v) }
+        set(v) = editPrefs { putBoolean(KEY_LOOKAT_HIDE_FROM_OTHERS, v) }
 
     /** Suppress all outgoing `ViewerEffect` `EffectLookAt` packets. */
     var dontSendAnyLookAt: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_DONT_SEND_ANY, false)
-        set(v) = sp.edit { putBoolean(KEY_LOOKAT_DONT_SEND_ANY, v) }
+        set(v) = editPrefs { putBoolean(KEY_LOOKAT_DONT_SEND_ANY, v) }
 
     /** Project nearby avatar LookAt targets as color-coded 2D crosshairs over the 3D viewport. */
     var showLookAtCrosshairs: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_SHOW_CROSSHAIRS, false)
-        set(v) = sp.edit { putBoolean(KEY_LOOKAT_SHOW_CROSSHAIRS, v) }
+        set(v) = editPrefs { putBoolean(KEY_LOOKAT_SHOW_CROSSHAIRS, v) }
 
     /** Show resident names under projected LookAt crosshairs (gated by Privacy Shield and RLVa). */
     var showLookAtNames: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_SHOW_NAMES, true)
-        set(v) = sp.edit { putBoolean(KEY_LOOKAT_SHOW_NAMES, v) }
+        set(v) = editPrefs { putBoolean(KEY_LOOKAT_SHOW_NAMES, v) }
 
     /** Hide the resident's own LookAt crosshair reticle. */
     var hideOwnLookAtCrosshair: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_HIDE_OWN, true)
-        set(v) = sp.edit { putBoolean(KEY_LOOKAT_HIDE_OWN, v) }
+        set(v) = editPrefs { putBoolean(KEY_LOOKAT_HIDE_OWN, v) }
 
     /** Draw faint dashed sightlines from source avatars to their projected LookAt crosshairs. */
     var showLookAtLines: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_SHOW_LINES, false)
-        set(v) = sp.edit { putBoolean(KEY_LOOKAT_SHOW_LINES, v) }
+        set(v) = editPrefs { putBoolean(KEY_LOOKAT_SHOW_LINES, v) }
 
     /** Privacy toggle controlling Android AppSearch indexing of landmarks, friends, and outfits. */
     var systemSearchIndexingEnabled: Boolean
         get() = sp.getBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, deviceTierDefaults.systemSearchIndexingEnabled)
-        set(v) = sp.edit { putBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, v) }
+        set(v) = editPrefs { putBoolean(KEY_SYSTEM_SEARCH_INDEXING_ENABLED, v) }
 
     /**
      * Privacy toggle controlling whether allowlisted non-secret viewer settings are staged for
@@ -484,29 +481,29 @@ class Prefs(
      */
     var autoBackupSettingsEnabled: Boolean
         get() = sp.getBoolean(KEY_AUTO_BACKUP_SETTINGS_ENABLED, true)
-        set(v) = sp.edit { putBoolean(KEY_AUTO_BACKUP_SETTINGS_ENABLED, v) }
+        set(v) = editPrefs { putBoolean(KEY_AUTO_BACKUP_SETTINGS_ENABLED, v) }
 
     var antiAliasingMode: AntiAliasingMode
         get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", deviceTierDefaults.antiAliasingModeKey))
-        set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
+        set(v) = editPrefs { putString("anti_aliasing_mode", v.key) }
 
     var ssaoQuality: SsaoQuality
         get() = SsaoQuality.byKey(sp.getString("ssao_quality", deviceTierDefaults.ssaoQualityKey))
-        set(v) = sp.edit { putString("ssao_quality", v.key) }
+        set(v) = editPrefs { putString("ssao_quality", v.key) }
 
     var ssrEnabled: Boolean
         get() = sp.getBoolean("ssr_enabled", false)
-        set(v) = sp.edit { putBoolean("ssr_enabled", v) }
+        set(v) = editPrefs { putBoolean("ssr_enabled", v) }
 
     // Interior bounce light + adaptive exposure (Afterlight study,
     // core/scene/InteriorLight.kt): preset-driven, off at Mid and below.
     var bounceLightLevel: Int
         get() = sp.getInt("bounce_light_level", app.linkpoint.core.scene.BOUNCE_LIGHT_DEFAULT)
-        set(v) = sp.edit { putInt("bounce_light_level", v.coerceIn(0, 2)) }
+        set(v) = editPrefs { putInt("bounce_light_level", v.coerceIn(0, 2)) }
 
     var adaptiveExposure: Boolean
         get() = sp.getBoolean("adaptive_exposure", app.linkpoint.core.scene.ADAPTIVE_EXPOSURE_DEFAULT)
-        set(v) = sp.edit { putBoolean("adaptive_exposure", v) }
+        set(v) = editPrefs { putBoolean("adaptive_exposure", v) }
 
     // Object-media auto-play (design §6, Phase 5 playback): the viewer's
     // ParcelMediaAutoPlayEnable (S32, default 1 — 0 no autoplay, 1 autoplay,
@@ -515,19 +512,19 @@ class Prefs(
     // entry's auto_play AND both of these are on (isAutoPlayable).
     var mediaAutoPlayEnable: Boolean
         get() = sp.getBoolean("media_auto_play_enable", true)
-        set(v) = sp.edit { putBoolean("media_auto_play_enable", v) }
+        set(v) = editPrefs { putBoolean("media_auto_play_enable", v) }
     var mediaTentativeAutoPlay: Boolean
         get() = sp.getBoolean("media_tentative_auto_play", true)
-        set(v) = sp.edit { putBoolean("media_tentative_auto_play", v) }
+        set(v) = editPrefs { putBoolean("media_tentative_auto_play", v) }
 
     /** A random id for this install, hashed into the login's id0/mac fields. */
     val deviceId: String
-        get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit { putString("device", it) } }
+        get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { editPrefs { putString("device", it) } }
 
     /** Serialized custom camera snap angle (`yawOffset|pitch|distance|decouples`), or empty if unset. */
     var customCameraSnapRaw: String
         get() = sp.getString("custom_camera_snap", "").orEmpty()
-        set(v) = sp.edit { putString("custom_camera_snap", v) }
+        set(v) = editPrefs { putString("custom_camera_snap", v) }
 
     companion object {
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
@@ -878,22 +875,22 @@ class Prefs(
     /** Enable Firestorm/Linkpoint LSL Client Bridge auto-connect (default true). */
     var lslBridgeEnabled: Boolean
         get() = sp.getBoolean("lsl_bridge_enabled", true)
-        set(v) = sp.edit { putBoolean("lsl_bridge_enabled", v) }
+        set(v) = editPrefs { putBoolean("lsl_bridge_enabled", v) }
 
     /** Enable high-altitude Flight Assist boost above 200m up to 4096m (default false). */
     var lslBridgeFlightAssistEnabled: Boolean
         get() = sp.getBoolean("lsl_bridge_flight_assist_enabled", false)
-        set(v) = sp.edit { putBoolean("lsl_bridge_flight_assist_enabled", v) }
+        set(v) = editPrefs { putBoolean("lsl_bridge_flight_assist_enabled", v) }
 
     /** Enable anti-push MoveLock anchoring over the LSL bridge (default false). */
     var lslBridgeMoveLockEnabled: Boolean
         get() = sp.getBoolean("lsl_bridge_movelock_enabled", false)
-        set(v) = sp.edit { putBoolean("lsl_bridge_movelock_enabled", v) }
+        set(v) = editPrefs { putBoolean("lsl_bridge_movelock_enabled", v) }
 
     /** Temporarily release MoveLock while intentional directional movement occurs (default true). */
     var lslBridgeMoveLockAutoRelease: Boolean
         get() = sp.getBoolean("lsl_bridge_movelock_auto_release", true)
-        set(v) = sp.edit { putBoolean("lsl_bridge_movelock_auto_release", v) }
+        set(v) = editPrefs { putBoolean("lsl_bridge_movelock_auto_release", v) }
 
     fun loadLslBridgeConfig(): app.linkpoint.core.tools.LslBridgeConfig = app.linkpoint.core.tools.LslBridgeConfig(
         enabled = lslBridgeEnabled,
@@ -905,12 +902,12 @@ class Prefs(
     /** Unified in-world Lag Meter pill and expandable Statistics HUD toggled from World Tools. */
     var showLagMeter: Boolean
         get() = sp.getBoolean("show_lag_meter", false)
-        set(v) = sp.edit { putBoolean("show_lag_meter", v) }
+        set(v) = editPrefs { putBoolean("show_lag_meter", v) }
 
     /** Controls whether World 3D HUD overlays render plain-language labels or raw technical telemetry. */
     var telemetryVerbosity: TelemetryVerbosity
         get() = TelemetryVerbosity.fromKey(sp.getString(KEY_TELEMETRY_VERBOSITY, TelemetryVerbosity.SIMPLE.storageKey))
-        set(v) = sp.edit { putString(KEY_TELEMETRY_VERBOSITY, v.storageKey) }
+        set(v) = editPrefs { putString(KEY_TELEMETRY_VERBOSITY, v.storageKey) }
 
     /** Controls self avatar and attachment visibility when camera is in Mouselook mode. */
     var mouselookSelfVisibility: MouselookSelfVisibility
@@ -926,7 +923,7 @@ class Prefs(
             }
             return MouselookSelfVisibility.HIDE_ALL
         }
-        set(v) = sp.edit {
+        set(v) = editPrefs {
             putString("mouselook_self_visibility", v.storageKey)
             putBoolean("hide_self_in_mouselook", v != MouselookSelfVisibility.SHOW_ALL)
         }
@@ -941,7 +938,7 @@ class Prefs(
     /** Controls whether worn HUD attachments remain visible and interactive while in Mouselook. */
     var showHudsInMouselook: Boolean
         get() = sp.getBoolean("show_huds_in_mouselook", false)
-        set(v) = sp.edit { putBoolean("show_huds_in_mouselook", v) }
+        set(v) = editPrefs { putBoolean("show_huds_in_mouselook", v) }
 
     /**
      * ID of the latest unacknowledged fatal/native crash report awaiting user review on LoginScreen.
@@ -959,7 +956,7 @@ class Prefs(
     fun setUnacknowledgedCrashId(reportId: String?) {
         val normalized = reportId?.takeIf { it.isNotBlank() }
         if (normalized == unacknowledgedCrashId) return
-        sp.edit {
+        editPrefs {
             if (normalized == null) {
                 remove("bug_unacknowledged_crash_id")
             } else {
@@ -970,7 +967,7 @@ class Prefs(
 
     @android.annotation.SuppressLint("ApplySharedPref")
     fun setUnacknowledgedCrashIdSync(reportId: String?) {
-        sp.edit(commit = true) {
+        editPrefs(commit = true) {
             if (reportId.isNullOrBlank()) {
                 remove("bug_unacknowledged_crash_id")
             } else {
@@ -994,7 +991,7 @@ class Prefs(
     fun saveCachedMuteList(agentId: UUID, rawText: String, crc: Long, gridScope: String = activeGridCacheKey) {
         val scope = resolveGridScope(gridScope)
         val u32 = crc and 0xFFFFFFFFL
-        sp.edit {
+        editPrefs {
             putString("mute_raw_${scope}_$agentId", rawText)
             putLong("mute_crc_${scope}_$agentId", u32)
             if (sp.contains("last_mute_crc")) {
@@ -1020,7 +1017,7 @@ class Prefs(
     fun saveNotifications(agentId: UUID, state: app.linkpoint.core.model.PersistedNotifications, gridScope: String = activeGridCacheKey) {
         val scope = resolveGridScope(gridScope)
         val encoded = app.linkpoint.core.model.NotificationCodec.encode(state)
-        sp.edit { putString("notifications_${scope}_$agentId", encoded) }
+        editPrefs { putString("notifications_${scope}_$agentId", encoded) }
     }
 
     /** [app.linkpoint.core.model.NotificationStore] backed by SharedPreferences. */
@@ -1070,7 +1067,7 @@ class Prefs(
                 }
         }
         if (keysToRemove.isEmpty()) return
-        sp.edit {
+        editPrefs {
             for (k in keysToRemove) {
                 remove(k)
             }
@@ -1124,7 +1121,7 @@ class Prefs(
                 storedKey.startsWith("recent_teleports_")
         }
         if (keysToRemove.isEmpty()) return
-        sp.edit {
+        editPrefs {
             for (k in keysToRemove) {
                 remove(k)
             }
@@ -1135,7 +1132,7 @@ class Prefs(
     var cacheTotalLimitMb: Int
         get() = sp.getInt("cache_total_limit_mb", deviceTierDefaults.cacheTotalLimitMb)
             .coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
-        set(v) = sp.edit {
+        set(v) = editPrefs {
             putInt(
                 "cache_total_limit_mb",
                 v.coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB),
@@ -1145,18 +1142,18 @@ class Prefs(
     /** Whether caches are stored in app-private external cache dir (`context.externalCacheDir`) instead of internal cache. */
     var cacheLocationExternal: Boolean
         get() = sp.getBoolean("cache_location_external", false)
-        set(v) = sp.edit { putBoolean("cache_location_external", v) }
+        set(v) = editPrefs { putBoolean("cache_location_external", v) }
 
     fun isCacheBucketEnabled(bucket: CacheBucket): Boolean = sp.getBoolean("cache_bucket_${bucket.dirName}", true)
 
     fun setCacheBucketEnabled(bucket: CacheBucket, enabled: Boolean) {
-        sp.edit { putBoolean("cache_bucket_${bucket.dirName}", enabled) }
+        editPrefs { putBoolean("cache_bucket_${bucket.dirName}", enabled) }
     }
 
     /** Automatic background purging of older cached assets when disk thresholds are reached. */
     var cacheAutoPurgeEnabled: Boolean
         get() = sp.getBoolean("cache_auto_purge_enabled", true)
-        set(v) = sp.edit { putBoolean("cache_auto_purge_enabled", v) }
+        set(v) = editPrefs { putBoolean("cache_auto_purge_enabled", v) }
 
     /** Minimum free disk space headroom (in MiB) preserved before auto-purging older cached assets. */
     var cacheMinFreeDiskMb: Int
@@ -1165,7 +1162,7 @@ class Prefs(
                 app.linkpoint.core.cache.DiskSpacePolicy.MIN_FREE_DISK_MB,
                 app.linkpoint.core.cache.DiskSpacePolicy.MAX_FREE_DISK_MB,
             )
-        set(v) = sp.edit {
+        set(v) = editPrefs {
             putInt(
                 "cache_min_free_disk_mb",
                 v.coerceIn(
@@ -1178,7 +1175,7 @@ class Prefs(
     /** Lumiya-style recovery: silently re-login at last location after an unexpected disconnect. */
     var autoReconnect: Boolean
         get() = sp.getBoolean("auto_reconnect", true)
-        set(v) = sp.edit { putBoolean("auto_reconnect", v) }
+        set(v) = editPrefs { putBoolean("auto_reconnect", v) }
 
     /** Foreground simulator UDP bandwidth cap in kbps (`500..10000`, default `1500`). */
     var maxBandwidthKbps: Int
@@ -1187,7 +1184,7 @@ class Prefs(
                 app.linkpoint.core.net.Messages.MIN_MAX_BANDWIDTH_KBPS,
                 app.linkpoint.core.net.Messages.MAX_MAX_BANDWIDTH_KBPS,
             )
-        set(v) = sp.edit {
+        set(v) = editPrefs {
             putInt(
                 KEY_MAX_BANDWIDTH_KBPS,
                 v.coerceIn(
@@ -1201,20 +1198,20 @@ class Prefs(
     var cellularDataSaverModeKey: String
         get() = sp.getString(KEY_CELLULAR_DATA_SAVER_MODE, app.linkpoint.viewer.net.CellularDataSaverMode.DEFAULT.key)
             ?: app.linkpoint.viewer.net.CellularDataSaverMode.DEFAULT.key
-        set(v) = sp.edit { putString(KEY_CELLULAR_DATA_SAVER_MODE, app.linkpoint.viewer.net.CellularDataSaverMode.byKey(v).key) }
+        set(v) = editPrefs { putString(KEY_CELLULAR_DATA_SAVER_MODE, app.linkpoint.viewer.net.CellularDataSaverMode.byKey(v).key) }
 
     /** Adaptive cellular data saver preset key (`balanced` = 512px, `strict` = 256px). */
     var cellularDataSaverPresetKey: String
         get() = sp.getString(KEY_CELLULAR_DATA_SAVER_PRESET, app.linkpoint.viewer.net.CellularDataSaverPreset.DEFAULT.key)
             ?: app.linkpoint.viewer.net.CellularDataSaverPreset.DEFAULT.key
-        set(v) = sp.edit { putString(KEY_CELLULAR_DATA_SAVER_PRESET, app.linkpoint.viewer.net.CellularDataSaverPreset.byKey(v).key) }
+        set(v) = editPrefs { putString(KEY_CELLULAR_DATA_SAVER_PRESET, app.linkpoint.viewer.net.CellularDataSaverPreset.byKey(v).key) }
 
     /** Optional per-session metered data warning threshold in MB (`0` disables budget warnings). */
     var cellularDataBudgetMb: Int
         get() = app.linkpoint.viewer.net.CellularDataSaverPolicy.clampBudgetMb(
             sp.getInt(KEY_CELLULAR_DATA_BUDGET_MB, 0),
         )
-        set(v) = sp.edit {
+        set(v) = editPrefs {
             putInt(
                 KEY_CELLULAR_DATA_BUDGET_MB,
                 app.linkpoint.viewer.net.CellularDataSaverPolicy.clampBudgetMb(v),
@@ -1224,12 +1221,12 @@ class Prefs(
     /** Hold a WiFi lock while connected (Lumiya's keep_wifi_on, default on). */
     var keepWifiOn: Boolean
         get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
-        set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
+        set(v) = editPrefs { putBoolean(KEY_KEEP_WIFI_ON, v) }
 
     /** Android 17 Handoff (Continue On) support for transferring session navigation to nearby devices. */
     var androidHandoffEnabled: Boolean
         get() = sp.getBoolean(KEY_ANDROID_HANDOFF_ENABLED, true)
-        set(v) = sp.edit { putBoolean(KEY_ANDROID_HANDOFF_ENABLED, v) }
+        set(v) = editPrefs { putBoolean(KEY_ANDROID_HANDOFF_ENABLED, v) }
 
     /**
      * Opt-in local-network session release over NsdManager/mDNS during Android 17 Handoff.
@@ -1237,57 +1234,57 @@ class Prefs(
      */
     var localHandoffReleaseEnabled: Boolean
         get() = sp.getBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, false)
-        set(v) = sp.edit { putBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, v) }
+        set(v) = editPrefs { putBoolean(KEY_LOCAL_HANDOFF_RELEASE_ENABLED, v) }
 
     /** World Map overlay: show people dots (nearby avatars & remote AGENT_LOCATIONS, default on). */
     var worldMapShowPeople: Boolean
         get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_PEOPLE, true)
-        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_PEOPLE, v) }
+        set(v) = editPrefs { putBoolean(KEY_WORLD_MAP_SHOW_PEOPLE, v) }
 
     /** World Map overlay: show Infohubs and Telehubs (default on). */
     var worldMapShowInfohubs: Boolean
         get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_INFOHUBS, true)
-        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_INFOHUBS, v) }
+        set(v) = editPrefs { putBoolean(KEY_WORLD_MAP_SHOW_INFOHUBS, v) }
 
     /** World Map overlay: show Land for Sale parcels (default on). */
     var worldMapShowLandForSale: Boolean
         get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_LAND_FOR_SALE, true)
-        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_LAND_FOR_SALE, v) }
+        set(v) = editPrefs { putBoolean(KEY_WORLD_MAP_SHOW_LAND_FOR_SALE, v) }
 
     /** World Map overlay: show General (PG) Events (default on). */
     var worldMapShowGeneralEvents: Boolean
         get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_GENERAL_EVENTS, true)
-        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_GENERAL_EVENTS, v) }
+        set(v) = editPrefs { putBoolean(KEY_WORLD_MAP_SHOW_GENERAL_EVENTS, v) }
 
     /** World Map overlay: show Moderate Events (default on). */
     var worldMapShowModerateEvents: Boolean
         get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_MODERATE_EVENTS, true)
-        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_MODERATE_EVENTS, v) }
+        set(v) = editPrefs { putBoolean(KEY_WORLD_MAP_SHOW_MODERATE_EVENTS, v) }
 
     /** World Map overlay: show Adult Events (default off until resident opts in). */
     var worldMapShowAdultEvents: Boolean
         get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_ADULT_EVENTS, false)
-        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_ADULT_EVENTS, v) }
+        set(v) = editPrefs { putBoolean(KEY_WORLD_MAP_SHOW_ADULT_EVENTS, v) }
 
     /** World Map overlay: show Photo Memories pins from the local snapshot journal (default on). */
     var worldMapShowPhotoMemories: Boolean
         get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES, true)
-        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES, v) }
+        set(v) = editPrefs { putBoolean(KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES, v) }
 
     /** Keep the 3D Filament scene parked in memory when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
         get() = sp.getBoolean("keep_world_scene_in_background", effectiveDefaultKeepWorldSceneInBackground)
-        set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
+        set(v) = editPrefs { putBoolean("keep_world_scene_in_background", v) }
 
     /** Opt-in Android Picture-in-Picture mode when leaving the live 3D World viewport (default off). */
     var pictureInPictureEnabled: Boolean
         get() = sp.getBoolean("picture_in_picture_enabled", false)
-        set(v) = sp.edit { putBoolean("picture_in_picture_enabled", v) }
+        set(v) = editPrefs { putBoolean("picture_in_picture_enabled", v) }
 
     /** Show the collapsible Favorites bar below the top header across main viewer tabs. */
     var showFavoritesBar: Boolean
         get() = sp.getBoolean("show_favorites_bar", true)
-        set(v) = sp.edit { putBoolean("show_favorites_bar", v) }
+        set(v) = editPrefs { putBoolean("show_favorites_bar", v) }
 
     /** Selected 3D rendering backend (`filament` or `opengl_es`; default `filament`). */
     var renderEngineBackendKey: String
@@ -1296,7 +1293,7 @@ class Prefs(
 
         // Synchronous commit so explicit renderer selections survive an immediate device reboot.
         @android.annotation.SuppressLint("ApplySharedPref")
-        set(v) = sp.edit(commit = true) {
+        set(v) = editPrefs(commit = true) {
             putString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.byKey(v).key)
         }
 
@@ -1307,14 +1304,14 @@ class Prefs(
 
         // Synchronous commit so explicit graphics API selections (e.g. Vulkan) survive an immediate device reboot.
         @android.annotation.SuppressLint("ApplySharedPref")
-        set(v) = sp.edit(commit = true) {
+        set(v) = editPrefs(commit = true) {
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
 
     /** Enable glTF 2.0 PBR materials and PBR terrain layers (tier default: off on CONSTRAINED, on otherwise; auto-disabled on Filament Vulkan < 1.2). */
     var pbrMaterialsEnabled: Boolean
         get() = sp.getBoolean("pbr_materials_enabled", deviceTierDefaults.pbrMaterialsEnabled)
-        set(v) = sp.edit { putBoolean("pbr_materials_enabled", v) }
+        set(v) = editPrefs { putBoolean("pbr_materials_enabled", v) }
 
     /**
      * Crash-recovery marker for an in-flight Filament engine attempt, encoded by
@@ -1329,7 +1326,7 @@ class Prefs(
 
         // Synchronous commit is the point: the marker must survive a native crash.
         @android.annotation.SuppressLint("ApplySharedPref")
-        set(v) = sp.edit(commit = true) {
+        set(v) = editPrefs(commit = true) {
             if (v.isEmpty()) remove(KEY_RENDER_ATTEMPT_MARKER) else putString(KEY_RENDER_ATTEMPT_MARKER, v)
         }
 
@@ -1344,7 +1341,7 @@ class Prefs(
 
         // Synchronous commit so the crash-recovery explanation survives immediate restarts/reboots.
         @android.annotation.SuppressLint("ApplySharedPref")
-        set(v) = sp.edit(commit = true) {
+        set(v) = editPrefs(commit = true) {
             if (v.isEmpty()) {
                 remove(KEY_RENDER_CRASH_RECOVERY_NOTICE)
             } else {
@@ -1355,12 +1352,12 @@ class Prefs(
     /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */
     override var cachedGpuRenderer: String
         get() = sp.getString(KEY_CACHED_GPU_RENDERER, "") ?: ""
-        set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER, v) }
+        set(v) = editPrefs { putString(KEY_CACHED_GPU_RENDERER, v) }
 
     /** `Build.FINGERPRINT` associated with [cachedGpuRenderer]. */
     override var cachedGpuRendererFingerprint: String
         get() = sp.getString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, "") ?: ""
-        set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
+        set(v) = editPrefs { putString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
 
     /**
      * `Build.FINGERPRINT` recorded when a previous process exited with a native Filament Vulkan
@@ -1374,7 +1371,7 @@ class Prefs(
 
         // Synchronous commit so the fallback latch survives immediate restarts.
         @android.annotation.SuppressLint("ApplySharedPref")
-        set(v) = sp.edit(commit = true) {
+        set(v) = editPrefs(commit = true) {
             if (v.isEmpty()) {
                 remove(KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT)
             } else {
@@ -1406,44 +1403,44 @@ class Prefs(
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean
         get() = sp.getBoolean("aurora_god_rays_enabled", deviceTierDefaults.auroraGodRaysEnabled)
-        set(v) = sp.edit { putBoolean("aurora_god_rays_enabled", v) }
+        set(v) = editPrefs { putBoolean("aurora_god_rays_enabled", v) }
 
     /** Crepuscular god-ray intensity multiplier in [0f, 1f]. */
     var auroraGodRaysIntensity: Float
         get() = sp.getFloat("aurora_god_rays_intensity", 0.65f).coerceIn(0f, 1f)
-        set(v) = sp.edit { putFloat("aurora_god_rays_intensity", v.coerceIn(0f, 1f)) }
+        set(v) = editPrefs { putFloat("aurora_god_rays_intensity", v.coerceIn(0f, 1f)) }
 
     /** Twilight/night northern lights sky dome aurora toggle. */
     var auroraSkyEnabled: Boolean
         get() = sp.getBoolean("aurora_sky_enabled", deviceTierDefaults.auroraSkyEnabled)
-        set(v) = sp.edit { putBoolean("aurora_sky_enabled", v) }
+        set(v) = editPrefs { putBoolean("aurora_sky_enabled", v) }
 
     /** Northern lights sky curtain intensity multiplier in [0f, 1f]. */
     var auroraSkyIntensity: Float
         get() = sp.getFloat("aurora_sky_intensity", 0.55f).coerceIn(0f, 1f)
-        set(v) = sp.edit { putFloat("aurora_sky_intensity", v.coerceIn(0f, 1f)) }
+        set(v) = editPrefs { putFloat("aurora_sky_intensity", v.coerceIn(0f, 1f)) }
 
     /** Atmospheric height/inscatter fog density multiplier in [0f, 2f]. */
     var auroraFogDensityMultiplier: Float
         get() = sp.getFloat("aurora_fog_density_multiplier", 1.0f).coerceIn(0f, 2f)
-        set(v) = sp.edit { putFloat("aurora_fog_density_multiplier", v.coerceIn(0f, 2f)) }
+        set(v) = editPrefs { putFloat("aurora_fog_density_multiplier", v.coerceIn(0f, 2f)) }
 
     /** Bloom glow strength multiplier in [0f, 1.5f]. */
     var auroraBloomStrength: Float
         get() = sp.getFloat("aurora_bloom_strength", 0.55f).coerceIn(0f, 1.5f)
-        set(v) = sp.edit { putFloat("aurora_bloom_strength", v.coerceIn(0f, 1.5f)) }
+        set(v) = editPrefs { putFloat("aurora_bloom_strength", v.coerceIn(0f, 1.5f)) }
 
     /** Progressive avatar/attachment streaming priority toggle. */
     var auroraProgressiveAvatarStreaming: Boolean
         get() = sp.getBoolean("aurora_progressive_avatar_streaming", true)
-        set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
+        set(v) = editPrefs { putBoolean("aurora_progressive_avatar_streaming", v) }
 
     /** Stylized loading silhouette & feet-up reveal presentation mode for streaming avatars. */
     var auroraAvatarLoadingSilhouetteMode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode
         get() = app.linkpoint.core.env.AvatarLoadingSilhouetteMode.fromPrefKey(
             sp.getString("aurora_avatar_loading_silhouette_mode", null),
         )
-        set(v) = sp.edit { putString("aurora_avatar_loading_silhouette_mode", v.prefKey) }
+        set(v) = editPrefs { putString("aurora_avatar_loading_silhouette_mode", v.prefKey) }
 
     /** Saved quick hover-height offset in meters (`-2.00..+2.00`) per avatar UUID, scoped per grid. */
     fun avatarHoverHeight(avatarId: UUID, gridScope: String = activeGridCacheKey): Float {
@@ -1455,7 +1452,7 @@ class Prefs(
         val legacyKey = "avatar_hover_z_$avatarId"
         if (sp.contains(legacyKey)) {
             val migrated = sp.getFloat(legacyKey, 0f).coerceIn(-2.0f, 2.0f)
-            sp.edit {
+            editPrefs {
                 putFloat(canonicalKey, migrated)
                 remove(legacyKey)
             }
@@ -1469,7 +1466,7 @@ class Prefs(
         val canonicalKey = "avatar_hover_z_${scope}_$avatarId"
         val legacyKey = "avatar_hover_z_$avatarId"
         val clamped = if (zMeters.isFinite()) zMeters.coerceIn(-2.0f, 2.0f) else 0f
-        sp.edit {
+        editPrefs {
             putFloat(canonicalKey, clamped)
             if (sp.contains(legacyKey)) {
                 remove(legacyKey)
@@ -1480,22 +1477,22 @@ class Prefs(
     /** On-screen World movement pad mode (`DPAD` or `JOYSTICK`). */
     var movementControlStyle: MovementControlStyle
         get() = MovementControlStyle.fromKey(sp.getString("movement_control_style", null))
-        set(v) = sp.edit { putString("movement_control_style", v.name) }
+        set(v) = editPrefs { putString("movement_control_style", v.name) }
 
     /** Horizontal drag mapping for the on-screen touch joystick (`TURN` or `STRAFE`). */
     var joystickHorizontalMode: JoystickHorizontalMode
         get() = JoystickHorizontalMode.fromKey(sp.getString("joystick_horizontal_mode", null))
-        set(v) = sp.edit { putString("joystick_horizontal_mode", v.name) }
+        set(v) = editPrefs { putString("joystick_horizontal_mode", v.name) }
 
     /** Bottom-corner placement for the movement pad (`LEFT`, `RIGHT`, or `AUTO_HIDE`). */
     var thumbstickPlacement: ThumbstickPlacement
         get() = ThumbstickPlacement.fromKey(sp.getString("thumbstick_placement", null))
-        set(v) = sp.edit { putString("thumbstick_placement", v.name) }
+        set(v) = editPrefs { putString("thumbstick_placement", v.name) }
 
     /** 3D viewport double-tap land action (`NONE`, `AUTO_PILOT_WALK`, or `LOCAL_TELEPORT`). */
     var doubleTapLandAction: DoubleTapLandAction
         get() = DoubleTapLandAction.fromKey(sp.getString("double_tap_land_action", null))
-        set(v) = sp.edit { putString("double_tap_land_action", v.name) }
+        set(v) = editPrefs { putString("double_tap_land_action", v.name) }
 
     /** Global 3D HUD scale (0.50..1.75), viewport edge padding (0.00..0.30), per-cluster 2D HUD scale (0.75..1.40), and custom 2D cluster grid coordinates. */
     var hudOverlayLayoutSettings: HudOverlayLayoutSettings
@@ -1527,7 +1524,7 @@ class Prefs(
             val normalized = v.normalized()
             val encodedPositions = HudOverlayLayoutSettings.encodeClusterPositions(normalized.clusterPositions)
             val encodedLandscapePositions = HudOverlayLayoutSettings.encodeClusterPositions(normalized.landscapeClusterPositions)
-            sp.edit {
+            editPrefs {
                 putFloat("hud_global_scale", normalized.globalScale)
                 putFloat("hud_padding_horizontal", normalized.horizontalPadding)
                 putFloat("hud_padding_top", normalized.topPadding)
@@ -1560,32 +1557,32 @@ class Prefs(
     /** Per-cluster persisted visibility for the Top Essentials Bar on WorldScreen (defaults to visible). */
     var hudShowTopEssentialsBar: Boolean
         get() = sp.getBoolean(KEY_HUD_SHOW_TOP_ESSENTIALS_BAR, HudClusterVisibilitySettings.DEFAULT_SHOW_TOP_ESSENTIALS_BAR)
-        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_TOP_ESSENTIALS_BAR, v) }
+        set(v) = editPrefs { putBoolean(KEY_HUD_SHOW_TOP_ESSENTIALS_BAR, v) }
 
     /** Per-cluster persisted visibility for the Movement Pad on WorldScreen (defaults to visible). */
     var hudShowMovementPad: Boolean
         get() = sp.getBoolean(KEY_HUD_SHOW_MOVEMENT_PAD, HudClusterVisibilitySettings.DEFAULT_SHOW_MOVEMENT_PAD)
-        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_MOVEMENT_PAD, v) }
+        set(v) = editPrefs { putBoolean(KEY_HUD_SHOW_MOVEMENT_PAD, v) }
 
     /** Per-cluster persisted visibility for the Action Cluster (Fly/Cam/HUD) on WorldScreen (defaults to visible). */
     var hudShowActionCluster: Boolean
         get() = sp.getBoolean(KEY_HUD_SHOW_ACTION_CLUSTER, HudClusterVisibilitySettings.DEFAULT_SHOW_ACTION_CLUSTER)
-        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_ACTION_CLUSTER, v) }
+        set(v) = editPrefs { putBoolean(KEY_HUD_SHOW_ACTION_CLUSTER, v) }
 
     /** Per-cluster persisted visibility for the Bottom Chat Bar on WorldScreen (defaults to visible). */
     var hudShowBottomChatBar: Boolean
         get() = sp.getBoolean(KEY_HUD_SHOW_BOTTOM_CHAT_BAR, HudClusterVisibilitySettings.DEFAULT_SHOW_BOTTOM_CHAT_BAR)
-        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_BOTTOM_CHAT_BAR, v) }
+        set(v) = editPrefs { putBoolean(KEY_HUD_SHOW_BOTTOM_CHAT_BAR, v) }
 
     /** Persisted visibility for the floating desktop Camera Controls HUD on WorldScreen (defaults to visible). */
     var hudShowDesktopCameraHud: Boolean
         get() = sp.getBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, HudClusterVisibilitySettings.DEFAULT_SHOW_DESKTOP_CAMERA_HUD)
-        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, v) }
+        set(v) = editPrefs { putBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, v) }
 
     /** Persisted visibility for the Hop Itinerary HUD Pill on WorldScreen (defaults to visible when a tour is active). */
     var hudShowHopItinerary: Boolean
         get() = sp.getBoolean(KEY_HUD_SHOW_HOP_ITINERARY, HudClusterVisibilitySettings.DEFAULT_SHOW_HOP_ITINERARY)
-        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_HOP_ITINERARY, v) }
+        set(v) = editPrefs { putBoolean(KEY_HUD_SHOW_HOP_ITINERARY, v) }
 
     /** Persisted opt-in visibility for the inline CAM/GFX overlay strip on WorldScreen (defaults to hidden). */
     var hudShowInlineCamGfxOverlay: Boolean
@@ -1593,7 +1590,7 @@ class Prefs(
             KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY,
             HudClusterVisibilitySettings.DEFAULT_SHOW_INLINE_CAM_GFX_OVERLAY,
         )
-        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, v) }
+        set(v) = editPrefs { putBoolean(KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, v) }
 
     /** Unified persisted visibility snapshot across all 2D World HUD clusters and secondary overlays. */
     var hudClusterVisibilitySettings: HudClusterVisibilitySettings
@@ -1614,7 +1611,7 @@ class Prefs(
             soundRadarMode = soundRadarMode,
         )
         set(v) {
-            sp.edit {
+            editPrefs {
                 putBoolean(KEY_HUD_SHOW_TOP_ESSENTIALS_BAR, v.showTopEssentialsBar)
                 putBoolean(KEY_HUD_SHOW_MOVEMENT_PAD, v.showMovementPad)
                 putBoolean(KEY_HUD_SHOW_ACTION_CLUSTER, v.showActionCluster)
@@ -1728,67 +1725,67 @@ class Prefs(
     var weatherPresetKey: String
         get() = sp.getString("weather_preset_key", app.linkpoint.core.env.WeatherPreset.CLEAR.name)
             ?: app.linkpoint.core.env.WeatherPreset.CLEAR.name
-        set(v) = sp.edit { putString("weather_preset_key", v) }
+        set(v) = editPrefs { putString("weather_preset_key", v) }
 
     var miniMapVisible: Boolean
         get() = sp.getBoolean("minimap_visible", false)
-        set(v) = sp.edit { putBoolean("minimap_visible", v) }
+        set(v) = editPrefs { putBoolean("minimap_visible", v) }
 
     var miniMapAutoCenter: Boolean
         get() = sp.getBoolean("minimap_auto_center", true)
-        set(v) = sp.edit { putBoolean("minimap_auto_center", v) }
+        set(v) = editPrefs { putBoolean("minimap_auto_center", v) }
 
     var miniMapShowChatRings: Boolean
         get() = sp.getBoolean("minimap_show_chat_rings", true)
-        set(v) = sp.edit { putBoolean("minimap_show_chat_rings", v) }
+        set(v) = editPrefs { putBoolean("minimap_show_chat_rings", v) }
 
     var miniMapShowWhisperRing: Boolean
         get() = sp.getBoolean("minimap_show_whisper_ring", true)
-        set(v) = sp.edit { putBoolean("minimap_show_whisper_ring", v) }
+        set(v) = editPrefs { putBoolean("minimap_show_whisper_ring", v) }
 
     var miniMapShowChatRing: Boolean
         get() = sp.getBoolean("minimap_show_chat_ring", true)
-        set(v) = sp.edit { putBoolean("minimap_show_chat_ring", v) }
+        set(v) = editPrefs { putBoolean("minimap_show_chat_ring", v) }
 
     var miniMapShowShoutRing: Boolean
         get() = sp.getBoolean("minimap_show_shout_ring", true)
-        set(v) = sp.edit { putBoolean("minimap_show_shout_ring", v) }
+        set(v) = editPrefs { putBoolean("minimap_show_shout_ring", v) }
 
     var miniMapShowObjects: Boolean
         get() = sp.getBoolean("minimap_show_objects", false)
-        set(v) = sp.edit { putBoolean("minimap_show_objects", v) }
+        set(v) = editPrefs { putBoolean("minimap_show_objects", v) }
 
     var miniMapShowPropertyLines: Boolean
         get() = sp.getBoolean("minimap_show_property_lines", true)
-        set(v) = sp.edit { putBoolean("minimap_show_property_lines", v) }
+        set(v) = editPrefs { putBoolean("minimap_show_property_lines", v) }
 
     var miniMapShowParcelsForSale: Boolean
         get() = sp.getBoolean("minimap_show_parcels_for_sale", false)
-        set(v) = sp.edit { putBoolean("minimap_show_parcels_for_sale", v) }
+        set(v) = editPrefs { putBoolean("minimap_show_parcels_for_sale", v) }
 
     var savedPosePresetsJson: String
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
-        set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
+        set(v) = editPrefs { putString("avatar_pose_presets_json", v) }
 
     var savedGroupPosePresetsJson: String
         get() = sp.getString("avatar_group_pose_presets_json", "[]") ?: "[]"
-        set(v) = sp.edit { putString("avatar_group_pose_presets_json", v) }
+        set(v) = editPrefs { putString("avatar_group_pose_presets_json", v) }
 
     var poseStandAutoStand: Boolean
         get() = sp.getBoolean(KEY_POSE_STAND_AUTO_STAND, false)
-        set(v) = sp.edit { putBoolean(KEY_POSE_STAND_AUTO_STAND, v) }
+        set(v) = editPrefs { putBoolean(KEY_POSE_STAND_AUTO_STAND, v) }
 
     var poseStandSelectedStance: String
         get() = sp.getString(KEY_POSE_STAND_SELECTED_STANCE, "t_pose") ?: "t_pose"
-        set(v) = sp.edit { putString(KEY_POSE_STAND_SELECTED_STANCE, v) }
+        set(v) = editPrefs { putString(KEY_POSE_STAND_SELECTED_STANCE, v) }
 
     var cinematicLookJson: String
         get() = sp.getString("phototools_cinematic_look_json", "") ?: ""
-        set(v) = sp.edit { putString("phototools_cinematic_look_json", v) }
+        set(v) = editPrefs { putString("phototools_cinematic_look_json", v) }
 
     var savedLookPresetsJson: String
         get() = sp.getString("phototools_saved_look_presets_json", "[]") ?: "[]"
-        set(v) = sp.edit { putString("phototools_saved_look_presets_json", v) }
+        set(v) = editPrefs { putString("phototools_saved_look_presets_json", v) }
 
     fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings = app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
 
@@ -1811,7 +1808,7 @@ class Prefs(
         val legacyKey = "recent_teleports_${ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })}"
         if (legacyKey != canonicalKey && sp.contains(legacyKey)) {
             val raw = sp.getString(legacyKey, null)
-            sp.edit {
+            editPrefs {
                 if (raw != null) putString(canonicalKey, raw)
                 remove(legacyKey)
             }
@@ -1827,7 +1824,7 @@ class Prefs(
         val canonicalKey = "recent_teleports_${canonicalGridCacheKey(gridKey)}"
         val legacyKey = "recent_teleports_${ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })}"
         val normalized = app.linkpoint.core.model.TeleportHistoryFilter.mergeRecent(entries, emptyList())
-        sp.edit {
+        editPrefs {
             putString(canonicalKey, RecentTeleportCodec.encode(normalized))
             if (legacyKey != canonicalKey && sp.contains(legacyKey)) {
                 remove(legacyKey)
@@ -1838,7 +1835,7 @@ class Prefs(
     fun clearRecentTeleportLocations(gridKey: String) {
         val canonicalKey = "recent_teleports_${canonicalGridCacheKey(gridKey)}"
         val legacyKey = "recent_teleports_${ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })}"
-        sp.edit {
+        editPrefs {
             remove(canonicalKey)
             if (legacyKey != canonicalKey) {
                 remove(legacyKey)

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.data
 
 import android.content.Context
-import androidx.core.content.edit
 import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.PersistedHudEntry
 import java.util.Locale
@@ -25,7 +24,7 @@ fun Prefs.saveMultiHudState(
 ) {
     val scope = resolveGridScope(gridScope)
     val key = multiHudStateKey(avatarId, scope)
-    sp.edit {
+    editPrefs {
         putString(key, MultiHudStateCodec.encode(entries))
     }
 }
@@ -52,7 +51,7 @@ fun Prefs.saveHudTapMacros(
 ) {
     val scope = resolveGridScope(gridScope)
     val key = hudTapMacrosKey(avatarId, scope)
-    sp.edit {
+    editPrefs {
         putString(key, HudTapMacroCodec.encode(macros))
     }
 }
@@ -77,7 +76,7 @@ fun Prefs.saveRoleplayPersonas(
 ) {
     val scope = resolveGridScope(gridScope)
     val key = roleplayPersonasKey(avatarId, scope)
-    sp.edit {
+    editPrefs {
         putString(key, RoleplayPersonaCodec.encode(state))
     }
 }
@@ -89,17 +88,17 @@ private fun Prefs.hudTapMacrosKey(avatarId: UUID, resolvedGridScope: String): St
 /** Whether the optional floating bottom HUD tap macro strip is expanded on the world viewport. */
 var Prefs.hudMacroStripVisible: Boolean
     get() = sp.getBoolean("hud_macro_strip_visible", true)
-    set(v) = sp.edit { putBoolean("hud_macro_strip_visible", v) }
+    set(v) = editPrefs { putBoolean("hud_macro_strip_visible", v) }
 
 /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
 var Prefs.chatLogsEnabled: Boolean
     get() = sp.getBoolean("chat_logs_enabled", true)
-    set(v) = sp.edit { putBoolean("chat_logs_enabled", v) }
+    set(v) = editPrefs { putBoolean("chat_logs_enabled", v) }
 
 /** Merge recent Second Life server-side 1-to-1 direct messages into session memory (independent of [chatLogsEnabled]). */
 var Prefs.serverDmHistorySyncEnabled: Boolean
     get() = sp.getBoolean(Prefs.KEY_SERVER_DM_HISTORY_SYNC_ENABLED, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_SERVER_DM_HISTORY_SYNC_ENABLED, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_SERVER_DM_HISTORY_SYNC_ENABLED, v) }
 
 /**
  * User-pinned target BCP-47 language code for on-device chat translation, or `null` when
@@ -116,7 +115,7 @@ val Prefs.isChatTranslationFollowingAppLanguage: Boolean
 
 /** Clears any pinned chat translation target override so translation follows the active app language. */
 fun Prefs.clearChatTranslationTargetLanguageOverride() {
-    sp.edit { remove(Prefs.KEY_CHAT_TRANSLATION_TARGET_LANG) }
+    editPrefs { remove(Prefs.KEY_CHAT_TRANSLATION_TARGET_LANG) }
 }
 
 /**
@@ -146,13 +145,13 @@ var Prefs.chatTranslationTargetLanguage: String
     get() = resolveChatTranslationTargetLanguage()
     set(v) {
         val normalized = app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(v) ?: "en"
-        sp.edit { putString(Prefs.KEY_CHAT_TRANSLATION_TARGET_LANG, normalized) }
+        editPrefs { putString(Prefs.KEY_CHAT_TRANSLATION_TARGET_LANG, normalized) }
     }
 
 /** Automatically translate incoming foreign-language local chat messages inline. */
 var Prefs.chatTranslationLocalAuto: Boolean
     get() = sp.getBoolean("chat_translation_local_auto", false)
-    set(v) = sp.edit { putBoolean("chat_translation_local_auto", v) }
+    set(v) = editPrefs { putBoolean("chat_translation_local_auto", v) }
 
 /** Comma-separated conversation IDs (e.g. `im:<uuid>`, `group:<uuid>`) with auto-translate enabled, scoped per grid. */
 var Prefs.chatTranslationAutoThreadIds: Set<String>
@@ -167,7 +166,7 @@ fun Prefs.loadChatTranslationAutoThreadIds(gridScope: String = activeGridCacheKe
     }
     if (sp.contains(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY)) {
         val decoded = decodeChatTranslationAutoThreadIds(sp.getString(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY, ""))
-        sp.edit {
+        editPrefs {
             if (decoded.isNotEmpty()) {
                 putString(canonicalKey, encodeChatTranslationAutoThreadIds(decoded))
             }
@@ -185,7 +184,7 @@ fun Prefs.saveChatTranslationAutoThreadIds(
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "${Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope"
     val serialized = encodeChatTranslationAutoThreadIds(ids)
-    sp.edit {
+    editPrefs {
         putString(canonicalKey, serialized)
         if (sp.contains(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY)) {
             remove(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY)
@@ -214,7 +213,7 @@ fun Prefs.loadGroupChatMuteRules(
     val decoded = GroupChatSilenceCodec.decode(raw, nowMs = nowMs)
     val normalized = GroupChatSilenceCodec.encode(decoded, nowMs = nowMs)
     if (normalized != raw) {
-        sp.edit {
+        editPrefs {
             if (normalized.isEmpty()) {
                 remove(canonicalKey)
             } else {
@@ -233,7 +232,7 @@ fun Prefs.saveGroupChatMuteRules(
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "${Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope"
     val serialized = GroupChatSilenceCodec.encode(rules, nowMs = nowMs)
-    sp.edit {
+    editPrefs {
         if (serialized.isEmpty()) {
             remove(canonicalKey)
         } else {
@@ -245,22 +244,22 @@ fun Prefs.saveGroupChatMuteRules(
 /** Require an unmetered Wi-Fi connection before automatically downloading ~30 MB ML Kit language packs. */
 var Prefs.chatTranslationWifiOnly: Boolean
     get() = sp.getBoolean("chat_translation_wifi_only", true)
-    set(v) = sp.edit { putBoolean("chat_translation_wifi_only", v) }
+    set(v) = editPrefs { putBoolean("chat_translation_wifi_only", v) }
 
 /** Enable on-device catch-up digests for unread IM/Group bursts and retained post-disconnect threads. */
 var Prefs.chatAiDigestEnabled: Boolean
     get() = sp.getBoolean(Prefs.KEY_CHAT_AI_DIGEST_ENABLED, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_CHAT_AI_DIGEST_ENABLED, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_CHAT_AI_DIGEST_ENABLED, v) }
 
 /** Enable contextual on-device smart-reply chips in Composer and notification direct reply. */
 var Prefs.chatAiSmartReplyEnabled: Boolean
     get() = sp.getBoolean(Prefs.KEY_CHAT_AI_SMART_REPLY_ENABLED, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_CHAT_AI_SMART_REPLY_ENABLED, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_CHAT_AI_SMART_REPLY_ENABLED, v) }
 
 /** When true, tapping a smart-reply chip sends immediately; when false, populates the draft. */
 var Prefs.chatAiSmartReplyAutoSend: Boolean
     get() = sp.getBoolean(Prefs.KEY_CHAT_AI_SMART_REPLY_AUTO_SEND, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_CHAT_AI_SMART_REPLY_AUTO_SEND, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_CHAT_AI_SMART_REPLY_AUTO_SEND, v) }
 
 /** Minimum unread messages in an IM or group thread before showing a catch-up digest card. */
 var Prefs.chatAiDigestUnreadThreshold: Int
@@ -276,13 +275,13 @@ var Prefs.chatAiDigestUnreadThreshold: Int
             app.linkpoint.core.chat.UnreadSliceCapture.MIN_UNREAD_THRESHOLD,
             app.linkpoint.core.chat.UnreadSliceCapture.MAX_UNREAD_THRESHOLD,
         )
-        sp.edit { putInt(Prefs.KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD, clamped) }
+        editPrefs { putInt(Prefs.KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD, clamped) }
     }
 
 /** Require an unmetered Wi-Fi connection before requesting optional on-device AICore model downloads. */
 var Prefs.chatAiWifiOnly: Boolean
     get() = sp.getBoolean(Prefs.KEY_CHAT_AI_WIFI_ONLY, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_CHAT_AI_WIFI_ONLY, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_CHAT_AI_WIFI_ONLY, v) }
 
 /** Thread keys (e.g. `im_<uuid>`, `group_<uuid>`) where the user opted out of on-device AI assistance, scoped per grid. */
 var Prefs.chatAiOptOutThreadIds: Set<String>
@@ -302,7 +301,7 @@ fun Prefs.saveChatAiOptOutThreadIds(
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "${Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope"
     val serialized = encodeChatTranslationAutoThreadIds(ids)
-    sp.edit {
+    editPrefs {
         if (serialized.isEmpty()) {
             remove(canonicalKey)
         } else {
@@ -316,4 +315,4 @@ var Prefs.displayNameFormat: app.linkpoint.core.model.DisplayNameFormat
     get() = app.linkpoint.core.model.DisplayNameFormat.fromKey(
         sp.getString("display_name_format", app.linkpoint.core.model.DisplayNameFormat.DEFAULT.key),
     )
-    set(v) = sp.edit { putString("display_name_format", v.key) }
+    set(v) = editPrefs { putString("display_name_format", v.key) }

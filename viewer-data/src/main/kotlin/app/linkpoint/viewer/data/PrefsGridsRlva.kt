@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import androidx.core.content.edit
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
@@ -18,7 +17,7 @@ import java.util.UUID
 // Custom grid management, contacts storage, and RLVa trust policy preferences.
 
 fun Prefs.loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
-fun Prefs.saveCustomGrids(list: List<Grid>) = sp.edit { putString("custom_grids", Grid.encodeCustomList(list)) }
+fun Prefs.saveCustomGrids(list: List<Grid>) = editPrefs { putString("custom_grids", Grid.encodeCustomList(list)) }
 
 fun Prefs.addCustomGrid(grid: Grid): List<Grid> {
     val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(grid.loginUrl) }.getOrDefault(grid.loginUrl)
@@ -90,7 +89,7 @@ fun Prefs.updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
     } else {
         emptyList()
     }
-    sp.edit {
+    editPrefs {
         putString("custom_grids", Grid.encodeCustomList(updated))
         for (storedKey in keysToPurge) {
             remove(storedKey)
@@ -202,7 +201,7 @@ fun Prefs.removeCustomGrid(key: String): List<Grid> {
     }
     val savedAccountsChanged = filteredSavedAccounts.size != currentSavedAccounts.size
     val resetGrid = gridKey.trim().lowercase(Locale.US) == cleanKey && (!gridScopeInUse || cleanKey != gridScope)
-    sp.edit {
+    editPrefs {
         putString("custom_grids", Grid.encodeCustomList(updated))
         if (savedAccountsChanged) {
             putString("saved_account_profiles", SavedAccountCodec.encode(filteredSavedAccounts))
@@ -211,7 +210,6 @@ fun Prefs.removeCustomGrid(key: String): List<Grid> {
             remove(storedKey)
         }
         if (resetGrid) {
-            LayoutPackPrefsMigration.putFreshInstallMarkersIfNeeded(this, sp, startedWithEmptyPrefs)
             putString("grid", Grid.AGNI.key)
         }
     }
@@ -229,7 +227,7 @@ fun Prefs.loadContacts(gridScope: String = activeGridCacheKey): List<Contact> {
     }
     if (sp.contains(Prefs.KEY_CONTACTS_LEGACY)) {
         val decoded = Contacts.decode(sp.getString(Prefs.KEY_CONTACTS_LEGACY, null))
-        sp.edit {
+        editPrefs {
             if (decoded.isNotEmpty()) {
                 putString(canonicalKey, Contacts.encode(decoded))
             }
@@ -246,7 +244,7 @@ fun Prefs.saveContacts(
 ) {
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "${Prefs.KEY_CONTACTS_V2_PREFIX}$scope"
-    sp.edit {
+    editPrefs {
         putString(canonicalKey, Contacts.encode(list))
         if (sp.contains(Prefs.KEY_CONTACTS_LEGACY)) {
             remove(Prefs.KEY_CONTACTS_LEGACY)
@@ -257,12 +255,12 @@ fun Prefs.saveContacts(
 /** Firestorm-compatible RLVa protocol support — strictly OFF by default. */
 var Prefs.rlvaEnabled: Boolean
     get() = sp.getBoolean("rlva_enabled", false)
-    set(v) = sp.edit { putBoolean("rlva_enabled", v) }
+    set(v) = editPrefs { putBoolean("rlva_enabled", v) }
 
 /** Policy controlling which object owners may issue RLVa `@commands` (defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]). */
 var Prefs.rlvaOwnerVerificationMode: RlvaOwnerVerificationMode
     get() = RlvaOwnerVerificationMode.fromKey(sp.getString("rlva_owner_verification_mode", null))
-    set(v) = sp.edit { putString("rlva_owner_verification_mode", v.name) }
+    set(v) = editPrefs { putString("rlva_owner_verification_mode", v.name) }
 
 fun Prefs.loadRlvaTrustedOwners(gridScope: String = activeGridCacheKey): Set<UUID> {
     val scope = resolveGridScope(gridScope)
@@ -272,7 +270,7 @@ fun Prefs.loadRlvaTrustedOwners(gridScope: String = activeGridCacheKey): Set<UUI
     }
     if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
         val decoded = decodeRlvaTrustedOwners(sp.getString(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY, null))
-        sp.edit {
+        editPrefs {
             if (decoded.isNotEmpty()) {
                 putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
             }
@@ -290,7 +288,7 @@ fun Prefs.saveRlvaTrustedOwners(
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope"
     val encoded = encodeRlvaTrustedOwners(owners)
-    sp.edit {
+    editPrefs {
         putString(canonicalKey, encoded)
         if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
             remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
@@ -332,7 +330,7 @@ fun Prefs.saveRlvaTrustPolicy(
 ) {
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "${Prefs.KEY_RLVA_TRUST_POLICY_V1_PREFIX}$scope"
-    sp.edit {
+    editPrefs {
         putString(canonicalKey, encodeRlvaTrustPolicy(policy))
     }
 }

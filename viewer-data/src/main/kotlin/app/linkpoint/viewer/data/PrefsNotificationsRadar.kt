@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import androidx.core.content.edit
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordHighlightStyle
 
@@ -13,13 +12,13 @@ var Prefs.notifyPrivateIm: Boolean
     }
     set(v) {
         migrateLegacyNotificationPrefsIfNeeded()
-        sp.edit { putBoolean(Prefs.KEY_NOTIFY_PRIVATE_IM, v) }
+        editPrefs { putBoolean(Prefs.KEY_NOTIFY_PRIVATE_IM, v) }
     }
 
 /** Post breakthrough notifications on the VIP Friend IMs channel while backgrounded. */
 var Prefs.notifyVipFriendIm: Boolean
     get() = sp.getBoolean("notify_vip_friend_im", true)
-    set(v) = sp.edit { putBoolean("notify_vip_friend_im", v) }
+    set(v) = editPrefs { putBoolean("notify_vip_friend_im", v) }
 
 /** Post notifications for incoming group chat while backgrounded. */
 var Prefs.notifyGroupChat: Boolean
@@ -29,123 +28,123 @@ var Prefs.notifyGroupChat: Boolean
     }
     set(v) {
         migrateLegacyNotificationPrefsIfNeeded()
-        sp.edit { putBoolean(Prefs.KEY_NOTIFY_GROUP_CHAT, v) }
+        editPrefs { putBoolean(Prefs.KEY_NOTIFY_GROUP_CHAT, v) }
     }
 
 /** Post notifications for nearby local chat while backgrounded (off: local chat is chatty). */
 var Prefs.notifyLocalChat: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_LOCAL_CHAT, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_LOCAL_CHAT, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_LOCAL_CHAT, v) }
 
 /** Duplicate incoming `CHAT_TYPE_DEBUG_MSG` (`chatType == 6`) script errors into local chat as well as the Script Debug console. */
 var Prefs.scriptDebugMirrorToLocalChat: Boolean
     get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, v) }
 
 /** Clear stored script debug entries automatically when closing the Script Debug console sheet. */
 var Prefs.scriptDebugClearOnClose: Boolean
     get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
 
 /** Post notifications for incoming inventory offers while backgrounded. */
 var Prefs.notifyInventoryOffers: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, v) }
 
 /** Post notifications for world alerts (lures, friend requests, script dialogs, alerts) while backgrounded. */
 var Prefs.notifyWorldAlerts: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_WORLD_ALERTS, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_WORLD_ALERTS, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_WORLD_ALERTS, v) }
 
 /** Post Android background notifications for radar presence transitions (off by default to reduce noise). */
 var Prefs.notifyRadarAlerts: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_RADAR_ALERTS, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_RADAR_ALERTS, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_RADAR_ALERTS, v) }
 
 /** Play foreground chimes and post background/PiP notifications for pending MCP approvals. */
 var Prefs.notifyMcpApprovals: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_MCP_APPROVALS, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_MCP_APPROVALS, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_MCP_APPROVALS, v) }
 
 /** Play foreground chimes and post background notifications for scheduled event reminders. */
 var Prefs.notifyEventReminders: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_EVENT_REMINDERS, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_EVENT_REMINDERS, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_EVENT_REMINDERS, v) }
 
 /** Emit radar presence alerts when avatars enter or leave 20m Say chat range. */
 var Prefs.radarAlertChatRange: Boolean
     get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_CHAT_RANGE, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_CHAT_RANGE, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_RADAR_ALERT_CHAT_RANGE, v) }
 
 /** Emit radar presence alerts when avatars enter or leave active draw distance. */
 var Prefs.radarAlertDrawDistance: Boolean
     get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_DRAW_DISTANCE, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_DRAW_DISTANCE, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_RADAR_ALERT_DRAW_DISTANCE, v) }
 
 /** Emit radar presence alerts when avatars arrive in or depart from the current region. */
 var Prefs.radarAlertRegion: Boolean
     get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_REGION, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_REGION, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_RADAR_ALERT_REGION, v) }
 
 /** Log radar presence alerts as system notices in Local Chat. */
 var Prefs.radarAlertLocalChat: Boolean
     get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_LOCAL_CHAT, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_LOCAL_CHAT, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_RADAR_ALERT_LOCAL_CHAT, v) }
 
 /** Show non-modal floating toasts for foreground radar presence alerts. */
 var Prefs.radarAlertToast: Boolean
     get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_TOAST, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_TOAST, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_RADAR_ALERT_TOAST, v) }
 
 /** Play a subtle foreground chime for radar presence alerts. */
 var Prefs.radarAlertSound: Boolean
     get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_SOUND, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_SOUND, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_RADAR_ALERT_SOUND, v) }
 
 /** Show non-modal floating toasts when friends come online or go offline. */
 var Prefs.friendPresenceToast: Boolean
     get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_TOAST, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_FRIEND_PRESENCE_TOAST, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_FRIEND_PRESENCE_TOAST, v) }
 
 /** Post friend online and offline presence notices as system messages in Local Chat. */
 var Prefs.friendPresenceLocalChat: Boolean
     get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_LOCAL_CHAT, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_FRIEND_PRESENCE_LOCAL_CHAT, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_FRIEND_PRESENCE_LOCAL_CHAT, v) }
 
 /** Play a foreground chime when a friend comes online. */
 var Prefs.friendPresenceSound: Boolean
     get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_SOUND, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_FRIEND_PRESENCE_SOUND, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_FRIEND_PRESENCE_SOUND, v) }
 
 /** Play looping ringtone in-app and post CallStyle alerts when backgrounded for incoming voice calls. */
 var Prefs.notifyIncomingVoiceCalls: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_INCOMING_VOICE_CALLS, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_INCOMING_VOICE_CALLS, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_INCOMING_VOICE_CALLS, v) }
 
 /** Post background missed voice call notifications with a Call Back action. */
 var Prefs.notifyMissedVoiceCalls: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_MISSED_VOICE_CALLS, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_MISSED_VOICE_CALLS, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_MISSED_VOICE_CALLS, v) }
 
 /** Post background notifications when a downloaded app update is ready to install. */
 var Prefs.notifyAppUpdates: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_APP_UPDATES, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_APP_UPDATES, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_APP_UPDATES, v) }
 
 /** Whether Android 13+ POST_NOTIFICATIONS runtime permission has already been requested once. */
 var Prefs.notificationPermissionRequested: Boolean
     get() = sp.getBoolean("notification_permission_requested", false)
-    set(v) = sp.edit { putBoolean("notification_permission_requested", v) }
+    set(v) = editPrefs { putBoolean("notification_permission_requested", v) }
 
 /** Whether Android RECORD_AUDIO runtime permission has already been requested once. */
 var Prefs.microphonePermissionRequested: Boolean
     get() = sp.getBoolean("microphone_permission_requested", false)
-    set(v) = sp.edit { putBoolean("microphone_permission_requested", v) }
+    set(v) = editPrefs { putBoolean("microphone_permission_requested", v) }
 
 /** Whether Android CAMERA runtime permission has already been requested once. */
 var Prefs.cameraPermissionRequested: Boolean
     get() = sp.getBoolean("camera_permission_requested", false)
-    set(v) = sp.edit { putBoolean("camera_permission_requested", v) }
+    set(v) = editPrefs { putBoolean("camera_permission_requested", v) }
 
 /**
  * Tri-state notification tone selection for [channelId]:
@@ -161,7 +160,7 @@ fun Prefs.notificationToneUri(channelId: String): String? = Prefs.normalizeNotif
 fun Prefs.setNotificationToneUri(channelId: String, uri: String?) {
     val clean = Prefs.normalizeNotificationToneUri(uri)
     if (clean != null) SafReadGrantOwnership.process.retainForOtherConsumer(clean)
-    sp.edit {
+    editPrefs {
         if (clean == null) {
             remove("${Prefs.KEY_NOTIFY_TONE_PREFIX}$channelId")
         } else {
@@ -175,7 +174,7 @@ fun Prefs.notificationChannelRevision(channelId: String): Int = sp.getInt("${Pre
 
 /** Persists the active Android NotificationChannel revision counter (>= 1) for [channelId]. */
 fun Prefs.setNotificationChannelRevision(channelId: String, revision: Int) {
-    sp.edit { putInt("${Prefs.KEY_NOTIFY_REVISION_PREFIX}$channelId", revision.coerceAtLeast(1)) }
+    editPrefs { putInt("${Prefs.KEY_NOTIFY_REVISION_PREFIX}$channelId", revision.coerceAtLeast(1)) }
 }
 
 /**
@@ -196,7 +195,7 @@ fun Prefs.setRetiredNotificationChannelIds(channelIds: Set<String>) {
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .toCollection(LinkedHashSet())
-    sp.edit {
+    editPrefs {
         if (cleaned.isEmpty()) {
             remove(Prefs.KEY_RETIRED_NOTIFICATION_CHANNELS)
         } else {
@@ -213,11 +212,11 @@ fun Prefs.setRetiredNotificationChannelIds(channelIds: Set<String>) {
  */
 var Prefs.pendingNotificationChannelRestoreReconcile: Boolean
     get() = sp.getBoolean(Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, v) }
 
 @android.annotation.SuppressLint("ApplySharedPref")
 internal fun Prefs.setPendingNotificationChannelRestoreReconcileSync(pending: Boolean) {
-    sp.edit(commit = true) { putBoolean(Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, pending) }
+    editPrefs(commit = true) { putBoolean(Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, pending) }
 }
 
 /**
@@ -239,7 +238,7 @@ fun Prefs.setDndOverrideLostChannelIds(channelIds: Set<String>) {
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .toCollection(LinkedHashSet())
-    sp.edit {
+    editPrefs {
         if (cleaned.isEmpty()) {
             remove(Prefs.KEY_DND_OVERRIDE_LOST_CHANNELS)
         } else {
@@ -251,7 +250,7 @@ fun Prefs.setDndOverrideLostChannelIds(channelIds: Set<String>) {
 /** Whether the one-time legacy `RADAR_ALERTS` `IMPORTANCE_LOW` -> `IMPORTANCE_DEFAULT` migration has completed. */
 var Prefs.notifyRadarImportanceMigrated: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED, v) }
 
 /**
  * Tri-state incoming voice call ringtone URI (`null` = system default `TYPE_RINGTONE`,
@@ -275,7 +274,7 @@ var Prefs.incomingVoiceCallChannelRevision: Int
         Prefs.DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION,
     ).coerceAtLeast(Prefs.DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION)
     set(v) {
-        sp.edit {
+        editPrefs {
             putInt(
                 "${Prefs.KEY_NOTIFY_REVISION_PREFIX}${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}",
                 v.coerceAtLeast(Prefs.DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION),
@@ -305,7 +304,7 @@ var Prefs.missedVoiceCallChannelRevision: Int
         Prefs.DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION,
     ).coerceAtLeast(Prefs.DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION)
     set(v) {
-        sp.edit {
+        editPrefs {
             putInt(
                 "${Prefs.KEY_NOTIFY_REVISION_PREFIX}${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}",
                 v.coerceAtLeast(Prefs.DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION),
@@ -335,7 +334,7 @@ var Prefs.appUpdatesChannelRevision: Int
         Prefs.DEFAULT_APP_UPDATES_CHANNEL_REVISION,
     ).coerceAtLeast(Prefs.DEFAULT_APP_UPDATES_CHANNEL_REVISION)
     set(v) {
-        sp.edit {
+        editPrefs {
             putInt(
                 "${Prefs.KEY_NOTIFY_REVISION_PREFIX}${Prefs.APP_UPDATES_TONE_CHANNEL_ID}",
                 v.coerceAtLeast(Prefs.DEFAULT_APP_UPDATES_CHANNEL_REVISION),
@@ -346,47 +345,47 @@ var Prefs.appUpdatesChannelRevision: Int
 /** Publish Android Conversation Shortcuts and BubbleMetadata for Private IM and Group Chat notifications (API 30+). */
 var Prefs.notifyChatBubbles: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_CHAT_BUBBLES, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_CHAT_BUBBLES, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_CHAT_BUBBLES, v) }
 
 /** Master toggle for custom chat keyword highlighting, chimes, and background bypass alerts. */
 var Prefs.keywordAlertsEnabled: Boolean
     get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_ENABLED, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_ENABLED, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_ENABLED, v) }
 
 /** Comma- or newline-separated custom chat alert keywords. */
 var Prefs.keywordAlertsList: String
     get() = sp.getString(Prefs.KEY_KEYWORD_ALERTS_LIST, "").orEmpty()
-    set(v) = sp.edit { putString(Prefs.KEY_KEYWORD_ALERTS_LIST, v) }
+    set(v) = editPrefs { putString(Prefs.KEY_KEYWORD_ALERTS_LIST, v) }
 
 /** Automatically match the signed-in resident's avatar name in watched chat channels. */
 var Prefs.keywordAlertsIncludeAvatarName: Boolean
     get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, v) }
 
 /** Restrict keyword matching to whole-word boundaries (punctuation-safe). */
 var Prefs.keywordAlertsWholeWords: Boolean
     get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS, v) }
 
 /** Match keywords in Local Chat (including background bypass when notifyLocalChat is off). */
 var Prefs.keywordAlertsWatchLocal: Boolean
     get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL, v) }
 
 /** Match keywords in Private IMs, Object IMs, and Conference chats. */
 var Prefs.keywordAlertsWatchPrivateIm: Boolean
     get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, v) }
 
 /** Match keywords in Group Chat messages. */
 var Prefs.keywordAlertsWatchGroup: Boolean
     get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP, true)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP, v) }
 
 /** Themed highlight accent token used for matched chat bubbles and inline keyword spans. */
 var Prefs.keywordAlertsHighlightStyle: KeywordHighlightStyle
     get() = KeywordHighlightStyle.fromKey(sp.getString(Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, null))
-    set(v) = sp.edit { putString(Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, v.key) }
+    set(v) = editPrefs { putString(Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, v.key) }
 
 /** Loads the complete [KeywordAlertConfig] snapshot from preferences. */
 fun Prefs.loadKeywordAlertConfig(): KeywordAlertConfig = KeywordAlertConfig(
@@ -405,7 +404,7 @@ private fun Prefs.migrateLegacyNotificationPrefsIfNeeded() {
         contains = { key -> sp.contains(key) },
         getBoolean = { key, default -> sp.getBoolean(key, default) },
         writeAll = { updates ->
-            sp.edit {
+            editPrefs {
                 for ((k, v) in updates) {
                     putBoolean(k, v)
                 }

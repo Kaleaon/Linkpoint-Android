@@ -15,8 +15,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -96,6 +94,7 @@ import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -1388,7 +1387,7 @@ internal fun MapPortraitActionFooter(
                 ),
                 AdaptiveCardButtonAction(
                     label = stringResource(R.string.world_map_bookmark),
-                    icon = Icons.Filled.BookmarkAdd,
+                    icon = LinkpointIcons.World.BookmarkAdd,
                     enabled = isConnected,
                     variant = ThemedButtonVariant.TONAL,
                     onClick = onBookmark,
@@ -1864,7 +1863,11 @@ private fun WorldMapCanvasPanel(
         val mapLook = LocalLinkpointLook.current
         val isPipBoyMap = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
         val pipBoyMapAccent = if (isPipBoyMap) {
-            resolvePipBoyTacticalAccentColor(accentColor = cs.primary, surfaceBackground = cs.background)
+            resolvePipBoyTacticalAccentColor(
+                accentColor = cs.primary,
+                surfaceBackground = cs.background,
+                highContrast = mapLook.highContrast,
+            )
         } else {
             cs.primary
         }
@@ -3588,12 +3591,14 @@ private fun WorldMapLiveOverlayContent(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val highContrast = LocalHighContrastEnabled.current
     val mapPalette = remember(lp) { lp.mapCartographicPalette() }
-    val pipBoyTokens = remember(cs, lp) {
+    val pipBoyTokens = remember(cs, lp, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val pinPalette = rememberWorldMapPinPalette()
@@ -3913,7 +3918,11 @@ internal fun MiniMapView(
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(accentColor = cs.primary, surfaceBackground = cs.background)
+        resolvePipBoyTacticalAccentColor(
+            accentColor = cs.primary,
+            surfaceBackground = cs.background,
+            highContrast = look.highContrast,
+        )
     } else {
         cs.primary
     }
@@ -4123,7 +4132,7 @@ internal fun MiniMapView(
                             .testTag("map_mini_bookmark_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.World.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_map_mini_bookmark))
                     }
@@ -4143,11 +4152,13 @@ internal fun MiniMapRadarCanvas(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
-    val pipBoyTokens = remember(cs, lp) {
+    val highContrast = LocalHighContrastEnabled.current
+    val pipBoyTokens = remember(cs, lp, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val okColor = lp.ok

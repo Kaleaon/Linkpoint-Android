@@ -25,9 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -624,7 +622,7 @@ internal fun PipBoyInventoryCommandBar(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             shape = look.badgeShape,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1093,6 +1091,7 @@ private fun PipBoyCommandButton(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
+        highContrast = look.highContrast,
     )
     val bg = if (active) cs.primary else Color.Transparent
     val fg = if (active) cs.onPrimary else cs.primary
@@ -1178,6 +1177,7 @@ internal fun PipBoyInventoryInspectorPane(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
+        highContrast = look.highContrast,
     )
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy) && !mutationBusy
 
@@ -1754,6 +1754,7 @@ internal fun PipBoyInventoryThumbTabs(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
+        highContrast = look.highContrast,
     )
     val ruleWidth = look.panelBorder?.width ?: 1.dp
     val scrollState = rememberScrollState()
@@ -2838,7 +2839,7 @@ internal fun InventoryUtilityChipRow(
                 leadingIcon = {
                     Icon(
                         imageVector = if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
-                            Icons.Filled.ArrowDownward
+                            LinkpointIcons.Nav.ArrowDownward
                         } else {
                             Icons.Filled.SortByAlpha
                         },
@@ -2909,7 +2910,7 @@ internal fun InventoryUtilityChipRow(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.DeleteOutline,
+                                imageVector = LinkpointIcons.Action.DeleteOutline,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -2999,6 +3000,7 @@ internal fun PipBoyFolderRow(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
+        highContrast = LocalLinkpointLook.current.highContrast,
     )
     val fgColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurface
     val secondaryColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurfaceVariant
@@ -3166,6 +3168,7 @@ internal fun PipBoyItemRow(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
+        highContrast = LocalLinkpointLook.current.highContrast,
     )
     val fgColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurface
     val secondaryColor = when {

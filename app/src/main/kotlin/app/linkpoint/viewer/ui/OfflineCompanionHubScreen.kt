@@ -85,6 +85,9 @@ import app.linkpoint.viewer.offlineBuildStudio
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -164,6 +167,7 @@ internal fun OfflineCompanionHubScreen(
     onConnectAndTeleport: (account: OfflineHubAccountOption, item: OfflineLandmarkItem) -> Unit,
     modifier: Modifier = Modifier,
     initialTab: OfflineHubTab = OfflineHubTab.CHAT_LOGS,
+    onRequestExit: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
@@ -387,6 +391,7 @@ internal fun OfflineCompanionHubScreen(
                                 host = host,
                                 gridKey = buildStudioGridKey,
                                 accountScope = selectedAccount?.canonicalScope,
+                                onRequestExit = onRequestExit,
                             )
                         } else if (accountOptions.isEmpty() || selectedAccount == null) {
                             Box(
@@ -1249,53 +1254,29 @@ private fun OfflineLandmarkCard(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onCopySlurl,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_copy_slurl"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Copy,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.offline_hub_landmarks_copy_slurl),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = onConnectAndTeleport,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_connect_teleport"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.System.Login,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.offline_hub_landmarks_connect_teleport),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.offline_hub_landmarks_copy_slurl),
+                        onClick = onCopySlurl,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        icon = LinkpointIcons.Action.Copy,
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        testTag = "${testTagPrefix}_copy_slurl",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.offline_hub_landmarks_connect_teleport),
+                        onClick = onConnectAndTeleport,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        icon = LinkpointIcons.System.Login,
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        testTag = "${testTagPrefix}_connect_teleport",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            )
         }
     }
 }

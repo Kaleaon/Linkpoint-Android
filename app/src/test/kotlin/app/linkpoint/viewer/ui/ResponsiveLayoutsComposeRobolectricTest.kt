@@ -37,6 +37,9 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -1192,6 +1195,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
         heightPx: Float,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
         val selectionState = NonWorldSplitSelectionState()
         var sidePaneVisible by mutableStateOf(true)
         composeRule.mainClock.autoAdvance = false
@@ -1249,7 +1254,11 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
         // Collapse button lives inside the side-pane header (>= 48dp)
         val toggleNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
-        val _ = toggleNode.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = toggleNode
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
         val toggleBounds = toggleNode.getUnclippedBoundsInRoot()
         assertTrue(
             "Expected collapse button inside header (height <= 72dp), got $toggleBounds",
@@ -1268,7 +1277,11 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
         )
         val restoreNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
-        val _ = restoreNode.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = restoreNode
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
         val restoreBounds = restoreNode.getUnclippedBoundsInRoot()
         assertTrue(
             "Expected collapsed restore rail at trailing edge (width ~48dp), got $restoreBounds",
@@ -1282,6 +1295,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.mainClock.advanceTimeByFrame()
         }
         assertEquals(true, sidePaneVisible)
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("map_mini_readout").assertIsDisplayed()
     }
@@ -1622,6 +1638,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
         )
         val showLabel = app.getString(R.string.shell_side_pane_show)
         val hideLabel = app.getString(R.string.shell_side_pane_hide)
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
         composeRule.setContent {
             var sidePaneVisible by remember { mutableStateOf(false) }
             CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
@@ -1657,7 +1675,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
         )
-        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assertContentDescriptionEquals(showLabel)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
 
         // Tap to expand
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
@@ -1668,6 +1689,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             .onNodeWithTag("non_world_side_pane_toggle")
             .assertHeightIsAtLeast(48.dp)
             .assertContentDescriptionEquals(hideLabel)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
         val expandedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
         val expandedSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val expandedSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
@@ -1691,7 +1713,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
         )
-        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assertContentDescriptionEquals(showLabel)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
         val collapsedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
         val collapsedToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
         assertEquals(600f - 48f, collapsedPrimary.height.value, 2f)

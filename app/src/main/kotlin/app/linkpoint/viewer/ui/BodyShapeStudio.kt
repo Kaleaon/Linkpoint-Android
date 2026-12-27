@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -41,7 +40,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
@@ -57,6 +55,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -461,7 +462,7 @@ internal fun BodyShapeStudioContent(
                             {
                                 ThemedChip(
                                     label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
-                                    icon = Icons.Filled.ViewInAr,
+                                    icon = LinkpointIcons.World.Object3d,
                                     active = true,
                                     onClick = onOpenLivePreview,
                                     modifier = Modifier
@@ -854,48 +855,31 @@ private fun BodyShapeActionRow(
                 Text(text = stringResource(R.string.settings_outfits_appearance_save_as_new_shape))
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = onExportXml,
-                variant = ThemedButtonVariant.OUTLINED,
-                enabled = editorState.hydrated && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_export_xml"),
-            ) {
-                Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    text = stringResource(R.string.settings_outfits_appearance_xml_export),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = onImportXml,
-                variant = ThemedButtonVariant.OUTLINED,
-                enabled = editorState.hydrated && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_import_xml"),
-            ) {
-                Icon(LinkpointIcons.Action.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    text = stringResource(R.string.settings_outfits_appearance_xml_import),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.settings_outfits_appearance_xml_export),
+                    onClick = onExportXml,
+                    enabled = editorState.hydrated && !isSyncInProgress,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    icon = LinkpointIcons.Action.Download,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
+                    testTag = "shape_export_xml",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.settings_outfits_appearance_xml_import),
+                    onClick = onImportXml,
+                    enabled = editorState.hydrated && !isSyncInProgress,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    icon = LinkpointIcons.Action.UploadFile,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
+                    testTag = "shape_import_xml",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        )
     }
 }
 

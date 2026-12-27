@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.data
 
 import android.content.Context
-import androidx.core.content.edit
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
@@ -40,7 +39,7 @@ private fun Prefs.writePresenceMessage(
 ) {
     val trimmed = value.take(500)
     val localizedDefault = localizedDefaultString(defaultKey, fallback)
-    sp.edit {
+    editPrefs {
         if (trimmed.isBlank() || (!sp.contains(key) && trimmed == localizedDefault)) {
             remove(key)
         } else {
@@ -80,22 +79,22 @@ var Prefs.busyMessage: String
 /** Automatically decline teleport offers while in Busy mode. */
 var Prefs.busyAutoDeclineTp: Boolean
     get() = sp.getBoolean("presence_busy_auto_decline_tp", true)
-    set(v) = sp.edit { putBoolean("presence_busy_auto_decline_tp", v) }
+    set(v) = editPrefs { putBoolean("presence_busy_auto_decline_tp", v) }
 
 /** Automatically accept live incoming teleport lures from friends. */
 var Prefs.autoAcceptFriendTp: Boolean
     get() = sp.getBoolean("presence_auto_accept_friend_tp", false)
-    set(v) = sp.edit { putBoolean("presence_auto_accept_friend_tp", v) }
+    set(v) = editPrefs { putBoolean("presence_auto_accept_friend_tp", v) }
 
 /** Exempt friends from Busy auto-decline of incoming teleport lures. */
 var Prefs.busyExemptFriendsFromTpDecline: Boolean
     get() = sp.getBoolean("presence_busy_exempt_friends_tp_decline", false)
-    set(v) = sp.edit { putBoolean("presence_busy_exempt_friends_tp_decline", v) }
+    set(v) = editPrefs { putBoolean("presence_busy_exempt_friends_tp_decline", v) }
 
 /** Automatically decline live inventory offers while in Busy mode. */
 var Prefs.busyAutoDeclineInventory: Boolean
     get() = sp.getBoolean("presence_busy_auto_decline_inventory", true)
-    set(v) = sp.edit { putBoolean("presence_busy_auto_decline_inventory", v) }
+    set(v) = editPrefs { putBoolean("presence_busy_auto_decline_inventory", v) }
 
 /** Inactivity timeout in seconds before automatically entering Away (0 disables auto-away). */
 var Prefs.autoAwayTimeoutSeconds: Int
@@ -103,7 +102,7 @@ var Prefs.autoAwayTimeoutSeconds: Int
         "presence_auto_away_timeout_seconds",
         app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS,
     ).coerceIn(0, app.linkpoint.core.tools.PresenceConfig.MAX_AUTO_AWAY_TIMEOUT_SECONDS)
-    set(v) = sp.edit {
+    set(v) = editPrefs {
         putInt(
             "presence_auto_away_timeout_seconds",
             v.coerceIn(0, app.linkpoint.core.tools.PresenceConfig.MAX_AUTO_AWAY_TIMEOUT_SECONDS),
@@ -113,22 +112,22 @@ var Prefs.autoAwayTimeoutSeconds: Int
 /** Automatically enter Away when the app moves to the background while Online. */
 var Prefs.autoAwayOnBackground: Boolean
     get() = sp.getBoolean("presence_auto_away_on_background", false)
-    set(v) = sp.edit { putBoolean("presence_auto_away_on_background", v) }
+    set(v) = editPrefs { putBoolean("presence_auto_away_on_background", v) }
 
 /** Opt-in: sync Android Do Not Disturb / Focus mode to Second Life Busy presence. */
 var Prefs.syncAndroidDndToBusy: Boolean
     get() = sp.getBoolean("presence_sync_android_dnd_to_busy", false)
-    set(v) = sp.edit { putBoolean("presence_sync_android_dnd_to_busy", v) }
+    set(v) = editPrefs { putBoolean("presence_sync_android_dnd_to_busy", v) }
 
 /** Skip sending Busy IM auto-replies to starred/VIP friends. */
 var Prefs.vipFriendsSkipAutoReply: Boolean
     get() = sp.getBoolean("presence_vip_friends_skip_auto_reply", false)
-    set(v) = sp.edit { putBoolean("presence_vip_friends_skip_auto_reply", v) }
+    set(v) = editPrefs { putBoolean("presence_vip_friends_skip_auto_reply", v) }
 
 /** Send standalone IM auto-responses while remaining Online. */
 var Prefs.autoResponseEnabled: Boolean
     get() = sp.getBoolean("presence_auto_response_enabled", false)
-    set(v) = sp.edit { putBoolean("presence_auto_response_enabled", v) }
+    set(v) = editPrefs { putBoolean("presence_auto_response_enabled", v) }
 
 /** Custom standalone IM auto-response text. */
 var Prefs.autoResponseMessage: String
@@ -147,7 +146,7 @@ var Prefs.autoResponseMessage: String
 /** Send IM auto-responses to non-friends while Online. */
 var Prefs.autoResponseNonFriendsEnabled: Boolean
     get() = sp.getBoolean("presence_auto_response_non_friends_enabled", false)
-    set(v) = sp.edit { putBoolean("presence_auto_response_non_friends_enabled", v) }
+    set(v) = editPrefs { putBoolean("presence_auto_response_non_friends_enabled", v) }
 
 /** Custom non-friend IM auto-response text. */
 var Prefs.autoResponseNonFriendsMessage: String
@@ -166,7 +165,7 @@ var Prefs.autoResponseNonFriendsMessage: String
 /** Send IM auto-responses to muted residents while keeping their messages suppressed. */
 var Prefs.autoResponseMutedEnabled: Boolean
     get() = sp.getBoolean("presence_auto_response_muted_enabled", false)
-    set(v) = sp.edit { putBoolean("presence_auto_response_muted_enabled", v) }
+    set(v) = editPrefs { putBoolean("presence_auto_response_muted_enabled", v) }
 
 /** Custom muted resident IM auto-response text. */
 var Prefs.autoResponseMutedMessage: String
@@ -235,7 +234,7 @@ fun Prefs.loadAoProfile(
         val legacyKey = "ao_profile_${ChatLogStore.sanitizeKey(legacyAccountKey)}"
         if (legacyKey != canonicalKey && sp.contains(legacyKey)) {
             val raw = sp.getString(legacyKey, null)
-            sp.edit {
+            editPrefs {
                 if (raw != null) putString(canonicalKey, raw)
                 remove(legacyKey)
             }
@@ -252,7 +251,7 @@ fun Prefs.saveAoProfile(
 ) {
     val canonicalKey = "ao_profile_${ChatLogStore.sanitizeKey(accountKey)}"
     val legacyKey = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { "ao_profile_${ChatLogStore.sanitizeKey(it)}" }
-    sp.edit {
+    editPrefs {
         putString(canonicalKey, app.linkpoint.core.tools.AoCodec.encode(profile))
         if (legacyKey != null && legacyKey != canonicalKey && sp.contains(legacyKey)) {
             remove(legacyKey)
@@ -273,7 +272,7 @@ fun Prefs.loadAssetBlacklist(
         val legacyKey = "asset_blacklist_v1_${ChatLogStore.sanitizeKey(legacyAccountKey)}"
         if (legacyKey != canonicalKey && sp.contains(legacyKey)) {
             val raw = sp.getString(legacyKey, null)
-            sp.edit {
+            editPrefs {
                 if (raw != null) putString(canonicalKey, raw)
                 remove(legacyKey)
             }
@@ -290,7 +289,7 @@ fun Prefs.saveAssetBlacklist(
 ) {
     val canonicalKey = "asset_blacklist_v1_${ChatLogStore.sanitizeKey(accountKey)}"
     val legacyKey = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { "asset_blacklist_v1_${ChatLogStore.sanitizeKey(it)}" }
-    sp.edit {
+    editPrefs {
         putString(canonicalKey, app.linkpoint.core.scene.AssetBlacklistCodec.encode(entries))
         if (legacyKey != null && legacyKey != canonicalKey && sp.contains(legacyKey)) {
             remove(legacyKey)
@@ -311,7 +310,7 @@ fun Prefs.loadMediaFilterRules(
         val legacyKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(legacyAccountKey)}"
         if (legacyKey != canonicalKey && sp.contains(legacyKey)) {
             val raw = sp.getString(legacyKey, null)
-            sp.edit {
+            editPrefs {
                 if (raw != null) putString(canonicalKey, raw)
                 remove(legacyKey)
             }
@@ -328,7 +327,7 @@ fun Prefs.saveMediaFilterRules(
 ) {
     val canonicalKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(accountKey)}"
     val legacyKey = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(it)}" }
-    sp.edit {
+    editPrefs {
         putString(canonicalKey, app.linkpoint.core.audio.MediaFilterRulesCodec.encode(rules))
         if (legacyKey != null && legacyKey != canonicalKey && sp.contains(legacyKey)) {
             remove(legacyKey)
@@ -344,7 +343,7 @@ fun Prefs.upsertSavedAccount(profile: SavedAccountProfile): List<SavedAccountPro
     val updated = (loadSavedAccounts().filterNot { it.normalizedIdentity() == id } + profile)
         .sortedByDescending { it.lastLoginMs }
         .take(16)
-    sp.edit { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
+    editPrefs { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
     return updated
 }
 
@@ -368,7 +367,7 @@ fun Prefs.removeSavedAccount(gridKey: String, residentName: String): List<SavedA
     val legacyAssetBlacklistKey = legacyAssetBlacklistStorageKey(gridKey, residentName)
     val mediaFilterKey = mediaFilterStorageKey(gridKey, residentName)
     val legacyMediaFilterKey = legacyMediaFilterStorageKey(gridKey, residentName)
-    sp.edit {
+    editPrefs {
         putString("saved_account_profiles", SavedAccountCodec.encode(updated))
         if (favKey != null) {
             remove(favKey)
@@ -541,7 +540,7 @@ fun Prefs.savePinnedOutfitIds(
     if (safeScope.isEmpty()) return
     val key = "${Prefs.KEY_OUTFIT_PINNED_PREFIX}$safeScope"
     val cleaned = ids.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
-    sp.edit {
+    editPrefs {
         if (cleaned.isEmpty()) {
             remove(key)
         } else {
@@ -553,7 +552,7 @@ fun Prefs.savePinnedOutfitIds(
 fun Prefs.clearPinnedOutfitIds(accountScope: String) {
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return
-    sp.edit { remove("${Prefs.KEY_OUTFIT_PINNED_PREFIX}$safeScope") }
+    editPrefs { remove("${Prefs.KEY_OUTFIT_PINNED_PREFIX}$safeScope") }
 }
 
 /** Per-account user-protected inventory folder UUIDs. */
@@ -579,7 +578,7 @@ fun Prefs.saveProtectedFolderIds(
     if (safeScope.isEmpty()) return
     val key = "${Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX}$safeScope"
     val cleaned = ids.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
-    sp.edit {
+    editPrefs {
         if (cleaned.isEmpty()) {
             remove(key)
         } else {
@@ -591,7 +590,7 @@ fun Prefs.saveProtectedFolderIds(
 fun Prefs.clearProtectedFolderIds(accountScope: String) {
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return
-    sp.edit { remove("${Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX}$safeScope") }
+    editPrefs { remove("${Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX}$safeScope") }
 }
 
 private fun Prefs.contactSetsStorageKey(gridKey: String, residentName: String): String? {
@@ -616,7 +615,7 @@ fun Prefs.saveContactSets(
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return
     val key = "${Prefs.KEY_CONTACT_SETS_V1_PREFIX}$safeScope"
-    sp.edit {
+    editPrefs {
         if (state.isEmpty) {
             remove(key)
         } else {
@@ -639,7 +638,7 @@ fun Prefs.setLastLogoffEpochSec(accountScope: String, epochSec: Long) {
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return
     val key = "${Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX}$safeScope"
-    sp.edit {
+    editPrefs {
         if (epochSec > 0L) {
             putLong(key, epochSec)
         } else {
@@ -664,7 +663,7 @@ fun Prefs.saveVipFriendIds(accountScope: String, ids: Set<UUID>) {
     if (safeScope.isEmpty()) return
     val key = "${Prefs.KEY_VIP_FRIENDS_V1_PREFIX}$safeScope"
     val cleaned = ids.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
-    sp.edit {
+    editPrefs {
         if (cleaned.isEmpty()) {
             remove(key)
         } else {
@@ -697,7 +696,7 @@ fun Prefs.saveRecentPeople(
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return
     val key = "${Prefs.KEY_RECENT_PEOPLE_V1_PREFIX}$safeScope"
-    sp.edit {
+    editPrefs {
         if (entries.isEmpty()) {
             remove(key)
         } else {
@@ -709,7 +708,7 @@ fun Prefs.saveRecentPeople(
 fun Prefs.clearRecentPeople(accountScope: String) {
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return
-    sp.edit { remove("${Prefs.KEY_RECENT_PEOPLE_V1_PREFIX}$safeScope") }
+    editPrefs { remove("${Prefs.KEY_RECENT_PEOPLE_V1_PREFIX}$safeScope") }
 }
 
 /** Per-account cached outfit metadata index for offline lookbook browsing. */
@@ -727,7 +726,7 @@ fun Prefs.saveCachedOutfitMetadata(
     if (safeScope.isEmpty()) return
     val key = "${Prefs.KEY_OUTFIT_METADATA_PREFIX}$safeScope"
     val encoded = CachedOutfitMetadataCodec.encode(entries)
-    sp.edit {
+    editPrefs {
         if (encoded.isEmpty()) {
             remove(key)
         } else {
@@ -739,7 +738,7 @@ fun Prefs.saveCachedOutfitMetadata(
 fun Prefs.clearCachedOutfitMetadata(accountScope: String) {
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return
-    sp.edit { remove("${Prefs.KEY_OUTFIT_METADATA_PREFIX}$safeScope") }
+    editPrefs { remove("${Prefs.KEY_OUTFIT_METADATA_PREFIX}$safeScope") }
 }
 
 private fun Prefs.cachedFavoritesStorageKey(gridKey: String, residentName: String): String? {
@@ -768,7 +767,7 @@ fun Prefs.loadCachedFavoriteLandmarks(gridKey: String, residentName: String): Li
     val legacyKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
     if (legacyKey != null && legacyKey != key && sp.contains(legacyKey)) {
         val raw = sp.getString(legacyKey, null)
-        sp.edit {
+        editPrefs {
             if (raw != null) putString(key, raw)
             remove(legacyKey)
         }
@@ -785,7 +784,7 @@ fun Prefs.saveCachedFavoriteLandmarks(
     val key = cachedFavoritesStorageKey(gridKey, residentName) ?: return
     val legacyKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
     val encoded = CachedFavoriteLandmarkCodec.encode(landmarks)
-    sp.edit {
+    editPrefs {
         if (encoded.isEmpty()) {
             remove(key)
         } else {
@@ -800,7 +799,7 @@ fun Prefs.saveCachedFavoriteLandmarks(
 fun Prefs.clearCachedFavoriteLandmarks(gridKey: String, residentName: String) {
     val key = cachedFavoritesStorageKey(gridKey, residentName) ?: return
     val legacyKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
-    sp.edit {
+    editPrefs {
         remove(key)
         if (legacyKey != null && legacyKey != key) {
             remove(legacyKey)
@@ -843,7 +842,7 @@ fun Prefs.saveFavoriteLandmarkOrder(
 ) {
     val key = favoriteLandmarkOrderStorageKey(gridKey, residentName) ?: return
     val distinct = order.distinct().filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
-    sp.edit {
+    editPrefs {
         if (distinct.isEmpty()) {
             remove(key)
         } else {

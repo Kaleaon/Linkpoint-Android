@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import androidx.core.content.edit
 import app.linkpoint.core.login.AccountKey
 
 // Saved credentials, MFA hashes, ToS acceptance, biometric confirmation, and spend guardrail preferences.
@@ -14,7 +13,7 @@ fun Prefs.clearMfaHash(grid: String, name: String) {
 
 var Prefs.savePasswordEnabled: Boolean
     get() = sp.getBoolean("save_password", false)
-    set(v) = sp.edit { putBoolean("save_password", v) }
+    set(v) = editPrefs { putBoolean("save_password", v) }
 
 /**
  * Per-grid Terms of Service acceptance (TPV compliance): true only after the user has
@@ -25,7 +24,7 @@ fun Prefs.tosAccepted(gridKey: String): Boolean = gridKey.isNotBlank() && sp.get
 
 fun Prefs.setTosAccepted(gridKey: String, accepted: Boolean) {
     if (gridKey.isBlank()) return
-    sp.edit { putBoolean("tos_accepted_$gridKey", accepted) }
+    editPrefs { putBoolean("tos_accepted_$gridKey", accepted) }
 }
 
 fun Prefs.hasSavedPassword(grid: String, name: String): Boolean {
@@ -55,13 +54,13 @@ fun Prefs.savedPasswordCount(): Int = secrets.countWithPrefix(AccountKey.PASSWOR
 /** Opt-in biometric/device credential confirmation before sending L$ payments. */
 var Prefs.biometricPaymentConfirmEnabled: Boolean
     get() = sp.getBoolean(Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM, v) }
 
 /** Minimum L$ transfer amount requiring biometric confirmation (0 = every L$ transfer). */
 var Prefs.biometricPaymentThresholdLinden: Int
     get() = sp.getInt(Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD, Prefs.DEFAULT_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN)
         .coerceIn(Prefs.MIN_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN, Prefs.MAX_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN)
-    set(v) = sp.edit {
+    set(v) = editPrefs {
         putInt(
             Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD,
             v.coerceIn(Prefs.MIN_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN, Prefs.MAX_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN),
@@ -71,7 +70,7 @@ var Prefs.biometricPaymentThresholdLinden: Int
 /** Opt-in biometric/device credential unlock before auto-filling or signing into saved accounts. */
 var Prefs.biometricSavedAccountUnlockEnabled: Boolean
     get() = sp.getBoolean(Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, false)
-    set(v) = sp.edit { putBoolean(Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, v) }
+    set(v) = editPrefs { putBoolean(Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, v) }
 
 /** Loads per-account L$ spend guardrail configuration for [accountKey]. */
 fun Prefs.loadLindenSpendGuardrails(accountKey: String): LindenSpendGuardrailConfig {
@@ -89,7 +88,7 @@ fun Prefs.saveLindenSpendGuardrails(
 ) {
     val clean = accountKey.trim()
     if (clean.isEmpty()) return
-    sp.edit {
+    editPrefs {
         putString("${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}$clean", config.clamped().toJson())
     }
 }

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
-import androidx.core.content.edit
 import java.util.UUID
 
 // VRAM, texture, avatar complexity, graphics presets, camera bookmarks/rails, XR, and haptics preferences.
@@ -9,7 +8,7 @@ import java.util.UUID
 /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
 var Prefs.vramBudgetMb: Int
     get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)
-    set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
+    set(v) = editPrefs { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
 /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, tier-aware default). */
 var Prefs.maxTextureDimension: Int
@@ -19,7 +18,7 @@ var Prefs.maxTextureDimension: Int
             deviceTierDefaults.maxTextureDimension,
         ),
     )
-    set(v) = sp.edit {
+    set(v) = editPrefs {
         putInt(
             "max_texture_dimension",
             app.linkpoint.viewer.world.RenderSettingBounds.clampMaxTextureDimension(v),
@@ -30,28 +29,28 @@ var Prefs.maxTextureDimension: Int
 var Prefs.maxAvatarComplexity: Int
     get() = sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity)
         .coerceIn(20_000, 350_000)
-    set(v) = sp.edit { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
+    set(v) = editPrefs { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
 
 /** Always render friends in full detail even above the global ARC ceiling (off by default). */
 var Prefs.alwaysShowFriends: Boolean
     get() = sp.getBoolean("always_show_friends", false)
-    set(v) = sp.edit { putBoolean("always_show_friends", v) }
+    set(v) = editPrefs { putBoolean("always_show_friends", v) }
 
 /** OpenXR-ready stereoscopic side-by-side preview toggle (off by default). */
 var Prefs.stereoPreviewEnabled: Boolean
     get() = sp.getBoolean("stereo_preview_enabled", false)
-    set(v) = sp.edit { putBoolean("stereo_preview_enabled", v) }
+    set(v) = editPrefs { putBoolean("stereo_preview_enabled", v) }
 
 /** Hardware GPU bone skinning via Filament's skinning variant of core prim materials (on by default). */
 var Prefs.gpuSkinningEnabled: Boolean
     get() = sp.getBoolean("gpu_skinning_enabled", true)
-    set(v) = sp.edit { putBoolean("gpu_skinning_enabled", v) }
+    set(v) = editPrefs { putBoolean("gpu_skinning_enabled", v) }
 
 /** Directional Sun/Moon shadow map resolution multiplier (0.5x..1.5x, default 1.0x). */
 var Prefs.shadowResolutionScale: Float
     get() = sp.getFloat("shadow_resolution_scale", deviceTierDefaults.shadowResolutionScale)
         .coerceIn(0.5f, 1.5f)
-    set(v) = sp.edit { putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)) }
+    set(v) = editPrefs { putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)) }
 
 /** 3D viewport draw distance in meters (64..256 m, default 160 m). */
 var Prefs.drawDistanceMeters: Float
@@ -62,7 +61,7 @@ var Prefs.drawDistanceMeters: Float
         app.linkpoint.viewer.world.RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
         app.linkpoint.viewer.world.RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
     )
-    set(v) = sp.edit {
+    set(v) = editPrefs {
         putFloat(
             "draw_distance_meters",
             app.linkpoint.viewer.world.RenderSettingBounds.clampDrawDistance(v),
@@ -78,7 +77,7 @@ var Prefs.maxDrawnObjects: Int
         app.linkpoint.viewer.world.RenderSettingBounds.MIN_DRAWN_OBJECTS,
         app.linkpoint.viewer.world.RenderSettingBounds.MAX_DRAWN_OBJECTS,
     )
-    set(v) = sp.edit {
+    set(v) = editPrefs {
         putInt(
             "max_drawn_objects",
             app.linkpoint.viewer.world.RenderSettingBounds.clampMaxObjects(v),
@@ -94,7 +93,7 @@ var Prefs.lodFactor: Float
         app.linkpoint.viewer.world.RenderSettingBounds.MIN_LOD_FACTOR,
         app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOD_FACTOR,
     )
-    set(v) = sp.edit {
+    set(v) = editPrefs {
         putFloat(
             "mesh_lod_factor",
             app.linkpoint.viewer.world.RenderSettingBounds.clampLodFactor(v),
@@ -106,7 +105,7 @@ var Prefs.avatarPhysicsDetail: Float
     get() = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(
         sp.getFloat("avatar_physics_detail", deviceTierDefaults.avatarPhysicsDetail),
     )
-    set(v) = sp.edit {
+    set(v) = editPrefs {
         putFloat(
             "avatar_physics_detail",
             app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(v),
@@ -116,39 +115,39 @@ var Prefs.avatarPhysicsDetail: Float
 /** Filament GPU-timed dynamic resolution scaling (on by default for smoother mobile framerates). */
 var Prefs.dynamicResolutionEnabled: Boolean
     get() = sp.getBoolean("dynamic_resolution_enabled", true)
-    set(v) = sp.edit { putBoolean("dynamic_resolution_enabled", v) }
+    set(v) = editPrefs { putBoolean("dynamic_resolution_enabled", v) }
 
 /** Battery Saver mode: reduces 3D render resolution (50%–72% scale) and caps framerate to 30 FPS. */
 var Prefs.batterySaverEnabled: Boolean
     get() = sp.getBoolean("battery_saver_enabled", false)
-    set(v) = sp.edit { putBoolean("battery_saver_enabled", v) }
+    set(v) = editPrefs { putBoolean("battery_saver_enabled", v) }
 
 /** V-Sync & frame pacing policy (`adaptive`, `strict`, `low_latency`; default `adaptive`). */
 var Prefs.vsyncModeKey: String
     get() = sp.getString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.DEFAULT.key)
         ?: app.linkpoint.viewer.world.VSyncMode.DEFAULT.key
-    set(v) = sp.edit { putString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.byKey(v).key) }
+    set(v) = editPrefs { putString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.byKey(v).key) }
 
 /** Decoupled user frame-rate cap (`auto`, `24`, `30`, `45`, `60`; default `auto`). */
 var Prefs.frameRateCapKey: String
     get() = sp.getString("frame_rate_cap", deviceTierDefaults.frameRateCapKey)
         ?: deviceTierDefaults.frameRateCapKey
-    set(v) = sp.edit { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
+    set(v) = editPrefs { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
 
 /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
 var Prefs.predictiveTexturePreloading: Boolean
     get() = sp.getBoolean("predictive_texture_preloading", deviceTierDefaults.predictiveTexturePreloading)
-    set(v) = sp.edit { putBoolean("predictive_texture_preloading", v) }
+    set(v) = editPrefs { putBoolean("predictive_texture_preloading", v) }
 
 /** One-time flag recording whether startup hardware-tier graphics defaults have been bootstrapped. */
 var Prefs.graphicsAutoTierApplied: Boolean
     get() = sp.getBoolean("graphics_auto_tier_applied_v1", false)
-    set(v) = sp.edit { putBoolean("graphics_auto_tier_applied_v1", v) }
+    set(v) = editPrefs { putBoolean("graphics_auto_tier_applied_v1", v) }
 
 /** Persist all fields of [snapshot] into SharedPreferences in a single batched edit. */
 fun Prefs.applyGraphicsSnapshot(snapshot: app.linkpoint.viewer.world.GraphicsQualitySnapshot) {
     val s = snapshot.clamped()
-    sp.edit {
+    editPrefs {
         putFloat("draw_distance_meters", s.drawDistanceMeters)
         putInt("max_drawn_objects", s.maxDrawnObjects)
         putFloat("mesh_lod_factor", s.lodFactor)
@@ -179,7 +178,7 @@ fun Prefs.applyGraphicsSnapshot(snapshot: app.linkpoint.viewer.world.GraphicsQua
 fun Prefs.loadSavedGraphicsPresets(): List<app.linkpoint.viewer.world.SavedGraphicsPreset> = app.linkpoint.viewer.world.SavedGraphicsPresetCodec.decode(sp.getString("saved_graphics_presets_v1", null))
 
 fun Prefs.saveSavedGraphicsPresets(presets: List<app.linkpoint.viewer.world.SavedGraphicsPreset>) {
-    sp.edit {
+    editPrefs {
         putString("saved_graphics_presets_v1", app.linkpoint.viewer.world.SavedGraphicsPresetCodec.encode(presets))
     }
 }
@@ -192,7 +191,7 @@ fun Prefs.loadCameraBookmarks(): List<app.linkpoint.core.scene.CameraBookmark> {
 }
 
 fun Prefs.saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBookmark>) {
-    sp.edit {
+    editPrefs {
         putString("camera_bookmarks_v1", CameraBookmarkCodec.encode(bookmarks))
     }
 }
@@ -201,7 +200,7 @@ fun Prefs.saveCameraBookmarks(bookmarks: List<app.linkpoint.core.scene.CameraBoo
 fun Prefs.loadCameraRails(): List<app.linkpoint.core.scene.CameraRail> = app.linkpoint.core.scene.CameraRailCodec.decode(sp.getString("camera_rails_v1", null))
 
 fun Prefs.saveCameraRails(rails: List<app.linkpoint.core.scene.CameraRail>) {
-    sp.edit {
+    editPrefs {
         putString("camera_rails_v1", app.linkpoint.core.scene.CameraRailCodec.encode(rails))
     }
 }
@@ -216,7 +215,7 @@ fun Prefs.loadAvatarOverrideRecords(gridScope: String = activeGridCacheKey): Map
     if (sp.contains("avatar_overrides_v1")) {
         val legacyRaw = sp.getString("avatar_overrides_v1", null)
         val decoded = AvatarOverrideCodec.decodeRecords(legacyRaw)
-        sp.edit {
+        editPrefs {
             if (decoded.isNotEmpty()) {
                 putString(canonicalKey, AvatarOverrideCodec.encodeRecords(decoded))
             }
@@ -233,7 +232,7 @@ fun Prefs.saveAvatarOverrideRecords(
 ) {
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "avatar_overrides_v2_$scope"
-    sp.edit {
+    editPrefs {
         putString(canonicalKey, AvatarOverrideCodec.encodeRecords(records))
         if (sp.contains("avatar_overrides_v1")) {
             remove("avatar_overrides_v1")
@@ -257,7 +256,7 @@ fun Prefs.saveAvatarOverrides(
 ) {
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "avatar_overrides_v2_$scope"
-    sp.edit {
+    editPrefs {
         putString(canonicalKey, AvatarOverrideCodec.encode(overrides))
         if (sp.contains("avatar_overrides_v1")) {
             remove("avatar_overrides_v1")
@@ -268,49 +267,49 @@ fun Prefs.saveAvatarOverrides(
 /** Per-pack LpLayoutPackSwitcher namespaced panel/slot override map (versioned JSON). */
 var Prefs.layoutPackOverrides: Map<String, String>
     get() = LayoutPackOverridesCodec.decode(sp.getString("layout_pack_overrides_v1", null))
-    set(v) = sp.edit {
+    set(v) = editPrefs {
         putString("layout_pack_overrides_v1", LayoutPackOverridesCodec.encode(v))
     }
 
 /** OpenXR stereo Interpupillary Distance in millimeters (55..74 mm, default 64 mm). */
 var Prefs.xrIpdMm: Float
     get() = sp.getFloat("xr_ipd_mm", 64f).coerceIn(55f, 74f)
-    set(v) = sp.edit { putFloat("xr_ipd_mm", v.coerceIn(55f, 74f)) }
+    set(v) = editPrefs { putFloat("xr_ipd_mm", v.coerceIn(55f, 74f)) }
 
 /** Use hardware IMU rotation vector sensor for stereo/OpenXR head tracking. */
 var Prefs.xrHeadTrackingEnabled: Boolean
     get() = sp.getBoolean("xr_head_tracking_enabled", true)
-    set(v) = sp.edit { putBoolean("xr_head_tracking_enabled", v) }
+    set(v) = editPrefs { putBoolean("xr_head_tracking_enabled", v) }
 
 /** Use hardware rotation vector sensor for handheld mono camera look (default off). */
 var Prefs.handheldGyroEnabled: Boolean
     get() = sp.getBoolean("handheld_gyro_enabled", false)
-    set(v) = sp.edit { putBoolean("handheld_gyro_enabled", v) }
+    set(v) = editPrefs { putBoolean("handheld_gyro_enabled", v) }
 
 /** Expand camera zoom range up to 496m and bypass simulator constraint planes while keeping RLVa limits (default off). */
 var Prefs.disableCameraConstraints: Boolean
     get() = sp.getBoolean("disable_camera_constraints", false)
-    set(v) = sp.edit { putBoolean("disable_camera_constraints", v) }
+    set(v) = editPrefs { putBoolean("disable_camera_constraints", v) }
 
 /** Serialized editable keyboard & game controller InputConfig. */
 var Prefs.inputConfigRaw: String?
     get() = sp.getString("input_config_v1", null)
-    set(v) = sp.edit { putString("input_config_v1", v) }
+    set(v) = editPrefs { putString("input_config_v1", v) }
 
 /** Automatic local crash, native-exit/ANR, and error capture (enabled by default). */
 var Prefs.bugAutoCaptureEnabled: Boolean
     get() = sp.getBoolean("bug_auto_capture", true)
-    set(v) = sp.edit { putBoolean("bug_auto_capture", v) }
+    set(v) = editPrefs { putBoolean("bug_auto_capture", v) }
 
 /** Automatic background HTTPS upload of sanitized bug reports to [bugUploadEndpoint] (enabled by default). */
 var Prefs.bugAutoUploadEnabled: Boolean
     get() = sp.getBoolean("bug_auto_upload", true)
-    set(v) = sp.edit { putBoolean("bug_auto_upload", v) }
+    set(v) = editPrefs { putBoolean("bug_auto_upload", v) }
 
 /** Automatically export sanitized Markdown bug reports to the Downloads/Linkpoint folder (Android 10+). */
 var Prefs.bugAutoSaveDownloadsEnabled: Boolean
     get() = sp.getBoolean("bug_auto_save_downloads", false)
-    set(v) = sp.edit { putBoolean("bug_auto_save_downloads", v) }
+    set(v) = editPrefs { putBoolean("bug_auto_save_downloads", v) }
 
 /**
  * Bug collector endpoint URL. Defaults to [app.linkpoint.viewer.BuildConfig.BUG_REPORT_ENDPOINT]
@@ -322,79 +321,84 @@ var Prefs.bugUploadEndpoint: String
     } else {
         sp.getString(Prefs.KEY_BUG_UPLOAD_ENDPOINT, "") ?: ""
     }
-    set(v) = sp.edit { putString(Prefs.KEY_BUG_UPLOAD_ENDPOINT, v) }
+    set(v) = editPrefs { putString(Prefs.KEY_BUG_UPLOAD_ENDPOINT, v) }
 
 /** Tag of a GitHub release the user chose to skip ("" = none). A newer release has a different tag and still pops up. */
 var Prefs.updateSkippedTag: String
     get() = sp.getString("update_skipped_tag", "") ?: ""
-    set(v) = sp.edit { putString("update_skipped_tag", v) }
+    set(v) = editPrefs { putString("update_skipped_tag", v) }
+
+/** Deferred verified update (newline-encoded tag/name/apk asset, "" = none); restored on launch/foreground. */
+var Prefs.updateDeferredInstall: String
+    get() = sp.getString("update_deferred_install", "") ?: ""
+    set(v) = editPrefs { putString("update_deferred_install", v) }
 
 /** When the last GitHub update check ran; automatic checks throttle to one per 6 h. */
 var Prefs.updateLastCheckMs: Long
     get() = sp.getLong("update_last_check_ms", 0L)
-    set(v) = sp.edit { putLong("update_last_check_ms", v) }
+    set(v) = editPrefs { putLong("update_last_check_ms", v) }
 
 /** Timestamp of the most recent Android ApplicationExitInfo already recorded. */
 var Prefs.bugLastExitTimestampMs: Long
     get() = sp.getLong("bug_last_exit_ts", 0L)
-    set(v) = sp.edit { putLong("bug_last_exit_ts", v) }
+    set(v) = editPrefs { putLong("bug_last_exit_ts", v) }
 
 /** Quick-touch mode: tapping an in-world object immediately sends face Touch without opening the context sheet first. */
 var Prefs.quickTouchEnabled: Boolean
     get() = sp.getBoolean("quick_touch_enabled", false)
-    set(v) = sp.edit { putBoolean("quick_touch_enabled", v) }
+    set(v) = editPrefs { putBoolean("quick_touch_enabled", v) }
 
 /** Anchored 8-slice radial pie menu on in-world object/avatar picks (when false, opens WorldActionSheet directly). */
 var Prefs.radialPieMenuEnabled: Boolean
     get() = sp.getBoolean("radial_pie_menu_enabled", true)
-    set(v) = sp.edit { putBoolean("radial_pie_menu_enabled", v) }
+    set(v) = editPrefs { putBoolean("radial_pie_menu_enabled", v) }
 
 /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
 var Prefs.hapticFeedbackEnabled: Boolean
     get() = sp.getBoolean("haptic_feedback_enabled", true)
-    set(v) = sp.edit { putBoolean("haptic_feedback_enabled", v) }
+    set(v) = editPrefs { putBoolean("haptic_feedback_enabled", v) }
 
 /** Textured phone LRA waveforms for Second Life world events (collisions, teleports, payments, sit, landing). */
 var Prefs.worldHapticsEnabled: Boolean
     get() = sp.getBoolean("world_haptics_enabled", true)
-    set(v) = sp.edit { putBoolean("world_haptics_enabled", v) }
+    set(v) = editPrefs { putBoolean("world_haptics_enabled", v) }
 
 /** Dual-motor Bluetooth gamepad rumble routed to the active controller on API 31+. */
 var Prefs.gamepadRumbleEnabled: Boolean
     get() = sp.getBoolean("gamepad_rumble_enabled", true)
-    set(v) = sp.edit { putBoolean("gamepad_rumble_enabled", v) }
+    set(v) = editPrefs { putBoolean("gamepad_rumble_enabled", v) }
 
 /** Intensity multiplier (`0.0f..1.0f`) for world event phone haptics and gamepad rumble. */
 var Prefs.worldHapticsIntensity: Float
     get() = sp.getFloat("world_haptics_intensity", 0.8f).coerceIn(0f, 1f)
-    set(v) = sp.edit { putFloat("world_haptics_intensity", v.coerceIn(0f, 1f)) }
+    set(v) = editPrefs { putFloat("world_haptics_intensity", v.coerceIn(0f, 1f)) }
 
 /** Quiet mode immediately suppresses world event vibrations without disabling UI touch haptics. */
 var Prefs.worldHapticsQuietMode: Boolean
     get() = sp.getBoolean("world_haptics_quiet_mode", false)
-    set(v) = sp.edit { putBoolean("world_haptics_quiet_mode", v) }
+    set(v) = editPrefs { putBoolean("world_haptics_quiet_mode", v) }
 
 /** In-app reduced motion toggle (supplements Android Settings.Global.ANIMATOR_DURATION_SCALE). */
 var Prefs.reduceMotionEnabled: Boolean
     get() = sp.getBoolean("reduce_motion_enabled", false)
-    set(v) = sp.edit { putBoolean("reduce_motion_enabled", v) }
+    set(v) = editPrefs { putBoolean("reduce_motion_enabled", v) }
 
 /** Developer Mode: reveals the floating 3D Scene Inspector & Self-Diagnostic Sweep on the World view. */
 var Prefs.developerModeEnabled: Boolean
     get() = sp.getBoolean("developer_mode_enabled", false)
-    set(v) = sp.edit { putBoolean("developer_mode_enabled", v) }
+    set(v) = editPrefs { putBoolean("developer_mode_enabled", v) }
 
 /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
 var Prefs.keypadModeOverrideEnabled: Boolean
     get() = sp.getBoolean("keypad_mode_override_enabled", false)
-    set(v) = sp.edit { putBoolean("keypad_mode_override_enabled", v) }
+    set(v) = editPrefs { putBoolean("keypad_mode_override_enabled", v) }
 
 /** Performance Monitor Overlay: shows expanded live FPS, frame time, draw, VRAM, and preloader metrics on WorldScreen. */
 var Prefs.performanceMonitorEnabled: Boolean
     get() = sp.getBoolean("performance_monitor_enabled", false)
-    set(v) = sp.edit { putBoolean("performance_monitor_enabled", v) }
+    set(v) = editPrefs { putBoolean("performance_monitor_enabled", v) }
 
 /** Compact render stats HUD strip (Filament/OpenGL ES FPS, avatars, meshes, VRAM) toggled from World Tools. */
 var Prefs.showRenderStats: Boolean
     get() = sp.getBoolean("show_render_stats", false)
-    set(v) = sp.edit { putBoolean("show_render_stats", v) }
+    set(v) = editPrefs { putBoolean("show_render_stats", v) }

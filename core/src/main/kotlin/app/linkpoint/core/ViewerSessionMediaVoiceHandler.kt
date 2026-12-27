@@ -327,7 +327,6 @@ internal class ViewerSessionMediaVoiceHandler(
                     mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
                 }
             }
-
             trimServerDmHistoryToCaps(defaults)
         }
     }
@@ -342,6 +341,7 @@ internal class ViewerSessionMediaVoiceHandler(
                 pingTimeoutMs = pingTimeoutMs,
                 maxMissedPings = maxMissedPings,
                 endpointPolicy = endpointPolicy,
+                socks5ProxyProvider = socks5ProxyProvider,
             )
             ).also { created ->
             activeCircuitPingSilenceMs()?.let(created::setPingSilenceMs)

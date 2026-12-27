@@ -5,16 +5,20 @@ import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.ProxyConfig
+import app.linkpoint.core.net.Socks5ProxyEndpoint
 import app.linkpoint.core.net.effectiveResponseCap
 import app.linkpoint.core.net.readBoundedBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.ConnectionPool
 import okhttp3.ConnectionSpec
+import okhttp3.Credentials
 import okhttp3.Dispatcher
 import okhttp3.Dns
 import okhttp3.Interceptor
@@ -23,8 +27,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.Route
 import java.io.IOException
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -58,6 +67,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     maxRequestsPerHost: Int = DEFAULT_MAX_REQUESTS_PER_HOST,
     maxRequests: Int = DEFAULT_MAX_REQUESTS,
     private val connectionPool: ConnectionPool? = null,
+    private val proxyConfigProvider: () -> ProxyConfig = { ProxyConfig.DISABLED },
 ) : Http {
     init {
         require(connectWriteTimeoutCapMs > 0) {
@@ -87,24 +97,79 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         dispatcher.maxRequestsPerHost = maxRequestsPerHost
     }
 
+    @Volatile
+    private var cachedHttpProxyHop: Pair<String, Set<InetAddress>>? = null
+
+    private fun resolveConfiguredHttpProxyOrNull(hostname: String): List<InetAddress>? {
+        val httpProxy = proxyConfigProvider().activeHttpProxyForOtherTraffic() ?: return null
+        if (!hostname.equals(httpProxy.host, ignoreCase = true)) return null
+        val resolved = InetAddress.getAllByName(hostname).toList()
+        cachedHttpProxyHop = httpProxy.host.lowercase() to resolved.toSet()
+        return resolved
+    }
+
+    private fun isConfiguredHttpProxyHop(route: Route, peerAddress: InetAddress): Boolean {
+        if (route.proxy.type() != Proxy.Type.HTTP) return false
+        val httpProxy = proxyConfigProvider().activeHttpProxyForOtherTraffic() ?: return false
+        if (route.socketAddress.port != httpProxy.port) return false
+        val proxyHostLower = httpProxy.host.lowercase()
+        val cached = cachedHttpProxyHop
+        if (cached != null && cached.first == proxyHostLower && peerAddress in cached.second) {
+            return true
+        }
+        val proxySocketAddr = route.proxy.address() as? InetSocketAddress ?: return false
+        return proxySocketAddr.hostString.equals(httpProxy.host, ignoreCase = true) &&
+            proxySocketAddr.port == httpProxy.port
+    }
+
+    private val proxySelector = object : ProxySelector() {
+        override fun select(uri: URI?): List<Proxy> {
+            val httpProxy = proxyConfigProvider().activeHttpProxyForOtherTraffic()
+                ?: return listOf(Proxy.NO_PROXY)
+            return listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved(httpProxy.host, httpProxy.port)))
+        }
+
+        override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) = Unit
+    }
+
+    private val proxyAuthenticator = Authenticator { _, response ->
+        val httpProxy = proxyConfigProvider().activeHttpProxyForOtherTraffic() ?: return@Authenticator null
+        if (!httpProxy.hasCredentials) return@Authenticator null
+        val credential = Credentials.basic(httpProxy.username, httpProxy.password)
+        if (response.request.header("Proxy-Authorization") == credential) {
+            return@Authenticator null
+        }
+        response.request.newBuilder()
+            .header("Proxy-Authorization", credential)
+            .build()
+    }
+
     private val policyDns = object : Dns {
-        override fun lookup(hostname: String): List<InetAddress> = endpointPolicy.resolveAndValidate(hostname)
+        override fun lookup(hostname: String): List<InetAddress> = resolveConfiguredHttpProxyOrNull(hostname)
+            ?: endpointPolicy.resolveAndValidate(hostname)
     }
 
     private val httpsPolicyDns = object : Dns {
-        override fun lookup(hostname: String): List<InetAddress> = endpointPolicy.resolveAndValidate(
-            hostname,
-            allowTrustedGridPrivateProxy = true,
-        )
+        override fun lookup(hostname: String): List<InetAddress> = resolveConfiguredHttpProxyOrNull(hostname)
+            ?: endpointPolicy.resolveAndValidate(
+                hostname,
+                allowTrustedGridPrivateProxy = true,
+            )
     }
 
     private val peerIpInterceptor = Interceptor { chain ->
-        val peerAddress = chain.connection()?.route()?.socketAddress?.address
+        val route = chain.connection()?.route()
+            ?: throw EndpointBlockedException("Missing route for ${chain.request().url.host}")
+        val peerAddress = route.socketAddress.address
             ?: throw EndpointBlockedException("Missing peer socket address for ${chain.request().url.host}")
+        val targetHost = chain.request().url.host
+        endpointPolicy.validateHostLiteral(targetHost)
+        val isConfiguredProxy = isConfiguredHttpProxyHop(route, peerAddress)
         endpointPolicy.validateAddress(
             peerAddress,
-            chain.request().url.host,
+            targetHost,
             allowTrustedGridPrivateProxy = chain.request().url.isHttps,
+            isConfiguredProxyHop = isConfiguredProxy,
         )
         chain.proceed(chain.request())
     }
@@ -118,6 +183,8 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         }
         .followRedirects(false)
         .followSslRedirects(false)
+        .proxySelector(proxySelector)
+        .proxyAuthenticator(proxyAuthenticator)
         .dns(policyDns)
         .addNetworkInterceptor(peerIpInterceptor)
         .build()
@@ -217,18 +284,37 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     val activeConnectionPool: ConnectionPool
         get() = policyClient.connectionPool
 
+    @Volatile
+    private var cachedSocks5Client: Pair<Pair<OkHttpClient, Socks5ProxyEndpoint>, OkHttpClient>? = null
+
+    private fun withSocks5IfActive(base: OkHttpClient): OkHttpClient {
+        val socks5 = proxyConfigProvider().activeSocks5ProxyForOtherTraffic() ?: return base
+        val key = base to socks5
+        val cached = cachedSocks5Client
+        if (cached != null && cached.first == key) {
+            return cached.second
+        }
+        val wrapped = base.newBuilder()
+            .proxy(Proxy.NO_PROXY)
+            .socketFactory(Socks5TcpSocketFactory(socks5))
+            .build()
+        cachedSocks5Client = key to wrapped
+        return wrapped
+    }
+
     private fun clientFor(isHttps: Boolean, timeoutMs: Int, connectWriteTimeoutMs: Int): OkHttpClient {
         val pinnedFingerprint = if (isHttps && !endpointPolicy.allowInsecureTls) {
             endpointPolicy.tlsFingerprintSha256
         } else {
             null
         }
-        val base = when {
+        val rawBase = when {
             isHttps && endpointPolicy.allowInsecureTls -> insecureTlsPolicyClient
             pinnedFingerprint != null -> pinnedTlsPolicyClientFor(pinnedFingerprint) ?: httpsPolicyClient
             isHttps -> httpsPolicyClient
             else -> policyClient
         }
+        val base = withSocks5IfActive(rawBase)
         return if (
             base.callTimeoutMillis == timeoutMs &&
             base.connectTimeoutMillis == connectWriteTimeoutMs &&
