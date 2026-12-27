@@ -55,11 +55,23 @@ class LiveThermalSoakConfigTest {
         assertEquals(LiveThermalSoakConfig.MAX_DURATION_SECONDS, clampedHigh.durationSeconds)
         assertEquals(LiveThermalSoakConfig.MAX_TELEPORT_INTERVAL_SECONDS, clampedHigh.teleportIntervalSeconds)
         assertEquals(LiveThermalSoakConfig.MAX_SAMPLE_INTERVAL_MS, clampedHigh.sampleIntervalMs)
+
+        // Default live thermal soak config matches canonical dense-pbr tier budgets.
+        val denseTier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID)
+        assertEquals(denseTier.baseTextureDimension, defaultSpec.textureSizePx)
+        assertEquals(denseTier.highResTextureDimension, LiveThermalSoakConfig.DEFAULT_HIGH_RES_TEXTURE_SIZE_PX)
+        assertEquals(denseTier.textureBudgetPerRegion, defaultSpec.primTexturesPerRegion)
+        assertEquals(denseTier.meshCount, defaultSpec.meshesPerRegion)
+        assertEquals(denseTier.remoteAvatarCount, defaultSpec.extraAvatarsPerRegion)
+        assertEquals(denseTier.totalPrimCount, LiveThermalSoakConfig.DEFAULT_TOTAL_PRIMS_PER_REGION)
+        assertEquals(denseTier.linksetCount, LiveThermalSoakConfig.DEFAULT_LINKSET_COUNT)
+        assertEquals(denseTier.primsPerLinkset, LiveThermalSoakConfig.DEFAULT_PRIMS_PER_LINKSET)
+        assertEquals(denseTier.sculptCount, LiveThermalSoakConfig.DEFAULT_SCULPT_COUNT)
     }
 
     @Test
     fun computeRegionLocalIdStridePreventsCollisionsForDefaultAndDenseScenes() {
-        // Default loopback scene: 16 prims + 4 meshes + 2 fixed + 0 avatars = 22 <= 64
+        // Default loopback scene: 16 prims + 4 meshes + 1 fixed + 0 avatars = 21 <= 64
         assertEquals(
             64L,
             LiveThermalSoakConfig.computeRegionLocalIdStride(
@@ -69,13 +81,16 @@ class LiveThermalSoakConfigTest {
             ),
         )
 
-        // Default live soak scene: 32 prims + 8 meshes + 2 fixed + 6*2 avatars = 54 <= 64
+        // Default live soak scene: 18 prim textures + 40 meshes + 40 linkset children + 20 sculpts + 1 fixed = 119 -> 128
         assertEquals(
-            64L,
+            128L,
             LiveThermalSoakConfig.computeRegionLocalIdStride(
-                primTexturesPerRegion = 32,
-                meshesPerRegion = 8,
-                extraAvatarsPerRegion = 6,
+                primTexturesPerRegion = LiveThermalSoakConfig.DEFAULT_PRIM_TEXTURES_PER_REGION,
+                meshesPerRegion = LiveThermalSoakConfig.DEFAULT_MESHES_PER_REGION,
+                extraAvatarsPerRegion = LiveThermalSoakConfig.DEFAULT_EXTRA_AVATARS_PER_REGION,
+                linksetChildrenPerRegion = LiveThermalSoakConfig.DEFAULT_LINKSET_COUNT *
+                    (LiveThermalSoakConfig.DEFAULT_PRIMS_PER_LINKSET - 1),
+                sculptsPerRegion = LiveThermalSoakConfig.DEFAULT_SCULPT_COUNT,
             ),
         )
 
@@ -122,24 +137,19 @@ class LiveThermalSoakConfigTest {
             ),
         )
 
-        // Verify all 4 canonical tiers produce collision-free strides matching their exact slot requirements.
+        // Verify all 4 canonical tiers produce collision-free strides matching their full canonical slot requirements.
         for (tier in CanonicalWorkloads.tiers) {
-            val prims = tier.textureBudgetPerRegion.coerceAtLeast(1)
-            val meshes = tier.meshCount.coerceAtLeast(1)
-            val requiredSlots = prims.toLong() + meshes.toLong() + tier.animeshCount.toLong() +
-                LiveThermalSoakConfig.FIXED_REGION_OBJECTS_ABOVE_BASE +
+            val requiredCanonicalSlots = tier.totalPrimCount.toLong() +
                 (tier.remoteAvatarCount.toLong() * LiveThermalSoakConfig.OBJECTS_PER_EXTRA_AVATAR)
-            val stride = LiveThermalSoakConfig.computeRegionLocalIdStride(
-                primTexturesPerRegion = prims,
-                meshesPerRegion = meshes,
-                extraAvatarsPerRegion = tier.remoteAvatarCount,
-                animeshPerRegion = tier.animeshCount,
+            val canonicalStride = LiveThermalSoakConfig.computeCanonicalRegionLocalIdStride(
+                totalPrimsPerRegion = tier.totalPrimCount,
+                remoteAvatarsPerRegion = tier.remoteAvatarCount,
             )
             assertTrue(
-                "Expected stride ($stride) >= requiredSlots ($requiredSlots) for tier ${tier.id}",
-                stride >= requiredSlots,
+                "Expected canonical stride ($canonicalStride) >= requiredSlots ($requiredCanonicalSlots) for tier ${tier.id}",
+                canonicalStride >= requiredCanonicalSlots,
             )
-            assertEquals("Expected 16-slot alignment for tier ${tier.id}", 0L, stride % 16L)
+            assertEquals("Expected 16-slot alignment for tier ${tier.id}", 0L, canonicalStride % 16L)
         }
     }
 
