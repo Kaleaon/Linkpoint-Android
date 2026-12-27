@@ -4270,7 +4270,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources non disponibile in questa regione — visualizzazione del conteggio prim e delle stime VRAM GPU residente.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost non disponibile in questa regione — visualizzazione del conteggio prim e delle stime VRAM GPU residente.</string>
+    <string name="world_parcel_budget_cost_scan_error">Impossibile caricare i costi di impatto sul terreno degli oggetti. Visualizzazione dei conteggi nella cache e delle stime VRAM.</string>
     <string name="world_parcel_budget_empty">Nessun oggetto rezzato trovato su questa particella finora.</string>
+    <string name="world_parcel_budget_land_resources_error">Impossibile caricare le metriche degli script della particella. I totali degli script potrebbero essere incompleti.</string>
     <string name="world_parcel_budget_metric_combined">Combinato</string>
     <string name="world_parcel_budget_metric_land_impact">Impatto sul terreno</string>
     <string name="world_parcel_budget_metric_script_kb">KB script</string>
@@ -4280,6 +4282,9 @@
     <string name="world_parcel_budget_refresh">Aggiorna</string>
     <string name="world_parcel_budget_return_confirm_message">Restituire «%1$s» alla cartella Oggetti smarriti del proprietario?</string>
     <string name="world_parcel_budget_return_confirm_title">Restituire l\'oggetto?</string>
+    <string name="world_parcel_budget_return_error">Impossibile restituire l\'oggetto. Riprova.</string>
+    <string name="world_parcel_budget_return_sent">Richiesta di restituzione inviata per «%1$s».</string>
+    <string name="world_parcel_budget_return_unauthorized">Non hai il permesso di restituire oggetti su questa particella.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">IT %1$s · %2$d prim</item>
         <item quantity="many">IT %1$s · %2$d prim</item>

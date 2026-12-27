@@ -1416,8 +1416,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s mseg</string>
     <string name="settings_estate_pathfinding_character_owner">Proprietário: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Devolver</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Devolver</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">Devolver \"%1$s\", de propriedade de %2$s, para o inventário do proprietário?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Devolver personagem de busca de caminho</string>
     <string name="settings_estate_pathfinding_character_returned">Devolução solicitada para %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Pegar</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Pegar</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">Pegar \"%1$s\", de propriedade de %2$s, para o seu inventário?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Pegar personagem de busca de caminho</string>
     <string name="settings_estate_pathfinding_character_taken">Coleta solicitada para %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Teleportando para %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Teleportar para</string>
@@ -1442,6 +1448,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s atualizado (reconstrução da malha de navegação pendente)</string>
     <string name="settings_estate_pathfinding_linksets_empty">Nenhum conjunto vinculado de busca de caminho correspondente.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Reconstruir região</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Reconstruir região</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Reconstruir a malha de navegação da região agora? Isso aplica as alterações pendentes de busca de caminho em toda a região.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Reconstruir malha de navegação da região</string>
     <string name="settings_estate_pathfinding_rebake_failed">Não foi possível iniciar a reconstrução da malha de navegação.</string>
     <string name="settings_estate_pathfinding_rebake_started">Reconstrução da malha de navegação solicitada.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Solicitando reconstrução da malha de navegação…</string>
@@ -2664,6 +2673,7 @@
     <string name="settings_privacy_system_search_summary_off">Desativado. Todos os marcos, amigos e roupas indexados são removidos da busca do Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indexa marcos salvos, amigos e roupas na busca do Android. Mensagens de chat e credenciais nunca são indexadas.</string>
     <string name="settings_privacy_system_search_title">Indexação na busca do sistema</string>
+    <string name="settings_proxy_apply_running">Aplicando configuração de proxy…</string>
     <string name="settings_proxy_auth_label">Autenticação</string>
     <string name="settings_proxy_auth_none">Nenhuma</string>
     <string name="settings_proxy_auth_user_pass">Usuário e senha</string>
@@ -2680,6 +2690,7 @@
     <string name="settings_proxy_other_summary">Escolha como o login, os recursos e os downloads de ativos se conectam</string>
     <string name="settings_proxy_password_label">Senha</string>
     <string name="settings_proxy_port_label">Porta</string>
+    <string name="settings_proxy_rebind_failed_banner">Configurações de proxy salvas, mas falhou ao revincular as conexões ativas do simulador. O tráfego ativo permaneceu no transporte anterior.</string>
     <string name="settings_proxy_row_title">Configurações de proxy</string>
     <string name="settings_proxy_save_apply">Salvar e aplicar</string>
     <string name="settings_proxy_saved_banner">Configuração de proxy salva e aplicada</string>

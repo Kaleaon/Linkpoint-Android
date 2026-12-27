@@ -3944,7 +3944,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">此区域不支持 LandResources — 仅显示图元数量和常驻 GPU 显存估算值。</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">此区域不支持 GetObjectCost — 仅显示图元数量和常驻 GPU 显存估算值。</string>
+    <string name="world_parcel_budget_cost_scan_error">无法加载物体的土地影响成本。当前显示缓存计数和显存估算值。</string>
     <string name="world_parcel_budget_empty">此地块上尚未发现已放置的物体。</string>
+    <string name="world_parcel_budget_land_resources_error">无法加载地块脚本指标。脚本总计可能不完整。</string>
     <string name="world_parcel_budget_metric_combined">综合</string>
     <string name="world_parcel_budget_metric_land_impact">土地影响</string>
     <string name="world_parcel_budget_metric_script_kb">脚本 KB</string>
@@ -3954,6 +3956,9 @@
     <string name="world_parcel_budget_refresh">刷新</string>
     <string name="world_parcel_budget_return_confirm_message">将“%1$s”退回至其所有者的失物招领文件夹吗？</string>
     <string name="world_parcel_budget_return_confirm_title">退回物体吗？</string>
+    <string name="world_parcel_budget_return_error">无法退回物体。请重试。</string>
+    <string name="world_parcel_budget_return_sent">已发送“%1$s”的退回请求。</string>
+    <string name="world_parcel_budget_return_unauthorized">您无权退回此地块上的物体。</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="other">土地影响 %1$s · %2$d 个图元</item>
     </plurals>

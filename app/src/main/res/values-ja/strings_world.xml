@@ -3944,7 +3944,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">このリージョンでは LandResources を利用できません — プリム数と常駐 GPU VRAM の推定値を表示しています。</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">このリージョンでは GetObjectCost を利用できません — プリム数と常駐 GPU VRAM の推定値を表示しています。</string>
+    <string name="world_parcel_budget_cost_scan_error">オブジェクトのランドインパクトコストを読み込めませんでした。キャッシュ済みのカウントと VRAM 推定値を表示しています。</string>
     <string name="world_parcel_budget_empty">この区画にはまだ配置されたオブジェクトがありません。</string>
+    <string name="world_parcel_budget_land_resources_error">区画のスクリプト指標を読み込めませんでした。スクリプト合計が不完全な場合があります。</string>
     <string name="world_parcel_budget_metric_combined">総合</string>
     <string name="world_parcel_budget_metric_land_impact">ランドインパクト</string>
     <string name="world_parcel_budget_metric_script_kb">スクリプト KB</string>
@@ -3954,6 +3956,9 @@
     <string name="world_parcel_budget_refresh">更新</string>
     <string name="world_parcel_budget_return_confirm_message">「%1$s」を所有者の遺失物フォルダに返却しますか？</string>
     <string name="world_parcel_budget_return_confirm_title">オブジェクトを返却しますか？</string>
+    <string name="world_parcel_budget_return_error">オブジェクトを返却できませんでした。もう一度お試しください。</string>
+    <string name="world_parcel_budget_return_sent">「%1$s」の返却リクエストを送信しました。</string>
+    <string name="world_parcel_budget_return_unauthorized">この区画のオブジェクトを返却する権限がありません。</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="other">LI %1$s · %2$d プリム</item>
     </plurals>

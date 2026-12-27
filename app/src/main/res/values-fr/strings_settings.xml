@@ -1416,8 +1416,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s msec</string>
     <string name="settings_estate_pathfinding_character_owner">Propriétaire : %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Renvoyer</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Renvoyer</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">Renvoyer « %1$s » appartenant à %2$s dans l\'inventaire de son propriétaire ?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Renvoyer le personnage de recherche de chemin</string>
     <string name="settings_estate_pathfinding_character_returned">Renvoi demandé pour %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Prendre</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Prendre</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">Prendre « %1$s » appartenant à %2$s dans votre inventaire ?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Prendre le personnage de recherche de chemin</string>
     <string name="settings_estate_pathfinding_character_taken">Prise demandée pour %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Téléportation vers %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Se téléporter vers</string>
@@ -1442,6 +1448,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s mis à jour (reconstruction du navmesh en attente)</string>
     <string name="settings_estate_pathfinding_linksets_empty">Aucun ensemble lié de recherche de chemin correspondant.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Recalculer la région</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Recalculer la région</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Reconstruire le maillage de navigation de la région maintenant ? Cela applique les modifications de recherche de chemin en attente sur toute la région.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Recalculer le maillage de navigation de la région</string>
     <string name="settings_estate_pathfinding_rebake_failed">Impossible de lancer la reconstruction du navmesh.</string>
     <string name="settings_estate_pathfinding_rebake_started">Reconstruction du navmesh demandée.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Demande de reconstruction du navmesh…</string>
@@ -2664,6 +2673,7 @@
     <string name="settings_privacy_system_search_summary_off">Désactivé. Tous les repères, amis et tenues indexés sont effacés de la recherche Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indexer les repères, amis et tenues enregistrés pour la recherche Android. Les messages et identifiants ne sont jamais indexés.</string>
     <string name="settings_privacy_system_search_title">Indexation dans la recherche système</string>
+    <string name="settings_proxy_apply_running">Application de la configuration proxy…</string>
     <string name="settings_proxy_auth_label">Authentification</string>
     <string name="settings_proxy_auth_none">Aucune</string>
     <string name="settings_proxy_auth_user_pass">Nom d\'utilisateur et mot de passe</string>
@@ -2680,6 +2690,7 @@
     <string name="settings_proxy_other_summary">Choisissez comment la connexion, les capacités et les téléchargements de ressources se connectent</string>
     <string name="settings_proxy_password_label">Mot de passe</string>
     <string name="settings_proxy_port_label">Port</string>
+    <string name="settings_proxy_rebind_failed_banner">Paramètres proxy enregistrés, mais la reconnexion des sessions actives du simulateur a échoué. Le trafic en cours est resté sur le transport précédent.</string>
     <string name="settings_proxy_row_title">Paramètres proxy</string>
     <string name="settings_proxy_save_apply">Enregistrer et appliquer</string>
     <string name="settings_proxy_saved_banner">Configuration proxy enregistrée et appliquée</string>

@@ -4270,7 +4270,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources no está disponible en esta región — se muestran recuentos de prims y estimaciones de VRAM residente en GPU.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost no está disponible en esta región — se muestran recuentos de prims y estimaciones de VRAM residente en GPU.</string>
+    <string name="world_parcel_budget_cost_scan_error">No se pudieron cargar los costos de impacto en terreno de los objetos. Se muestran recuentos en caché y estimaciones de VRAM.</string>
     <string name="world_parcel_budget_empty">Aún no se han encontrado objetos rezzeados en esta parcela.</string>
+    <string name="world_parcel_budget_land_resources_error">No se pudieron cargar las métricas de scripts de la parcela. Los totales de scripts pueden estar incompletos.</string>
     <string name="world_parcel_budget_metric_combined">Combinado</string>
     <string name="world_parcel_budget_metric_land_impact">Impacto en terreno</string>
     <string name="world_parcel_budget_metric_script_kb">KB de scripts</string>
@@ -4280,6 +4282,9 @@
     <string name="world_parcel_budget_refresh">Actualizar</string>
     <string name="world_parcel_budget_return_confirm_message">¿Devolver «%1$s» a la carpeta Objetos perdidos de su propietario?</string>
     <string name="world_parcel_budget_return_confirm_title">¿Devolver objeto?</string>
+    <string name="world_parcel_budget_return_error">No se pudo devolver el objeto. Inténtalo de nuevo.</string>
+    <string name="world_parcel_budget_return_sent">Solicitud de devolución enviada para «%1$s».</string>
+    <string name="world_parcel_budget_return_unauthorized">No tienes permiso para devolver objetos en esta parcela.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">IT %1$s · %2$d prim</item>
         <item quantity="many">IT %1$s · %2$d prims</item>

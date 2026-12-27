@@ -4270,7 +4270,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources indisponible sur cette région — affichage du nombre de prims et des estimations de VRAM GPU résidente.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost indisponible sur cette région — affichage du nombre de prims et des estimations de VRAM GPU résidente.</string>
+    <string name="world_parcel_budget_cost_scan_error">Impossible de charger les coûts d\'impact au sol des objets. Affichage des compteurs en cache et des estimations de VRAM.</string>
     <string name="world_parcel_budget_empty">Aucun objet rezzé trouvé sur cette parcelle pour le moment.</string>
+    <string name="world_parcel_budget_land_resources_error">Impossible de charger les métriques de scripts de la parcelle. Les totaux de scripts peuvent être incomplets.</string>
     <string name="world_parcel_budget_metric_combined">Combiné</string>
     <string name="world_parcel_budget_metric_land_impact">Impact au sol</string>
     <string name="world_parcel_budget_metric_script_kb">Ko de scripts</string>
@@ -4280,6 +4282,9 @@
     <string name="world_parcel_budget_refresh">Actualiser</string>
     <string name="world_parcel_budget_return_confirm_message">Renvoyer « %1$s » dans le dossier Objets trouvés de son propriétaire ?</string>
     <string name="world_parcel_budget_return_confirm_title">Renvoyer l\'objet ?</string>
+    <string name="world_parcel_budget_return_error">Impossible de renvoyer l\'objet. Veuillez réessayer.</string>
+    <string name="world_parcel_budget_return_sent">Demande de renvoi envoyée pour « %1$s ».</string>
+    <string name="world_parcel_budget_return_unauthorized">Vous n\'avez pas l\'autorisation de renvoyer des objets sur cette parcelle.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">IS %1$s · %2$d prim</item>
         <item quantity="many">IS %1$s · %2$d prims</item>
