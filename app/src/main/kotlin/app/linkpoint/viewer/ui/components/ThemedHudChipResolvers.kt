@@ -19,6 +19,7 @@ import app.linkpoint.viewer.theme.HudChipInactiveColorRole
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -550,12 +551,12 @@ internal fun resolveMacAquaHudChipGel(
     specularHighlight: Color,
     enabled: Boolean = true,
     highContrast: Boolean = false,
+    glassEnabled: Boolean = true,
+    policy: MacAquaAccessibilityPolicy = MacAquaAccessibilityPolicy.from(
+        highContrast = highContrast,
+        glassEnabled = glassEnabled,
+    ),
 ): MacAquaGelStyle {
-    val enabledFloor = if (highContrast) {
-        ThemedControlStateTokens.HIGH_CONTRAST_TEXT_FLOOR
-    } else {
-        ColorContrast.WCAG_AA_TEXT
-    }
     val resolved = resolveMacAquaGelStyle(
         containerColor = accent.copy(alpha = 1f),
         primary = colorScheme.primary,
@@ -563,20 +564,17 @@ internal fun resolveMacAquaHudChipGel(
         specularHighlight = specularHighlight,
         foreground = preferredForeground,
         alternateForeground = colorScheme.onSurface,
-        minContrastRatio = enabledFloor,
+        minContrastRatio = policy.textFloor,
         cornerRadius = 24.dp,
+        allowSpecular = policy.allowGelSpecular,
     )
     if (enabled) return resolved
-    val disabledAlpha = if (highContrast) {
+    val disabledAlpha = if (policy.highContrast) {
         ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
     } else {
         ThemedControlStateTokens.DISABLED_ALPHA
     }
-    val disabledFloor = if (highContrast) {
-        ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
-    } else {
-        ColorContrast.WCAG_AA_CHROME
-    }
+    val disabledFloor = policy.chromeFloor
     val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
     val disabledBase = ColorContrast.blend(
         surfaceOpaque,
@@ -596,5 +594,6 @@ internal fun resolveMacAquaHudChipGel(
         alternateForeground = colorScheme.onSurface,
         minContrastRatio = disabledFloor,
         cornerRadius = 24.dp,
+        allowSpecular = policy.allowGelSpecular,
     )
 }

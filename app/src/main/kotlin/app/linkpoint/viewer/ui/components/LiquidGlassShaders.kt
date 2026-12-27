@@ -83,6 +83,7 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.UiEffectsPolicy
@@ -1956,10 +1957,19 @@ private class ThemedMacAquaPinstripeNode(
 
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
-        drawMacAquaPinstripe(
-            base = base ?: cs.surfaceContainerHigh,
-            stripeColor = stripeColor ?: cs.onSurface,
+        val policy = MacAquaAccessibilityPolicy.from(
+            highContrast = currentValueOf(LocalHighContrastEnabled),
+            glassEnabled = currentValueOf(LocalGlassEffectsEnabled),
         )
+        val resolvedBase = base ?: cs.surfaceContainerHigh
+        if (policy.allowPinstripe) {
+            drawMacAquaPinstripe(
+                base = resolvedBase,
+                stripeColor = stripeColor ?: cs.onSurface,
+            )
+        } else {
+            drawRect(color = resolvedBase.copy(alpha = 1f))
+        }
         drawContent()
     }
 }
@@ -2025,9 +2035,10 @@ internal fun resolveMacAquaGelStyle(
     specularHighlight: Color,
     foreground: Color? = null,
     alternateForeground: Color? = null,
-    minContrastRatio: Double = ColorContrast.WCAG_AA_TEXT,
+    minContrastRatio: Double,
     pressed: Boolean = false,
     cornerRadius: Dp = 999.dp,
+    allowSpecular: Boolean = true,
 ): MacAquaGelStyle {
     val baseAlpha = containerColor.alpha.coerceIn(0f, 1f)
     val opaqueContainer = containerColor.copy(alpha = 1f)
@@ -2056,7 +2067,9 @@ internal fun resolveMacAquaGelStyle(
         pressedBase
     }
 
-    val baseHighlightAlpha = if (isLightContainer) {
+    val baseHighlightAlpha = if (!allowSpecular) {
+        0f
+    } else if (isLightContainer) {
         specularHighlight.alpha * 0.50f
     } else {
         specularHighlight.alpha
@@ -2072,7 +2085,7 @@ internal fun resolveMacAquaGelStyle(
         )
     }
 
-    val resolvedHighlightAlpha = if (resolvedForeground != null && initialHighlightAlpha > 0f) {
+    val resolvedHighlightAlpha = if (allowSpecular && resolvedForeground != null && initialHighlightAlpha > 0f) {
         val initialPeak = macAquaGelSpecularPeak(
             base = resolvedBase,
             highlight = specularHighlight.copy(alpha = initialHighlightAlpha),
@@ -2104,6 +2117,7 @@ internal fun resolveMacAquaGelStyle(
     val peakSurface = macAquaGelSpecularPeak(
         base = resolvedBase,
         highlight = adjustedHighlight,
+        glassEnabled = allowSpecular,
     )
 
     return MacAquaGelStyle(
@@ -2574,12 +2588,20 @@ private class ThemedMacAquaGelNode(
 
     override fun ContentDrawScope.draw() {
         val resolvedHighlight = highlight ?: currentValueOf(LocalLinkpoint).specularHighlight
-        val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
+        val policy = MacAquaAccessibilityPolicy.from(
+            highContrast = currentValueOf(LocalHighContrastEnabled),
+            glassEnabled = currentValueOf(LocalGlassEffectsEnabled),
+        )
+        val effectiveBase = if (policy.forceOpaqueContainer && tint != Color.Transparent) {
+            tint.copy(alpha = 1f)
+        } else {
+            tint
+        }
         drawMacAquaGel(
-            base = tint,
+            base = effectiveBase,
             highlight = resolvedHighlight,
             cornerRadius = cornerRadius,
-            glassEnabled = glassEnabled,
+            glassEnabled = policy.allowGelSpecular,
         )
         drawContent()
     }
@@ -2667,6 +2689,12 @@ private class ThemedMacAquaPorcelainSurfaceNode(
     override fun ContentDrawScope.draw() {
         drawContent()
         if (size.width <= 0f || size.height <= 0f) return
+
+        val policy = MacAquaAccessibilityPolicy.from(
+            highContrast = currentValueOf(LocalHighContrastEnabled),
+            glassEnabled = currentValueOf(LocalGlassEffectsEnabled),
+        )
+        if (!policy.allowPorcelainHighlights) return
 
         val lp = currentValueOf(LocalLinkpoint)
         val cs = currentValueOf(LocalLinkpointColorScheme)

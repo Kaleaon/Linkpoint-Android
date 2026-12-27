@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.theme.MotionResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -592,7 +593,10 @@ class SkinControlProfileComposeRobolectricTest {
                     capturedOrbColors = resolveMacAquaSliderOrbColors(
                         colorScheme = MaterialTheme.colorScheme,
                         specularHighlight = LocalLinkpoint.current.specularHighlight,
-                        glassEnabled = glassEnabled,
+                        policy = MacAquaAccessibilityPolicy.from(
+                            LocalLinkpointLook.current,
+                            glassEnabled = glassEnabled,
+                        ),
                     )
                     SkinSlider(
                         value = 0.5f,

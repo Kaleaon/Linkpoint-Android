@@ -75,6 +75,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
@@ -1080,9 +1081,14 @@ fun <T> ThemedSegmentedSelector(
                                 scrim = cs.scrim,
                                 onSurface = cs.onSurface,
                                 specularHighlight = lp.specularHighlight,
+                                policy = MacAquaAccessibilityPolicy.from(
+                                    highContrast = stateTokens.highContrast || look.highContrast,
+                                    glassEnabled = glassEnabled,
+                                    textFloor = if (stateTokens.highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else look.textFloor,
+                                    chromeFloor = if (stateTokens.highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else look.chromeFloor,
+                                ),
                                 enabled = enabled,
                                 surface = cs.surface,
-                                highContrast = stateTokens.highContrast,
                             )
                         } else {
                             null
@@ -1542,9 +1548,9 @@ internal fun resolveMacAquaSegmentedTabGel(
     scrim: Color,
     onSurface: Color,
     specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
     enabled: Boolean = true,
     surface: Color = Color.Unspecified,
-    highContrast: Boolean = false,
 ): MacAquaGelStyle {
     val resolved = resolveMacAquaGelStyle(
         containerColor = containerColor.copy(alpha = 1f),
@@ -1553,20 +1559,17 @@ internal fun resolveMacAquaSegmentedTabGel(
         specularHighlight = specularHighlight,
         foreground = contentColor,
         alternateForeground = onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+        minContrastRatio = policy.textFloor,
         cornerRadius = 999.dp,
+        allowSpecular = policy.allowGelSpecular,
     )
     if (enabled) return resolved
-    val disabledAlpha = if (highContrast) {
+    val disabledAlpha = if (policy.highContrast) {
         ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
     } else {
         ThemedControlStateTokens.DISABLED_ALPHA
     }
-    val disabledFloor = if (highContrast) {
-        ColorContrast.WCAG_AA_TEXT
-    } else {
-        ColorContrast.WCAG_AA_CHROME
-    }
+    val disabledFloor = policy.chromeFloor
     val blendTarget = if (surface != Color.Unspecified) {
         surface.copy(alpha = 1f)
     } else if (ColorContrast.relativeLuminance(resolved.base) > 0.5) {
@@ -1592,6 +1595,7 @@ internal fun resolveMacAquaSegmentedTabGel(
         alternateForeground = onSurface,
         minContrastRatio = disabledFloor,
         cornerRadius = 999.dp,
+        allowSpecular = policy.allowGelSpecular,
     )
 }
 

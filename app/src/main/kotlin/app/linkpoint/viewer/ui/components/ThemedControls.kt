@@ -69,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -124,22 +125,28 @@ internal fun resolveMacAquaButtonGelStyle(
     primary: Color,
     scrim: Color,
     specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
     foreground: Color? = null,
     alternateForeground: Color? = null,
-    minContrastRatio: Double = ColorContrast.WCAG_AA_TEXT,
     pressed: Boolean = false,
     cornerRadius: Dp = 999.dp,
 ): MacAquaButtonGelStyle {
+    val effectiveContainer = if (policy.forceOpaqueContainer && containerColor != Color.Transparent) {
+        containerColor.copy(alpha = 1f)
+    } else {
+        containerColor
+    }
     val resolved = resolveMacAquaGelStyle(
-        containerColor = containerColor,
+        containerColor = effectiveContainer,
         primary = primary,
         scrim = scrim,
         specularHighlight = specularHighlight,
         foreground = foreground,
         alternateForeground = alternateForeground,
-        minContrastRatio = minContrastRatio,
+        minContrastRatio = policy.textFloor,
         pressed = pressed,
         cornerRadius = cornerRadius,
+        allowSpecular = policy.allowGelSpecular,
     )
     return MacAquaButtonGelStyle(
         base = resolved.base,
@@ -291,6 +298,7 @@ fun ThemedButton(
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
             foreground = resolvedColors.contentColor,
             alternateForeground = cs.onSurface,
             pressed = isPressed,
@@ -917,6 +925,7 @@ fun ThemedFilledTonalIconButton(
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
             foreground = resolvedColors.contentColor,
             alternateForeground = cs.onSurface,
             pressed = isPressed,

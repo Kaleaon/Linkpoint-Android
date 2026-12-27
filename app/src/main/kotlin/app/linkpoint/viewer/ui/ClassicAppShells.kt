@@ -46,6 +46,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossWeights
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
@@ -2036,6 +2037,8 @@ internal fun MacAquaShell(
     val lp = LocalLinkpoint.current
     val layout = state.layout
     val look = state.look
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
     val navShape = look.navIndicatorShape
     val railTabGelStyle = resolveMacAquaTabGelStyle(
         layout = layout,
@@ -2043,6 +2046,7 @@ internal fun MacAquaShell(
         primary = cs.primary,
         specularHighlight = lp.specularHighlight,
         onPrimaryContainer = cs.onPrimaryContainer,
+        policy = aquaPolicy,
         onPrimary = cs.onPrimary,
         scrim = cs.scrim,
     )
@@ -2052,6 +2056,7 @@ internal fun MacAquaShell(
         primary = cs.primary,
         specularHighlight = lp.specularHighlight,
         onPrimaryContainer = cs.onPrimaryContainer,
+        policy = aquaPolicy,
         onPrimary = cs.onPrimary,
         scrim = cs.scrim,
         baseAlpha = 0.92f,

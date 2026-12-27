@@ -83,6 +83,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -1687,8 +1688,11 @@ internal fun resolveMacAquaSwitchColors(
     switchUncheckedOutlineColor: Color,
     checked: Boolean,
     glassEnabled: Boolean,
+    policy: MacAquaAccessibilityPolicy = MacAquaAccessibilityPolicy.from(resolved, glassEnabled = glassEnabled),
 ): MacAquaSwitchColors {
-    val preferredThumbTop = if (glassEnabled) {
+    val allowSpecular = policy.allowGelSpecular
+    val chromeFloor = policy.chromeFloor
+    val preferredThumbTop = if (allowSpecular) {
         specularHighlight
     } else if (checked) {
         resolved.controlThumbOn
@@ -1702,11 +1706,12 @@ internal fun resolveMacAquaSwitchColors(
         specularHighlight = specularHighlight,
         foreground = preferredThumbTop,
         alternateForeground = colorScheme.onPrimary,
-        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        minContrastRatio = chromeFloor,
         cornerRadius = 13.dp,
+        allowSpecular = allowSpecular,
     )
     val opaqueUncheckedTrack = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
-    val uncheckedTrackFill = if (glassEnabled) {
+    val uncheckedTrackFill = if (allowSpecular) {
         colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
     } else {
         opaqueUncheckedTrack
@@ -1715,54 +1720,54 @@ internal fun resolveMacAquaSwitchColors(
         fg = switchUncheckedOutlineColor,
         bg1 = opaqueUncheckedTrack,
         bg2 = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     val activeTrackBase = if (checked) checkedTrackGel.base.copy(alpha = 1f) else opaqueUncheckedTrack
-    val activeTrackPeak = if (checked && glassEnabled) checkedTrackGel.specularPeakSurface else activeTrackBase
+    val activeTrackPeak = if (checked && allowSpecular) checkedTrackGel.specularPeakSurface else activeTrackBase
     val thumbTopFill = if (checked) {
         ColorContrast.ensureMinContrastAgainstBoth(
             fg = preferredThumbTop,
             bg1 = activeTrackBase,
             bg2 = activeTrackPeak,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = preferredThumbTop,
             bg = opaqueUncheckedTrack,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
-    val thumbBottomFill = if (!glassEnabled) {
+    val thumbBottomFill = if (!allowSpecular) {
         thumbTopFill
     } else if (checked) {
         ColorContrast.ensureMinContrastAgainstBoth(
             fg = colorScheme.surfaceContainerHigh,
             bg1 = activeTrackBase,
             bg2 = activeTrackPeak,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = colorScheme.surfaceContainerHigh,
             bg = opaqueUncheckedTrack,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
-    val preferredThumbBorder = if (glassEnabled) specularHighlight else resolved.controlBorder
+    val preferredThumbBorder = if (allowSpecular) specularHighlight else resolved.controlBorder
     val thumbBorder = if (checked) {
         ColorContrast.ensureMinContrastAgainstBoth(
             fg = preferredThumbBorder,
             bg1 = activeTrackBase,
             bg2 = activeTrackPeak,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = preferredThumbBorder,
             bg = opaqueUncheckedTrack,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
     return MacAquaSwitchColors(
@@ -1778,8 +1783,10 @@ internal fun resolveMacAquaSwitchColors(
 internal fun resolveMacAquaCheckboxColors(
     colorScheme: ColorScheme,
     specularHighlight: Color,
-    glassEnabled: Boolean,
+    policy: MacAquaAccessibilityPolicy,
 ): MacAquaCheckboxColors {
+    val allowSpecular = policy.allowGelSpecular
+    val chromeFloor = policy.chromeFloor
     val checkedGel = resolveMacAquaGelStyle(
         containerColor = colorScheme.primary,
         primary = colorScheme.primary,
@@ -1787,11 +1794,12 @@ internal fun resolveMacAquaCheckboxColors(
         specularHighlight = specularHighlight,
         foreground = colorScheme.onPrimary,
         alternateForeground = colorScheme.onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        minContrastRatio = chromeFloor,
         cornerRadius = 6.dp,
+        allowSpecular = allowSpecular,
     )
     val opaqueUnchecked = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
-    val uncheckedFill = if (glassEnabled) {
+    val uncheckedFill = if (allowSpecular) {
         colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
     } else {
         opaqueUnchecked
@@ -1800,13 +1808,13 @@ internal fun resolveMacAquaCheckboxColors(
         fg = colorScheme.outlineVariant,
         bg1 = opaqueUnchecked,
         bg2 = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val checkTint = checkedGel.contentColor ?: ColorContrast.bestOnColor(
         container = checkedGel.specularPeakSurface,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return MacAquaCheckboxColors(
         checkedGel = checkedGel,
@@ -1819,8 +1827,10 @@ internal fun resolveMacAquaCheckboxColors(
 internal fun resolveMacAquaRadioColors(
     colorScheme: ColorScheme,
     specularHighlight: Color,
-    glassEnabled: Boolean,
+    policy: MacAquaAccessibilityPolicy,
 ): MacAquaRadioColors {
+    val allowSpecular = policy.allowGelSpecular
+    val chromeFloor = policy.chromeFloor
     val selectedGel = resolveMacAquaGelStyle(
         containerColor = colorScheme.primary,
         primary = colorScheme.primary,
@@ -1828,11 +1838,12 @@ internal fun resolveMacAquaRadioColors(
         specularHighlight = specularHighlight,
         foreground = colorScheme.onPrimary,
         alternateForeground = colorScheme.onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        minContrastRatio = chromeFloor,
         cornerRadius = 10.dp,
+        allowSpecular = allowSpecular,
     )
     val opaqueUnselected = colorScheme.surfaceContainerHighest.copy(alpha = 1f)
-    val unselectedFill = if (glassEnabled) {
+    val unselectedFill = if (allowSpecular) {
         colorScheme.surfaceContainerHighest.copy(alpha = 0.75f)
     } else {
         opaqueUnselected
@@ -1841,13 +1852,13 @@ internal fun resolveMacAquaRadioColors(
         fg = colorScheme.outlineVariant,
         bg1 = opaqueUnselected,
         bg2 = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val dotColor = selectedGel.contentColor ?: ColorContrast.bestOnColor(
         container = selectedGel.specularPeakSurface,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return MacAquaRadioColors(
         selectedGel = selectedGel,
@@ -1860,8 +1871,10 @@ internal fun resolveMacAquaRadioColors(
 internal fun resolveMacAquaSliderOrbColors(
     colorScheme: ColorScheme,
     specularHighlight: Color,
-    glassEnabled: Boolean,
+    policy: MacAquaAccessibilityPolicy,
 ): MacAquaSliderOrbColors {
+    val allowSpecular = policy.allowGelSpecular
+    val chromeFloor = policy.chromeFloor
     val orbGel = resolveMacAquaGelStyle(
         containerColor = colorScheme.primaryContainer,
         primary = colorScheme.primary,
@@ -1869,15 +1882,16 @@ internal fun resolveMacAquaSliderOrbColors(
         specularHighlight = specularHighlight,
         foreground = colorScheme.primary,
         alternateForeground = colorScheme.onPrimaryContainer,
-        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        minContrastRatio = chromeFloor,
         cornerRadius = 10.dp,
+        allowSpecular = allowSpecular,
     )
-    val orbPeak = if (glassEnabled) orbGel.specularPeakSurface else orbGel.base.copy(alpha = 1f)
+    val orbPeak = if (allowSpecular) orbGel.specularPeakSurface else orbGel.base.copy(alpha = 1f)
     val border = ColorContrast.ensureMinContrastAgainstBoth(
         fg = colorScheme.primary,
         bg1 = orbGel.base.copy(alpha = 1f),
         bg2 = orbPeak,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return MacAquaSliderOrbColors(
         orbGel = orbGel,
@@ -2095,7 +2109,7 @@ private fun SkinCheckboxIndicatorContent(
             val aquaColors = resolveMacAquaCheckboxColors(
                 colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
-                glassEnabled = glassEnabled,
+                policy = MacAquaAccessibilityPolicy.from(resolved, glassEnabled = glassEnabled),
             )
             Box(
                 modifier = modifier
@@ -2629,7 +2643,7 @@ private fun SkinRadioIndicatorContent(
             val aquaColors = resolveMacAquaRadioColors(
                 colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
-                glassEnabled = glassEnabled,
+                policy = MacAquaAccessibilityPolicy.from(resolved, glassEnabled = glassEnabled),
             )
             Box(
                 modifier = modifier
@@ -3189,7 +3203,7 @@ fun SkinSlider(
                             val orbColors = resolveMacAquaSliderOrbColors(
                                 colorScheme = cs,
                                 specularHighlight = lp.specularHighlight,
-                                glassEnabled = glassEnabled,
+                                policy = MacAquaAccessibilityPolicy.from(resolved, glassEnabled = glassEnabled),
                             )
                             Box(
                                 modifier = Modifier

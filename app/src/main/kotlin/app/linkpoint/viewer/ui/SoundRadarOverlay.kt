@@ -82,6 +82,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
@@ -425,8 +426,14 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
         recentBorderBase = look.liquidGlassRimBorder
         captionTextBase = look.liquidGlassForeground
     } else if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val aquaPolicy = MacAquaAccessibilityPolicy.from(
+            highContrast = highContrast || look.highContrast,
+            glassEnabled = glassEnabled,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
+        )
         val porcelainHighlight = if (extra.isLight) colorScheme.surfaceContainerLowest else extra.specularHighlight
-        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled)
+        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = aquaPolicy.allowGelSpecular)
         val gel = resolveMacAquaGelStyle(
             containerColor = baseFill,
             primary = colorScheme.primary,
@@ -434,16 +441,17 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
             specularHighlight = extra.specularHighlight,
             foreground = colorScheme.onSurface,
             alternateForeground = colorScheme.onPrimaryContainer,
-            minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+            minContrastRatio = aquaPolicy.textFloor,
+            allowSpecular = aquaPolicy.allowGelSpecular,
         )
-        fill = if (glassEnabled) gel.base else gel.base.copy(alpha = 1f)
+        fill = if (aquaPolicy.forceOpaqueContainer) gel.base.copy(alpha = 1f) else gel.base
         backgrounds = resolveMacAquaPorcelainEnvelope(
             fill = fill,
             highlight = porcelainHighlight,
             shadow = colorScheme.scrim,
             specularPeak = gel.specularPeakSurface,
             isLight = extra.isLight,
-            glassEnabled = glassEnabled,
+            glassEnabled = aquaPolicy.allowPorcelainHighlights,
         )
         recentBorderBase = colorScheme.outline
         captionTextBase = colorScheme.onSurface

@@ -1134,11 +1134,13 @@ class BannerAndForegroundContrastGuardrailTest {
                 }
 
                 // Mac Aqua gel disabled HUD chip & segmented tab
+                val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
                 val disabledGelChip = resolveMacAquaHudChipGel(
                     accent = cs.primary,
                     preferredForeground = cs.onPrimary,
                     colorScheme = cs,
                     specularHighlight = extra.specularHighlight,
+                    policy = aquaPolicy,
                     enabled = false,
                 )
                 val disabledGelTab = resolveMacAquaSegmentedTabGel(
@@ -1148,6 +1150,7 @@ class BannerAndForegroundContrastGuardrailTest {
                     scrim = cs.scrim,
                     onSurface = cs.onSurface,
                     specularHighlight = extra.specularHighlight,
+                    policy = aquaPolicy,
                     enabled = false,
                     surface = cs.surface,
                 )
