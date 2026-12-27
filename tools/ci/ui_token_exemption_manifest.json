@@ -109,7 +109,7 @@
   "decorative_or_glass_gated_surface_fill_counts": {
     "ControllerMappingDiagram.kt": 1,
     "WorldPhototoolsOverlay.kt": 1,
-    "components/SkinNativeControls.kt": 6
+    "components/SkinNativeControls.kt": 3
   },
   "tracked_live_regression_budgets": {}
 }

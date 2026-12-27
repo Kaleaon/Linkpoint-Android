@@ -37,9 +37,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.scene.BatchObjectCostProgress
+import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.ParcelBudgetAggregator
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.ParcelBudgetObjectRow
@@ -52,7 +55,9 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -275,6 +280,132 @@ internal fun parcelBudgetMetricLabel(metric: ParcelBudgetMetric): String = when 
     ParcelBudgetMetric.COMBINED -> stringResource(R.string.world_parcel_budget_metric_combined)
 }
 
+private const val PARCEL_BUDGET_LOG_TAG = "ParcelBudgetInspector"
+
+internal suspend fun runParcelBudgetCostScan(
+    context: Context,
+    requestCosts: suspend (onProgress: (BatchObjectCostProgress) -> Unit) -> CapabilityResourceResult<Map<UUID, ObjectCostData>>,
+    onProgress: (BatchObjectCostProgress) -> Unit,
+    onCompleted: () -> Unit,
+    onClearProgress: () -> Unit,
+): AsyncActionFeedback = try {
+    when (val result = requestCosts(onProgress)) {
+        is CapabilityResourceResult.Available -> {
+            onCompleted()
+            AsyncActionFeedback.Idle
+        }
+
+        is CapabilityResourceResult.Error -> {
+            onCompleted()
+            AsyncActionFeedback.Error(
+                result.toUserFacingError(
+                    context = context,
+                    fallbackResId = R.string.world_parcel_budget_cost_scan_error,
+                    logTag = PARCEL_BUDGET_LOG_TAG,
+                ),
+            )
+        }
+
+        CapabilityResourceResult.CapabilityUnavailable -> {
+            onCompleted()
+            AsyncActionFeedback.Idle
+        }
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    // Partial results already cached on SceneStore remain visible.
+    AsyncActionFeedback.Error(
+        e.toUserFacingError(
+            context = context,
+            fallbackResId = R.string.world_parcel_budget_cost_scan_error,
+            logTag = PARCEL_BUDGET_LOG_TAG,
+        ),
+    )
+} finally {
+    onClearProgress()
+}
+
+internal suspend fun runParcelBudgetLandResourcesFetch(
+    context: Context,
+    requestLandResources: suspend () -> CapabilityResourceResult<LandResourcesReport>,
+    onAvailable: (LandResourcesReport) -> Unit,
+): AsyncActionFeedback = try {
+    when (val res = requestLandResources()) {
+        is CapabilityResourceResult.Available -> {
+            onAvailable(res.data)
+            AsyncActionFeedback.Idle
+        }
+
+        is CapabilityResourceResult.Error -> AsyncActionFeedback.Error(
+            res.toUserFacingError(
+                context = context,
+                fallbackResId = R.string.world_parcel_budget_land_resources_error,
+                logTag = PARCEL_BUDGET_LOG_TAG,
+            ),
+        )
+
+        CapabilityResourceResult.CapabilityUnavailable -> AsyncActionFeedback.Idle
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    // Keep prior report if available.
+    AsyncActionFeedback.Error(
+        e.toUserFacingError(
+            context = context,
+            fallbackResId = R.string.world_parcel_budget_land_resources_error,
+            logTag = PARCEL_BUDGET_LOG_TAG,
+        ),
+    )
+}
+
+internal fun executeParcelBudgetObjectReturn(
+    context: Context,
+    session: ViewerSession,
+    canManage: Boolean,
+    objectLabel: String,
+    returnAction: () -> Unit,
+): AsyncActionFeedback {
+    val disconnectedMessage = context.getString(R.string.shell_reconnecting_action_unavailable)
+    if (!session.isConnected()) {
+        return AsyncActionFeedback.Error(disconnectedMessage)
+    }
+    if (!canManage) {
+        return AsyncActionFeedback.Error(
+            context.getString(R.string.world_parcel_budget_return_unauthorized),
+        )
+    }
+    var disconnectedError: AsyncActionFeedback.Error? = null
+    return try {
+        val dispatched = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = { message ->
+                disconnectedError = AsyncActionFeedback.Error(message)
+            },
+            action = returnAction,
+        )
+        if (dispatched) {
+            AsyncActionFeedback.Success(
+                context.getString(R.string.world_parcel_budget_return_sent, objectLabel),
+            )
+        } else {
+            disconnectedError ?: AsyncActionFeedback.Error(disconnectedMessage)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AsyncActionFeedback.Error(
+            e.toUserFacingError(
+                context = context,
+                fallbackResId = R.string.world_parcel_budget_return_error,
+                logTag = PARCEL_BUDGET_LOG_TAG,
+            ),
+        )
+    }
+}
+
 @Composable
 internal fun ParcelBudgetInspectorSheet(
     host: ViewerHost,
@@ -283,6 +414,7 @@ internal fun ParcelBudgetInspectorSheet(
     onInspectObject: ((ParcelBudgetObjectRow) -> Unit)? = null,
     onClose: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
@@ -306,6 +438,9 @@ internal fun ParcelBudgetInspectorSheet(
 
     var scanGeneration by remember { mutableIntStateOf(0) }
     var scanProgress by remember(parcelKey) { mutableStateOf<BatchObjectCostProgress?>(null) }
+    var costScanFeedback by remember(parcelKey) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    var landResourcesFeedback by remember(parcelKey) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    var returnFeedback by remember(parcelKey) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var observedSceneVersion by remember { mutableLongStateOf(host.session.scene.version) }
     var pendingReturnRow by remember { mutableStateOf<ParcelBudgetObjectRow?>(null) }
 
@@ -324,6 +459,7 @@ internal fun ParcelBudgetInspectorSheet(
     LaunchedEffect(parcelKey, isConnected, hasObjectCostCap, scanGeneration) {
         if (!isConnected || !hasObjectCostCap) {
             scanProgress = null
+            costScanFeedback = AsyncActionFeedback.Idle
             return@LaunchedEffect
         }
         val rootIds = ArrayList<UUID>()
@@ -335,39 +471,44 @@ internal fun ParcelBudgetInspectorSheet(
         val distinctIds = rootIds.distinct()
         if (distinctIds.isEmpty()) {
             scanProgress = null
+            costScanFeedback = AsyncActionFeedback.Idle
             return@LaunchedEffect
         }
-        try {
-            val _ = host.session.requestObjectCostsBatch(
-                objectIds = distinctIds,
-                forceRefresh = scanGeneration > 0,
-            ) { progress ->
+        costScanFeedback = AsyncActionFeedback.Idle
+        costScanFeedback = runParcelBudgetCostScan(
+            context = context,
+            requestCosts = { onProgress ->
+                host.session.requestObjectCostsBatch(
+                    objectIds = distinctIds,
+                    forceRefresh = scanGeneration > 0,
+                    onProgress = onProgress,
+                )
+            },
+            onProgress = { progress ->
                 scanProgress = progress
                 observedSceneVersion = host.session.scene.version
-            }
-            observedSceneVersion = host.session.scene.version
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Partial results already cached on SceneStore remain visible.
-        }
+            },
+            onCompleted = {
+                observedSceneVersion = host.session.scene.version
+            },
+            onClearProgress = {
+                scanProgress = null
+            },
+        )
     }
 
     // Fetch LandResourcesReport when capability is available and publish to ViewerHost for 3D X-Ray reuse.
     LaunchedEffect(parcelKey, isConnected, hasLandResourcesCap, scanGeneration) {
         if (!isConnected || !hasLandResourcesCap) {
+            landResourcesFeedback = AsyncActionFeedback.Idle
             return@LaunchedEffect
         }
-        try {
-            when (val res = host.session.requestCurrentParcelLandResources()) {
-                is CapabilityResourceResult.Available -> host.updateParcelLandResourcesReport(res.data)
-                else -> Unit
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Keep prior report if available.
-        }
+        landResourcesFeedback = AsyncActionFeedback.Idle
+        landResourcesFeedback = runParcelBudgetLandResourcesFetch(
+            context = context,
+            requestLandResources = { host.session.requestCurrentParcelLandResources() },
+            onAvailable = host::updateParcelLandResourcesReport,
+        )
     }
 
     val snapshot = remember(observedSceneVersion, parcel, landResourcesReport, activeMetric) {
@@ -398,7 +539,11 @@ internal fun ParcelBudgetInspectorSheet(
         landResourcesAvailable = hasLandResourcesCap,
         activeBeacon = activeBeacon,
         highlightedLocalId = highlightedLocalId,
-        onRefresh = { scanGeneration += 1 },
+        onRefresh = {
+            costScanFeedback = AsyncActionFeedback.Idle
+            landResourcesFeedback = AsyncActionFeedback.Idle
+            scanGeneration += 1
+        },
         onFocusObject = onFocusObject?.let { focus ->
             { row ->
                 focus(row)
@@ -428,6 +573,20 @@ internal fun ParcelBudgetInspectorSheet(
             }
         },
         onRequestReturn = { row -> pendingReturnRow = row },
+        costScanFeedback = costScanFeedback,
+        onRetryCostScan = {
+            costScanFeedback = AsyncActionFeedback.Idle
+            scanGeneration += 1
+        },
+        onDismissCostScan = { costScanFeedback = AsyncActionFeedback.Idle },
+        landResourcesFeedback = landResourcesFeedback,
+        onRetryLandResources = {
+            landResourcesFeedback = AsyncActionFeedback.Idle
+            scanGeneration += 1
+        },
+        onDismissLandResources = { landResourcesFeedback = AsyncActionFeedback.Idle },
+        returnFeedback = returnFeedback,
+        onDismissReturnFeedback = { returnFeedback = AsyncActionFeedback.Idle },
         modifier = modifier.verticalScroll(rememberScrollState()),
     )
 
@@ -440,8 +599,17 @@ internal fun ParcelBudgetInspectorSheet(
             confirmLabel = stringResource(R.string.world_parcel_budget_action_return),
             onConfirm = {
                 pendingReturnRow = null
-                if (canManage && isConnected) {
-                    val _ = runCatching { host.session.returnObject(returnTarget.localId) }
+                val latestParcel = host.session.parcel.value
+                val latestCanManage = host.session.isConnected() &&
+                    latestParcel != null &&
+                    host.session.canManageParcel(latestParcel)
+                returnFeedback = executeParcelBudgetObjectReturn(
+                    context = context,
+                    session = host.session,
+                    canManage = latestCanManage,
+                    objectLabel = objLabel,
+                ) {
+                    host.session.returnObject(returnTarget.localId)
                 }
             },
             onDismiss = { pendingReturnRow = null },
@@ -473,6 +641,14 @@ internal fun ParcelBudgetInspectorContent(
     onInspectObject: ((ParcelBudgetObjectRow) -> Unit)?,
     onRequestReturn: (ParcelBudgetObjectRow) -> Unit,
     modifier: Modifier = Modifier,
+    costScanFeedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
+    onRetryCostScan: (() -> Unit)? = null,
+    onDismissCostScan: (() -> Unit)? = null,
+    landResourcesFeedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
+    onRetryLandResources: (() -> Unit)? = null,
+    onDismissLandResources: (() -> Unit)? = null,
+    returnFeedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
+    onDismissReturnFeedback: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
@@ -628,6 +804,25 @@ internal fun ParcelBudgetInspectorContent(
                     .testTag("parcel_budget_cap_land_resources_unavailable"),
             )
         }
+
+        // Inline async feedback banners for cost scan, land resources, and object return actions
+        LinkpointInlineStatusBanner(
+            feedback = costScanFeedback,
+            onRetry = onRetryCostScan,
+            onDismiss = onDismissCostScan,
+            testTag = "parcel_budget_cost_scan_banner",
+        )
+        LinkpointInlineStatusBanner(
+            feedback = landResourcesFeedback,
+            onRetry = onRetryLandResources,
+            onDismiss = onDismissLandResources,
+            testTag = "parcel_budget_land_resources_banner",
+        )
+        LinkpointInlineStatusBanner(
+            feedback = returnFeedback,
+            onDismiss = onDismissReturnFeedback,
+            testTag = "parcel_budget_return_feedback_banner",
+        )
 
         // 3D Budget X-Ray toggle + Refresh
         AdaptiveCompactActionRow(

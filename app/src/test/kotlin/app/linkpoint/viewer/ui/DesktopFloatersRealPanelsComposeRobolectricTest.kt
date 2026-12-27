@@ -14,8 +14,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
@@ -31,6 +38,7 @@ import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -40,6 +48,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
+import java.util.UUID
 
 /**
  * Real-panel Compose Robolectric verification for [DesktopFloatersHost] at `w1440dp-h900dp-land`.
@@ -221,6 +230,275 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun profileFloaterDisplaysHostProfileTargetAndOpenMyProfileResetsItAcrossChromePacks() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        var activePackKey by mutableStateOf(CHROME_PACK_KEYS.first())
+
+        composeRule.setContent {
+            key(activePackKey) {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey(activePackKey),
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val otherResidentId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val otherResidentName = "Avery Linden"
+
+        for (packKey in CHROME_PACK_KEYS) {
+            if (activePackKey != packKey) {
+                composeRule.runOnIdle {
+                    activePackKey = packKey
+                }
+                composeRule.waitForIdle()
+            }
+
+            val profileState = requireNotNull(host.layoutState.value.panels["profile"])
+            val resolvedRect = resolveDesktopFloaterRect(
+                panelId = "profile",
+                panelState = profileState.copy(floatRectDp = null),
+                viewport = viewport,
+                packKey = packKey,
+            )
+
+            composeRule.runOnIdle {
+                host.profileTarget.value = otherResidentId to otherResidentName
+                host.floatLayoutPanel("profile", resolvedRect)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("desktop_floater_profile").assertIsDisplayed()
+            assertTrue(
+                "[$packKey] Profile floater must display non-self host.profileTarget resident name '$otherResidentName'",
+                composeRule.onAllNodesWithText(otherResidentName, substring = true, useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty(),
+            )
+
+            composeRule.runOnIdle {
+                executeDesktopMenuAction(
+                    action = DesktopMenuAction.OpenMyProfile,
+                    host = host,
+                    session = host.session,
+                    onOpenAppearance = {},
+                    onSelectDestination = {},
+                    onToggleFloater = {},
+                    isDesktopFloatersMode = true,
+                    onOpenFloater = { floaterId -> host.floatLayoutPanel(floaterId, resolvedRect) },
+                )
+            }
+            composeRule.waitForIdle()
+
+            assertNull(
+                "[$packKey] OpenMyProfile in desktop floaters mode must clear host.profileTarget",
+                host.profileTarget.value,
+            )
+            assertTrue(
+                "[$packKey] Profile floater must stop showing the previous non-self resident after OpenMyProfile",
+                composeRule.onAllNodesWithText(otherResidentName, substring = true, useUnmergedTree = true)
+                    .fetchSemanticsNodes().isEmpty(),
+            )
+            val ownLabel = host.activeAccountLabel()
+            assertTrue(
+                "[$packKey] Profile floater must display signed-in user label '$ownLabel' after OpenMyProfile",
+                composeRule.onAllNodesWithText(ownLabel, substring = true, useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty(),
+            )
+
+            composeRule.runOnIdle {
+                host.closeLayoutPanel("profile")
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun settingsFloaterInlineSubscreensBackNavigationDeveloperToolsAndCloseResetWorkAcrossChromePacks() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        var activePackKey by mutableStateOf(CHROME_PACK_KEYS.first())
+
+        composeRule.setContent {
+            key(activePackKey) {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey(activePackKey),
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun openSettingsFloater(packKey: String) {
+            val settingsState = requireNotNull(host.layoutState.value.panels["settings"])
+            val resolvedRect = resolveDesktopFloaterRect(
+                panelId = "settings",
+                panelState = settingsState.copy(floatRectDp = null),
+                viewport = viewport,
+                packKey = packKey,
+            )
+            composeRule.runOnIdle {
+                host.floatLayoutPanel("settings", resolvedRect)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_screen_root").assertIsDisplayed()
+        }
+
+        fun clickSettingsButton(panelKey: String, buttonTag: String) {
+            composeRule.runOnIdle {
+                host.openSettingsTargetKey.value = panelKey
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_prefs_section", useUnmergedTree = true)
+                .performScrollToNode(hasTestTag(buttonTag))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(buttonTag, useUnmergedTree = true)
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+        }
+
+        fun clickDeveloperButton(buttonTag: String) {
+            composeRule.onNode(
+                hasScrollAction() and hasAnyAncestor(hasTestTag("desktop_settings_subscreen_developer_settings")),
+                useUnmergedTree = true,
+            ).performScrollToNode(hasTestTag(buttonTag))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(buttonTag, useUnmergedTree = true)
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+        }
+
+        val inlineRoutes = listOf(
+            Triple(SETTINGS_CONTROLS_PANEL_KEY, "settings_open_controls", "desktop_settings_subscreen_controls"),
+            Triple(
+                SETTINGS_NOTIFICATIONS_PANEL_KEY,
+                "settings_open_sound_notifications_button",
+                "desktop_settings_subscreen_sound",
+            ),
+            Triple(
+                SETTINGS_AUDIO_VOICE_PANEL_KEY,
+                "settings_audio_voice_open_mixer_button",
+                "desktop_settings_subscreen_sound",
+            ),
+            Triple(
+                SETTINGS_GRAPHICS_PANEL_KEY,
+                "settings_avatar_render_settings_button",
+                "desktop_settings_subscreen_avatar_render_settings",
+            ),
+            Triple(
+                SETTINGS_DIAGNOSTICS_PANEL_KEY,
+                "settings_open_developer_settings",
+                "desktop_settings_subscreen_developer_settings",
+            ),
+        )
+
+        for (packKey in CHROME_PACK_KEYS) {
+            if (activePackKey != packKey) {
+                composeRule.runOnIdle {
+                    activePackKey = packKey
+                }
+                composeRule.waitForIdle()
+            }
+
+            openSettingsFloater(packKey)
+
+            for ((panelKey, buttonTag, subscreenTag) in inlineRoutes) {
+                clickSettingsButton(panelKey, buttonTag)
+                val _ = composeRule.onNodeWithTag(subscreenTag, useUnmergedTree = true).assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_back", useUnmergedTree = true).assertIsDisplayed()
+
+                composeRule.onNodeWithTag("desktop_settings_subscreen_back", useUnmergedTree = true).performClick()
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("settings_screen_root", useUnmergedTree = true).assertIsDisplayed()
+                composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertDoesNotExist()
+            }
+
+            // Enter Developer Settings and verify nested inline routes + dedicated desktop floaters.
+            clickSettingsButton(SETTINGS_DIAGNOSTICS_PANEL_KEY, "settings_open_developer_settings")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            clickDeveloperButton("dev_settings_open_debug_settings_button")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_debug_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_back", useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            clickDeveloperButton("dev_settings_open_mcp_agent_button")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_mcp_agent", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_back", useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Dedicated floaters opened from Developer Settings.
+            for ((buttonTag, floaterId) in listOf(
+                "dev_settings_open_bug_reports_button" to "diagnostics",
+                "dev_open_offline_grid_button" to "offline_grid",
+                "dev_open_grid_console_button" to "grid_console",
+            )) {
+                clickDeveloperButton(buttonTag)
+                assertTrue(
+                    "[$packKey] Clicking $buttonTag must open dedicated desktop floater '$floaterId'",
+                    host.layoutState.value.panels[floaterId]?.open == true,
+                )
+                val _ = composeRule.onNodeWithTag("desktop_floater_$floaterId").assertIsDisplayed()
+                composeRule.runOnIdle {
+                    host.closeLayoutPanel(floaterId)
+                }
+                composeRule.waitForIdle()
+            }
+
+            // Closing the settings floater while on a sub-screen must reset the inline back stack to root on reopen.
+            composeRule.runOnIdle {
+                host.closeLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+            assertFalse(
+                "[$packKey] settings floater must close cleanly",
+                host.layoutState.value.panels["settings"]?.open == true,
+            )
+
+            openSettingsFloater(packKey)
+            composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true).assertDoesNotExist()
+
+            composeRule.runOnIdle {
+                host.closeLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
         }
     }
 

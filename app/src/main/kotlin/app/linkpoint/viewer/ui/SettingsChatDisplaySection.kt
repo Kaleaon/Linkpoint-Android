@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +32,7 @@ import app.linkpoint.viewer.showChatTimestampSeconds
 import app.linkpoint.viewer.showChatTimestamps
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -40,7 +42,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.util.Locale
 
 @Composable
 internal fun chatFontSizeLabel(size: ChatFontSize): String = when (size) {
@@ -60,7 +61,8 @@ internal fun SettingsChatDisplaySection(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     val zoneId = ZoneId.systemDefault()
     val previewTimestampMs = remember(zoneId) {
         ZonedDateTime.of(2026, 1, 15, 14, 22, 8, 0, zoneId).toInstant().toEpochMilli()

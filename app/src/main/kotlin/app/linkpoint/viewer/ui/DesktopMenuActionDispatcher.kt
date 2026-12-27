@@ -81,6 +81,7 @@ internal fun executeDesktopMenuAction(
 
         DesktopMenuAction.OpenMyProfile -> {
             if (isDesktopFloatersMode) {
+                host.dismissProfile()
                 onOpenFloater("profile")
             } else {
                 host.openOwnProfile()

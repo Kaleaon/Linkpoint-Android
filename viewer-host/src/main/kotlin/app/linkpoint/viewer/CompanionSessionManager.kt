@@ -25,6 +25,8 @@ import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
+import app.linkpoint.core.net.Socks5ProxyEndpoint
+import app.linkpoint.core.trimLocalMeshes
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -281,6 +283,9 @@ class CompanionSessionManager(
     },
     private val probeAfterHandoverAction: suspend (ViewerSession) -> Unit = { session ->
         session.probeOrReconnectAfterHandover()
+    },
+    private val rebindActiveTransportAction: suspend (ViewerSession) -> Boolean = { session ->
+        session.rebindActiveTransport()
     },
     private val networkMonitor: NetworkMonitor = BasicNetworkMonitor(),
     private val autoReconnectEnabledProvider: () -> Boolean = { true },
@@ -587,6 +592,46 @@ class CompanionSessionManager(
                     }
                 }
             }
+        }
+    }
+
+    /** True when any managed companion session is [ConnectionState.CONNECTED] or [ConnectionState.RECONNECTING]. */
+    internal fun hasActiveTransportSessions(): Boolean = synchronized(lock) {
+        companions.values.any {
+            it.connectionState == ConnectionState.CONNECTED ||
+                it.connectionState == ConnectionState.RECONNECTING
+        }
+    }
+
+    /**
+     * Fans out active UDP/HTTP transport rebinding concurrently across all
+     * [ConnectionState.CONNECTED] or [ConnectionState.RECONNECTING] companion sessions.
+     * Returns `true` when there are no eligible companions or every eligible companion rebinds
+     * successfully, and `false` if any eligible companion fails to rebind.
+     */
+    suspend fun rebindActiveTransport(): Boolean {
+        val eligibleSessions = synchronized(lock) {
+            companions.values
+                .filter {
+                    it.connectionState == ConnectionState.CONNECTED ||
+                        it.connectionState == ConnectionState.RECONNECTING
+                }
+                .map { it.session }
+        }
+        if (eligibleSessions.isEmpty()) return true
+        return coroutineScope {
+            eligibleSessions.map { session ->
+                async {
+                    try {
+                        rebindActiveTransportAction(session)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Isolate per-companion rebind failures so sibling sessions still attempt rebinding.
+                        false
+                    }
+                }
+            }.awaitAll().all { it }
         }
     }
 
@@ -1043,6 +1088,7 @@ class CompanionSessionManager(
             entry.session.trimNavigationCaches(tier)
             val _ = entry.session.trimInventoryMemory(aggressive = aggressive)
             val _ = entry.session.trimLocalTextures(aggressive = aggressive)
+            val _ = entry.session.trimLocalMeshes(aggressive = aggressive)
             if (aggressive) {
                 entry.session.settingsAssets.trimMemory()
                 entry.session.scene.trimRecentAvatarAnimations()
@@ -1124,6 +1170,23 @@ class CompanionSessionManager(
                     firstEmission = false
                 } else {
                     publishSnapshot()
+                }
+            }
+        }
+
+        val _ = entry.sessionScope.launch {
+            var firstEmission = true
+            entry.session.isAgentPaused.collect {
+                if (firstEmission) {
+                    firstEmission = false
+                } else {
+                    val shouldPublish = synchronized(lock) {
+                        companions[entry.accountScope] === entry &&
+                            entry.connectionState == ConnectionState.CONNECTED
+                    }
+                    if (shouldPublish) {
+                        publishSnapshot()
+                    }
                 }
             }
         }
@@ -1470,6 +1533,7 @@ class CompanionSessionManager(
             monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
             clock: () -> Long = System::currentTimeMillis,
             isGroupMuted: (UUID) -> Boolean = { false },
+            socks5ProxyProvider: () -> Socks5ProxyEndpoint? = { null },
         ): ViewerSession {
             val resolvedNetworkMonitor = networkMonitor ?: BasicNetworkMonitor()
             val isolatedErrorRecovery = ErrorRecoveryManager(
@@ -1479,6 +1543,7 @@ class CompanionSessionManager(
             return ViewerSession(
                 http = http,
                 scope = scope,
+                socks5ProxyProvider = socks5ProxyProvider,
                 clock = clock,
                 watchdogIntervalMs = BackgroundPowerProfile.BACKGROUND_WATCHDOG_INTERVAL_MS,
                 parcelMediaAutoPlayEnabled = { false },

@@ -5,6 +5,9 @@ import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MAX_TES
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -1534,6 +1537,110 @@ class MeshFetcherTest {
             assertEquals("Expected 1 header GET + 1 lowest_lod GET + 1 high_lod GET", 3, http.gets.size)
         } finally {
             val _ = releaseHeader.complete(Unit)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun faceSlotCountAndFaceSlotCountOfHandleEmptyDenseSparseNegativeAndMaxTesEdgeCases() {
+        fun faceAt(index: Int) = MeshFace(
+            faceIndex = index,
+            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+        )
+
+        // Empty lists
+        assertEquals(0, LlMesh.faceSlotCount(emptyList()))
+        assertEquals(0, LlMesh.faceSlotCountOf(emptyList<Int>()) { it })
+
+        // Dense lists
+        assertEquals(3, LlMesh.faceSlotCount(listOf(faceAt(0), faceAt(1), faceAt(2))))
+        assertEquals(3, LlMesh.faceSlotCountOf(listOf(0, 1, 2)) { it })
+
+        // Sparse lists (omitted NoGeometry slots)
+        assertEquals(4, LlMesh.faceSlotCount(listOf(faceAt(0), faceAt(3))))
+        assertEquals(5, LlMesh.faceSlotCount(listOf(faceAt(4))))
+        assertEquals(6, LlMesh.faceSlotCountOf(listOf(2, 5)) { it })
+
+        // Negative faceIndex falls back to faces.size (bounded by MAX_TES)
+        assertEquals(1, LlMesh.faceSlotCount(listOf(faceAt(-1))))
+        assertEquals(2, LlMesh.faceSlotCount(listOf(faceAt(-3), faceAt(-1))))
+        assertEquals(5, LlMesh.faceSlotCount(listOf(faceAt(-1), faceAt(4))))
+        assertEquals(MAX_TES, LlMesh.faceSlotCountOf(List(MAX_TES + 5) { -1 }) { it })
+
+        // Boundary and above-MAX_TES indices clamp to MAX_TES without Int overflow
+        assertEquals(MAX_TES, LlMesh.faceSlotCount(listOf(faceAt(MAX_TES - 1))))
+        assertEquals(MAX_TES, LlMesh.faceSlotCount(listOf(faceAt(MAX_TES))))
+        assertEquals(MAX_TES, LlMesh.faceSlotCount(listOf(faceAt(100))))
+        assertEquals(MAX_TES, LlMesh.faceSlotCount(listOf(faceAt(Int.MAX_VALUE))))
+        assertEquals(MAX_TES, LlMesh.faceSlotCountOf(listOf(0, Int.MAX_VALUE)) { it })
+    }
+
+    @Test
+    fun peekFaceCountReturnsMaterialSlotSpanForSparseAndEdgeCaseMeshes() = runBlocking {
+        // Build a real .llmesh asset with 4 submesh slots:
+        // slot 0 = NoGeometry, slot 1 = triangle, slot 2 = NoGeometry, slot 3 = triangle.
+        val verts = intArrayOf(0, 0, 0, 65535, 0, 0, 0, 65535, 0)
+        val normals = intArrayOf(32768, 32768, 65535, 32768, 32768, 65535, 32768, 32768, 65535)
+        val uvs = intArrayOf(0, 0, 65535, 0, 0, 65535)
+        val tris = intArrayOf(0, 1, 2)
+        val sparseBlock = deflate(
+            MeshB().arr(4)
+                .map(1).key("NoGeometry").raw('1'.code).endMap()
+                .map(5)
+                .key("Position").bin(u16s(*verts))
+                .key("Normal").bin(u16s(*normals))
+                .key("TexCoord0").bin(u16s(*uvs))
+                .key("TriangleList").bin(u16s(*tris))
+                .key("PositionDomain").map(2)
+                .key("Min").arr(3).real(-0.5).real(-0.5).real(-0.5).endArr()
+                .key("Max").arr(3).real(0.5).real(0.5).real(0.5).endArr()
+                .endMap().endMap()
+                .map(1).key("NoGeometry").raw('1'.code).endMap()
+                .map(5)
+                .key("Position").bin(u16s(*verts))
+                .key("Normal").bin(u16s(*normals))
+                .key("TexCoord0").bin(u16s(*uvs))
+                .key("TriangleList").bin(u16s(*tris))
+                .key("PositionDomain").map(2)
+                .key("Min").arr(3).real(-0.5).real(-0.5).real(-0.5).endArr()
+                .key("Max").arr(3).real(0.5).real(0.5).real(0.5).endArr()
+                .endMap().endMap()
+                .endArr().bytes(),
+        )
+        val header = MeshB().map(1)
+            .key("high_lod").map(2).key("offset").int(0).key("size").int(sparseBlock.size).endMap()
+            .endMap().bytes()
+        val sparseAsset = header + sparseBlock
+
+        val (f, scope) = fetcher(asset = sparseAsset)
+        try {
+            val decoded = f.request(id)!!.await().getOrThrow()
+            assertEquals("NoGeometry submeshes are skipped", 2, decoded.faces.size)
+            assertEquals(listOf(1, 3), decoded.faces.map { it.faceIndex })
+            assertEquals("peekFaceCount must return slot span (max faceIndex + 1)", 4, f.peekFaceCount(id))
+
+            // Verify recordDecodedMesh handles empty, negative-index, and above-MAX_TES meshes.
+            fun faceAt(index: Int) = MeshFace(
+                faceIndex = index,
+                positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+                normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+                indices = intArrayOf(0, 1, 2),
+            )
+            val emptyId = UUID(0L, 100L)
+            val negativeId = UUID(0L, 101L)
+            val overflowId = UUID(0L, 102L)
+            f.recordDecodedMeshForTest(emptyId, LlMesh.Decoded("high_lod", emptyList(), hasSkin = false))
+            f.recordDecodedMeshForTest(negativeId, LlMesh.Decoded("high_lod", listOf(faceAt(-2), faceAt(-1)), hasSkin = false))
+            f.recordDecodedMeshForTest(overflowId, LlMesh.Decoded("high_lod", listOf(faceAt(Int.MAX_VALUE)), hasSkin = false))
+
+            assertEquals(0, f.peekFaceCount(emptyId))
+            assertEquals(2, f.peekFaceCount(negativeId))
+            assertEquals(MAX_TES, f.peekFaceCount(overflowId))
+        } finally {
             scope.cancel()
         }
     }

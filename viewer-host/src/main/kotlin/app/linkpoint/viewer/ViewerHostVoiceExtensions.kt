@@ -4,6 +4,10 @@ import android.content.Intent
 import android.media.AudioDeviceInfo
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.data.voiceHandheldSpeakerDefault
+import app.linkpoint.viewer.data.voiceHardwarePttBinding
+import app.linkpoint.viewer.data.voicePttEnabled
+import app.linkpoint.viewer.data.voicePttToggleMode
 import app.linkpoint.viewer.voice.HardwarePttBinding
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.dispatchHardwarePttMediaButtonEvent

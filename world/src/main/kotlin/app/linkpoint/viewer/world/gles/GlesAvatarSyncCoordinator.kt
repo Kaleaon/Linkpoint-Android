@@ -189,6 +189,7 @@ internal object GlesAvatarSyncCoordinator {
 
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
+            if (d.hiddenByOcclusion) continue
             val o = scene.get(localId) ?: continue
             if (o.isAvatar) {
                 val ownerEntry = ownerCache.resolve(localId, scene, avatarTracker, nowNanos)
@@ -378,9 +379,16 @@ internal object GlesAvatarSyncCoordinator {
             val camZ = if (hasCam) camPos[2] else 0f
             for (localId in flexDrawnIds) {
                 val d = drawn[localId] ?: continue
+                if (d.hiddenByOcclusion) continue
                 val baseFlex = d.baseFlexMesh ?: continue
                 val o = scene.get(localId) ?: continue
                 val flex = o.flexible ?: continue
+                val effectiveStepDivisor =
+                    if (d.needsFlexiResync) {
+                        SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR
+                    } else {
+                        flexiStepDivisor
+                    }
                 val shouldUpdate = if (hasCam) {
                     SharedFlexiblePrimPolicy.shouldUpdateFlexiPrim(
                         localId = localId,
@@ -393,12 +401,13 @@ internal object GlesAvatarSyncCoordinator {
                         camZ = camZ,
                         frustumCuller = frustumCuller,
                         frameIndex = frameIndex,
-                        stepDivisor = flexiStepDivisor,
+                        stepDivisor = effectiveStepDivisor,
                         maxDistanceMeters = maxFlexiDistance,
                     )
                 } else {
-                    SharedFlexiblePrimPolicy.shouldStepOnFrame(localId, frameIndex, flexiStepDivisor)
+                    SharedFlexiblePrimPolicy.shouldStepOnFrame(localId, frameIndex, effectiveStepDivisor)
                 }
+                d.needsFlexiResync = false
                 if (!shouldUpdate) continue
                 onDynamicShadowMotion?.invoke()
                 for (i in d.faces.indices) {

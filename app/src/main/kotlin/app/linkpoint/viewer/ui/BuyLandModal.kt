@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -378,6 +379,8 @@ fun BuyLandModal(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
 
     val balance by session.balance.collectAsStateWithLifecycle()
     val covenant by session.estateCovenant.collectAsStateWithLifecycle()
@@ -444,13 +447,13 @@ fun BuyLandModal(
 
     val parcelFallback = stringResource(R.string.settings_estate_tools_parcel_fallback)
     val parcelTitle = parcel.name.ifBlank { parcelFallback }
-    val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
-    val formattedPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
-    val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.isolateLtr("L$ —")
+    val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm, locale = activeLocale)
+    val formattedPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice, locale = activeLocale)
+    val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it, locale = activeLocale) } ?: LocaleFormatters.isolateLtr("L$ —")
     val projectedBalance = balance?.let { it - parcel.salePrice }
     val formattedProjectedBalance = projectedBalance?.let {
         CommerceConfirmationDialogDefaults.formatSignedLinden(it) { amount ->
-            BuyLandModalDefaults.formatWholeNumber(amount)
+            BuyLandModalDefaults.formatWholeNumber(amount, locale = activeLocale)
         }
     } ?: LocaleFormatters.isolateLtr("L$ —")
 
@@ -547,7 +550,7 @@ fun BuyLandModal(
             val isBalanceUnavailable = balance == null && parcel.salePrice > 0
             CommerceLedgerBreakdownCard(
                 amountLabel = stringResource(R.string.commerce_buy_land_sale_price),
-                amountValue = LocaleFormatters.formatLinden(parcel.salePrice),
+                amountValue = LocaleFormatters.formatLinden(parcel.salePrice, locale = activeLocale),
                 amountTestTag = "buy_land_sale_price",
                 amountIsError = hasShortfall,
                 currentBalanceLabel = stringResource(R.string.commerce_linden_payment_modal_current_balance),
@@ -585,7 +588,7 @@ fun BuyLandModal(
                     {
                         when {
                             hasShortfall -> {
-                                val shortfall = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice - balance!!)
+                                val shortfall = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice - balance!!, locale = activeLocale)
                                 Text(
                                     text = stringResource(
                                         R.string.commerce_buy_land_shortfall,
@@ -723,7 +726,7 @@ fun BuyLandModal(
                                 onStatus(
                                     context.getString(
                                         R.string.commerce_buy_land_sent,
-                                        LocaleFormatters.isolateLtr(BuyLandModalDefaults.formatWholeNumber(result.notice.amount)),
+                                        LocaleFormatters.isolateLtr(BuyLandModalDefaults.formatWholeNumber(result.notice.amount, locale = activeLocale)),
                                     ),
                                 )
                                 onDismiss()
@@ -732,7 +735,7 @@ fun BuyLandModal(
                             is ParcelPurchaseSubmissionResult.Rejected -> {
                                 val message = context.getString(
                                     R.string.commerce_buy_land_rejected,
-                                    BuyLandModalDefaults.validationSummary(context, result.reason),
+                                    BuyLandModalDefaults.validationSummary(context, result.reason, locale = activeLocale),
                                 )
                                 submissionError = message
                                 onStatus(message)

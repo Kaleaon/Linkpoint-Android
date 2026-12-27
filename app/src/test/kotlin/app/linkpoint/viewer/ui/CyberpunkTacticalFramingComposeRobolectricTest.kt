@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
@@ -274,6 +276,33 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
         var expectedClicks = 0
         for (targetPalette in cyberpunkTestPalettes) {
             for (targetPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE, LayoutPacks.PIP_BOY, LayoutPacks.DEFAULT)) {
+                val cs = buildLinkpointColorScheme(targetPalette, targetPack)
+                val look = LookResolver.resolve(
+                    targetPack,
+                    cs,
+                    buildLinkpointExtraColors(targetPalette, targetPack),
+                )
+                val rootStyle = resolveWorldTouchCockpitRootFrameStyle(navChrome = targetPack.navChrome)
+                val headerStyle = resolveTouchCockpitHeaderFrameStyle(
+                    navChrome = targetPack.navChrome,
+                    fallbackBorder = look.viewportOverlayBorder,
+                )
+                if (targetPack == LayoutPacks.CYBERPUNK) {
+                    assertNotNull(
+                        "CYBERPUNK look.viewportOverlayBorder must remain non-null for ${targetPalette.key}",
+                        look.viewportOverlayBorder,
+                    )
+                    assertEquals(CutCornerShape(8.dp), rootStyle.shape)
+                    assertEquals(8.dp, rootStyle.chamferSize)
+                    assertFalse(rootStyle.showChevronNotches)
+                    assertEquals(CutCornerShape(6.dp), headerStyle.shape)
+                    assertEquals(6.dp, headerStyle.chamferSize)
+                    assertNull(
+                        "CYBERPUNK TouchCockpitHeader must suppress viewportOverlayBorder (${targetPalette.key})",
+                        headerStyle.border,
+                    )
+                }
+
                 composeRule.runOnIdle {
                     palette = targetPalette
                     layout = targetPack
@@ -625,7 +654,108 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
     }
 
     @Test
+    fun unifiedChamferedContainerFrameResolverAlignsCyberpunkAndPreservesSiblingChromes() {
+        val fallbackBorder = BorderStroke(1.dp, Color(0xFF00F0FF))
+
+        // Cyberpunk: 8.dp root chamfer, 6.dp header chamfer with border suppressed, 5.dp split toggle chamfer
+        val cyberRoot = resolveWorldTouchCockpitRootFrameStyle(navChrome = NavChrome.CYBERPUNK)
+        assertEquals(CutCornerShape(8.dp), cyberRoot.shape)
+        assertEquals(8.dp, cyberRoot.chamferSize)
+        assertFalse(cyberRoot.showChevronNotches)
+        assertEquals(
+            ChamferedContainerFrameStyle(
+                shape = CutCornerShape(8.dp),
+                chamferSize = 8.dp,
+                border = null,
+                showChevronNotches = false,
+            ),
+            resolveChamferedContainerFrameStyle(
+                navChrome = NavChrome.CYBERPUNK,
+                role = ChamferedContainerFrameRole.TOUCH_COCKPIT_ROOT,
+                fallbackBorder = fallbackBorder,
+            ),
+        )
+
+        val cyberHeader = resolveTouchCockpitHeaderFrameStyle(
+            navChrome = NavChrome.CYBERPUNK,
+            fallbackBorder = fallbackBorder,
+        )
+        assertEquals(CutCornerShape(6.dp), cyberHeader.shape)
+        assertEquals(6.dp, cyberHeader.chamferSize)
+        assertNull("CYBERPUNK TouchCockpitHeader must suppress fallbackBorder", cyberHeader.border)
+
+        val cyberToggle = resolveNonWorldSplitToggleFrameStyle(navChrome = NavChrome.CYBERPUNK)
+        assertEquals(CutCornerShape(5.dp), cyberToggle.shape)
+        assertEquals(5.dp, cyberToggle.chamferSize)
+        assertNull(cyberToggle.border)
+        assertEquals(CutCornerShape(5.dp), resolveNonWorldSplitToggleShape(navChrome = NavChrome.CYBERPUNK))
+
+        // Stargate: 6.dp root chamfer, rectangular header with border suppressed, 5.dp split toggle chamfer
+        val stargateRoot = resolveWorldTouchCockpitRootFrameStyle(navChrome = NavChrome.STARGATE_COMMAND)
+        assertEquals(CutCornerShape(6.dp), stargateRoot.shape)
+        assertEquals(6.dp, stargateRoot.chamferSize)
+        assertFalse(stargateRoot.showChevronNotches)
+        val stargateHeader = resolveTouchCockpitHeaderFrameStyle(
+            navChrome = NavChrome.STARGATE_COMMAND,
+            fallbackBorder = fallbackBorder,
+        )
+        assertEquals(RectangleShape, stargateHeader.shape)
+        assertEquals(0.dp, stargateHeader.chamferSize)
+        assertNull(stargateHeader.border)
+        val stargateToggle = resolveNonWorldSplitToggleFrameStyle(navChrome = NavChrome.STARGATE_COMMAND)
+        assertEquals(CutCornerShape(5.dp), stargateToggle.shape)
+        assertEquals(5.dp, stargateToggle.chamferSize)
+
+        // Art Deco (LEFT_RAIL): rectangular root & toggle, header suppresses border
+        val artDecoRoot = resolveWorldTouchCockpitRootFrameStyle(navChrome = NavChrome.LEFT_RAIL)
+        assertEquals(RectangleShape, artDecoRoot.shape)
+        assertEquals(0.dp, artDecoRoot.chamferSize)
+        val artDecoHeader = resolveTouchCockpitHeaderFrameStyle(
+            navChrome = NavChrome.LEFT_RAIL,
+            fallbackBorder = fallbackBorder,
+        )
+        assertEquals(RectangleShape, artDecoHeader.shape)
+        assertEquals(0.dp, artDecoHeader.chamferSize)
+        assertNull(artDecoHeader.border)
+        val artDecoToggle = resolveNonWorldSplitToggleFrameStyle(navChrome = NavChrome.LEFT_RAIL)
+        assertEquals(RectangleShape, artDecoToggle.shape)
+        assertEquals(0.dp, artDecoToggle.chamferSize)
+
+        // Pip-Boy and Default: rectangular everywhere, header preserves fallbackBorder
+        for (chrome in listOf(NavChrome.PIP_BOY, LayoutPacks.DEFAULT.navChrome)) {
+            val root = resolveWorldTouchCockpitRootFrameStyle(navChrome = chrome)
+            assertEquals("Expected RectangleShape root for $chrome", RectangleShape, root.shape)
+            assertEquals("Expected 0.dp root chamfer for $chrome", 0.dp, root.chamferSize)
+
+            val header = resolveTouchCockpitHeaderFrameStyle(
+                navChrome = chrome,
+                fallbackBorder = fallbackBorder,
+            )
+            assertEquals("Expected RectangleShape header for $chrome", RectangleShape, header.shape)
+            assertEquals("Expected 0.dp header chamfer for $chrome", 0.dp, header.chamferSize)
+            assertEquals("Expected preserved header border for $chrome", fallbackBorder, header.border)
+
+            val toggle = resolveNonWorldSplitToggleFrameStyle(navChrome = chrome)
+            assertEquals("Expected RectangleShape toggle for $chrome", RectangleShape, toggle.shape)
+            assertEquals("Expected 0.dp toggle chamfer for $chrome", 0.dp, toggle.chamferSize)
+            assertEquals(RectangleShape, resolveNonWorldSplitToggleShape(navChrome = chrome))
+        }
+    }
+
+    @Test
     fun adaptiveNonWorldSplitHostRendersCyberpunkRailBarAndHingeWith48dpTargets() {
+        val cyberToggleStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = LayoutPacks.CYBERPUNK.navChrome)
+        assertEquals(
+            "CYBERPUNK split-host toggles must clip to CutCornerShape(5.dp)",
+            CutCornerShape(5.dp),
+            cyberToggleStyle.shape,
+        )
+        assertEquals(5.dp, cyberToggleStyle.chamferSize)
+        assertEquals(
+            CutCornerShape(5.dp),
+            resolveNonWorldSplitToggleShape(navChrome = LayoutPacks.CYBERPUNK.navChrome),
+        )
+
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var palette by mutableStateOf(cyberpunkTestPalettes.first())
         var layout by mutableStateOf(LayoutPacks.CYBERPUNK)
