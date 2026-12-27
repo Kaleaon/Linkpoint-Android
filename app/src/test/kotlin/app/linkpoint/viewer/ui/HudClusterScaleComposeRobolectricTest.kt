@@ -64,6 +64,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.masterMuted
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme

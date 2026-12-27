@@ -1,11 +1,17 @@
 package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
+import app.linkpoint.core.LIBRARY_OUTFIT_COPY_CONCURRENCY
+import app.linkpoint.core.PendingInventoryCreation
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.applyFetchedInventoryBatchForTest
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.awaitStateValue
 import app.linkpoint.core.createTestViewerSession
+import app.linkpoint.core.ensureInventoryFoldersLoaded
+import app.linkpoint.core.folderFetchCapWaitTimeoutMs
+import app.linkpoint.core.inventoryHttpFetchRetryBaseDelayMs
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -34,8 +40,14 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.pendingCreations
 import app.linkpoint.core.recordIn
+import app.linkpoint.core.registerPendingCreation
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.setInventoryRepositoryForTest
+import app.linkpoint.core.udpFolderFetchTimeoutMs
+import app.linkpoint.core.udpInventoryCreateTimeoutMs
+import app.linkpoint.core.udpLinkReplyTimeoutMs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -6241,7 +6253,7 @@ class InventoryMutationsSessionTest {
                     // Register an unrelated pending creation with NULL_UUID transactionId to ensure
                     // an empty-item rejection with NULL_UUID does not falsely fail it.
                     val unrelatedDeferred = CompletableDeferred<InventoryItem>()
-                    val unrelatedPending = ViewerSession.PendingInventoryCreation(
+                    val unrelatedPending = PendingInventoryCreation(
                         callbackId = 999_999L,
                         transactionId = Messages.NULL_UUID,
                         syntheticItemId = Messages.NULL_UUID,
@@ -7421,7 +7433,7 @@ class InventoryMutationsSessionTest {
                     )
 
                     val copiedIdBySource = sourceItems.associate { it.id to UUID.randomUUID() }
-                    val maxConcurrency = ViewerSession.LIBRARY_OUTFIT_COPY_CONCURRENCY
+                    val maxConcurrency = LIBRARY_OUTFIT_COPY_CONCURRENCY
                     val inFlight = AtomicInteger(0)
                     val peakInFlight = AtomicInteger(0)
                     val barrierReached = CompletableDeferred<Unit>()

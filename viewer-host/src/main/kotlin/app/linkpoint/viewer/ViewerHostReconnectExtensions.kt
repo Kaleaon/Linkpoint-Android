@@ -6,6 +6,8 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.ReconnectAttemptResult
+import app.linkpoint.viewer.data.savePasswordEnabled
+import app.linkpoint.viewer.data.savedPassword
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive

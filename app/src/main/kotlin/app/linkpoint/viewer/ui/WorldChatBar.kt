@@ -76,7 +76,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
@@ -2024,18 +2023,18 @@ fun WorldChatBar(
             )
         }
 
-        val listeningState = dictationState as? DictationState.Listening
-        if (listeningState != null) {
-            WorldChatDictationStatusBanner(listeningState = listeningState)
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("world_chat_persistent_chrome")
-                .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier),
+                .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
+                .testTag("world_chat_persistent_chrome"),
             verticalArrangement = Arrangement.spacedBy(compactSpacing),
         ) {
+            val listeningState = dictationState as? DictationState.Listening
+            if (listeningState != null) {
+                WorldChatDictationStatusBanner(listeningState = listeningState)
+            }
+
             WorldQuickSoundboardStripHost(host, barMinHeight, recessed, suppressed = suppressAccessoryStrips)
 
             WorldChatBarBanners(
@@ -2912,37 +2911,6 @@ fun WorldChatBar(
             )
         }
     }
-}
-
-internal val COMPACT_CHAT_BAR_MIN_INPUT_WIDTH: Dp = 160.dp
-
-/**
- * Returns `true` when compact [WorldChatBar] controls would squeeze the text input below
- * [minInputWidth] in a single horizontal row and must reflow into the two-row compact layout.
- */
-internal fun shouldUseTwoRowCompactChatBarLayout(
-    availableWidth: Dp,
-    targetSize: Dp,
-    stackedChipWidth: Dp,
-    horizontalPadding: Dp = 2.dp,
-    itemSpacing: Dp = 2.dp,
-    minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
-    extraInputChromeWidth: Dp = 0.dp,
-    layoutDensity: Float? = null,
-): Boolean {
-    if (!availableWidth.isSpecified || availableWidth <= 0.dp) return false
-    val requiredWidth = computeNonCompactChatBarMinWidthDp(
-        targetSize = targetSize,
-        buttonCount = 3,
-        rangeButtonWidth = stackedChipWidth,
-        outerHorizontalPadding = horizontalPadding,
-        itemSpacing = itemSpacing,
-        inputRowHorizontalPadding = 0.dp,
-        inlineChromeWidth = extraInputChromeWidth,
-        minInputWidth = minInputWidth,
-        layoutDensity = layoutDensity,
-    )
-    return availableWidth < requiredWidth
 }
 
 @Composable

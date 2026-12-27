@@ -56,54 +56,52 @@ internal class ViewerSessionHoverHeightSync(
      *   self appearance arrives so default shape/textures are never transmitted.
      */
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
-        with(session) {
-            val clamped = clampAvatarHoverZ(zMeters)
-            synchronized(hoverOverrideLock) {
-                localHoverHeightOverride = clamped
-                localHoverHeightOverrideSetAtMs = hoverClockMs()
-            }
-            val myId = selfId ?: return
-            scene.setAvatarHoverHeight(myId, clamped)
-            if (!syncToGrid || _state.value != ConnectionState.CONNECTED) return
-            val expectedCircuit = circuit ?: return
-            val expectedGeneration = _regionGeneration.value
+        val clamped = clampAvatarHoverZ(zMeters)
+        synchronized(session.hoverOverrideLock) {
+            session.localHoverHeightOverride = clamped
+            session.localHoverHeightOverrideSetAtMs = session.hoverClockMs()
+        }
+        val myId = session.selfId ?: return
+        session.scene.setAvatarHoverHeight(myId, clamped)
+        if (!syncToGrid || session._state.value != ConnectionState.CONNECTED) return
+        val expectedCircuit = session.circuit ?: return
+        val expectedGeneration = _regionGeneration.value
 
-            val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-                val selfJob = coroutineContext[Job]
-                try {
-                    syncHoverHeightToGrid(
-                        myId = myId,
-                        clamped = clamped,
-                        expectedGeneration = expectedGeneration,
-                        expectedCircuit = expectedCircuit,
-                    )
-                } finally {
-                    synchronized(hoverOverrideLock) {
-                        if (hoverPreferencesJob === selfJob) {
-                            hoverPreferencesJob = null
-                        }
+        val job = session.scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            val selfJob = coroutineContext[Job]
+            try {
+                syncHoverHeightToGrid(
+                    myId = myId,
+                    clamped = clamped,
+                    expectedGeneration = expectedGeneration,
+                    expectedCircuit = expectedCircuit,
+                )
+            } finally {
+                synchronized(session.hoverOverrideLock) {
+                    if (session.hoverPreferencesJob === selfJob) {
+                        session.hoverPreferencesJob = null
                     }
                 }
             }
-            val (accepted, previousJob) = synchronized(hoverOverrideLock) {
-                if (_regionGeneration.value != expectedGeneration ||
-                    _state.value != ConnectionState.CONNECTED ||
-                    circuit !== expectedCircuit
-                ) {
-                    false to null
-                } else {
-                    val prev = hoverPreferencesJob
-                    hoverPreferencesJob = job
-                    true to prev
-                }
-            }
-            previousJob?.cancel()
-            if (!accepted) {
-                job.cancel()
-                return
-            }
-            val _ = job.start()
         }
+        val (accepted, previousJob) = synchronized(session.hoverOverrideLock) {
+            if (_regionGeneration.value != expectedGeneration ||
+                session._state.value != ConnectionState.CONNECTED ||
+                session.circuit !== expectedCircuit
+            ) {
+                false to null
+            } else {
+                val prev = session.hoverPreferencesJob
+                session.hoverPreferencesJob = job
+                true to prev
+            }
+        }
+        previousJob?.cancel()
+        if (!accepted) {
+            job.cancel()
+            return
+        }
+        val _ = job.start()
     }
 
     private fun cancelAndResetHoverState() {

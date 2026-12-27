@@ -169,10 +169,14 @@ class UiSemanticTokenGuardrailTest {
         return out
     }
 
-    private val sharedManifest: SharedUiTokenExemptionManifest by lazy {
-        val manifestFile = File(resolveRepoRoot(), "tools/ci/ui_token_exemption_manifest.json")
+    private fun readManifestJsonObject(relPath: String): Map<String, Any> {
+        val manifestFile = File(resolveRepoRoot(), relPath)
         val rawText = manifestFile.inputStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val root = SimpleJsonParser(rawText).parseObject()
+        return SimpleJsonParser(rawText).parseObject()
+    }
+
+    private val sharedManifest: SharedUiTokenExemptionManifest by lazy {
+        val root = readManifestJsonObject("tools/ci/ui_token_exemption_manifest.json")
         val version = root["schema_version"] as? Int
             ?: error("Manifest missing integer 'schema_version'")
         SharedUiTokenExemptionManifest(
@@ -183,6 +187,35 @@ class UiSemanticTokenGuardrailTest {
             selfTintedSemanticFillHelperExemptFiles = root.requireStringSet("self_tinted_semantic_fill_helper_exempt_files"),
             rawDisabledModifierAlphaExemptFiles = root.requireStringSet("raw_disabled_modifier_alpha_exempt_files"),
             trackedLiveRegressionBudgets = root.requireIntMap("tracked_live_regression_budgets"),
+        )
+    }
+
+    private data class SharedUiRatchetedTokenAllowlists(
+        val schemaVersion: Int,
+        val legacyLiteralPaddingAllowlist: Map<String, Int>,
+        val legacyLiteralContentPaddingAllowlist: Map<String, Int>,
+        val legacyLiteralSpacerAllowlist: Map<String, Int>,
+        val drawRoundRectNonChamferAllowlist: Map<String, Int>,
+        val legacyAdHocMaxWidthBreakpointAllowlist: Map<String, Int>,
+        val legacyFixedHeightContainerAllowlist: Map<String, Int>,
+        val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>,
+        val inlineSpacingOverrideAllowlist: Map<String, Int>,
+    )
+
+    private val sharedRatchetedAllowlists: SharedUiRatchetedTokenAllowlists by lazy {
+        val root = readManifestJsonObject("tools/ci/ui_ratcheted_token_allowlists.json")
+        val version = root["schema_version"] as? Int
+            ?: error("Ratcheted allowlists manifest missing integer 'schema_version'")
+        SharedUiRatchetedTokenAllowlists(
+            schemaVersion = version,
+            legacyLiteralPaddingAllowlist = root.requireIntMap("legacy_literal_padding_allowlist"),
+            legacyLiteralContentPaddingAllowlist = root.requireIntMap("legacy_literal_content_padding_allowlist"),
+            legacyLiteralSpacerAllowlist = root.requireIntMap("legacy_literal_spacer_allowlist"),
+            drawRoundRectNonChamferAllowlist = root.requireIntMap("draw_round_rect_non_chamfer_allowlist"),
+            legacyAdHocMaxWidthBreakpointAllowlist = root.requireIntMap("legacy_ad_hoc_max_width_breakpoint_allowlist"),
+            legacyFixedHeightContainerAllowlist = root.requireIntMap("legacy_fixed_height_container_allowlist"),
+            legacyUngatedMultiButtonRowAllowlist = root.requireIntMap("legacy_ungated_multi_button_row_allowlist"),
+            inlineSpacingOverrideAllowlist = root.requireIntMap("inline_spacing_override_allowlist"),
         )
     }
 
@@ -584,367 +617,14 @@ class UiSemanticTokenGuardrailTest {
      * `security` category in `.github/sensitive-paths.json` and are deferred to a dedicated
      * maintainer-reviewed PR.
      */
-    private val legacyLiteralPaddingAllowlist = mapOf(
-        "ActiveOutfitHeroCard.kt" to 1,
-        "AdaptiveNonWorldSplitHost.kt" to 2,
-        "AdaptiveSplitCockpit.kt" to 2,
-        "AnimationExplorerPanel.kt" to 1,
-        "AppearancePicker.kt" to 6,
-        "ArSpatialInspectorSheet.kt" to 5,
-        "AreaSearchPanel.kt" to 2,
-        "AssetUploadPreviewCards.kt" to 1,
-        "AvatarHealthSheet.kt" to 4,
-        "AvatarRenderSettingsScreen.kt" to 2,
-        "BlockedListScreen.kt" to 1,
-        "BodyShapeStudio.kt" to 1,
-        "BomLayerCards.kt" to 5,
-        "BugReportUi.kt" to 2,
-        "BuildStudioContentsTab.kt" to 6,
-        "BuildStudioControlRows.kt" to 1,
-        "BuildStudioGridControls.kt" to 1,
-        "BuildStudioPbrSection.kt" to 1,
-        "BuildStudioTargetAndPermissions.kt" to 2,
-        "BuildStudioTextureTab.kt" to 2,
-        "BuyLandModal.kt" to 2,
-        "CalendarScreen.kt" to 1,
-        "ChatAutoReplaceUi.kt" to 1,
-        "ChatComposer.kt" to 2,
-        "ChatComposerAssistUi.kt" to 3,
-        "ChatIntelligenceUi.kt" to 4,
-        "ChatMenusAndVoiceCall.kt" to 1,
-        "ChatRichContent.kt" to 7,
-        "ChatScreen.kt" to 9,
-        "ChatTranscriptList.kt" to 1,
-        "ChatTranslationComponents.kt" to 1,
-        "ChatTranslationSettingsSection.kt" to 1,
-        "CommandPaletteSheet.kt" to 6,
-        "CompanionAltMonitorBadge.kt" to 1,
-        "ConferenceConversation.kt" to 1,
-        "ContactSetsUi.kt" to 5,
-        "ControllerMappingDiagram.kt" to 4,
-        "ControlsSettingsScreen.kt" to 1,
-        "DesktopCameraHud.kt" to 2,
-        "DestinationScreens.kt" to 2,
-        "EepEditorDialog.kt" to 5,
-        "EstateAdminTabs.kt" to 1,
-        "EstateTelehubDialog.kt" to 1,
-        "GestureEditorDialog.kt" to 2,
-        "GesturesScreen.kt" to 1,
-        "GraphicsSettingsSection.kt" to 5,
-        "GridSearchScreen.kt" to 1,
-        "GridSplashPanel.kt" to 2,
-        "GriefGuardOverlays.kt" to 3,
-        "GroupActiveRoleCard.kt" to 1,
-        "GroupAdminPanels.kt" to 2,
-        "GroupChatPanels.kt" to 2,
-        "GroupDetailView.kt" to 1,
-        "GroupLandAndMoneyTab.kt" to 1,
-        "GroupsChat.kt" to 2,
-        "GroupsNoticesDigestSubView.kt" to 2,
-        "GroupsRolesSubView.kt" to 1,
-        "GroupsScreen.kt" to 1,
-        "HopItineraryHudPill.kt" to 2,
-        "HudMacroStripOverlay.kt" to 1,
-        "HudOverlayLayoutControls.kt" to 2,
-        "HudPrecisionLoupeOverlay.kt" to 3,
-        "InspectAvatarAttachmentsSheet.kt" to 1,
-        "InventoryActionBottomSheet.kt" to 2,
-        "InventoryActionSheetRows.kt" to 2,
-        "InventoryBulkPermissionsSheet.kt" to 2,
-        "InventoryCreateMenuSheet.kt" to 1,
-        "InventoryDialogs.kt" to 3,
-        "InventoryGridAndRecents.kt" to 5,
-        "InventoryHeaderAndBreadcrumbs.kt" to 9,
-        "InventoryLinkManagerSheet.kt" to 5,
-        "InventoryMediaPreviewSheet.kt" to 2,
-        "InventoryScreen.kt" to 3,
-        "InventorySearchAndStatusSection.kt" to 7,
-        "InventorySharePickerSheet.kt" to 3,
-        "InventoryShoppingToolsUi.kt" to 3,
-        "LandWatchdogPanel.kt" to 1,
-        "LanguagePicker.kt" to 1,
-        "LindenSpendGuardrailUi.kt" to 2,
-        "LocalTexturePickerSheet.kt" to 1,
-        "LocalTextureSketchpadDialog.kt" to 1,
-        "LoginStartupOverlay.kt" to 1,
-        "LookCompareOverlay.kt" to 3,
-        "LslPreprocessorEditorUi.kt" to 3,
-        "LslScriptEditorDialog.kt" to 12,
-        "MarketplaceListingsView.kt" to 3,
-        "McpControlCenterScreen.kt" to 8,
-        "McpHudOverlays.kt" to 2,
-        "MediaFilterDialogs.kt" to 4,
-        "MoreScreens.kt" to 2,
-        "MyEnvironmentsPickerSheet.kt" to 1,
-        "MyLandScreen.kt" to 1,
-        "NotificationsAndConnectionSettingsSection.kt" to 5,
-        "ObjectBackupExportDialog.kt" to 1,
-        "ObjectBuySheet.kt" to 3,
-        "OfflineCompanionHubScreen.kt" to 2,
-        "OfflineTravelJournalTab.kt" to 2,
-        "OutfitTagsUi.kt" to 2,
-        "OutfitsStartersSubView.kt" to 1,
-        "OxpImportWizardDialog.kt" to 1,
-        "ParcelAdminScreen.kt" to 3,
-        "PhototoolsDrawer.kt" to 2,
-        "PipBoyInventoryTerminal.kt" to 14,
-        "PlacesHomeActionsBar.kt" to 1,
-        "PlanetScreen.kt" to 1,
-        "PocketModeCommuterDeck.kt" to 2,
-        "PostUnpackTriageSheet.kt" to 1,
-        "PreTeleportReadinessSheet.kt" to 2,
-        "PresenceAndLogsUi.kt" to 1,
-        "PrivacyShieldBanner.kt" to 2,
-        "ProfileScreen.kt" to 1,
-        "RadarPresenceComponents.kt" to 2,
-        "RecentPeopleScreen.kt" to 1,
-        "RegionRestartEvacuationUi.kt" to 1,
-        "ResourceInfoComponents.kt" to 1,
-        "RoleplayStudioUi.kt" to 4,
-        "SavedOutfitContentsList.kt" to 4,
-        "SavedOutfitLookbookCard.kt" to 2,
-        "ScriptDebugConsoleSheet.kt" to 10,
-        "ScriptEditorAssistantUi.kt" to 4,
-        "SettingsThemeStyle.kt" to 2,
-        "ShapeXmlImportPreviewSheet.kt" to 1,
-        "SharedMediaSheet.kt" to 2,
-        "SnapshotPreviewSheet.kt" to 1,
-        "SocialAndRlvaUi.kt" to 1,
-        "SoftKeyHost.kt" to 1,
-        "SoundScreen.kt" to 1,
-        "StylusHoverReticleOverlay.kt" to 1,
-        "SystemDialogSheetHost.kt" to 3,
-        "TeleportRecoverySheet.kt" to 1,
-        "TeleportScreen.kt" to 3,
-        "TryOnSandboxUi.kt" to 4,
-        "ViewportGizmoOverlay.kt" to 1,
-        "VoiceActionCoordinator.kt" to 1,
-        "VoiceUi.kt" to 3,
-        "WardrobeLayerPickerSheet.kt" to 1,
-        "WorldActionSheet.kt" to 3,
-        "WorldAoDanceDeckPane.kt" to 2,
-        "WorldAoDrawer.kt" to 3,
-        "WorldChatBar.kt" to 10,
-        "WorldDockedOverlayBand.kt" to 1,
-        "WorldInlineSubViewOverlay.kt" to 2,
-        "WorldMapLandmarksPanel.kt" to 1,
-        "WorldMapPhotoMemorySheet.kt" to 3,
-        "WorldMapSimInfoCard.kt" to 2,
-        "WorldMinimapOverlay.kt" to 3,
-        "WorldModeBanners.kt" to 4,
-        "WorldOverlaySheetHost.kt" to 3,
-        "WorldRadialPieMenu.kt" to 1,
-        "WorldStatusBanners.kt" to 3,
-        "WorldTouchCockpit.kt" to 5,
-        "WorldViewportFocus.kt" to 2,
-        "WorldViewportSurface.kt" to 1,
-        "WorldWornHudSheets.kt" to 1,
-        "WornAttachmentRowCard.kt" to 1,
-        "components/BlockKeypad.kt" to 1,
-        "components/KeywordAlertBadge.kt" to 1,
-        "components/LcarsPrimitives.kt" to 1,
-        "components/LinkpointBadge.kt" to 1,
-        "components/LiquidGlassShaders.kt" to 1,
-        "components/ParcelAudioBar.kt" to 1,
-        "components/QuickReplyToastHost.kt" to 1,
-        "components/TranscriptSearch.kt" to 7,
-        "components/UndoSnackbar.kt" to 1,
-        "logo/LinkpointLogo.kt" to 1,
-        "qr/QrPairingSheet.kt" to 2,
-        "qr/ResidentPassSheet.kt" to 1,
-        "widgets/PresenceGlanceWidget.kt" to 1,
-    )
+    private val legacyLiteralPaddingAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyLiteralPaddingAllowlist
 
-    /**
-     * Ratcheted per-file ceiling for unexempted `contentPadding = PaddingValues(...)` calls
-     * containing literal `>= 4.dp` values across `viewer/ui/` and
-     * `widgets/PresenceGlanceWidget.kt`. Use `ResolvedDensityTokens` helpers
-     * (`microContentPadding`, `compactContentPadding`, `screenContentPadding`,
-     * `cardContentPadding`, `rowContentPadding`, `buttonContentPadding`,
-     * `textButtonContentPadding`, `menuItemContentPadding`), or document genuine exceptions with
-     * `// guardrail-allow-literal-content-padding: <reason>` (or `// guardrail-allow-literal-padding: <reason>`).
-     *
-     * Note: `McpControlCenterScreen.kt` is protected under the `security` category in
-     * `.github/sensitive-paths.json` and is deferred to a dedicated maintainer-reviewed PR.
-     */
-    private val legacyLiteralContentPaddingAllowlist = mapOf(
-        "BodyShapeStudio.kt" to 7,
-        "ChatAutoReplaceUi.kt" to 1,
-        "ChatComposer.kt" to 1,
-        "ChatRichContent.kt" to 7,
-        "ChatTranslationComponents.kt" to 2,
-        "CommandPaletteSheet.kt" to 2,
-        "ContactSetsUi.kt" to 2,
-        "ErrorRecoveryComponents.kt" to 1,
-        "FavoritesBar.kt" to 1,
-        "GridSplashPanel.kt" to 1,
-        "GroupAdminPanels.kt" to 1,
-        "InventoryGridAndRecents.kt" to 1,
-        "InventoryHeaderAndBreadcrumbs.kt" to 2,
-        "InventoryMediaPreviewSheet.kt" to 1,
-        "InventoryShoppingToolsUi.kt" to 1,
-        "LanguagePicker.kt" to 1,
-        "LindenSpendGuardrailUi.kt" to 1,
-        "MarketplaceListingsView.kt" to 1,
-        "McpControlCenterScreen.kt" to 1,
-        "NotificationsAndConnectionSettingsSection.kt" to 1,
-        "OfflineCompanionHubScreen.kt" to 2,
-        "OfflineTravelJournalTab.kt" to 2,
-        "PlacesDrawerTileGrid.kt" to 1,
-        "PrivacyShieldBanner.kt" to 1,
-        "ProfileScreen.kt" to 2,
-        "QuickRoutinesSection.kt" to 11,
-        "RoutinesAndRulesScreen.kt" to 12,
-        "ScriptDebugConsoleSheet.kt" to 1,
-        "SystemDialogSheetHost.kt" to 1,
-        "TryOnSandboxUi.kt" to 4,
-        "WorldCameraControlsSheet.kt" to 2,
-        "WorldMapPhotoMemorySheet.kt" to 3,
-        "WorldModeBanners.kt" to 1,
-        "WorldViewportLabelsAndReticle.kt" to 1,
-        "WornHudPanel.kt" to 1,
-        "components/BlockKeypad.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 1,
-    )
+    private val legacyLiteralContentPaddingAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyLiteralContentPaddingAllowlist
 
-    /**
-     * Ratcheted per-file ceiling for unexempted `Spacer(...)` calls containing literal `>= 4.dp`
-     * dimensions across `viewer/ui/` and `widgets/PresenceGlanceWidget.kt`. Use
-     * `ResolvedDensityTokens` (`microSpacing`, `compactSpacing`, `itemSpacing`, `listSpacing`,
-     * `sectionSpacing`, `minTouchTarget`), or document genuine optical offsets / fixed hardware
-     * geometry with `// guardrail-allow-literal-spacer: <reason>` (or
-     * `// guardrail-allow-literal-padding: <reason>`).
-     *
-     * Note: `McpControlCenterScreen.kt` is protected under the `security` category in
-     * `.github/sensitive-paths.json` and is deferred to a dedicated maintainer-reviewed PR.
-     */
-    private val legacyLiteralSpacerAllowlist = mapOf(
-        "AppearanceEditorTab.kt" to 2,
-        "AreaSearchPanel.kt" to 8,
-        "AssetBlacklistScreen.kt" to 1,
-        "AssetUploadBulkQueue.kt" to 2,
-        "AssetUploadPreviewCards.kt" to 5,
-        "AvatarHealthSheet.kt" to 1,
-        "BackupRestoreResetSection.kt" to 6,
-        "BlockedListScreen.kt" to 1,
-        "BodyShapeStudio.kt" to 5,
-        "BomLayerManagerTab.kt" to 4,
-        "BugReportUi.kt" to 8,
-        "BuyLandModal.kt" to 2,
-        "CacheSettingsSection.kt" to 2,
-        "CalendarScreen.kt" to 3,
-        "ChatRichContent.kt" to 3,
-        "ChatScreen.kt" to 1,
-        "ChatTranscriptList.kt" to 3,
-        "ChatTranslationSettingsSection.kt" to 2,
-        "CommandPaletteSheet.kt" to 3,
-        "ContactSetsUi.kt" to 3,
-        "ContactsScreen.kt" to 1,
-        "ControllerMappingDiagram.kt" to 2,
-        "ControlsSettingsScreen.kt" to 1,
-        "DestinationScreens.kt" to 7,
-        "EepCameraLightingCaptureDialog.kt" to 4,
-        "EepEditorDialog.kt" to 4,
-        "ErrorRecoveryComponents.kt" to 1,
-        "EstateAdminTabs.kt" to 3,
-        "EstateToolsSection.kt" to 7,
-        "EstateTopObjectsSheet.kt" to 1,
-        "ExperiencesScreen.kt" to 1,
-        "GestureEditorDialog.kt" to 9,
-        "GesturesScreen.kt" to 2,
-        "GraphicsSettingsSection.kt" to 1,
-        "GridSearchScreen.kt" to 4,
-        "GridSplashPanel.kt" to 1,
-        "GroupAdminPanels.kt" to 3,
-        "GroupDetailView.kt" to 2,
-        "GroupJoinFlow.kt" to 1,
-        "GroupNoticeCard.kt" to 4,
-        "GroupsActiveTitleBanner.kt" to 1,
-        "GroupsRolesSubView.kt" to 1,
-        "GroupsScreen.kt" to 1,
-        "HopItineraryHudPill.kt" to 5,
-        "HopItineraryPanel.kt" to 4,
-        "HudOverlayLayoutControls.kt" to 3,
-        "InspectAvatarAttachmentsSheet.kt" to 1,
-        "InventoryContentListSection.kt" to 13,
-        "InventoryDialogs.kt" to 2,
-        "InventoryGridAndRecents.kt" to 2,
-        "InventoryHeaderAndBreadcrumbs.kt" to 1,
-        "InventoryLinkManagerSheet.kt" to 4,
-        "InventoryMediaPreviewSheet.kt" to 1,
-        "InventorySearchAndStatusSection.kt" to 1,
-        "InventoryShoppingToolsUi.kt" to 6,
-        "LandWatchdogPanel.kt" to 1,
-        "LindenPaymentModal.kt" to 5,
-        "LindenSpendGuardrailUi.kt" to 5,
-        "LocalTexturePickerSheet.kt" to 3,
-        "LocalTextureSketchpadDialog.kt" to 1,
-        "LoginTopBar.kt" to 4,
-        "MapInspectorQuickActionsSection.kt" to 5,
-        "MapInspectorSearchAndSelectionSection.kt" to 1,
-        "MapInspectorTeleportHeader.kt" to 4,
-        "MarketplaceListingsView.kt" to 2,
-        "McpControlCenterScreen.kt" to 13,
-        "McpHudOverlays.kt" to 2,
-        "MediaFilterDialogs.kt" to 1,
-        "MeshAssetIntegrityScannerPanel.kt" to 4,
-        "MicSoundRecorderDialog.kt" to 5,
-        "MyEnvironmentsPickerSheet.kt" to 1,
-        "NotecardReaderSheet.kt" to 3,
-        "NotificationsAndConnectionSettingsSection.kt" to 2,
-        "ObjectBuySheet.kt" to 2,
-        "ObjectInspectorCards.kt" to 9,
-        "OfflineCompanionHubScreen.kt" to 2,
-        "OfflineGridCards.kt" to 4,
-        "OfflineInventoryTab.kt" to 2,
-        "OfflineOutboxUi.kt" to 4,
-        "OfflineTravelJournalTab.kt" to 2,
-        "OutfitBomDialogs.kt" to 2,
-        "ParcelAdminScreen.kt" to 2,
-        "ParcelBanDurationDialog.kt" to 2,
-        "PhototoolsDrawer.kt" to 2,
-        "PhototoolsLookTab.kt" to 1,
-        "PlacesDrawerTileGrid.kt" to 1,
-        "PlacesHomeActionsBar.kt" to 2,
-        "PlacesLandmarkCardHeader.kt" to 1,
-        "PoserDrawer.kt" to 9,
-        "PresenceAndLogsUi.kt" to 1,
-        "ProfileExtrasSupport.kt" to 1,
-        "ProfileInventoryTexturePicker.kt" to 1,
-        "ProfileScreen.kt" to 2,
-        "ProfileSocialSheets.kt" to 2,
-        "QuickPrefsDrawer.kt" to 1,
-        "ReportAbuseDialog.kt" to 1,
-        "RoleplayStudioUi.kt" to 1,
-        "RoutinesAndRulesScreen.kt" to 1,
-        "SettingsThemeStyle.kt" to 1,
-        "SharedMultiGridCacheComponents.kt" to 2,
-        "SnapshotPreviewSheet.kt" to 1,
-        "SoundScreen.kt" to 13,
-        "SystemDialogSheetHost.kt" to 4,
-        "VoiceUi.kt" to 3,
-        "WardrobeLayerPickerSheet.kt" to 3,
-        "WorldCameraControlsSheet.kt" to 1,
-        "WorldChatBar.kt" to 1,
-        "WorldGesturesSheet.kt" to 1,
-        "WorldMapLandmarksPanel.kt" to 2,
-        "WorldMapLegendSheet.kt" to 1,
-        "WorldMapPhotoMemorySheet.kt" to 1,
-        "WorldMapSimInfoCard.kt" to 3,
-        "WorldOverlaySheetHost.kt" to 1,
-        "WorldTouchCockpit.kt" to 7,
-        "WorldWornHudSheets.kt" to 2,
-        "WornHudPanel.kt" to 12,
-        "components/AdaptiveActionBarPrimitives.kt" to 1,
-        "components/BlockKeypad.kt" to 1,
-        "components/StatePrimitives.kt" to 1,
-        "components/TranscriptAutoScroll.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 7,
-        "logo/LinkpointLogo.kt" to 1,
-        "poser/PoseCaptureDialog.kt" to 4,
-        "qr/QrPairingSheet.kt" to 1,
-        "widgets/PresenceGlanceWidget.kt" to 3,
-    )
+    private val legacyLiteralSpacerAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyLiteralSpacerAllowlist
 
     private val rawSnackbarHostExemptFiles = setOf(
         "components/UndoSnackbar.kt",
@@ -1021,15 +701,6 @@ class UiSemanticTokenGuardrailTest {
         """\bCornerRadius\s*\([^)]*\b\d+(?:\.\d+)?\.dp\.toPx\s*\(\s*\)""",
     )
 
-    /**
-     * Ratcheted legacy allowlist of UI files that still pass literal `<n>.dp.toPx()` arguments to
-     * Canvas `CornerRadius(...)` instead of reading `LocalLinkpointLayout.current` corner tokens
-     * (which breaks sharp `0.dp` packs such as Metro, Windows 95, Swiss Grid, and Brutalist).
-     */
-    private val legacyLiteralCornerRadiusAllowlist = mapOf(
-        "ControllerMappingDiagram.kt" to 1,
-    )
-
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
         "components/AccessibleModalOverlayHost.kt",
@@ -1104,20 +775,12 @@ class UiSemanticTokenGuardrailTest {
     )
 
     /**
-     * Ratcheted per-file count caps for non-HUD/non-card `drawRoundRect` usages (layout preview
-     * thumbnails, gamepad diagram, circular movement-pad schematic, vector microphone icon glyph,
-     * skin-native shaders/controls, and segmented meter bars) that intentionally do not branch on
+     * Ratcheted per-file count caps for non-HUD/non-card `drawRoundRect` usages (sourced from
+     * `tools/ci/ui_ratcheted_token_allowlists.json`) that intentionally do not branch on
      * `CardStyle.CHAMFER` or `HudOverlayCornerStyle.CHAMFER`.
      */
-    private val drawRoundRectNonChamferAllowlist = mapOf(
-        "AppearancePicker.kt" to 23,
-        "ControllerMappingDiagram.kt" to 1,
-        "HudOverlayLayoutControls.kt" to 1,
-        "components/LiquidGlassShaders.kt" to 9,
-        "components/SegmentedMeter.kt" to 1,
-        "components/SkinNativeControls.kt" to 10,
-        "components/ThemedSurfacesAndCards.kt" to 1,
-    )
+    private val drawRoundRectNonChamferAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.drawRoundRectNonChamferAllowlist
 
     private val dockedSheetAndCanonicalShellFiles = listOf(
         "SystemDialogSheetHost.kt",
@@ -2419,12 +2082,12 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = evaluateLiteralCornerRadiusGuardrail(
             files = files,
-            allowlist = legacyLiteralCornerRadiusAllowlist,
+            allowlist = emptyMap(),
         )
 
         assertTrue(
-            "Found new literal CornerRadius(<n>.dp.toPx()) calls outside the ratcheted legacy allowlist " +
-                "(derive Canvas corner radii from LocalLinkpointLayout.current corner tokens instead):\n" +
+            "Found literal CornerRadius(<n>.dp.toPx()) calls (zero-allowlist; " +
+                "derive Canvas corner radii from LocalLinkpointLayout.current corner tokens instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -2522,29 +2185,46 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
-    private fun stripCommentsForLine(line: String, inBlockComment: Boolean): Pair<String, Boolean> {
-        var activeBlock = inBlockComment
-        val out = StringBuilder(line.length)
-        var i = 0
-        while (i < line.length) {
-            if (activeBlock) {
-                if (i + 1 < line.length && line[i] == '*' && line[i + 1] == '/') {
-                    activeBlock = false
-                    i += 2
-                } else {
-                    i++
-                }
-            } else if (i + 1 < line.length && line[i] == '/' && line[i + 1] == '/') {
-                break
-            } else if (i + 1 < line.length && line[i] == '/' && line[i + 1] == '*') {
-                activeBlock = true
-                i += 2
-            } else {
-                out.append(line[i])
-                i++
+    private val inlineSpacingOverrideMarkerRegex = Regex(
+        """//\s*(guardrail-allow-(?:zero-padding|literal-spacing|literal-content-padding|literal-padding|literal-spacer))\b""",
+    )
+
+    @Test
+    fun uiRatchetedTokenAllowlistsManifestIsValidAndInlineSpacingOverridesStayBudgeted() {
+        val ratcheted = sharedRatchetedAllowlists
+        assertEquals(
+            "Expected ui_ratcheted_token_allowlists.json schema_version == 1",
+            1,
+            ratcheted.schemaVersion,
+        )
+        val observed = mutableMapOf<String, Int>()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listDensityGuardedFiles()) {
+            var count = 0
+            for (line in readSourceLines(file)) {
+                count += generateSequence(inlineSpacingOverrideMarkerRegex.find(line)) { it.next() }.count()
+            }
+            if (count == 0) continue
+            observed[relPath] = count
+            val budget = ratcheted.inlineSpacingOverrideAllowlist[relPath]
+            if (budget == null) {
+                violations += "$relPath: $count unbudgeted inline spacing override marker(s)"
+            } else if (count > budget) {
+                violations += "$relPath: inline spacing override count grew from $budget to $count"
             }
         }
-        return out.toString() to activeBlock
+        for ((relPath, budget) in ratcheted.inlineSpacingOverrideAllowlist) {
+            val actual = observed[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale inline_spacing_override_allowlist entry (actual 0, budget $budget)"
+            } else if (actual < budget) {
+                violations += "$relPath: over-sized inline_spacing_override_allowlist entry (actual $actual < budget $budget)"
+            }
+        }
+        assertTrue(
+            "Inline spacing override budget violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
     }
 
     private fun hasDpLiteralAtLeast(text: String, thresholdDp: Double = 4.0): Boolean {
@@ -2564,13 +2244,7 @@ class UiSemanticTokenGuardrailTest {
         exemptionRegex: Regex,
     ): List<String> {
         val violations = mutableListOf<String>()
-        val codeLines = ArrayList<String>(lines.size)
-        var inBlock = false
-        for (line in lines) {
-            val (stripped, nextBlock) = stripCommentsForLine(line, inBlock)
-            codeLines += stripped
-            inBlock = nextBlock
-        }
+        val codeLines = stripCommentsAndStringsPreservingLines(lines.joinToString("\n")).split("\n")
 
         lines.forEachIndexed { idx, rawLine ->
             val codeLine = codeLines[idx]
@@ -4086,54 +3760,17 @@ class UiSemanticTokenGuardrailTest {
 
     /**
      * Ratcheted per-file ceiling allowlist for legacy ad-hoc `maxWidth <op> <N>.dp` breakpoint
-     * checks under `viewer/ui/` (excluding `WindowPosture.kt` and `0.dp` zero-bounds guards).
-     *
-     * Do NOT add new files or increase ceilings here; route new breakpoints through shared
-     * font-scale-aware helpers in `WindowPosture.kt` and remove entries once migrated to 0.
+     * checks under `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
      */
-    private val legacyAdHocMaxWidthBreakpointAllowlist = mapOf(
-        "AssetUploadPreviewCards.kt" to 1,
-        "ChatRichContent.kt" to 2,
-        "ClassicAppShells.kt" to 1,
-        "ControllerMappingDiagram.kt" to 1,
-        "DestinationScreens.kt" to 1,
-        "LoginAuthAndLayoutHelpers.kt" to 2,
-        "MapScreen.kt" to 2,
-        "MeshUploadDialog.kt" to 1,
-        "MeshUploadStudioCard.kt" to 3,
-        "PlanetScreen.kt" to 1,
-        "WorldOverlaySheetHost.kt" to 1,
-        "WorldViewportAndOverlayHost.kt" to 1,
-        "components/AdaptiveActionBarPrimitives.kt" to 1,
-    )
-
-    /**
-     * Ratcheted per-file ceiling allowlist for legacy fixed `.width(>= 100.dp)` container
-     * modifiers under `viewer/ui/`. Use `.widthIn(...)` or proportional sizing for new UI
-     * containers and remove entries once migrated to 0.
-     */
-    private val legacyFixedWidthContainerAllowlist = mapOf(
-        "ChangeThumbnailSheet.kt" to 2,
-        "WorldTouchCockpit.kt" to 1,
-    )
+    private val legacyAdHocMaxWidthBreakpointAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyAdHocMaxWidthBreakpointAllowlist
 
     /**
      * Ratcheted per-file ceiling allowlist for legacy fixed `.height(>= 40.dp)` container
-     * modifiers under `viewer/ui/`. Use `.heightIn(min = ...)` or `.defaultMinSize(minHeight = ...)`
-     * so text-bearing containers expand cleanly at 1.5x–2.0x font scale, and remove entries once
-     * migrated to 0.
+     * modifiers under `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
      */
-    private val legacyFixedHeightContainerAllowlist = mapOf(
-        "AdaptiveNonWorldSplitHost.kt" to 1,
-        "AssetUploadPreviewCards.kt" to 1,
-        "BugReportUi.kt" to 2,
-        "DestinationsGuidePane.kt" to 1,
-        "HudOverlayLayoutControls.kt" to 1,
-        "InventoryShoppingToolsUi.kt" to 1,
-        "OfflineBuildStudioScreen.kt" to 1,
-        "components/StatePrimitives.kt" to 1,
-        "poser/PoseCaptureDialog.kt" to 3,
-    )
+    private val legacyFixedHeightContainerAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyFixedHeightContainerAllowlist
 
     private fun computeLineStartOffsets(lines: List<String>): IntArray {
         val offsets = IntArray(lines.size)
@@ -4293,13 +3930,13 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = evaluateRatchetedAllowlist(
             observedHitsByFile = observed,
-            allowlist = legacyFixedWidthContainerAllowlist,
+            allowlist = emptyMap(),
             allowlistName = "legacyFixedWidthContainerAllowlist",
             label = "fixed .width(>=100.dp) container",
         )
         assertTrue(
             "Fixed `.width(>= 100.dp)` container guardrail violations under viewer/ui/ " +
-                "(use `.widthIn(...)` or proportional layout weights so text scales cleanly):\n" +
+                "(zero-allowlist; use `.widthIn(...)` or proportional layout weights so text scales cleanly):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -4409,52 +4046,10 @@ class UiSemanticTokenGuardrailTest {
 
     /**
      * Ratcheted legacy allowlist of remaining unclamped equal-width multi-button `Row` sites under
-     * `viewer/ui/`. Clamped (`maxLines = 1`) and mixed unweighted/weighted multi-button `Row`s have
-     * zero tolerance and must use `AdaptiveCardActionBar(..., strategy = AdaptiveCardActionStrategy.STACKED_ROWS)`,
-     * `AdaptiveContentActionRow`, or `ThemedFlowActionRow`. Do not add new files or increase counts.
+     * `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
      */
-    private val legacyUngatedMultiButtonRowAllowlist = mapOf(
-        "AppearanceEditorTab.kt" to 1,
-        "AreaSearchPanel.kt" to 2,
-        "AutoReplaceSettingsScreen.kt" to 1,
-        "BackupRestoreResetSection.kt" to 5,
-        "BomLayerManagerTab.kt" to 1,
-        "BugReportUi.kt" to 3,
-        "BuildStudioLegacyMaterialSection.kt" to 1,
-        "BuildStudioPbrSection.kt" to 1,
-        "BuildStudioShapeTab.kt" to 1,
-        "BuildStudioTextureTab.kt" to 2,
-        "CalendarScreen.kt" to 1,
-        "ChatRichContent.kt" to 1,
-        "ChatTranslationSettingsSection.kt" to 1,
-        "ConferenceConversation.kt" to 1,
-        "EstateCovenantTab.kt" to 1,
-        "EstateToolsSection.kt" to 4,
-        "GroupDetailView.kt" to 1,
-        "GroupsScreen.kt" to 1,
-        "LoginScreen.kt" to 2,
-        "McpHudOverlays.kt" to 1,
-        "MeshAssetIntegrityScannerPanel.kt" to 1,
-        "MeshUploadDialog.kt" to 1,
-        "MicSoundRecorderDialog.kt" to 1,
-        "MyLandScreen.kt" to 1,
-        "NotificationCenterUi.kt" to 5,
-        "ObjectBuySheet.kt" to 1,
-        "OfflineGridCards.kt" to 2,
-        "ParcelAdminScreen.kt" to 5,
-        "ParcelObjectsSection.kt" to 1,
-        "PoserDrawer.kt" to 1,
-        "RezStudioPlanWizardDialog.kt" to 1,
-        "RoutinesAndRulesScreen.kt" to 2,
-        "SettingsScreen.kt" to 1,
-        "SharedMultiGridCacheComponents.kt" to 1,
-        "TryOnSandboxUi.kt" to 1,
-        "WorldCameraControlsSheet.kt" to 1,
-        "components/BlockKeypad.kt" to 1,
-        "components/LinkpointAsyncStateView.kt" to 1,
-        "poser/PoseCaptureDialog.kt" to 1,
-        "qr/QrPairingSheet.kt" to 1,
-    )
+    private val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>
+        get() = sharedRatchetedAllowlists.legacyUngatedMultiButtonRowAllowlist
 
     private data class UngatedMultiButtonRowHit(
         val line: Int,
@@ -4784,6 +4379,104 @@ class UiSemanticTokenGuardrailTest {
         assertEquals(
             emptyList<UngatedMultiButtonRowHit>(),
             findUngatedMultiButtonRows("components/AdaptiveActionBarPrimitives.kt", clampedSample),
+        )
+    }
+
+    private val enforceMinWidthFalseRegex = Regex("""\benforceMinWidth\s*=\s*false\b""")
+
+    /**
+     * Narrow ratcheted allowlist for UI preview / decorative hairline surfaces that intentionally
+     * opt out of the High Contrast `controlBorderWidth` (`2.dp`) floor via
+     * `enforceMinWidth = false`. Interactive rows, cards, banners, and controls must not opt out.
+     */
+    private val enforceMinWidthFalseAllowlist = mapOf(
+        "AppearancePicker.kt" to 1,
+        "DeveloperSettingsScreen.kt" to 1,
+    )
+
+    private fun countEnforceMinWidthFalseCalls(lines: List<String>): List<Pair<Int, String>> {
+        val hits = mutableListOf<Pair<Int, String>>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val codeOnly = inlineCommentStripRegex.replace(line, "")
+            if (enforceMinWidthFalseRegex.find(codeOnly) != null) {
+                hits += (idx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    @Test
+    fun noUnexemptedEnforceMinWidthFalseInUi() {
+        val uiDir = resolveUiDir()
+        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
+            relPath to readSourceLines(file)
+        }
+        val violations = evaluateCountRatchetGuardrail(
+            files = files,
+            allowlist = enforceMinWidthFalseAllowlist,
+            allowlistName = "enforceMinWidthFalseAllowlist",
+            itemLabel = "enforceMinWidth = false",
+            hitCounter = { _, lines -> countEnforceMinWidthFalseCalls(lines) },
+        )
+        assertTrue(
+            "Found unexempted enforceMinWidth = false calls under viewer/ui/ " +
+                "(remove enforceMinWidth = false so High Contrast 2.dp controlBorderWidth is enforced):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun enforceMinWidthFalseGuardrailFlagsUnexemptedCallsAndAllowsExemptPreviews() {
+        val offendingFiles = listOf(
+            "SampleRow.kt" to listOf(
+                "ThemedSurface(",
+                "    border = look.borderStroke(color = cs.outlineVariant, width = 1.dp, enforceMinWidth = false),",
+                ") {}",
+            ),
+            "AppearancePicker.kt" to listOf(
+                "previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
+            ),
+            "DeveloperSettingsScreen.kt" to listOf(
+                "LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
+            ),
+        )
+        val violations = evaluateCountRatchetGuardrail(
+            files = offendingFiles,
+            allowlist = enforceMinWidthFalseAllowlist,
+            allowlistName = "enforceMinWidthFalseAllowlist",
+            itemLabel = "enforceMinWidth = false",
+            hitCounter = { _, lines -> countEnforceMinWidthFalseCalls(lines) },
+        )
+        assertEquals(1, violations.size)
+        assertTrue(
+            "Expected SampleRow.kt violation, got: $violations",
+            violations.first().startsWith("SampleRow.kt:2"),
+        )
+
+        val cleanFiles = listOf(
+            "SampleRow.kt" to listOf(
+                "// enforceMinWidth = false in comment is ignored",
+                "ThemedSurface(border = look.borderStroke(color = cs.outlineVariant)) {}",
+            ),
+            "AppearancePicker.kt" to listOf(
+                "previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
+            ),
+            "DeveloperSettingsScreen.kt" to listOf(
+                "LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
+            ),
+        )
+        assertEquals(
+            emptyList<String>(),
+            evaluateCountRatchetGuardrail(
+                files = cleanFiles,
+                allowlist = enforceMinWidthFalseAllowlist,
+                allowlistName = "enforceMinWidthFalseAllowlist",
+                itemLabel = "enforceMinWidth = false",
+                hitCounter = { _, lines -> countEnforceMinWidthFalseCalls(lines) },
+            ),
         )
     }
 }
