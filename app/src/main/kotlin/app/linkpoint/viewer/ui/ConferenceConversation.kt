@@ -172,6 +172,7 @@ internal fun ConferenceConversationView(
     ChatDraftRecompositionHooks.onConferencePaneComposed?.invoke()
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val confContactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val chatDisplayPrefs = rememberChatDisplayPrefs(host)
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
@@ -432,8 +433,18 @@ internal fun ConferenceConversationView(
                 ) {
                     items(visibleEntries, key = { it.id }) { line ->
                         val locale = Locale.getDefault()
-                        val ts = remember(line.timestampMs, locale) {
-                            LocaleFormatters.formatLocalizedShortTime(line.timestampMs, locale = locale)
+                        val ts = remember(
+                            line.timestampMs,
+                            chatDisplayPrefs.showChatTimestamps,
+                            chatDisplayPrefs.showChatTimestampSeconds,
+                            locale,
+                        ) {
+                            formatChatTimestamp(
+                                timestampMs = line.timestampMs,
+                                showTimestamps = chatDisplayPrefs.showChatTimestamps,
+                                showSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                                locale = locale,
+                            )
                         }
                         val confMutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
                         val lineSenderId = line.fromId
@@ -545,21 +556,23 @@ internal fun ConferenceConversationView(
                                             modifier = Modifier.testTag("conference_keyword_alert_badge_${line.id}"),
                                         )
                                     }
-                                    Spacer(Modifier.weight(1f))
-                                    Text(
-                                        text = ts,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        softWrap = false,
-                                    )
+                                    if (ts != null) {
+                                        Spacer(Modifier.weight(1f))
+                                        Text(
+                                            text = ts,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            softWrap = false,
+                                        )
+                                    }
                                 }
                                 LinkifiedMessageText(
                                     messageId = line.id,
                                     rawText = line.text,
                                     onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.scaledBy(chatDisplayPrefs.chatFontSize),
                                     color = rowVisuals.effectiveBodyColor,
                                     resolveAgentName = { host.session.knownName(it) },
                                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },

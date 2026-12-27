@@ -678,7 +678,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             val topEssentialsCustom = !zenMode && !isOneHandedActive && activeClusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
             // Slot 1 (Top-Start): Compact 3-pill essentials bar (Voice, Quick, Tools)
             if (!zenMode) {
-                val perfLagCustom = !isOneHandedActive && activeClusterPositions.containsKey(Hud2dClusterId.PERF_LAG)
                 val perfLagActive = hudVisibility.showPerformanceOverlays
                 if (!isOneHandedActive && (hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode)) {
                     DisposableEffect(Unit) {
@@ -730,46 +729,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
 
                 // Decoupled Performance & Lag overlays cluster (defaults directly below Top Essentials bar)
                 if (perfLagActive || hud2dEditLayoutMode) {
-                    val startPad = 8.dp + extraHudPadH
-                    val perfLagBelowTopEnd = !isOneHandedActive && shouldOffsetPerfLagBelowTopEnd(
-                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
-                        viewportWidthDp = maxWidth,
-                        topStartEndPadding = topStartEndPadding,
-                        startPadding = startPad,
-                    )
-                    val perfLagTopOffsetDp = if (isOneHandedActive) {
-                        8.dp + extraHudPadTop
-                    } else {
-                        computePerfLagTopOffsetDp(
-                            showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
-                            measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
-                            measuredTopEndHeightDp = with(density) { topEndHudHeightPx.toDp() },
-                            viewportWidthDp = maxWidth,
-                            topStartEndPadding = topStartEndPadding,
-                            startPadding = startPad,
-                            extraHudPadTop = extraHudPadTop,
-                        )
-                    }
-                    val perfLagEndPadding = if (perfLagBelowTopEnd || isOneHandedActive) {
-                        maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
-                    } else {
-                        topStartEndPadding
-                    }
-                    val perfLagAvailableWidth = if (perfLagBelowTopEnd || isOneHandedActive) {
-                        computeTopStartAvailableWidth(
-                            viewportWidthDp = maxWidth,
-                            topStartEndPadding = perfLagEndPadding,
-                            startPadding = startPad,
-                            perfOverlayScale = hudOverlayLayout.perfOverlayScale,
-                        )
-                    } else {
-                        topStartAvailableWidth
-                    }
-                    val perfLagMaxHeightDp = computePerfOverlayMaxHeightDp(
-                        viewportHeightDp = maxHeight,
-                        topOffsetDp = if (perfLagCustom) 8.dp + extraHudPadTop else perfLagTopOffsetDp,
-                        bottomClearanceDp = hudBottomClearance,
-                    )
+                    val startPad = perfLagLayout.startPaddingDp
                     WorldHud2dClusterSlot(
                         boxScope = boxScope,
                         metrics = metrics,
@@ -781,20 +741,23 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             val effectiveEndPadding = if (isBookConstrained) {
                                 startPad
                             } else {
-                                perfLagEndPadding
+                                perfLagLayout.endPaddingDp
                             }
                             val effectiveTopOffset = if (isBookConstrained && !isOneHandedActive) {
-                                computePerfLagTopOffsetDp(
-                                    showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
-                                    measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
-                                    measuredTopEndHeightDp = 0.dp,
-                                    viewportWidthDp = overlayMetrics.paneWidthDp,
-                                    topStartEndPadding = effectiveEndPadding,
-                                    startPadding = startPad,
-                                    extraHudPadTop = extraHudPadTop,
+                                maxOf(
+                                    perfLagLayout.topOffsetDp,
+                                    computePerfLagTopOffsetDp(
+                                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                                        measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
+                                        measuredTopEndHeightDp = 0.dp,
+                                        viewportWidthDp = overlayMetrics.paneWidthDp,
+                                        topStartEndPadding = effectiveEndPadding,
+                                        startPadding = startPad,
+                                        extraHudPadTop = extraHudPadTop,
+                                    ),
                                 )
                             } else {
-                                perfLagTopOffsetDp
+                                perfLagLayout.topOffsetDp
                             }
                             Modifier.padding(
                                 start = startPad,
@@ -812,20 +775,23 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             val effectiveEndPadding = if (isBookConstrained) {
                                 startPad
                             } else {
-                                perfLagEndPadding
+                                perfLagLayout.endPaddingDp
                             }
                             val effectiveTopOffset = if (isBookConstrained && !isOneHandedActive) {
-                                computePerfLagTopOffsetDp(
-                                    showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
-                                    measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
-                                    measuredTopEndHeightDp = 0.dp,
-                                    viewportWidthDp = overlayMetrics.paneWidthDp,
-                                    topStartEndPadding = effectiveEndPadding,
-                                    startPadding = startPad,
-                                    extraHudPadTop = extraHudPadTop,
+                                maxOf(
+                                    perfLagLayout.topOffsetDp,
+                                    computePerfLagTopOffsetDp(
+                                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                                        measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
+                                        measuredTopEndHeightDp = 0.dp,
+                                        viewportWidthDp = overlayMetrics.paneWidthDp,
+                                        topStartEndPadding = effectiveEndPadding,
+                                        startPadding = startPad,
+                                        extraHudPadTop = extraHudPadTop,
+                                    ),
                                 )
                             } else {
-                                perfLagTopOffsetDp
+                                perfLagLayout.topOffsetDp
                             }
                             val effectiveAvailableWidth = if (overlayMetrics.isConstrained) {
                                 computeTopStartAvailableWidth(
@@ -835,7 +801,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                                 )
                             } else {
-                                perfLagAvailableWidth
+                                perfLagLayout.availableWidthDp
                             }
                             val effectiveMaxHeightDp = when {
                                 isBookConstrained -> computePerfOverlayMaxHeightDp(
@@ -850,7 +816,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     bottomClearanceDp = 8.dp,
                                 )
 
-                                else -> perfLagMaxHeightDp
+                                else -> perfLagLayout.maxHeightDp
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 WorldStatsAndPerformanceOverlay(
@@ -1273,11 +1239,14 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             val effectiveTopClearance = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance
             val rawAvailableBannerHeight = maxHeight - effectiveTopClearance - bottomClusterClearance - 8.dp
             val topBannerMaxHeight = rawAvailableBannerHeight.coerceAtLeast(48.dp)
-            val topBannerStartPadding = if (rawAvailableBannerHeight < 48.dp && movementPadHeightPx > 0) {
-                64.dp
-            } else {
-                12.dp
-            }
+            val topBannerStartPadding = maxOf(
+                topBannerLayout.startPaddingDp,
+                if (rawAvailableBannerHeight < 48.dp && movementPadHeightPx > 0) {
+                    64.dp
+                } else {
+                    12.dp
+                },
+            )
             // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded).
             // Composed before WorldTopCenterBannerSlot so priority top banners (including Hud2dLayoutEditBanner's
             // Done button) stay above the minimap cluster/placeholder in Z-order and never have taps intercepted.

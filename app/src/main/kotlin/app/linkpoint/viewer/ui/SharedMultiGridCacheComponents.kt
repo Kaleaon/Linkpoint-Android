@@ -24,7 +24,6 @@ import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -70,58 +69,38 @@ internal fun SharedCachePurgeActionRow(
         color = if (enabled) cs.error else stateTokens.buttonOutlinedDisabledBorderColor,
         width = look.controlBorderWidth,
     )
-    val stackVertically = currentEffectiveFontScale() >= 1.5f
-    val clearCurrentButton: @Composable (Modifier) -> Unit = { buttonModifier ->
-        ThemedButton(
-            onClick = onClearCurrentGrid,
-            enabled = enabled,
-            colors = destructiveColors,
-            border = destructiveBorder,
-            modifier =
-            buttonModifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag(clearCurrentGridTestTag),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
-        }
-    }
-    val clearAllButton: @Composable (Modifier) -> Unit = { buttonModifier ->
-        ThemedButton(
-            onClick = onClearAllGrids,
-            enabled = enabled,
-            colors = destructiveColors,
-            border = destructiveBorder,
-            modifier =
-            buttonModifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag(clearAllGridsTestTag),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
-        }
-    }
-    if (stackVertically) {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            clearCurrentButton(Modifier.fillMaxWidth())
-            clearAllButton(Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            clearCurrentButton(Modifier.weight(1f))
-            clearAllButton(Modifier.weight(1f))
-        }
-    }
+    AdaptiveCompactActionRow(
+        modifier = modifier.fillMaxWidth(),
+        spacing = densityTokens.listSpacing,
+        primaryAction = { actionModifier ->
+            ThemedButton(
+                onClick = onClearCurrentGrid,
+                enabled = enabled,
+                colors = destructiveColors,
+                border = destructiveBorder,
+                modifier = actionModifier.testTag(clearCurrentGridTestTag),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
+            }
+        },
+        secondaryAction = { actionModifier ->
+            ThemedButton(
+                onClick = onClearAllGrids,
+                enabled = enabled,
+                colors = destructiveColors,
+                border = destructiveBorder,
+                modifier = actionModifier.testTag(clearAllGridsTestTag),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
+            }
+        },
+    )
 }
 
 /**

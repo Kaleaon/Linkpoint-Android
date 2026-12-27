@@ -60,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.QueuedChatMessage
@@ -93,6 +92,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -562,6 +562,7 @@ internal fun LandmarkCard(
         pluralStringResource(R.plurals.social_chat_landmark_avatars, count, count)
     }
 
+    val fontScale = currentEffectiveFontScale()
     ThemedCard(
         modifier = modifier
             .fillMaxWidth()
@@ -715,34 +716,11 @@ internal fun LandmarkCard(
                 }
             },
         ) { measurables, constraints ->
-            val previewWidthPx = 96.dp.roundToPx()
-            val dividerWidthPx = 1.dp.roundToPx()
-            val minHeightPx = 128.dp.roundToPx()
-            val totalWidth = if (constraints.hasBoundedWidth) {
-                constraints.maxWidth
-            } else {
-                maxOf(constraints.minWidth, previewWidthPx + dividerWidthPx + 200.dp.roundToPx())
-            }
-            val contentWidthPx = (totalWidth - previewWidthPx - dividerWidthPx).coerceAtLeast(0)
-            val contentPlaceable = measurables[2].measure(
-                Constraints(
-                    minWidth = contentWidthPx,
-                    maxWidth = contentWidthPx,
-                    minHeight = 0,
-                    maxHeight = constraints.maxHeight,
-                ),
+            measureAdaptivePreviewCard(
+                measurables = measurables,
+                constraints = constraints,
+                fontScale = fontScale,
             )
-            val cardHeight = maxOf(minHeightPx, contentPlaceable.height).coerceIn(
-                constraints.minHeight,
-                constraints.maxHeight,
-            )
-            val previewPlaceable = measurables[0].measure(Constraints.fixed(previewWidthPx, cardHeight))
-            val dividerPlaceable = measurables[1].measure(Constraints.fixed(dividerWidthPx, cardHeight))
-            layout(totalWidth, cardHeight) {
-                previewPlaceable.placeRelative(0, 0)
-                dividerPlaceable.placeRelative(previewWidthPx, 0)
-                contentPlaceable.placeRelative(previewWidthPx + dividerWidthPx, 0)
-            }
         }
     }
 }

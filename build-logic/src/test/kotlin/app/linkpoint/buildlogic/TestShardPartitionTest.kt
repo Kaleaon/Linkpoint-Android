@@ -328,6 +328,199 @@ class TestShardPartitionTest {
         )
     }
 
+    private fun resolveRepoRoot(): File = resolveAppTestKotlinDir().parentFile.parentFile.parentFile.parentFile
+
+    @Test
+    fun parseTimingManifestNormalizesKeysMergesNestedAndIgnoresInvalidValues() {
+        val json =
+            """
+            {
+              "schemaVersion": 1,
+              "source": "unit-test",
+              "classTimingsSeconds": {
+                "app.linkpoint.viewer.ui.AlphaTest": 1.5,
+                "app/linkpoint/viewer/ui/AlphaTest${'$'}Nested.class": 0.5,
+                "app/linkpoint/viewer/BetaTest": 2.25,
+                "app/linkpoint/viewer/ZeroTest": 0.0,
+                "app/linkpoint/viewer/NegativeTest": -3.0,
+                "app/linkpoint/viewer/BadNumberTest": "not-a-number"
+              }
+            }
+            """.trimIndent()
+
+        val parsed = parseTestShardTimingManifest(json)
+        assertEquals(3, parsed.size)
+        assertEquals(2.0, parsed.getValue("app/linkpoint/viewer/ui/AlphaTest"), 1e-6)
+        assertEquals(2.25, parsed.getValue("app/linkpoint/viewer/BetaTest"), 1e-6)
+        assertEquals(0.0, parsed.getValue("app/linkpoint/viewer/ZeroTest"), 1e-6)
+    }
+
+    @Test
+    fun weightedLptAllocatorBalancesSkewedWorkloadsWithin15PercentAndFallsBackToHash() {
+        val skewedTimings = linkedMapOf<String, Double>()
+        // 6 heavy Compose/Robolectric classes + 18 medium + 60 fast classes
+        for (i in 0 until 6) {
+            val _ = skewedTimings.put("app/linkpoint/viewer/ui/Heavy${i}Test", 12.0 - i * 0.5)
+        }
+        for (i in 0 until 18) {
+            val _ = skewedTimings.put("app/linkpoint/viewer/ui/Medium${i}Test", 3.0 - (i % 5) * 0.2)
+        }
+        for (i in 0 until 60) {
+            val _ = skewedTimings.put("app/linkpoint/viewer/Fast${i}Test", 0.25 + (i % 4) * 0.05)
+        }
+
+        val assignments = computeWeightedTestShardAssignments(skewedTimings, shardCount = 3)
+        assertEquals(skewedTimings.size, assignments.size)
+
+        // Determinism check: repeated invocation produces identical mapping.
+        assertEquals(assignments, computeWeightedTestShardAssignments(skewedTimings, shardCount = 3))
+
+        // Weight balance check: slowest-to-fastest spread must be well under 15%.
+        val shardWeights = DoubleArray(3)
+        for ((key, weight) in skewedTimings) {
+            val shard = assignments.getValue(key)
+            assertTrue(shard in 0 until 3)
+            shardWeights[shard] += weight
+        }
+        val minWeight = shardWeights.min()
+        val maxWeight = shardWeights.max()
+        val spreadRatio = (maxWeight - minWeight) / minWeight
+        assertTrue(
+            "Expected LPT 3-shard weight spread <= 15%, got weights=${shardWeights.toList()} (spread=${spreadRatio * 100}%)",
+            spreadRatio <= 0.15,
+        )
+
+        // Nested and anonymous classes inherit their outer class's weighted shard.
+        val heavyOuter = "app/linkpoint/viewer/ui/Heavy0Test.class"
+        val heavyNested = "app/linkpoint/viewer/ui/Heavy0Test\$Nested.class"
+        val heavyAnon = "app/linkpoint/viewer/ui/Heavy0Test\$1.class"
+        val expectedHeavyShard = assignments.getValue("app/linkpoint/viewer/ui/Heavy0Test")
+        assertEquals(expectedHeavyShard, testShardForClass(heavyOuter, 3, assignments))
+        assertEquals(expectedHeavyShard, testShardForClass(heavyNested, 3, assignments))
+        assertEquals(expectedHeavyShard, testShardForClass(heavyAnon, 3, assignments))
+
+        // Unknown class absent from timing manifest falls back to FNV1a-64 hash.
+        val unknownClass = "app/linkpoint/viewer/ui/BrandNewUnmeasuredTest.class"
+        assertEquals(
+            testShardForClass(unknownClass, 3),
+            testShardForClass(unknownClass, 3, assignments),
+        )
+    }
+
+    @Test
+    fun checkedInTimingManifestProducesDisjointBalancedCoverageAcrossAllValidShardCounts() {
+        val manifestFile = File(resolveRepoRoot(), "tools/ci/app_test_shard_timings.json")
+        assertTrue(
+            "Expected checked-in timing manifest at ${manifestFile.absolutePath}",
+            manifestFile.isFile,
+        )
+        val timings = parseTestShardTimingManifest(manifestFile.readBytes().toString(Charsets.UTF_8))
+        assertTrue("Expected timing manifest to contain >= 500 entries, got ${timings.size}", timings.size >= 500)
+
+        val appTestDir = resolveAppTestKotlinDir()
+        val discoveredClassPaths = appTestDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .map { file ->
+                file.relativeTo(appTestDir).path.replace(File.separatorChar, '/').removeSuffix(".kt") + ".class"
+            }
+            .sorted()
+            .toList()
+
+        for (shardCount in listOf(1, 2, 3, 4, 5, 8)) {
+            val weightedAssignments = computeWeightedTestShardAssignments(timings, shardCount)
+            val specs = (0 until shardCount).map { shardIndex ->
+                TestShardExcludeSpec(
+                    shardIndex = shardIndex,
+                    shardCount = shardCount,
+                    weightedAssignments = weightedAssignments,
+                )
+            }
+            val assignedClasses = mutableListOf<String>()
+            val shardWeights = DoubleArray(shardCount)
+
+            for (classPath in discoveredClassPaths) {
+                val element = fakeFileTreeElement(classPath)
+                val includedInShards = specs.indices.filter { shardIndex ->
+                    !specs[shardIndex].isSatisfiedBy(element)
+                }
+                assertEquals(
+                    "Class $classPath must map to exactly one weighted shard for shardCount=$shardCount",
+                    1,
+                    includedInShards.size,
+                )
+                val assignedShard = includedInShards.single()
+                assertEquals(assignedShard, testShardForClass(classPath, shardCount, weightedAssignments))
+                val key = canonicalTestShardKey(classPath)
+                shardWeights[assignedShard] += timings[key] ?: 0.0
+                assignedClasses.add(classPath)
+            }
+
+            assertEquals(
+                "Union of weighted shards must equal all discovered :app test classes for shardCount=$shardCount",
+                discoveredClassPaths,
+                assignedClasses,
+            )
+
+            if (shardCount == 3) {
+                val minWeight = shardWeights.min()
+                val maxWeight = shardWeights.max()
+                assertTrue("Expected positive total shard weight", minWeight > 0.0)
+                val spreadRatio = (maxWeight - minWeight) / minWeight
+                assertTrue(
+                    "Expected 3-shard weighted spread <= 15%, got weights=${shardWeights.toList()} (spread=${spreadRatio * 100}%)",
+                    spreadRatio <= 0.15,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun configureTestShardingRegistersManifestInputAndModeProperty() {
+        val project = projectWithGradleProperties(emptyMap())
+        val manifestJson =
+            """
+            {
+              "schemaVersion": 1,
+              "classTimingsSeconds": {
+                "app/linkpoint/viewer/AlphaTest": 5.0,
+                "app/linkpoint/viewer/BetaTest": 4.0,
+                "app/linkpoint/viewer/GammaTest": 3.0
+              }
+            }
+            """.trimIndent()
+        val manifestFile = tempFolder.newFile("timings.json").apply {
+            writeText(manifestJson)
+        }
+        val weightedTask = project.tasks.register("weightedTest", GradleTestTask::class.java).get()
+        configureTestSharding(
+            test = weightedTask,
+            shard = TestShardConfig(index = 0, count = 3),
+            timingManifestFile = manifestFile,
+            timingManifestContent = manifestJson,
+        )
+        assertEquals("0/3", weightedTask.inputs.properties["linkpoint.testShard"])
+        assertEquals("weighted-lpt", weightedTask.inputs.properties[TEST_SHARD_MODE_PROPERTY])
+        assertTrue(
+            "Expected timing manifest file to be registered as a Gradle task input",
+            weightedTask.inputs.files.files.contains(manifestFile),
+        )
+
+        val fallbackTask = project.tasks.register("fallbackTest", GradleTestTask::class.java).get()
+        configureTestSharding(
+            test = fallbackTask,
+            shard = TestShardConfig(index = 1, count = 3),
+            timingManifestFile = null,
+            timingManifestContent = null,
+        )
+        assertEquals("1/3", fallbackTask.inputs.properties["linkpoint.testShard"])
+        assertEquals("fnv1a-64", fallbackTask.inputs.properties[TEST_SHARD_MODE_PROPERTY])
+
+        val unshardedTask = project.tasks.register("unshardedTest", GradleTestTask::class.java).get()
+        configureTestSharding(test = unshardedTask, shard = null)
+        assertEquals("all", unshardedTask.inputs.properties["linkpoint.testShard"])
+        assertEquals("unsharded", unshardedTask.inputs.properties[TEST_SHARD_MODE_PROPERTY])
+    }
+
     @Test
     fun resolveConfiguredMaxConcurrentKotlinCompileModulesValidatesPropertyAndWiresPlugin() {
         val unsetProject = projectWithGradleProperties(emptyMap())
