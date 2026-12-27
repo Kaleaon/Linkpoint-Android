@@ -1106,7 +1106,7 @@ internal object GlesLitShaders {
                     if (uLegacySpecularMode > 0.5) {
                         vec3 specTint = mr.rgb * uSpecColor;
                         float specPeak = clamp(max(specTint.r, max(specTint.g, specTint.b)), 0.0, 1.0);
-                        float gloss = clamp(uSpecExp * normalAlpha * specPeak, 0.0, 1.0);
+                        float gloss = clamp(uSpecExp * normalAlpha, 0.0, 1.0);
                         float env = clamp(uEnvIntensity * mr.a, 0.0, 1.0);
                         roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
                         metallic = 0.0;

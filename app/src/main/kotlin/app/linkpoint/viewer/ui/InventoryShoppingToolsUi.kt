@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -1467,13 +1468,11 @@ fun NotecardEditorDialog(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(R.string.notecard_embedded_items_header, attachments.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.notecard_embedded_items_header, attachments.size),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("notecard_editor_attachments_header"),

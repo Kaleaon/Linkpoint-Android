@@ -75,6 +75,19 @@ fun WorldGesturesSheet(
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
 ) {
+    if (rememberRlvaInventoryLocked(host)) {
+        RlvaLockedModalPlaceholder(
+            title = stringResource(R.string.world_gestures_title),
+            message = stringResource(R.string.world_rlva_inventory_locked_message),
+            onEmergencyClear = { host.session.clearRlvaRestrictions() },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+            onClose = onClose,
+            closeTestTag = "world_gestures_close",
+            embeddedInSheet = embeddedInSheet,
+            modifier = modifier.testTag("world_gestures_rlva_locked"),
+        )
+        return
+    }
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()

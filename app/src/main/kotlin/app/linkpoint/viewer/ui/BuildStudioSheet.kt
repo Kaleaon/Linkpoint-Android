@@ -1777,20 +1777,19 @@ fun BuildStudioSheet(
             manifestStore = host.studioBuildSyncManifestStore,
             accountScope = host.activeAccountKey(),
             outboxStore = host.offlineOutboxStore,
-            onQueueOfflineBuild = { project, pfsFilePath, uploadAssets, approvedFee ->
+            onQueueOfflineBuild = { project, writeArchive, uploadAssets, approvedFee ->
                 val region = session.region.value
                 val parcelName = session.parcel.value?.name
-                val queued = host.queueOfflineStudioBuildSync(
+                host.queueOfflineStudioBuildSync(
                     projectId = project.manifest.projectId,
                     projectName = project.manifest.projectName.ifBlank { project.regionName },
-                    pfsFilePath = pfsFilePath,
                     targetRegionName = region?.name,
                     targetRegionHandle = region?.handle,
                     targetParcelName = parcelName,
                     uploadBundledAssets = uploadAssets,
                     approvedUploadFeeLinden = approvedFee,
+                    writeArchive = writeArchive,
                 )
-                queued is app.linkpoint.viewer.data.OfflineOutboxResult.Ok
             },
             deviceTierDefaults = host.prefs.deviceTierDefaults,
             oxpBackupTrimEvent = host.oxpBackupTrimEvent,

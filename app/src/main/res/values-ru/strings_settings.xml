@@ -602,6 +602,7 @@
     <string name="settings_appearance_expand_all">Развернуть все</string>
     <string name="settings_appearance_expand_group_action">Развернуть %1$s</string>
     <string name="settings_appearance_featured_combos_title">Избранные сочетания дизайна</string>
+    <string name="settings_appearance_glass_high_contrast_paused_note">Приостановлено при активной высокой контрастности</string>
     <string name="settings_appearance_glass_summary">Жидкое преломление AGSL на Android 13+ с чётким зеркальным стеклом в резерве</string>
     <string name="settings_appearance_glass_title">Преломляющее стекло и зеркальное размытие</string>
     <string name="settings_appearance_layout_pack_title">Пакет макетов (%1$d)</string>

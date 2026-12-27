@@ -1062,7 +1062,6 @@ internal fun OfflineBuildStudioScreen(
                     isQueueingToOutbox = true
                     statusBanner = null
                     val _ = scope.launch {
-                        var stagedFile: File? = null
                         try {
                             val project = withContext(Dispatchers.IO) {
                                 if (controller != null) {
@@ -1090,30 +1089,26 @@ internal fun OfflineBuildStudioScreen(
                                 ?: tierDefaults
                             val freeSpaceProvider: (File) -> Long = outboxStagingFreeSpaceBytesProvider
                                 ?: { dir -> allocatableSpaceBytesForStaging(ctx, dir) }
-                            val targetFile = withContext(Dispatchers.IO) {
-                                stageOfflineOutboxBuild(
+                            val enqueueResult = withContext(Dispatchers.IO) {
+                                val writeArchive = prepareBoundedOfflineOutboxArchiveWriter(
                                     filesDir = ctx.filesDir,
-                                    accountScope = scopeKey,
                                     project = project,
                                     outboxStore = store,
                                     maxTotalBytes = resolvedOutboxTierDefaults.offlineOutboxStagedBuildsMaxBytes,
                                     minFreeSpaceBytes = resolvedOutboxTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
                                     freeSpaceProvider = freeSpaceProvider,
                                 )
-                            }
-                            stagedFile = targetFile
-                            val enqueueResult = withContext(Dispatchers.IO) {
-                                store.enqueueStudioBuildSync(
+                                store.stageAndEnqueueStudioBuild(
                                     accountScope = scopeKey,
                                     projectId = project.manifest.projectId,
                                     projectName = request.projectName,
-                                    pfsFilePath = targetFile.absolutePath,
                                     targetRegionName = request.targetRegionName,
                                     targetRegionHandle = null,
                                     targetParcelName = null,
                                     uploadBundledAssets = request.uploadBundledAssets,
                                     approvedUploadFeeLinden = null,
                                     conflictResolution = request.conflictResolution,
+                                    writeArchive = writeArchive,
                                 )
                             }
                             when (enqueueResult) {
@@ -1139,9 +1134,6 @@ internal fun OfflineBuildStudioScreen(
                                 }
 
                                 is OfflineOutboxResult.Error -> {
-                                    withContext(Dispatchers.IO) {
-                                        val _ = runCatching { targetFile.delete() }
-                                    }
                                     statusBanner = BuildStudioStatus(
                                         message = formatOfflineOutboxError(
                                             context = ctx,
@@ -1153,16 +1145,8 @@ internal fun OfflineBuildStudioScreen(
                                 }
                             }
                         } catch (ce: CancellationException) {
-                            stagedFile?.let { file ->
-                                val _ = runCatching { file.delete() }
-                            }
                             throw ce
                         } catch (stagingFailure: OfflineOutboxBuildStagingException) {
-                            stagedFile?.let { file ->
-                                withContext(Dispatchers.IO) {
-                                    val _ = runCatching { file.delete() }
-                                }
-                            }
                             val errMsg = when (stagingFailure.reason) {
                                 OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
                                     resources.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space)
@@ -1178,11 +1162,6 @@ internal fun OfflineBuildStudioScreen(
                                 isError = true,
                             )
                         } catch (e: Exception) {
-                            stagedFile?.let { file ->
-                                withContext(Dispatchers.IO) {
-                                    val _ = runCatching { file.delete() }
-                                }
-                            }
                             statusBanner = BuildStudioStatus(
                                 message = ctx.getString(
                                     R.string.shell_dest_pfs_failed,

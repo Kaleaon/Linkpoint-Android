@@ -4388,6 +4388,47 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun polishedUsesRoundedButtonAndSegShapesWhilePreservingSoftPackPillsAndChips() {
+        val polishedPack = LayoutPacks.POLISHED
+        val orbitalPack = LayoutPacks.ORBITAL
+        val macAquaPack = LayoutPacks.MAC_AQUA
+        val pspXmbPack = LayoutPacks.PSP_XMB
+        val palette = Palettes.ALL.first()
+
+        assertEquals(RoundedCornerShape(polishedPack.cornerSmall), LookResolver.buttonShapeFor(polishedPack))
+        assertEquals(RoundedCornerShape(10.dp), LookResolver.buttonShapeFor(polishedPack))
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.buttonShapeFor(orbitalPack))
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.buttonShapeFor(macAquaPack))
+        assertEquals(RoundedCornerShape(8.dp), LookResolver.buttonShapeFor(pspXmbPack))
+
+        val polishedLook = LookResolver.resolve(
+            polishedPack,
+            buildLinkpointColorScheme(palette, polishedPack),
+            buildLinkpointExtraColors(palette, polishedPack),
+        )
+        assertEquals(RoundedCornerShape(10.dp), polishedLook.buttonShape)
+        assertEquals(RoundedCornerShape(10.dp), polishedLook.segShape)
+        assertEquals(RoundedCornerShape(999.dp), polishedLook.chipShape)
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.trackShapeFor(polishedPack))
+
+        val orbitalLook = LookResolver.resolve(
+            orbitalPack,
+            buildLinkpointColorScheme(palette, orbitalPack),
+            buildLinkpointExtraColors(palette, orbitalPack),
+        )
+        assertEquals(RoundedCornerShape(999.dp), orbitalLook.buttonShape)
+        assertEquals(RoundedCornerShape(999.dp), orbitalLook.segShape)
+
+        val macAquaLook = LookResolver.resolve(
+            macAquaPack,
+            buildLinkpointColorScheme(palette, macAquaPack),
+            buildLinkpointExtraColors(palette, macAquaPack),
+        )
+        assertEquals(RoundedCornerShape(999.dp), macAquaLook.buttonShape)
+        assertEquals(RoundedCornerShape(999.dp), macAquaLook.segShape)
+    }
+
+    @Test
     fun frutigerAeroUsesCurvedButtonAndSegShapesDedicatedControlProfileAndCurvedWireframeCorner() {
         val aeroPack = LayoutPacks.FRUTIGER_AERO
         val macAquaPack = LayoutPacks.MAC_AQUA

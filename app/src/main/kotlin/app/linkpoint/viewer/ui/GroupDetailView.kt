@@ -410,254 +410,272 @@ internal fun GroupDetailView(
             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: GroupDetailView header, LazyColumn, and footer own inner padding
             contentModifier = Modifier.testTag("group_detail_content"),
         ) {
-            Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(cs.surfaceContainer)
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedIconButton(
-                        onClick = { onBack() },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Nav.Back,
-                            contentDescription = stringResource(R.string.group_back_cd),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)) {
-                        Text(
-                            text = current.name.ifBlank { "—" },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val subtitleText = if (profile != null) {
-                            stringResource(
-                                R.string.group_meta_summary,
-                                pluralStringResource(R.plurals.group_member_count, profile.memberCount, profile.memberCount),
-                                pluralStringResource(R.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
-                                stringResource(
-                                    if (profile.openEnrollment) {
-                                        R.string.group_enrollment_open
-                                    } else {
-                                        R.string.group_enrollment_invite_only
-                                    },
-                                ),
-                            )
-                        } else {
-                            stringResource(R.string.group_fetching_profile)
-                        }
-                        Text(
-                            text = subtitleText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { showGroupPassSheet = true },
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val foldBottomActionsIntoList = maxHeight < 280.dp
+                val bottomActionsBar: @Composable () -> Unit = {
+                    ThemedHorizontalDivider()
+                    AdaptiveCompactActionRow(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("group_share_pass_btn"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.QrCode,
-                            contentDescription = sharePassLabel,
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = launchGroupQrScanner,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("group_scan_pass_btn"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.QrScan,
-                            contentDescription = stringResource(R.string.qr_action_scan_pass),
-                        )
-                    }
-                }
-
-                val groupDetailTabs = listOf(
-                    SubViewEntry("overview", stringResource(R.string.social_group_tab_overview)),
-                    SubViewEntry("notices", stringResource(R.string.social_group_tab_notices)),
-                    SubViewEntry("members", stringResource(R.string.social_group_tab_members)),
-                    SubViewEntry("roles", stringResource(R.string.social_group_tab_roles)),
-                    SubViewEntry("bans", stringResource(R.string.social_group_tab_bans)),
-                    SubViewEntry("land_and_money", stringResource(R.string.social_group_tab_land_and_money)),
-                )
-                ThemedSegmentedSubViewBar(
-                    entries = groupDetailTabs,
-                    selectedId = activeTab.name.lowercase(),
-                    onSelect = { selectedId ->
-                        GroupDetailTab.entries
-                            .firstOrNull { it.name.equals(selectedId, ignoreCase = true) }
-                            ?.let { activeTab = it }
-                    },
-                    hideOnLcars = false,
-                    scrollable = true,
-                    labelProvider = { entry ->
-                        when (entry.id) {
-                            "overview" -> stringResource(R.string.group_tab_overview)
-                            "notices" -> stringResource(R.string.group_tab_notices)
-                            "members" -> stringResource(R.string.group_tab_members)
-                            "roles" -> stringResource(R.string.group_tab_roles)
-                            "bans" -> stringResource(R.string.group_tab_bans)
-                            else -> stringResource(R.string.group_tab_land_and_money)
-                        }
-                    },
-                    testTagProvider = { entry ->
-                        when (entry.id) {
-                            "overview" -> "group_tab_overview"
-                            "notices" -> "group_tab_notices"
-                            "members" -> "group_tab_members"
-                            "roles" -> "group_tab_roles"
-                            "bans" -> "group_tab_bans"
-                            else -> "group_tab_land_and_money"
-                        }
-                    },
-                )
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    when (activeTab) {
-                        GroupDetailTab.OVERVIEW -> groupDetailOverviewItems(
-                            host = host, current = current, profile = profile,
-                            groupTitles = groupTitles, groupRoles = groupRoles,
-                            groupTitlesLoader = groupTitlesLoader,
-                            activeRoleTitle = activeRoleTitle,
-                            totalMembersCount = totalMembersCount,
-                            totalRolesCount = totalRolesCount, totalContributedTier = totalContributedTier,
-                            isActive = isActive, canChangeIdentity = canChangeIdentity,
-                            canSendNotices = canSendNotices, canInvite = canInvite,
-                            titleUpdateFailedMsg = titleUpdateFailedMsg,
-                            prefUpdateFailedMsg = prefUpdateFailedMsg,
-                            runGroupInlineSessionAction = runGroupInlineSessionAction,
-                            modals = modals, cs = cs,
-                        )
-
-                        GroupDetailTab.NOTICES -> groupDetailNoticesItems(
-                            host = host, current = current, canSendNotices = canSendNotices,
-                            noticeSearch = noticeSearch, onNoticeSearchChange = { noticeSearch = it },
-                            noticeAttachmentsOnly = noticeAttachmentsOnly,
-                            onNoticeAttachmentsOnlyChange = { noticeAttachmentsOnly = it },
-                            noticeSortMode = noticeSortMode, onNoticeSortModeChange = { noticeSortMode = it },
-                            noticeSortMenuExpanded = noticeSortMenuExpanded,
-                            onNoticeSortMenuExpandedChange = { noticeSortMenuExpanded = it },
-                            noticesRefreshing = noticesRefreshing,
-                            onRefreshNotices = { noticeRefreshNonce += 1 },
-                            topLiveNotices = topLiveNotices,
-                            archivedNotices = archivedNotices,
-                            filteredArchivedNotices = filteredArchivedNotices,
-                            liveNoticesById = liveNoticesById,
-                            expandedNoticeId = expandedNoticeId,
-                            onExpandedNoticeIdChange = { expandedNoticeId = it },
-                            loadingNoticeId = loadingNoticeId,
-                            onLoadingNoticeIdChange = { loadingNoticeId = it },
-                            noticeLoadError = noticeLoadError,
-                            onNoticeLoadErrorChange = { noticeLoadError = it },
-                            requestNoticeBodySafe = ::requestNoticeBodySafe,
-                            modals = modals, uiScope = uiScope, cs = cs,
-                        )
-
-                        GroupDetailTab.MEMBERS -> groupDetailMembersItems(
-                            host = host, current = current, membersState = membersState,
-                            groupRoles = groupRoles, knownNames = knownNames, friendIds = friendIds,
-                            activeRoleTitle = activeRoleTitle, totalRolesCount = totalRolesCount,
-                            totalMembersCount = totalMembersCount, canSendNotices = canSendNotices,
-                            banListState = banListState,
-                            isConnected = isConnected, canInvite = canInvite, canEject = canEject,
-                            canBanAccess = canBanAccess, canManageMemberRoles = canManageMemberRoles,
-                            memberSearch = memberSearch, onMemberSearchChange = { memberSearch = it },
-                            selectedRoleFilter = selectedRoleFilter,
-                            onSelectedRoleFilterChange = { selectedRoleFilter = it },
-                            roleFilterExpanded = roleFilterExpanded,
-                            onRoleFilterExpandedChange = { roleFilterExpanded = it },
-                            visibleMemberLimit = visibleMemberLimit,
-                            onVisibleMemberLimitChange = { visibleMemberLimit = it },
-                            filteredMembers = filteredMembers, displayedMembers = displayedMembers,
-                            disconnectedMsg = disconnectedMsg, showMemberSnackbar = showMemberSnackbar,
-                            modals = modals, ctx = ctx, cs = cs,
-                        )
-
-                        GroupDetailTab.ROLES, GroupDetailTab.BANS, GroupDetailTab.LAND_AND_MONEY ->
-                            groupDetailAdminTabItems(
-                                activeTab = activeTab, host = host, current = current,
-                                groupRoles = groupRoles, roleMembersMap = roleMembersMap,
-                                effectivePowers = effectivePowers, ownerRoleId = ownerRoleId,
-                                banListState = banListState, canBanAccess = canBanAccess,
-                                knownNames = knownNames, unbanFailedMsg = unbanFailedMsg,
-                                parcelsState = parcelsState, accountingState = accountingState,
-                                totalContributedTier = totalContributedTier,
-                                canViewAccounting = canViewAccounting,
-                                accountingSubView = accountingSubView,
-                                onAccountingSubViewChange = { accountingSubView = it },
-                                accountingInterval = accountingInterval,
-                                onAccountingIntervalChange = { accountingInterval = it },
-                                landTeleportError = landTeleportError,
-                                onLandTeleportErrorChange = { landTeleportError = it },
-                                teleportFailedMsg = teleportFailedMsg,
-                                landOfflineMsg = landOfflineMsg,
-                                isConnected = isConnected, uiScope = uiScope, modals = modals,
-                                requestGroupParcelsSafe = ::requestGroupParcelsSafe,
-                                requestGroupAccountingSafe = ::requestGroupAccountingSafe,
-                                rolesLoadState = groupRolesLoader.state,
-                                onRetryRoles = groupRolesLoader.retry,
-                            )
-                    }
-                }
-
-                ThemedHorizontalDivider()
-                AdaptiveCompactActionRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(cs.surfaceContainer)
-                        .shellOverlayBottomPadding()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    spacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    primaryAction = { actionModifier ->
-                        CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
-                            ThemedButton(
-                                onClick = { host.groupTarget.value = current.id to current.name },
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = actionModifier.testTag("group_open_chat_${current.id}"),
-                            ) {
-                                Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.group_action_group_chat))
+                            .fillMaxWidth()
+                            .background(cs.surfaceContainer)
+                            .then(if (foldBottomActionsIntoList) Modifier else Modifier.shellOverlayBottomPadding())
+                            .padding(
+                                horizontal = LocalLinkpointDensity.current.screenPadding,
+                                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                            ),
+                        spacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        primaryAction = { actionModifier ->
+                            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                                ThemedButton(
+                                    onClick = { host.groupTarget.value = current.id to current.name },
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = actionModifier.testTag("group_open_chat_${current.id}"),
+                                ) {
+                                    Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.group_action_group_chat))
+                                }
                             }
+                        },
+                        secondaryAction = { actionModifier ->
+                            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                                ThemedButton(
+                                    onClick = { host.session.activateGroup(if (isActive) null else current.id) },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = actionModifier.testTag("group_activate_tag"),
+                                ) {
+                                    Icon(
+                                        if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        stringResource(
+                                            if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+                Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(cs.surfaceContainer)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedIconButton(
+                            onClick = { onBack() },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                LinkpointIcons.Nav.Back,
+                                contentDescription = stringResource(R.string.group_back_cd),
+                            )
                         }
-                    },
-                    secondaryAction = { actionModifier ->
-                        CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
-                            ThemedButton(
-                                onClick = { host.session.activateGroup(if (isActive) null else current.id) },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = actionModifier.testTag("group_activate_tag"),
-                            ) {
-                                Icon(
-                                    if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
+                        Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)) {
+                            Text(
+                                text = current.name.ifBlank { "—" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val subtitleText = if (profile != null) {
+                                stringResource(
+                                    R.string.group_meta_summary,
+                                    pluralStringResource(R.plurals.group_member_count, profile.memberCount, profile.memberCount),
+                                    pluralStringResource(R.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
                                     stringResource(
-                                        if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
+                                        if (profile.openEnrollment) {
+                                            R.string.group_enrollment_open
+                                        } else {
+                                            R.string.group_enrollment_invite_only
+                                        },
                                     ),
                                 )
+                            } else {
+                                stringResource(R.string.group_fetching_profile)
+                            }
+                            Text(
+                                text = subtitleText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        ThemedIconButton(
+                            onClick = { showGroupPassSheet = true },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("group_share_pass_btn"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.QrCode,
+                                contentDescription = sharePassLabel,
+                            )
+                        }
+                        ThemedIconButton(
+                            onClick = launchGroupQrScanner,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("group_scan_pass_btn"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.QrScan,
+                                contentDescription = stringResource(R.string.qr_action_scan_pass),
+                            )
+                        }
+                    }
+
+                    val groupDetailTabs = listOf(
+                        SubViewEntry("overview", stringResource(R.string.social_group_tab_overview)),
+                        SubViewEntry("notices", stringResource(R.string.social_group_tab_notices)),
+                        SubViewEntry("members", stringResource(R.string.social_group_tab_members)),
+                        SubViewEntry("roles", stringResource(R.string.social_group_tab_roles)),
+                        SubViewEntry("bans", stringResource(R.string.social_group_tab_bans)),
+                        SubViewEntry("land_and_money", stringResource(R.string.social_group_tab_land_and_money)),
+                    )
+                    ThemedSegmentedSubViewBar(
+                        entries = groupDetailTabs,
+                        selectedId = activeTab.name.lowercase(),
+                        onSelect = { selectedId ->
+                            GroupDetailTab.entries
+                                .firstOrNull { it.name.equals(selectedId, ignoreCase = true) }
+                                ?.let { activeTab = it }
+                        },
+                        hideOnLcars = false,
+                        scrollable = true,
+                        labelProvider = { entry ->
+                            when (entry.id) {
+                                "overview" -> stringResource(R.string.group_tab_overview)
+                                "notices" -> stringResource(R.string.group_tab_notices)
+                                "members" -> stringResource(R.string.group_tab_members)
+                                "roles" -> stringResource(R.string.group_tab_roles)
+                                "bans" -> stringResource(R.string.group_tab_bans)
+                                else -> stringResource(R.string.group_tab_land_and_money)
+                            }
+                        },
+                        testTagProvider = { entry ->
+                            when (entry.id) {
+                                "overview" -> "group_tab_overview"
+                                "notices" -> "group_tab_notices"
+                                "members" -> "group_tab_members"
+                                "roles" -> "group_tab_roles"
+                                "bans" -> "group_tab_bans"
+                                else -> "group_tab_land_and_money"
+                            }
+                        },
+                    )
+
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        when (activeTab) {
+                            GroupDetailTab.OVERVIEW -> groupDetailOverviewItems(
+                                host = host, current = current, profile = profile,
+                                groupTitles = groupTitles, groupRoles = groupRoles,
+                                groupTitlesLoader = groupTitlesLoader,
+                                activeRoleTitle = activeRoleTitle,
+                                totalMembersCount = totalMembersCount,
+                                totalRolesCount = totalRolesCount, totalContributedTier = totalContributedTier,
+                                isActive = isActive, canChangeIdentity = canChangeIdentity,
+                                canSendNotices = canSendNotices, canInvite = canInvite,
+                                titleUpdateFailedMsg = titleUpdateFailedMsg,
+                                prefUpdateFailedMsg = prefUpdateFailedMsg,
+                                runGroupInlineSessionAction = runGroupInlineSessionAction,
+                                modals = modals, cs = cs,
+                            )
+
+                            GroupDetailTab.NOTICES -> groupDetailNoticesItems(
+                                host = host, current = current, canSendNotices = canSendNotices,
+                                noticeSearch = noticeSearch, onNoticeSearchChange = { noticeSearch = it },
+                                noticeAttachmentsOnly = noticeAttachmentsOnly,
+                                onNoticeAttachmentsOnlyChange = { noticeAttachmentsOnly = it },
+                                noticeSortMode = noticeSortMode, onNoticeSortModeChange = { noticeSortMode = it },
+                                noticeSortMenuExpanded = noticeSortMenuExpanded,
+                                onNoticeSortMenuExpandedChange = { noticeSortMenuExpanded = it },
+                                noticesRefreshing = noticesRefreshing,
+                                onRefreshNotices = { noticeRefreshNonce += 1 },
+                                topLiveNotices = topLiveNotices,
+                                archivedNotices = archivedNotices,
+                                filteredArchivedNotices = filteredArchivedNotices,
+                                liveNoticesById = liveNoticesById,
+                                expandedNoticeId = expandedNoticeId,
+                                onExpandedNoticeIdChange = { expandedNoticeId = it },
+                                loadingNoticeId = loadingNoticeId,
+                                onLoadingNoticeIdChange = { loadingNoticeId = it },
+                                noticeLoadError = noticeLoadError,
+                                onNoticeLoadErrorChange = { noticeLoadError = it },
+                                requestNoticeBodySafe = ::requestNoticeBodySafe,
+                                modals = modals, uiScope = uiScope, cs = cs,
+                            )
+
+                            GroupDetailTab.MEMBERS -> groupDetailMembersItems(
+                                host = host, current = current, membersState = membersState,
+                                groupRoles = groupRoles, knownNames = knownNames, friendIds = friendIds,
+                                activeRoleTitle = activeRoleTitle, totalRolesCount = totalRolesCount,
+                                totalMembersCount = totalMembersCount, canSendNotices = canSendNotices,
+                                banListState = banListState,
+                                isConnected = isConnected, canInvite = canInvite, canEject = canEject,
+                                canBanAccess = canBanAccess, canManageMemberRoles = canManageMemberRoles,
+                                memberSearch = memberSearch, onMemberSearchChange = { memberSearch = it },
+                                selectedRoleFilter = selectedRoleFilter,
+                                onSelectedRoleFilterChange = { selectedRoleFilter = it },
+                                roleFilterExpanded = roleFilterExpanded,
+                                onRoleFilterExpandedChange = { roleFilterExpanded = it },
+                                visibleMemberLimit = visibleMemberLimit,
+                                onVisibleMemberLimitChange = { visibleMemberLimit = it },
+                                filteredMembers = filteredMembers, displayedMembers = displayedMembers,
+                                disconnectedMsg = disconnectedMsg, showMemberSnackbar = showMemberSnackbar,
+                                modals = modals, ctx = ctx, cs = cs,
+                            )
+
+                            GroupDetailTab.ROLES, GroupDetailTab.BANS, GroupDetailTab.LAND_AND_MONEY ->
+                                groupDetailAdminTabItems(
+                                    activeTab = activeTab, host = host, current = current,
+                                    groupRoles = groupRoles, roleMembersMap = roleMembersMap,
+                                    effectivePowers = effectivePowers, ownerRoleId = ownerRoleId,
+                                    banListState = banListState, canBanAccess = canBanAccess,
+                                    knownNames = knownNames, unbanFailedMsg = unbanFailedMsg,
+                                    parcelsState = parcelsState, accountingState = accountingState,
+                                    totalContributedTier = totalContributedTier,
+                                    canViewAccounting = canViewAccounting,
+                                    accountingSubView = accountingSubView,
+                                    onAccountingSubViewChange = { accountingSubView = it },
+                                    accountingInterval = accountingInterval,
+                                    onAccountingIntervalChange = { accountingInterval = it },
+                                    landTeleportError = landTeleportError,
+                                    onLandTeleportErrorChange = { landTeleportError = it },
+                                    teleportFailedMsg = teleportFailedMsg,
+                                    landOfflineMsg = landOfflineMsg,
+                                    isConnected = isConnected, uiScope = uiScope, modals = modals,
+                                    requestGroupParcelsSafe = ::requestGroupParcelsSafe,
+                                    requestGroupAccountingSafe = ::requestGroupAccountingSafe,
+                                    rolesLoadState = groupRolesLoader.state,
+                                    onRetryRoles = groupRolesLoader.retry,
+                                )
+                        }
+                        if (foldBottomActionsIntoList) {
+                            item(key = "group_detail_actions_footer") {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    bottomActionsBar()
+                                }
                             }
                         }
-                    },
-                )
+                    }
+
+                    if (!foldBottomActionsIntoList) {
+                        bottomActionsBar()
+                    }
+                }
             }
         }
     }
