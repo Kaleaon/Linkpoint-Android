@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.PresetGroupHeaderIndicator
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -428,11 +429,18 @@ fun PresetGroupHeaderStrip(
             }
 
             PresetGroupHeaderIndicator.FRUTIGER_AERO_GLOSS -> {
+                val useAeroGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
                 Box(
                     Modifier
                         .size(width = 18.dp, height = 10.dp)
                         .clip(look.badgeShape)
-                        .frutigerAeroGloss(cornerRadius = 999.dp, tint = groupAccent)
+                        .then(
+                            if (useAeroGloss) {
+                                Modifier.frutigerAeroGloss(cornerRadius = 999.dp, tint = groupAccent)
+                            } else {
+                                Modifier.background(groupAccent)
+                            },
+                        )
                         .testTag("preset_group_indicator_frutiger_aero"),
                 )
             }

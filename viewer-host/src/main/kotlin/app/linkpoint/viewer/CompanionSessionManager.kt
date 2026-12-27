@@ -1131,6 +1131,23 @@ class CompanionSessionManager(
         }
 
         val _ = entry.sessionScope.launch {
+            var firstEmission = true
+            entry.session.isAgentPaused.collect {
+                if (firstEmission) {
+                    firstEmission = false
+                } else {
+                    val shouldPublish = synchronized(lock) {
+                        companions[entry.accountScope] === entry &&
+                            entry.connectionState == ConnectionState.CONNECTED
+                    }
+                    if (shouldPublish) {
+                        publishSnapshot()
+                    }
+                }
+            }
+        }
+
+        val _ = entry.sessionScope.launch {
             entry.session.state.collect { state ->
                 var shouldTriggerAutoReconnect = false
                 var shouldNotifyKick = false

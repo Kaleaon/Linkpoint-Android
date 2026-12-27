@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
+import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -304,7 +305,9 @@ internal fun ColumnScope.LoginBrandHeader(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerHighest)
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
+                        .bevel3DFrame(sunken = false, doubleBevel = false)
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
+                        .testTag("login_header_winamp_titlebar"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -325,13 +328,25 @@ internal fun ColumnScope.LoginBrandHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // Omitted levels is intentional here: offline login header renders a static theme preview.
-                WinampEqVisualizer(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(16.dp),
-                    bars = 14,
-                )
+                        .background(cs.background)
+                        .bevel3DFrame(sunken = true, doubleBevel = false)
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        )
+                        .testTag("login_header_winamp_eq_well"),
+                ) {
+                    // Omitted levels is intentional here: offline login header renders a static theme preview.
+                    WinampEqVisualizer(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp),
+                        bars = 14,
+                    )
+                }
             }
         }
 
@@ -355,11 +370,22 @@ internal fun ColumnScope.LoginBrandHeader(
 
         LoginHeaderStyle.FRUTIGER_AERO_GLOSS -> {
             val badgeRadius = layout.cornerLarge
-            val badgeLabelColor = resolveAeroLoginHeaderLabelColor(cs)
+            val useAeroGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
+            val badgeLabelColor = resolveAeroLoginHeaderLabelColor(
+                colorScheme = cs,
+                surfaceTreatment = look.surfaceTreatment,
+                minRatio = look.textFloor,
+            )
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(badgeRadius))
-                    .frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
+                    .then(
+                        if (useAeroGloss) {
+                            Modifier.frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
+                        } else {
+                            Modifier.background(cs.primaryContainer)
+                        },
+                    )
                     .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("login_header_frutiger_aero"),
             ) {

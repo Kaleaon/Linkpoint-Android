@@ -464,7 +464,7 @@ open class ViewerService : Service() {
             lastConnectionState != ConnectionState.LOGGING_OUT
         ) || lastCompanionCount > 0
 
-    private fun isAgentPaused(): Boolean = resolveHost()?.session?.isAgentPaused?.value == true
+    private fun isAgentPaused(): Boolean = resolveHost()?.isEffectiveAgentPaused() == true
 
     private fun isVoiceContinuityActive(): Boolean = resolveHost()?.session?.voice?.voiceContinuityActive?.value == true ||
         lastVoiceActive ||
@@ -650,7 +650,7 @@ open class ViewerService : Service() {
 
     open fun hasLiveHost(): Boolean = resolveHost() != null
 
-    open fun hasActiveCompanionSessions(): Boolean = resolveHost()?.companionSessionManager?.hasActiveCompanionSessions() ?: (lastCompanionCount > 0)
+    open fun hasActiveCompanionSessions(): Boolean = resolveHost()?.companionSessionManager?.let { it.hasActiveCompanionSessions() || it.hasActiveAutoReconnect() } ?: (lastCompanionCount > 0)
 
     open fun invokeHostLogout() {
         resolveHost()?.logout()

@@ -655,8 +655,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         }
     }
     scope.launch {
-        session.isAgentPaused.collect { paused ->
-            syncPowerWifiLock(agentPaused = paused)
+        session.isAgentPaused.collect {
+            syncPowerWifiLock()
         }
     }
     scope.launch {
@@ -931,7 +931,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                             emptyList()
                         }
                         if (seenNonDisconnectedState || ViewerService.isRunning) {
-                            stopViewerService()
+                            stopSessionForegroundService()
                         }
                         drained
                     } else {

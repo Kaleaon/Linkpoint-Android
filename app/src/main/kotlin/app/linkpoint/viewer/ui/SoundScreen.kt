@@ -1528,8 +1528,7 @@ private fun RecentTracksSection(
     onSearch: (TrackJournalEntry) -> Unit,
     onRequestClear: () -> Unit,
 ) {
-    val activeLocale = LocalConfiguration.current.locales.get(0)
-        ?: LocaleFormatters.defaultLocale()
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1843,6 +1842,7 @@ internal fun ParcelVideoPlayerDialog(
         onDismissRequest = onDismiss,
         scrollableBody = false,
         maxWidth = 640.dp,
+        applyReadingMeasure = false,
         modifier = Modifier.testTag("parcel_video_dialog"),
         dismissButton = {
             CastRouteButton(
@@ -1958,8 +1958,7 @@ internal fun LiveSpatialMixerSection(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val cs = MaterialTheme.colorScheme
-    val activeLocale = LocalConfiguration.current.locales.get(0)
-        ?: LocaleFormatters.defaultLocale()
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val avatarCategoryLabel = stringResource(R.string.world_sound_explorer_category_avatar)
     val objectCategoryLabel = stringResource(R.string.world_sound_explorer_category_object)
     val loopingLabel = stringResource(R.string.world_sound_explorer_looping)
@@ -2021,10 +2020,7 @@ internal fun LiveSpatialMixerSection(
                     SoundSourceCategory.OBJECT -> objectCategoryLabel
                 }
                 val modeText = if (source.looping) loopingLabel else oneShotLabel
-                val distanceText = LocaleFormatters.formatMeters(
-                    source.distanceMeters.coerceAtLeast(0f),
-                    locale = activeLocale,
-                )
+                val distanceText = LocaleFormatters.formatMeters(source.distanceMeters.coerceAtLeast(0f), locale = activeLocale)
                 val subtitle = if (isMuted) {
                     "$categoryText · $modeText · $distanceText · $mutedBadgeLabel"
                 } else {
@@ -2164,8 +2160,7 @@ internal fun SoundExplorerSection(
     onMuteSource: (SoundHistoryEntry) -> Unit,
     onCopySoundUuid: (UUID) -> Unit,
 ) {
-    val activeLocale = LocalConfiguration.current.locales.get(0)
-        ?: LocaleFormatters.defaultLocale()
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     var sourceFilter by rememberSaveable { mutableStateOf(SoundExplorerFilter.ALL) }
     var deduplicateRepeated by rememberSaveable { mutableStateOf(false) }
     var expandedEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -2649,8 +2644,7 @@ private fun AudioStreamingCachePanel(
 
 @Composable
 private fun SpokenReadoutPanel(host: ViewerHost) {
-    val activeLocale = LocalConfiguration.current.locales.get(0)
-        ?: LocaleFormatters.defaultLocale()
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val cfg by host.audioSettings.collectAsStateWithLifecycle()
     val spokenReadoutState by host.spokenReadout.state.collectAsStateWithLifecycle()
     val readoutSubtitle = when {

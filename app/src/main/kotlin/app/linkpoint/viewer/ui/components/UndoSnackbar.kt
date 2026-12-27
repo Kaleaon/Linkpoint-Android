@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -321,7 +322,15 @@ internal fun resolveLinkpointSnackbarStyle(
     colorScheme: ColorScheme,
     pack: LayoutPack = LayoutPacks.byKey(look.layoutKey),
 ): LinkpointSnackbarStyle {
-    val containerColor = colorScheme.inverseSurface
+    val useDarkBevelChassis = look.surfaceTreatment == SurfaceTreatment.BEVEL &&
+        LookResolver.isSharpBevel(pack) &&
+        !ColorContrast.isLightSurface(colorScheme.surface)
+    val containerColor = if (useDarkBevelChassis) {
+        colorScheme.surfaceContainerHigh.takeIf { it != Color.Unspecified && it.alpha > 0f }
+            ?: colorScheme.surface
+    } else {
+        colorScheme.inverseSurface
+    }
     val contrastBackgrounds = when (look.surfaceTreatment) {
         SurfaceTreatment.FROSTED -> {
             val opaqueContainer = containerColor.copy(alpha = 1f)
@@ -355,13 +364,23 @@ internal fun resolveLinkpointSnackbarStyle(
 
         else -> listOf(containerColor)
     }
+    val baseContentColor = if (useDarkBevelChassis) {
+        colorScheme.onSurface
+    } else {
+        colorScheme.inverseOnSurface
+    }
+    val baseActionColor = if (useDarkBevelChassis) {
+        colorScheme.primary
+    } else {
+        colorScheme.inversePrimary
+    }
     val contentColor = ColorContrast.ensureMinContrastAgainstAll(
-        colorScheme.inverseOnSurface,
+        baseContentColor,
         contrastBackgrounds,
         look.textFloor,
     )
     val actionContentColor = ColorContrast.ensureMinContrastAgainstAll(
-        colorScheme.inversePrimary,
+        baseActionColor,
         contrastBackgrounds,
         look.textFloor,
     )

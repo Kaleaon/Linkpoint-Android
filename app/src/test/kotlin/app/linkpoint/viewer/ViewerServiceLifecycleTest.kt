@@ -2252,7 +2252,7 @@ class ViewerServiceLifecycleTest {
         )
         assertTrue(
             "scheduleAutoReconnect must stop ViewerService after exhausting attempts",
-            reconnectFn.contains("stopViewerService()"),
+            reconnectFn.contains("stopSessionForegroundService("),
         )
     }
 

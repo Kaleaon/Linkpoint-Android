@@ -1816,6 +1816,7 @@ internal fun ViewportColorLoupeDialog(
         maxWidth = 640.dp,
         maxHeight = 760.dp,
         widthFraction = 0.96f,
+        applyReadingMeasure = false,
         scrollableBody = false,
         dismissButton = {
             ThemedButton(

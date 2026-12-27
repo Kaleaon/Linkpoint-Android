@@ -752,4 +752,80 @@ class UiInteractionAudioAuditTest {
                 .map { it.modifierName },
         )
     }
+
+    @Test
+    fun scannerSkipsNonComposeQualifiedCallsWhileFlaggingUnqualifiedAndComposeQualifiedCalls() {
+        val nonComposeQualified =
+            """
+            package app.linkpoint.viewer.ui
+            fun DataModelFactory() {
+                val a = QuickPrefsControlSpec.Slider(defaultMin = 0f, defaultMax = 1f)
+                val b = QuickPrefsControlSpec
+                    .Slider(defaultMin = 0f, defaultMax = 1f)
+                val c = app.linkpoint.viewer.ui.QuickPrefsControlSpec.Slider(defaultMin = 0f, defaultMax = 1f)
+                val d = MyUiModel.Button(label = "Save")
+                val e = MyUiModel.Surface(onClick = {})
+                val f = MyUiModel.Card(onClick = {})
+                val g = MyUiModel.ElevatedCard(onClick = {})
+                val h = MyUiModel.OutlinedCard(onClick = {})
+                val i = factory().Slider(defaultMin = 0f, defaultMax = 1f)
+            }
+            """.trimIndent()
+
+        assertTrue(
+            "Dot-qualified non-Compose constructors and methods must pass: " +
+                UiInteractionAudioScanner.scanSource("QuickPrefsCatalogFixture.kt", nonComposeQualified),
+            UiInteractionAudioScanner.scanSource("QuickPrefsCatalogFixture.kt", nonComposeQualified).isEmpty(),
+        )
+
+        val composeQualifiedAndUnqualified =
+            """
+            package app.linkpoint.viewer.ui
+            fun BypassAttempts() {
+                Slider(value = 0.5f, onValueChange = {})
+                androidx.compose.material3.Slider(value = 0.5f, onValueChange = {})
+                androidx.compose.material3
+                    .Button(onClick = {}) {}
+                androidx.compose.ui.window.Dialog(onDismissRequest = {}) {}
+                androidx.compose.material3.Surface(onClick = {}) {}
+                androidx.compose.material3.Card(onClick = {}) {}
+                app.linkpoint.viewer.ui.components.SkinSlider(value = 0.5f, onValueChange = {})
+            }
+            """.trimIndent()
+
+        assertEquals(
+            listOf(
+                "Slider",
+                "Slider",
+                "Button",
+                UiInteractionAudioScanner.RAW_DIALOG_VIOLATION,
+                UiInteractionAudioScanner.CLICKABLE_SURFACE_VIOLATION,
+                UiInteractionAudioScanner.CLICKABLE_CARD_VIOLATION,
+                UiInteractionAudioScanner.DIRECT_SKIN_SLIDER_VIOLATION,
+            ),
+            UiInteractionAudioScanner.scanSource("BypassAttempts.kt", composeQualifiedAndUnqualified)
+                .map { it.modifierName },
+        )
+
+        val wearQualified =
+            """
+            package app.linkpoint.wear.ui
+            fun WearQualifiedSample() {
+                val modelButton = MyWearModel.Button(label = "Safe")
+                val modelCard = MyWearModel.TitleCard(onClick = {})
+                androidx.wear.compose.material.Button(onClick = {}, label = {})
+                androidx.wear.compose.material
+                    .TitleCard(onClick = { refresh() }, title = {}) {}
+            }
+            """.trimIndent()
+
+        assertEquals(
+            listOf(
+                "Button",
+                UiInteractionAudioScanner.CLICKABLE_WEAR_TITLE_CARD_VIOLATION,
+            ),
+            UiInteractionAudioScanner.scanWearSource("WearQualifiedSample.kt", wearQualified)
+                .map { it.modifierName },
+        )
+    }
 }
