@@ -47,6 +47,49 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private val DefaultSimTelemetryFlow: StateFlow<SimTelemetry> = MutableStateFlow(SimTelemetry())
+private val DEFAULT_COLLAPSED_HEADER_HEIGHT: Dp = HUD_MIN_TOUCH_TARGET + 4.dp
+
+internal fun lagMeterAccentHeight(
+    navChrome: NavChrome,
+    clampedScale: Float,
+    compactBudget: Boolean,
+): Dp = if (navChrome == NavChrome.STARGATE_COMMAND || navChrome == NavChrome.PIP_BOY) {
+    if (compactBudget) 5.dp else (10f * clampedScale).dp
+} else {
+    0.dp
+}
+
+internal fun lagMeterCollapsedHeaderContentHeight(
+    navChrome: NavChrome,
+    clampedScale: Float,
+    compactBudget: Boolean = true,
+): Dp {
+    val accentHeight = lagMeterAccentHeight(
+        navChrome = navChrome,
+        clampedScale = clampedScale,
+        compactBudget = compactBudget,
+    )
+    val headerVerticalPadding = if (compactBudget) 2.dp else (8f * clampedScale).dp
+    return accentHeight + headerVerticalPadding + HUD_MIN_TOUCH_TARGET
+}
+
+internal fun perfMonitorCollapsedHeaderContentHeight(
+    navChrome: NavChrome,
+    clampedScale: Float,
+    compactBudget: Boolean = true,
+): Dp {
+    val verticalPad = if (compactBudget) 2.dp else (6f * clampedScale).dp
+    val rowSpacing = if (compactBudget) 2.dp else (3f * clampedScale).dp
+    val accentHeight = if (navChrome == NavChrome.STARGATE_COMMAND) {
+        4.dp
+    } else if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.CYBERPUNK) {
+        (4f * clampedScale).dp
+    } else {
+        0.dp
+    }
+    val accentWithGap = if (accentHeight > 0.dp) accentHeight + rowSpacing else 0.dp
+    return verticalPad * 2 + accentWithGap + HUD_MIN_TOUCH_TARGET
+}
 
 internal data class StackedTelemetryHeightBudget(
     val lagMeterMaxHeight: Dp,
@@ -64,6 +107,9 @@ internal fun allocateStackedTelemetryHeights(
     lagMeterExpanded: Boolean,
     perfMonitorExpanded: Boolean,
     stackGap: Dp = 6.dp,
+    lagMeterCollapsedHeaderHeight: Dp = DEFAULT_COLLAPSED_HEADER_HEIGHT,
+    perfMonitorCollapsedHeaderHeight: Dp = DEFAULT_COLLAPSED_HEADER_HEIGHT,
+    perCardTopStripHeight: Dp = 0.dp,
 ): StackedTelemetryHeightBudget {
     if (maxOverlayHeight == Dp.Unspecified) {
         return StackedTelemetryHeightBudget(
@@ -87,27 +133,30 @@ internal fun allocateStackedTelemetryHeights(
     }
 
     val availableForCards = (effectiveCap - stackGap).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-    val collapsedHeaderHeight = HUD_MIN_TOUCH_TARGET + 4.dp
-    val minExpandedCardHeight = collapsedHeaderHeight + 36.dp
+    val topStrip = perCardTopStripHeight.coerceAtLeast(0.dp)
+    val lagCollapsedHeight = lagMeterCollapsedHeaderHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET) + topStrip
+    val perfCollapsedHeight = perfMonitorCollapsedHeaderHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET) + topStrip
+    val minLagExpandedCardHeight = lagCollapsedHeight + 36.dp
+    val minPerfExpandedCardHeight = perfCollapsedHeight + 36.dp
 
     if (perfMonitorEnabled) {
-        val compactAccordionMode = availableForCards < minExpandedCardHeight * 2
+        val compactAccordionMode = availableForCards < minLagExpandedCardHeight + minPerfExpandedCardHeight
         val effectivePerfExpanded = if (compactAccordionMode && lagMeterExpanded) false else perfMonitorExpanded
         return when {
             lagMeterExpanded && !effectivePerfExpanded -> {
-                val remaining = availableForCards - collapsedHeaderHeight
-                if (remaining >= minExpandedCardHeight) {
+                val remaining = availableForCards - perfCollapsedHeight
+                if (remaining >= minLagExpandedCardHeight) {
                     StackedTelemetryHeightBudget(
                         lagMeterMaxHeight = remaining,
-                        perfMonitorMaxHeight = collapsedHeaderHeight,
+                        perfMonitorMaxHeight = perfCollapsedHeight,
                         renderStatsMaxHeight = effectiveCap,
                         useCompactScrollHost = false,
                         compactAccordionMode = compactAccordionMode,
                     )
                 } else {
                     StackedTelemetryHeightBudget(
-                        lagMeterMaxHeight = minOf(effectiveCap, minExpandedCardHeight),
-                        perfMonitorMaxHeight = collapsedHeaderHeight,
+                        lagMeterMaxHeight = minOf(effectiveCap, minLagExpandedCardHeight),
+                        perfMonitorMaxHeight = perfCollapsedHeight,
                         renderStatsMaxHeight = effectiveCap,
                         useCompactScrollHost = true,
                         compactAccordionMode = true,
@@ -116,10 +165,10 @@ internal fun allocateStackedTelemetryHeights(
             }
 
             !lagMeterExpanded && effectivePerfExpanded -> {
-                val remaining = availableForCards - collapsedHeaderHeight
-                if (remaining >= minExpandedCardHeight) {
+                val remaining = availableForCards - lagCollapsedHeight
+                if (remaining >= minPerfExpandedCardHeight) {
                     StackedTelemetryHeightBudget(
-                        lagMeterMaxHeight = collapsedHeaderHeight,
+                        lagMeterMaxHeight = lagCollapsedHeight,
                         perfMonitorMaxHeight = remaining,
                         renderStatsMaxHeight = effectiveCap,
                         useCompactScrollHost = false,
@@ -127,8 +176,8 @@ internal fun allocateStackedTelemetryHeights(
                     )
                 } else {
                     StackedTelemetryHeightBudget(
-                        lagMeterMaxHeight = collapsedHeaderHeight,
-                        perfMonitorMaxHeight = minOf(effectiveCap, minExpandedCardHeight),
+                        lagMeterMaxHeight = lagCollapsedHeight,
+                        perfMonitorMaxHeight = minOf(effectiveCap, minPerfExpandedCardHeight),
                         renderStatsMaxHeight = effectiveCap,
                         useCompactScrollHost = true,
                         compactAccordionMode = true,
@@ -137,21 +186,33 @@ internal fun allocateStackedTelemetryHeights(
             }
 
             !lagMeterExpanded && !effectivePerfExpanded -> {
-                val perCard = maxOf(collapsedHeaderHeight, availableForCards / 2f)
-                StackedTelemetryHeightBudget(
-                    lagMeterMaxHeight = perCard,
-                    perfMonitorMaxHeight = perCard,
-                    renderStatsMaxHeight = effectiveCap,
-                    useCompactScrollHost = availableForCards < collapsedHeaderHeight * 2,
-                    compactAccordionMode = compactAccordionMode,
-                )
+                val bothCollapsedMinHeight = lagCollapsedHeight + perfCollapsedHeight
+                if (availableForCards < bothCollapsedMinHeight) {
+                    StackedTelemetryHeightBudget(
+                        lagMeterMaxHeight = lagCollapsedHeight,
+                        perfMonitorMaxHeight = perfCollapsedHeight,
+                        renderStatsMaxHeight = effectiveCap,
+                        useCompactScrollHost = true,
+                        compactAccordionMode = compactAccordionMode,
+                    )
+                } else {
+                    val extraPerCard = (availableForCards - bothCollapsedMinHeight) / 2f
+                    StackedTelemetryHeightBudget(
+                        lagMeterMaxHeight = lagCollapsedHeight + extraPerCard,
+                        perfMonitorMaxHeight = perfCollapsedHeight + extraPerCard,
+                        renderStatsMaxHeight = effectiveCap,
+                        useCompactScrollHost = false,
+                        compactAccordionMode = compactAccordionMode,
+                    )
+                }
             }
 
             else -> {
-                val perCard = (availableForCards / 2f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+                val minBothExpanded = minLagExpandedCardHeight + minPerfExpandedCardHeight
+                val extraPerCard = ((availableForCards - minBothExpanded) / 2f).coerceAtLeast(0.dp)
                 StackedTelemetryHeightBudget(
-                    lagMeterMaxHeight = perCard,
-                    perfMonitorMaxHeight = perCard,
+                    lagMeterMaxHeight = minLagExpandedCardHeight + extraPerCard,
+                    perfMonitorMaxHeight = minPerfExpandedCardHeight + extraPerCard,
                     renderStatsMaxHeight = effectiveCap,
                     useCompactScrollHost = false,
                     compactAccordionMode = false,
@@ -160,11 +221,12 @@ internal fun allocateStackedTelemetryHeights(
         }
     }
 
-    // Stacked showLagMeter + showRenderStats
+    // Stacked showLagMeter + showRenderStats (renderStats uses showTopStrip = false)
+    val renderStatsCompactHeight = DEFAULT_COLLAPSED_HEADER_HEIGHT
     return if (lagMeterExpanded) {
-        val renderStatsShare = minOf(collapsedHeaderHeight, (availableForCards * 0.35f).coerceAtLeast(36.dp))
+        val renderStatsShare = minOf(renderStatsCompactHeight, (availableForCards * 0.35f).coerceAtLeast(36.dp))
         val remainingForLag = availableForCards - renderStatsShare
-        if (remainingForLag >= minExpandedCardHeight) {
+        if (remainingForLag >= minLagExpandedCardHeight) {
             StackedTelemetryHeightBudget(
                 lagMeterMaxHeight = remainingForLag,
                 perfMonitorMaxHeight = effectiveCap,
@@ -174,18 +236,18 @@ internal fun allocateStackedTelemetryHeights(
             )
         } else {
             StackedTelemetryHeightBudget(
-                lagMeterMaxHeight = minOf(effectiveCap, minExpandedCardHeight),
+                lagMeterMaxHeight = minOf(effectiveCap, minLagExpandedCardHeight),
                 perfMonitorMaxHeight = effectiveCap,
-                renderStatsMaxHeight = minOf(effectiveCap, collapsedHeaderHeight),
+                renderStatsMaxHeight = minOf(effectiveCap, renderStatsCompactHeight),
                 useCompactScrollHost = true,
                 compactAccordionMode = false,
             )
         }
     } else {
-        val remainingForRenderStats = availableForCards - collapsedHeaderHeight
+        val remainingForRenderStats = availableForCards - lagCollapsedHeight
         if (remainingForRenderStats >= 36.dp) {
             StackedTelemetryHeightBudget(
-                lagMeterMaxHeight = collapsedHeaderHeight,
+                lagMeterMaxHeight = lagCollapsedHeight,
                 perfMonitorMaxHeight = effectiveCap,
                 renderStatsMaxHeight = remainingForRenderStats,
                 useCompactScrollHost = false,
@@ -193,9 +255,9 @@ internal fun allocateStackedTelemetryHeights(
             )
         } else {
             StackedTelemetryHeightBudget(
-                lagMeterMaxHeight = collapsedHeaderHeight,
+                lagMeterMaxHeight = lagCollapsedHeight,
                 perfMonitorMaxHeight = effectiveCap,
-                renderStatsMaxHeight = minOf(effectiveCap, collapsedHeaderHeight),
+                renderStatsMaxHeight = minOf(effectiveCap, renderStatsCompactHeight),
                 useCompactScrollHost = true,
                 compactAccordionMode = false,
             )
@@ -228,7 +290,21 @@ internal fun WorldStatsAndPerformanceOverlay(
     maxOverlayHeight: Dp = Dp.Unspecified,
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
 ) {
-    val stackGap = LocalLinkpointLook.current.densityTokens.listSpacing
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val stackGap = look.densityTokens.listSpacing
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
+    val topStripHeight = look.toolPanelChrome.topStripHeight
+    val lagCollapsedHeaderHeight = lagMeterCollapsedHeaderContentHeight(
+        navChrome = layout.navChrome,
+        clampedScale = clampedScale,
+        compactBudget = true,
+    )
+    val perfCollapsedHeaderHeight = perfMonitorCollapsedHeaderContentHeight(
+        navChrome = layout.navChrome,
+        clampedScale = clampedScale,
+        compactBudget = true,
+    )
     var lagMeterExpanded by rememberSaveable { mutableStateOf(false) }
     var perfMonitorExpanded by rememberSaveable { mutableStateOf(true) }
     val budget = allocateStackedTelemetryHeights(
@@ -239,6 +315,9 @@ internal fun WorldStatsAndPerformanceOverlay(
         lagMeterExpanded = lagMeterExpanded,
         perfMonitorExpanded = perfMonitorExpanded,
         stackGap = stackGap,
+        lagMeterCollapsedHeaderHeight = lagCollapsedHeaderHeight,
+        perfMonitorCollapsedHeaderHeight = perfCollapsedHeaderHeight,
+        perCardTopStripHeight = topStripHeight,
     )
     val effectivePerfExpanded = if (budget.compactAccordionMode && showLagMeter && lagMeterExpanded) {
         false

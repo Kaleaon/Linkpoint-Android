@@ -39,13 +39,12 @@ import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.Sculpt
-import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
@@ -1268,73 +1267,6 @@ private fun decodeAndroidPngOrWebpToTopDown(
 }
 
 /**
- * Builds CPU [MeshFace] geometry for a single offline Build Studio prim using pre-resolved
- * in-memory meshes ([peekMesh]), pre-resolved sculpt maps ([peekSculpt] + [Sculpt.build]), or
- * fallback [PrimVolume.build]. When [SimObject.flexible] is present, applies a static rest-pose
- * deformation at `timeSeconds = 0f` via [app.linkpoint.core.scene.FlexibleParams.deformFaceInto].
- */
-internal fun buildOfflineStudioPrimFaces(
-    obj: SimObject,
-    worldRot: Quat,
-    peekMesh: (UUID, String?) -> LlMesh.Decoded? = { _, _ -> null },
-    peekSculpt: (UUID) -> J2kImage? = { null },
-    sculptGridSize: Int = Sculpt.DEFAULT_MAX_GRID,
-): List<MeshFace> {
-    val baseFaces: List<MeshFace> = when (val sculpt = obj.sculpt) {
-        null -> PrimVolume.build(obj.params).faces
-
-        else -> when (sculpt.kind) {
-            SculptKind.MESH -> {
-                val decoded = peekMesh(sculpt.assetId, "high_lod")
-                if (decoded != null && decoded.faces.isNotEmpty()) {
-                    decoded.faces
-                } else {
-                    PrimVolume.build(obj.params).faces
-                }
-            }
-
-            SculptKind.SCULPT -> {
-                val image = peekSculpt(sculpt.assetId)
-                if (image != null) {
-                    listOf(Sculpt.build(image, sculpt.type, maxGrid = sculptGridSize))
-                } else {
-                    PrimVolume.build(obj.params).faces
-                }
-            }
-
-            SculptKind.NONE -> PrimVolume.build(obj.params).faces
-        }
-    }
-    val flex = obj.flexible ?: return baseFaces
-    if (baseFaces.isEmpty()) return baseFaces
-    return baseFaces.map { face ->
-        val vertexCount = face.vertexCount
-        if (vertexCount == 0) {
-            face
-        } else {
-            val outPos = FloatArray(vertexCount * 3)
-            val outNormals = FloatArray(vertexCount * 3)
-            val _ = flex.deformFaceInto(
-                face = face,
-                timeSeconds = 0f,
-                outPositions = outPos,
-                outNormals = outNormals,
-                worldRot = worldRot,
-            )
-            MeshFace(
-                faceIndex = face.faceIndex,
-                positions = outPos,
-                normals = outNormals,
-                uvs = face.uvs,
-                indices = face.indices,
-                skinJoints = face.skinJoints,
-                skinWeights = face.skinWeights,
-            )
-        }
-    }
-}
-
-/**
  * Resolves offline Build Studio prim lights (`obj.light` and optional `obj.lightImage`) into
  * capped [FilamentLightSpec]s for Filament `POINT` and `SPOT` entity creation.
  */
@@ -1840,9 +1772,7 @@ class OfflineBuildStudioRenderer(
 
     private val floorGrid = OfflineStudioFloorGrid(StudioFloorGridPalette.BUILD_STUDIO)
 
-    private val primEntitiesByLocalId = LinkedHashMap<Long, List<Int>>()
-    private val primEntities = ArrayList<Int>()
-    private val primFaces = ArrayList<GpuFace>()
+    private val uploadedPrimsByLocalId = LinkedHashMap<Long, UploadedStudioPrim<GpuFace>>()
     private val primLightEntitiesByLocalId = LinkedHashMap<Long, Int>()
     private val primLightEntities = ArrayList<Int>()
 
@@ -2021,7 +1951,7 @@ class OfflineBuildStudioRenderer(
         session.configureGizmo(config)
         val nextSelected = session.selectedLocalIds
         if (nextSelected != previousSelected) {
-            if (nextSelected.any { it !in primEntitiesByLocalId }) {
+            if (nextSelected.any { it !in uploadedPrimsByLocalId }) {
                 sceneGeometryDirty = true
             }
             scheduleAsyncAssetResolution()
@@ -2689,17 +2619,15 @@ class OfflineBuildStudioRenderer(
     private fun clearPrimScene() {
         val sc = scene
         val em = EntityManager.get()
-        for (entity in primEntities) {
-            sc?.remove(entity)
-            engine.destroyEntity(entity)
-            em.destroy(entity)
+        for (uploaded in uploadedPrimsByLocalId.values) {
+            for (face in uploaded.faces) {
+                sc?.remove(face.entity)
+                engine.destroyEntity(face.entity)
+                em.destroy(face.entity)
+                face.gpuFace.destroy(engine)
+            }
         }
-        primEntities.clear()
-        primEntitiesByLocalId.clear()
-        for (face in primFaces) {
-            face.destroy(engine)
-        }
-        primFaces.clear()
+        uploadedPrimsByLocalId.clear()
         val lm = engine.lightManager
         for (lightEntity in primLightEntities) {
             sc?.remove(lightEntity)
@@ -2766,6 +2694,157 @@ class OfflineBuildStudioRenderer(
         return ResolvedPbr.resolve(baseMat, override)
     }
 
+    private fun destroyUploadedPrim(localId: Long, sc: Scene?) {
+        val existing = uploadedPrimsByLocalId.remove(localId) ?: return
+        val em = EntityManager.get()
+        for (face in existing.faces) {
+            sc?.remove(face.entity)
+            engine.destroyEntity(face.entity)
+            em.destroy(face.entity)
+            face.gpuFace.destroy(engine)
+        }
+    }
+
+    private fun uploadStudioPrim(
+        sc: Scene,
+        mats: Materials,
+        lighting: Lighting,
+        obj: SimObject,
+        worldPos: Vec3,
+        worldRot: Quat,
+    ) {
+        val transform = composeOfflineStudioPrimTransform(worldPos, worldRot, obj.scale)
+        val unprojectedFaces = buildOfflineStudioUnprojectedPrimFaces(
+            obj = obj,
+            worldRot = worldRot,
+            peekMesh = assetResolver::peekMesh,
+            peekSculpt = assetResolver::peekSculpt,
+        )
+        if (unprojectedFaces.isEmpty()) return
+
+        val mirrorMask = Geometry.mirrorMask(obj.scale.x, obj.scale.y, obj.scale.z)
+        val planarKey = PlanarUvProjector.cacheKey(obj.textures, obj.scale)
+        val faces = PlanarUvProjector.applyIfNeeded(unprojectedFaces, obj.scale, obj.textures)
+        val uploadedFaces = ArrayList<UploadedStudioPrimFace<GpuFace>>(faces.size)
+        val legacyMaterials = session.scene.localLegacyMaterialsFor(obj.localId)
+        faces.forEachIndexed { idx, meshFace ->
+            val faceIdx = if (meshFace.faceIndex >= 0) meshFace.faceIndex else idx
+            val faceApp = obj.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE
+            val pbr = resolveOfflinePbr(obj, faceIdx)
+            val legacyMat = legacyMaterials?.get(faceIdx)
+            val allowExtendedPbr = isBuildStudioExtendedPbrEnabled(
+                deviceTier = deviceTier,
+                allowLit = litMaterialSupported,
+            )
+            val resolvedMaterial = resolveBuildStudioFaceMaterial(
+                faceApp = faceApp,
+                pbr = pbr,
+                legacyMaterial = legacyMat,
+                allowExtendedPbr = allowExtendedPbr,
+            )
+            val baseTexId = resolvedMaterial.baseTextureId
+            val meta = baseTexId?.let { textureBudgetController.metadataFor(it) }
+            val decision = resolveBuildStudioFaceDecision(
+                faceApp = faceApp,
+                textureHasAlpha = meta?.hasAlpha == true,
+                textureFullyTransparent = meta?.isFullyTransparent == true,
+                allowLit = litMaterialSupported,
+                pbrAlphaMode = pbr?.alphaMode,
+                pbrAlphaCutoff = pbr?.alphaCutoff ?: BUILD_STUDIO_ALPHA_MASK_CUTOFF,
+                pbrBaseColorAlpha = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
+                transmissionFactor = pbr?.transmissionFactor ?: 0f,
+                allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
+                    mats.primLitRefract != null,
+                isUnlit = pbr?.unlit == true,
+                legacyAlphaMode = resolvedMaterial.legacyAlphaMode,
+                legacyAlphaCutoff = resolvedMaterial.legacyAlphaCutoff,
+            )
+            if (decision.isHidden) return@forEachIndexed
+
+            val gpuFace = Geometry.upload(engine, meshFace)
+            val baseTex = baseTexId?.let { textureBudgetController.colorTexture(it) }
+            val normalTex = resolvedMaterial.normalTextureId?.let { textureBudgetController.linearTexture(it) }
+            val mrTex = resolvedMaterial.mrOrSpecTextureId?.let { textureBudgetController.linearTexture(it) }
+            val emissiveTex = resolvedMaterial.emissiveTextureId?.let { textureBudgetController.colorTexture(it) }
+            val occlusionTex = resolvedMaterial.occlusionTextureId?.let { textureBudgetController.linearTexture(it) }
+            val khr = resolvedMaterial.baseKhr
+            val normalKhr = normalTex?.let { resolvedMaterial.normalKhr }
+            val mrKhr = mrTex?.let { resolvedMaterial.mrKhr }
+            val emissiveKhr = emissiveTex?.let { resolvedMaterial.emissiveKhr }
+            val occlusionKhr = occlusionTex?.let { resolvedMaterial.occlusionKhr }
+            val legacyNormalUv = normalTex != null && resolvedMaterial.legacyNormalUv
+            val baseNeedsSrgbDecode = baseTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
+            val emissiveNeedsSrgbDecode = emissiveTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
+            val extendedPbrBinding = resolveBuildStudioExtendedPbrBinding(
+                plan = resolvedMaterial.extendedPbr,
+                shader = decision.shader,
+                deviceTier = deviceTier,
+                allowLit = litMaterialSupported,
+                colorRequiresShaderSrgbDecode = textureBudgetController.colorRequiresShaderSrgbDecode,
+                colorTexture = textureBudgetController::colorTexture,
+                linearTexture = textureBudgetController::linearTexture,
+            )
+            val mi = buildMaterialInstance(
+                mats = mats,
+                faceApp = faceApp,
+                decision = decision,
+                baseTex = baseTex,
+                baseNeedsSrgbDecode = baseNeedsSrgbDecode,
+                lighting = lighting,
+                pbr = pbr,
+                effectivePbr = resolvedMaterial.effectivePbr,
+                khr = khr,
+                normalTex = normalTex,
+                normalKhr = normalKhr,
+                mrTex = mrTex,
+                mrKhr = mrKhr,
+                emissiveTex = emissiveTex,
+                emissiveKhr = emissiveKhr,
+                emissiveMask = resolvedMaterial.emissiveMask,
+                legacyNormalUv = legacyNormalUv,
+                emissiveNeedsSrgbDecode = emissiveNeedsSrgbDecode,
+                occlusionTex = occlusionTex,
+                occlusionKhr = occlusionKhr,
+                extendedPbr = extendedPbrBinding,
+            )
+            val shadowFlags = resolveStudioFaceShadowFlags(decision.shader)
+            val entity = createRenderableEntity(
+                sc = sc,
+                gpuFace = gpuFace,
+                mi = mi,
+                transform = transform,
+                bounds = gpuFace.bounds,
+                castShadows = shadowFlags.castShadows,
+                receiveShadows = shadowFlags.receiveShadows,
+            )
+            val unprojectedFace = unprojectedFaces[idx]
+            val retainedUnprojected = if (
+                planarKey != null &&
+                PlanarUvProjector.isPlanar(obj.textures?.face(unprojectedFace.faceIndex))
+            ) {
+                unprojectedFace
+            } else {
+                null
+            }
+            val _ = uploadedFaces.add(
+                UploadedStudioPrimFace(
+                    entity = entity,
+                    gpuFace = gpuFace,
+                    faceIndex = unprojectedFace.faceIndex,
+                    unprojectedFace = retainedUnprojected,
+                ),
+            )
+        }
+        if (uploadedFaces.isNotEmpty()) {
+            uploadedPrimsByLocalId[obj.localId] = UploadedStudioPrim(
+                localId = obj.localId,
+                mirrorMask = mirrorMask,
+                planarUvCacheKey = planarKey,
+                faces = uploadedFaces,
+            )
+        }
+    }
+
     private fun rebuildPrimScene() {
         val sc = scene ?: return
         val mats = materials ?: return
@@ -2776,114 +2855,14 @@ class OfflineBuildStudioRenderer(
         val objects = prioritizedDrawnPrims()
         for (obj in objects) {
             val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
-            val transform = composeTrsMatrix(worldPos, worldRot, obj.scale.x, obj.scale.y, obj.scale.z)
-            val faces = buildOfflineStudioPrimFaces(
+            uploadStudioPrim(
+                sc = sc,
+                mats = mats,
+                lighting = lighting,
                 obj = obj,
+                worldPos = worldPos,
                 worldRot = worldRot,
-                peekMesh = assetResolver::peekMesh,
-                peekSculpt = assetResolver::peekSculpt,
             )
-            if (faces.isEmpty()) continue
-
-            val entitiesForObj = ArrayList<Int>(faces.size)
-            val legacyMaterials = session.scene.localLegacyMaterialsFor(obj.localId)
-            faces.forEachIndexed { idx, meshFace ->
-                val faceIdx = if (meshFace.faceIndex >= 0) meshFace.faceIndex else idx
-                val faceApp = obj.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE
-                val pbr = resolveOfflinePbr(obj, faceIdx)
-                val legacyMat = legacyMaterials?.get(faceIdx)
-                val allowExtendedPbr = isBuildStudioExtendedPbrEnabled(
-                    deviceTier = deviceTier,
-                    allowLit = litMaterialSupported,
-                )
-                val resolvedMaterial = resolveBuildStudioFaceMaterial(
-                    faceApp = faceApp,
-                    pbr = pbr,
-                    legacyMaterial = legacyMat,
-                    allowExtendedPbr = allowExtendedPbr,
-                )
-                val baseTexId = resolvedMaterial.baseTextureId
-                val meta = baseTexId?.let { textureBudgetController.metadataFor(it) }
-                val decision = resolveBuildStudioFaceDecision(
-                    faceApp = faceApp,
-                    textureHasAlpha = meta?.hasAlpha == true,
-                    textureFullyTransparent = meta?.isFullyTransparent == true,
-                    allowLit = litMaterialSupported,
-                    pbrAlphaMode = pbr?.alphaMode,
-                    pbrAlphaCutoff = pbr?.alphaCutoff ?: BUILD_STUDIO_ALPHA_MASK_CUTOFF,
-                    pbrBaseColorAlpha = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
-                    transmissionFactor = pbr?.transmissionFactor ?: 0f,
-                    allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
-                        mats.primLitRefract != null,
-                    isUnlit = pbr?.unlit == true,
-                    legacyAlphaMode = resolvedMaterial.legacyAlphaMode,
-                    legacyAlphaCutoff = resolvedMaterial.legacyAlphaCutoff,
-                )
-                if (decision.isHidden) return@forEachIndexed
-
-                val gpuFace = Geometry.upload(engine, meshFace)
-                val baseTex = baseTexId?.let { textureBudgetController.colorTexture(it) }
-                val normalTex = resolvedMaterial.normalTextureId?.let { textureBudgetController.linearTexture(it) }
-                val mrTex = resolvedMaterial.mrOrSpecTextureId?.let { textureBudgetController.linearTexture(it) }
-                val emissiveTex = resolvedMaterial.emissiveTextureId?.let { textureBudgetController.colorTexture(it) }
-                val occlusionTex = resolvedMaterial.occlusionTextureId?.let { textureBudgetController.linearTexture(it) }
-                val khr = resolvedMaterial.baseKhr
-                val normalKhr = normalTex?.let { resolvedMaterial.normalKhr }
-                val mrKhr = mrTex?.let { resolvedMaterial.mrKhr }
-                val emissiveKhr = emissiveTex?.let { resolvedMaterial.emissiveKhr }
-                val occlusionKhr = occlusionTex?.let { resolvedMaterial.occlusionKhr }
-                val legacyNormalUv = normalTex != null && resolvedMaterial.legacyNormalUv
-                val baseNeedsSrgbDecode = baseTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
-                val emissiveNeedsSrgbDecode = emissiveTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
-                val extendedPbrBinding = resolveBuildStudioExtendedPbrBinding(
-                    plan = resolvedMaterial.extendedPbr,
-                    shader = decision.shader,
-                    deviceTier = deviceTier,
-                    allowLit = litMaterialSupported,
-                    colorRequiresShaderSrgbDecode = textureBudgetController.colorRequiresShaderSrgbDecode,
-                    colorTexture = textureBudgetController::colorTexture,
-                    linearTexture = textureBudgetController::linearTexture,
-                )
-                val mi = buildMaterialInstance(
-                    mats = mats,
-                    faceApp = faceApp,
-                    decision = decision,
-                    baseTex = baseTex,
-                    baseNeedsSrgbDecode = baseNeedsSrgbDecode,
-                    lighting = lighting,
-                    pbr = pbr,
-                    effectivePbr = resolvedMaterial.effectivePbr,
-                    khr = khr,
-                    normalTex = normalTex,
-                    normalKhr = normalKhr,
-                    mrTex = mrTex,
-                    mrKhr = mrKhr,
-                    emissiveTex = emissiveTex,
-                    emissiveKhr = emissiveKhr,
-                    emissiveMask = resolvedMaterial.emissiveMask,
-                    legacyNormalUv = legacyNormalUv,
-                    emissiveNeedsSrgbDecode = emissiveNeedsSrgbDecode,
-                    occlusionTex = occlusionTex,
-                    occlusionKhr = occlusionKhr,
-                    extendedPbr = extendedPbrBinding,
-                )
-                val shadowFlags = resolveStudioFaceShadowFlags(decision.shader)
-                val entity = createRenderableEntity(
-                    sc = sc,
-                    gpuFace = gpuFace,
-                    mi = mi,
-                    transform = transform,
-                    bounds = gpuFace.bounds,
-                    castShadows = shadowFlags.castShadows,
-                    receiveShadows = shadowFlags.receiveShadows,
-                )
-                val _ = entitiesForObj.add(entity)
-                val _ = primEntities.add(entity)
-                val _ = primFaces.add(gpuFace)
-            }
-            if (entitiesForObj.isNotEmpty()) {
-                primEntitiesByLocalId[obj.localId] = entitiesForObj
-            }
         }
         rebuildPrimLights(sc, objects)
         reclaimUnusedRetiredMaterials()
@@ -2926,9 +2905,19 @@ class OfflineBuildStudioRenderer(
     private fun reclaimUnusedRetiredMaterials() {
         val mats = materials ?: return
         val rm = engine.renderableManager
-        val activeNativeObjects = HashSet<Long>((primEntities.size + floorGrid.entities.size) * 2)
+        var primEntityCount = 0
+        for (uploaded in uploadedPrimsByLocalId.values) {
+            primEntityCount += uploaded.faces.size
+        }
+        val activePrimEntities = ArrayList<Int>(primEntityCount)
+        for (uploaded in uploadedPrimsByLocalId.values) {
+            for (face in uploaded.faces) {
+                val _ = activePrimEntities.add(face.entity)
+            }
+        }
+        val activeNativeObjects = HashSet<Long>((activePrimEntities.size + floorGrid.entities.size) * 2)
         collectActiveRenderableMaterialHandles(
-            entities = primEntities,
+            entities = activePrimEntities,
             out = activeNativeObjects,
             instanceOf = rm::getInstance,
             primitiveCountOf = rm::getPrimitiveCount,
@@ -2947,17 +2936,38 @@ class OfflineBuildStudioRenderer(
     private fun syncPrimTransformsInPlace() {
         val tm = engine.transformManager
         val lm = engine.lightManager
-        for ((localId, entities) in primEntitiesByLocalId) {
-            val obj = session.scene.get(localId) ?: continue
-            val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
-            val transform = composeTrsMatrix(worldPos, worldRot, obj.scale.x, obj.scale.y, obj.scale.z)
-            for (entity in entities) {
+        val sc = scene
+        val mats = materials
+        val lighting = if (sc != null && mats != null) currentLighting() else null
+        val _ = syncUploadedStudioPrimsInPlace(
+            uploadedPrimsByLocalId = uploadedPrimsByLocalId,
+            getObject = session.scene::get,
+            worldTransformOf = { obj -> session.scene.worldTransform(obj) ?: (obj.position to obj.rotation) },
+            setEntityTransform = { entity, transform ->
                 val ti = tm.getInstance(entity)
                 if (ti != 0) {
                     tm.setTransform(ti, transform)
                 }
-            }
-        }
+            },
+            updateFaceVertices = { gpuFace, projectedFace ->
+                Geometry.updateVertices(engine, gpuFace, projectedFace) != null
+            },
+            rebuildSinglePrim = { localId, obj, worldPos, worldRot ->
+                if (sc != null && mats != null && lighting != null) {
+                    destroyUploadedPrim(localId, sc)
+                    uploadStudioPrim(
+                        sc = sc,
+                        mats = mats,
+                        lighting = lighting,
+                        obj = obj,
+                        worldPos = worldPos,
+                        worldRot = worldRot,
+                    )
+                } else {
+                    sceneGeometryDirty = true
+                }
+            },
+        )
         for ((localId, lightEntity) in primLightEntitiesByLocalId) {
             val obj = session.scene.get(localId) ?: continue
             val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
@@ -3436,9 +3446,7 @@ class OfflineBuildStudioRenderer(
 
     private fun abandonBuildStudioResourcesCpuOnly() {
         stagingBufferPool.close()
-        primEntities.clear()
-        primEntitiesByLocalId.clear()
-        primFaces.clear()
+        uploadedPrimsByLocalId.clear()
         primLightEntities.clear()
         primLightEntitiesByLocalId.clear()
         floorGrid.abandonCpuOnly()

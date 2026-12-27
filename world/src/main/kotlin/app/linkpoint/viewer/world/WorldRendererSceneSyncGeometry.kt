@@ -6,7 +6,6 @@ import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_EYES_FALLBACK
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_HEAD_FALLBACK
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_LOWER_FALLBACK
-import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_UPPER_FALLBACK
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_READY_FLEX_GEOMETRY_BYTES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_READY_FLEX_GEOMETRY_ENTRIES
@@ -326,9 +325,10 @@ internal fun WorldRendererSceneSyncDelegate.facesForInternalImpl(
             meshCache[key]?.let { return it }
             val sharedKey = SharedGeometryKey.Mesh(s.assetId, lod, mask, planarKey)
             val up = uploadFromSharedOrEnqueue(sharedKey, distSq, o.localId, enqueueOnMiss) {
-                val highPriority = distance < AVATAR_SKIN_DISTANCE
-                meshes.request(s.assetId, preferredLod = lod, highPriority = highPriority)
-                val decoded = meshes.peekNonBlocking(s.assetId, lod, highPriority = highPriority)
+                val priority = WorldMeshRequestTracker.priorityForWorldMesh(distance, meshRadius(o))
+                meshRequestTracker.recordRequested(o.localId, s.assetId, lod, meshes)
+                val _ = meshes.request(s.assetId, preferredLod = lod, priority = priority, ownerId = o.localId)
+                val decoded = meshes.peekNonBlocking(s.assetId, lod, priority = priority, ownerId = o.localId)
                     ?: return@uploadFromSharedOrEnqueue null
                 GeometryBuildSpec.Mesh(
                     rawFaces = decoded.faces,

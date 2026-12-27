@@ -2244,6 +2244,7 @@ def compare_against_baseline(
     suites: list[str] | set[str] | None = None,
     require_gpu_backed: bool = False,
     fail_on_new: bool = False,
+    fail_on_new_renderer_traces: bool = False,
 ) -> dict[str, Any]:
     """Compare measured benchmark records against a baseline with two-tier median and p95 thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -2320,6 +2321,7 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
     unbaselined_renderer_trace_keys: list[str] = []
+    flagged_renderer_trace_cases: set[tuple[str, str]] = set()
 
     if isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict) and isinstance(baseline.get("benchmarks"), dict):
         recorded_digest_raw = baseline["commit"].get("benchmarksSha256")
@@ -2411,7 +2413,22 @@ def compare_against_baseline(
         assert rec is not None
         if base is None:
             new_status = STATUS_NEW
-            if fail_on_new:
+            is_renderer_trace = _is_viewport_renderer_trace_metric(rec["metric"])
+            if fail_on_new_renderer_traces and is_renderer_trace:
+                new_status = STATUS_FAIL
+                case_name = str(rec["metric"]).split(".", 1)[0]
+                flagged_renderer_trace_cases.add((str(rec["suite"]), case_name))
+                failures.append({
+                    "key": key,
+                    "kind": "unbaselined_renderer_trace",
+                    "message": (
+                        f"Unbaselined 3D renderer trace metric {key} "
+                        f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                        f"is missing from the baseline file (--fail-on-new-renderer-traces is active); "
+                        f"promote calibrated renderer trace baselines before merging."
+                    ),
+                })
+            elif fail_on_new:
                 new_status = STATUS_FAIL
                 failures.append({
                     "key": key,
@@ -2422,7 +2439,7 @@ def compare_against_baseline(
                         f"is missing from the baseline file; add a calibrated baseline entry before merging."
                     ),
                 })
-            elif baseline is not None and _is_viewport_renderer_trace_metric(rec["metric"]):
+            elif baseline is not None and is_renderer_trace:
                 unbaselined_renderer_trace_keys.append(key)
             if rec["sampleCount"] < default_min_samples:
                 new_status = _merge_status(new_status, STATUS_WARN)
@@ -2755,6 +2772,34 @@ def compare_against_baseline(
                     "message": (
                         f"Viewport benchmark {case_key} ran in cpu_only_fallback mode without "
                         f"required renderer-thread trace metric(s): {', '.join(missing_trace_metrics)}."
+                    ),
+                })
+        if (
+            fail_on_new_renderer_traces
+            and baseline is not None
+            and case_name.startswith("viewport")
+            and (suite, case_name) not in flagged_renderer_trace_cases
+        ):
+            missing_baseline_keys = [
+                f"{suite}::{case_name}.{trace_metric}.{pct}"
+                for trace_metric in ALL_VIEWPORT_RENDERER_TRACE_METRICS
+                for pct in ("P50", "P95", "P99")
+                if f"{suite}::{case_name}.{trace_metric}.{pct}" not in baseline_map
+            ]
+            if missing_baseline_keys:
+                preview = ", ".join(missing_baseline_keys[:6])
+                suffix = (
+                    f" (and {len(missing_baseline_keys) - 6} more)"
+                    if len(missing_baseline_keys) > 6
+                    else ""
+                )
+                failures.append({
+                    "key": case_key,
+                    "kind": "unbaselined_renderer_trace",
+                    "message": (
+                        f"Viewport benchmark {case_key} is missing {len(missing_baseline_keys)} "
+                        f"required 3D renderer trace baseline entry/entries "
+                        f"(--fail-on-new-renderer-traces is active): {preview}{suffix}."
                     ),
                 })
 
@@ -3814,6 +3859,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Treat reported benchmark metrics absent from the baseline file as hard failures instead of non-failing STATUS_NEW.",
     )
     ap.add_argument(
+        "--fail-on-new-renderer-traces",
+        action="store_true",
+        help=(
+            "Treat unbaselined 3D viewport renderer trace metrics (rendererFrameDurationMs, "
+            "rendererRenderDurationMs, rendererGpuSubmitSwapDurationMs) or viewport cases "
+            "omitting renderer trace baselines as hard failures."
+        ),
+    )
+    ap.add_argument(
         "--check-suites-root",
         default="",
         help=(
@@ -3946,6 +4000,7 @@ def main(argv: list[str] | None = None) -> int:
         suites=args.suites,
         require_gpu_backed=args.require_gpu_backed,
         fail_on_new=args.fail_on_new,
+        fail_on_new_renderer_traces=args.fail_on_new_renderer_traces,
     )
 
     if args.check_suites_root and not upstream_failed and not args.suites:

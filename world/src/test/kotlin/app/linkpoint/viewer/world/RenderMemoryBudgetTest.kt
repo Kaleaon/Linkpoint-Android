@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -31,7 +32,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -50,48 +50,15 @@ class RenderMemoryBudgetTest {
     private val gib = 1024L * 1024L * 1024L
     private val mib = 1024L * 1024L
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(
-            File(relPath),
-            File("app/$relPath"),
-            File("../app/$relPath"),
-            File("world/$relPath"),
-            File("viewer-host/$relPath"),
-            File("../viewer-host/$relPath"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate source file $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> (
-                file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
-                ) + File(file.parentFile, "BaseWorldRenderEngine.kt")
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile?.parentFile, "BaseWorldRenderEngine.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            "Materials.kt" -> listOf(
-                file,
-                File(file.parentFile, "MaterialBindingLogic.kt"),
-                File(file.parentFile, "MaterialLightingAndFog.kt"),
-                File(file.parentFile, "MaterialLifecycleLogic.kt"),
-                File(file.parentFile, "MaterialsFaceInstances.kt"),
-                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(
+        *(
+            if (moduleDir == "world" && packageName == "app.linkpoint.viewer.world.gles") {
+                arrayOf("world" to "app.linkpoint.viewer.world.gles", "world" to "app.linkpoint.viewer.world")
+            } else {
+                arrayOf(moduleDir to packageName)
+            }
+            ),
+    )
 
     // ---- 1. Monotonic scaling and physical RAM ceilings ----------------------------------------
 
@@ -703,13 +670,13 @@ class RenderMemoryBudgetTest {
 
     @Test
     fun `WorldRenderer GlesWorldRenderer Materials and ViewerHost wire unified RenderMemoryBudget hooks`() {
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val materials = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val gpuTextures = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/GpuTextures.kt")
-        val glesTextures = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
-        val probe = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val materials = loadPackage("world", "app.linkpoint.viewer.world")
+        val gpuTextures = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesTextures = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val probe = loadPackage("world", "app.linkpoint.viewer.world")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue("RenderBackendProbe detects physical RAM", probe.contains("fun detectDeviceMemoryProfile(context: Context)"))
         assertTrue("RenderBackendProbe reads MemoryInfo.totalMem", probe.contains("memInfo.totalMem"))

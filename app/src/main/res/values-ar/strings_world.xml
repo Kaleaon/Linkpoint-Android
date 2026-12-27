@@ -516,6 +516,7 @@
     <string name="hud_layout_edit_2d_reset_undo">تمت إعادة تعيين مواضع HUD ثنائية الأبعاد (%1$s) إلى الافتراضيات</string>
     <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
     <string name="hud_layout_global_scale_summary">ينطبق على جميع تراكبات HUD المرتداة إلى جانب أي تكبير أو تصغير فردي بالقرص.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">تتوقف المواضع المخصصة المحفوظة للوضع العمودي مؤقتاً أثناء تفعيل وضع اليد الواحدة وتُستعاد عند إيقافه.</string>
     <string name="hud_layout_one_handed_label">قوس الإبهام بيد واحدة</string>
     <string name="hud_layout_one_handed_left">الإبهام الأيسر</string>
     <string name="hud_layout_one_handed_off">إيقاف</string>

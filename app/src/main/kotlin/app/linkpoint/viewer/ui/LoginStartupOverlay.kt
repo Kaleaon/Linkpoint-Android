@@ -51,6 +51,7 @@ internal fun LoginStartupOverlay(
         StartupOverlay.SETTINGS -> stringResource(R.string.shell_login_overlay_settings)
         StartupOverlay.CONTROLS -> stringResource(R.string.shell_login_overlay_controls)
         StartupOverlay.DEVELOPER_SETTINGS -> stringResource(R.string.shell_login_overlay_developer_settings)
+        StartupOverlay.DEBUG_SETTINGS -> stringResource(R.string.debug_settings_title)
         StartupOverlay.DIAGNOSTICS -> stringResource(R.string.shell_login_overlay_diagnostics)
         StartupOverlay.MCP_AGENT -> stringResource(R.string.shell_login_overlay_mcp_agent)
         StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> stringResource(R.string.shell_login_overlay_offline_hub)
@@ -105,7 +106,10 @@ internal fun LoginStartupOverlay(
                         host = host,
                         onOpenBugReports = onOpenDiagnosticsFromDev,
                         onOpenMcpAgent = onOpenMcpFromDev,
+                        onOpenDebugSettings = { onNavigateOverlay(StartupOverlay.DEBUG_SETTINGS) },
                     )
+
+                    StartupOverlay.DEBUG_SETTINGS -> DebugSettingsScreen(host)
 
                     StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
 
