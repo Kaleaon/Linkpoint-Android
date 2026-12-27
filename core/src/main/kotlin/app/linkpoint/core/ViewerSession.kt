@@ -38,7 +38,7 @@ import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
-import app.linkpoint.core.parcel.ParcelOverlaySnapshot
+import app.linkpoint.core.parcel.*
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
@@ -1076,7 +1076,9 @@ class ViewerSession(
 
     /** Assembled 64x64 (4m cell) region parcel overlay from inbound `ParcelOverlay` (Low 196) packets. */
     val parcelOverlay: StateFlow<ParcelOverlayGrid> = _parcelOverlay
-    internal val parcelPropertiesRequestSeq = AtomicInteger(1)
+    internal val parcelPropertiesState = ParcelPropertiesSessionState()
+    val inspectedParcel: StateFlow<ParcelInfo?> get() = parcelPropertiesState.inspectedParcel
+    val inspectedParcelPropertiesRevision: StateFlow<Long> get() = parcelPropertiesState.inspectedParcelPropertiesRevision
 
     /** 64x64 region parcel boundary, ownership, and restricted-parcel overlay grid (4m x 4m cells) for 3D and minimap rendering. */
     val parcelOverlayState = ParcelOverlayRenderGrid()
@@ -5393,7 +5395,8 @@ class ViewerSession(
         east: Float,
         north: Float,
         snapSelection: Boolean = false,
-    ): Boolean = profileLandMapHandler.requestParcelProperties(west, south, east, north, snapSelection)
+        intent: ParcelPropertiesRequestIntent = ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY,
+    ): Boolean = profileLandMapHandler.requestParcelProperties(west, south, east, north, snapSelection, intent)
     fun divideParcel(
         west: Float,
         south: Float,

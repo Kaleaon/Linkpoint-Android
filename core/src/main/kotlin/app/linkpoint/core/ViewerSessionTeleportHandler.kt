@@ -14,7 +14,9 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
-import app.linkpoint.core.parcel.BanLineKind
+import app.linkpoint.core.parcel.ParcelPropertiesProtocol
+import app.linkpoint.core.parcel.ParcelPropertiesRoute
+import app.linkpoint.core.parcel.parseParcelPropertiesEvent
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.RlvaEffect
@@ -81,6 +83,7 @@ internal class ViewerSessionTeleportHandler(
             setDisplayNameWait = null
             _groups.value = emptyList()
             _parcel.value = null
+            parcelPropertiesState.clearOnRegionChangeOrDisconnect()
             _parcelOverlay.value = ParcelOverlayGrid.EMPTY
             _offers.value = emptyList()
             _resolvedLures.value = emptyList()
@@ -1108,6 +1111,7 @@ internal class ViewerSessionTeleportHandler(
                 _waterPrims.value = emptyMap()
                 waterPrimTracker.clear()
                 _parcel.value = null
+                parcelPropertiesState.clearOnRegionChangeOrDisconnect()
                 _parcelOverlay.value = ParcelOverlayGrid.EMPTY
                 _parcelMedia.value = null
                 _estateCovenant.value = null
@@ -2945,134 +2949,91 @@ internal class ViewerSessionTeleportHandler(
                 }
 
                 "ParcelProperties" -> {
-                    val d = e.body["ParcelData"].asLlsdList()?.firstOrNull().asLlsdMap() ?: return
-                    val mediaData = e.body["MediaData"].asLlsdList()?.firstOrNull().asLlsdMap()
-                    // The parcel's environment version, when the sim sends it
-                    // (ParcelEnvironmentBlock, LLClientView.cs:6618-6620): -1 = the
-                    // parcel uses the region settings, >= 0 = its own environment.
-                    val envVersion = (e.body["ParcelEnvironmentBlock"].asLlsdList()?.firstOrNull().asLlsdMap()?.get("ParcelEnvironmentVersion") as? Number)?.toInt()
-                    fun int(k: String) = (d[k] as? Number)?.toInt()
-                    fun u32Val(k: String): Long = when (val raw = d[k]) {
-                        is Number -> raw.toLong() and 0xFFFFFFFFL
+                    val parsed = parseParcelPropertiesEvent(e.body, ::parseLlsdVec3, ::parcelMediaOf) ?: return
+                    val pendingIntent = parcelPropertiesState.consumeIntent(parsed.sequenceId)
+                    val route = ParcelPropertiesProtocol.route(
+                        sequenceId = parsed.sequenceId,
+                        requestResult = parsed.requestResult,
+                        pendingIntent = pendingIntent,
+                    )
+                    val info = parsed.info
+                    when (route) {
+                        ParcelPropertiesRoute.IGNORE -> return
 
-                        is ByteArray -> if (raw.size >= 4) {
-                            ((raw[0].toLong() and 0xFFL) shl 24) or
-                                ((raw[1].toLong() and 0xFFL) shl 16) or
-                                ((raw[2].toLong() and 0xFFL) shl 8) or
-                                (raw[3].toLong() and 0xFFL)
-                        } else {
-                            0L
+                        ParcelPropertiesRoute.RESTRICTED_OVERLAY_ONLY -> {
+                            val banKind = ParcelPropertiesProtocol.classifyOverlayBanKind(
+                                sequenceId = parsed.sequenceId,
+                                info = info,
+                                selfId = selfId,
+                            )
+                            val fallbackPosition = if (parsed.sequenceId != null && ParcelPropertiesProtocol.isCollisionSequenceId(parsed.sequenceId)) {
+                                _agentPosition.value
+                            } else {
+                                null
+                            }
+                            val nextOverlayVersion = parcelOverlayState.updateRestrictedParcel(
+                                localId = info.localId,
+                                banLineKind = banKind,
+                                bitmap = parsed.bitmap,
+                                aabbMin = parsed.aabbMin,
+                                aabbMax = parsed.aabbMax,
+                                fallbackPosition = fallbackPosition,
+                            )
+                            if (nextOverlayVersion != _parcelOverlayVersion.value) {
+                                _parcelOverlayVersion.value = nextOverlayVersion
+                                _parcelOverlaySnapshot.value = parcelOverlayState.snapshot()
+                            }
                         }
 
-                        else -> 0L
-                    }
-                    fun floatVal(k: String) = (d[k] as? Number)?.toFloat() ?: 0f
-                    fun mediaBool(k: String): Boolean = when (val raw = mediaData?.get(k) ?: d[k]) {
-                        is Boolean -> raw
-                        is Number -> raw.toInt() != 0
-                        else -> false
-                    }
-                    val ownerIsGroup = when (val raw = d["OwnerIsGroup"]) {
-                        is Boolean -> raw
-                        is Number -> raw.toInt() != 0
-                        else -> false
-                    }
-                    val rawSeeAvs = d["SeeAVs"]
-                    val haveNewParcelLimitData = rawSeeAvs != null
-                    val seeAvatars = when (rawSeeAvs) {
-                        is Boolean -> rawSeeAvs
-                        is Number -> rawSeeAvs.toInt() != 0
-                        else -> true
-                    }
-                    val authBuyerId = (d["AuthBuyerID"] as? UUID)
-                        ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-                    val userLocation = parseLlsdVec3(d["UserLocation"])?.let { Vec3(it[0], it[1], it[2]) } ?: Vec3.ZERO
-                    val userLookAt = parseLlsdVec3(d["UserLookAt"])?.let { Vec3(it[0], it[1], it[2]) } ?: Vec3(1f, 0f, 0f)
-                    val otherCleanTime = int("OtherCleanTime") ?: 0
-                    val prevLocalId = _parcel.value?.localId
-                    val nextLocalId = int("LocalID") ?: -1
-                    if (prevLocalId != null && prevLocalId != nextLocalId) {
-                        _parcelObjectOwners.value = emptyList()
-                    }
-                    val info = ParcelInfo(
-                        localId = nextLocalId,
-                        name = d["Name"]?.toString() ?: "",
-                        description = d["Desc"]?.toString() ?: "",
-                        areaSqm = int("Area") ?: 0,
-                        ownerId = (d["OwnerID"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
-                        maxPrims = int("MaxPrims"),
-                        totalPrims = int("TotalPrims"),
-                        ownerPrims = int("OwnerPrims"),
-                        groupPrims = int("GroupPrims"),
-                        otherPrims = int("OtherPrims"),
-                        tempPrims = int("TempPrims"),
-                        musicUrl = d["MusicURL"]?.toString() ?: "",
-                        mediaUrl = d["MediaURL"]?.toString() ?: "",
-                        media = parcelMediaOf(d, mediaData),
-                        parcelFlags = u32Val("ParcelFlags"),
-                        groupId = (d["GroupID"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
-                        salePrice = int("SalePrice") ?: 0,
-                        passPrice = int("PassPrice") ?: 0,
-                        passHours = floatVal("PassHours"),
-                        landingType = int("LandingType") ?: 0,
-                        authBuyerId = authBuyerId,
-                        ownerIsGroup = ownerIsGroup,
-                        isGroupOwned = ownerIsGroup || d["IsGroupOwned"] == true || (d["IsGroupOwned"] as? Number)?.toInt() == 1,
-                        userLocation = userLocation,
-                        userLookAt = userLookAt,
-                        otherCleanTime = otherCleanTime,
-                        parcelId = (d["ParcelID"] as? UUID)
-                            ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
-                        obscureMusic = mediaBool("ObscureMusic"),
-                        obscureMedia = mediaBool("ObscureMedia"),
-                        category = int("Category") ?: 0,
-                        snapshotId = (d["SnapshotID"] as? UUID)
-                            ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
-                        seeAvatars = seeAvatars,
-                        haveNewParcelLimitData = haveNewParcelLimitData,
-                    )
-                    _parcel.value = info
-                    _parcelPropertiesRevision.update { it + 1L }
-                    val banKind = BanLineKind.classify(
-                        parcelFlags = info.parcelFlags,
-                        passPrice = info.passPrice,
-                        ownerId = info.ownerId,
-                        selfId = selfId,
-                    )
-                    val parcelBitmap = d["Bitmap"] as? ByteArray
-                    val aabbMin = parseLlsdVec3(d["AABBMin"])?.let { Vec3(it[0], it[1], it[2]) }
-                    val aabbMax = parseLlsdVec3(d["AABBMax"])?.let { Vec3(it[0], it[1], it[2]) }
-                    val nextOverlayVersion = parcelOverlayState.updateRestrictedParcel(
-                        localId = info.localId,
-                        banLineKind = banKind,
-                        bitmap = parcelBitmap,
-                        aabbMin = aabbMin,
-                        aabbMax = aabbMax,
-                        fallbackPosition = _agentPosition.value,
-                    )
-                    if (nextOverlayVersion != _parcelOverlayVersion.value) {
-                        _parcelOverlayVersion.value = nextOverlayVersion
-                        _parcelOverlaySnapshot.value = parcelOverlayState.snapshot()
-                    }
-                    _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
-                    val parcelAllowsScripts = (info.parcelFlags and ParcelFlags.ALLOW_OTHER_SCRIPTS) != 0L ||
-                        (selfId != null && info.ownerId == selfId)
-                    lslBridge.onParcelScriptsChanged(parcelAllowsScripts)
-                    val old = _parcelMedia.value
-                    _parcelMedia.value = info.media
-                    if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
-                    // A new parcel (or a new environment version on this one)
-                    // means a new environment — the viewer's parcel-change
-                    // re-request (design §6, W-4).
-                    if (info.localId >= 0) {
-                        requestEnvironment(info.localId, envVersion)
-                        scope.launch {
-                            try {
-                                voice.refreshParcelVoice()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                // Best-effort: parcel voice refresh must not crash the event queue.
+                        ParcelPropertiesRoute.INSPECTED_PARCEL -> {
+                            parcelPropertiesState.updateInspectedParcel(info)
+                        }
+
+                        ParcelPropertiesRoute.ACTIVE_PARCEL -> {
+                            val prevLocalId = _parcel.value?.localId
+                            if (prevLocalId != null && prevLocalId != info.localId) {
+                                _parcelObjectOwners.value = emptyList()
+                            }
+                            _parcel.value = info
+                            _parcelPropertiesRevision.update { it + 1L }
+                            val banKind = ParcelPropertiesProtocol.classifyOverlayBanKind(
+                                sequenceId = parsed.sequenceId,
+                                info = info,
+                                selfId = selfId,
+                            )
+                            val nextOverlayVersion = parcelOverlayState.updateRestrictedParcel(
+                                localId = info.localId,
+                                banLineKind = banKind,
+                                bitmap = parsed.bitmap,
+                                aabbMin = parsed.aabbMin,
+                                aabbMax = parsed.aabbMax,
+                                fallbackPosition = _agentPosition.value,
+                            )
+                            if (nextOverlayVersion != _parcelOverlayVersion.value) {
+                                _parcelOverlayVersion.value = nextOverlayVersion
+                                _parcelOverlaySnapshot.value = parcelOverlayState.snapshot()
+                            }
+                            _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
+                            val parcelAllowsScripts = (info.parcelFlags and ParcelFlags.ALLOW_OTHER_SCRIPTS) != 0L ||
+                                (selfId != null && info.ownerId == selfId)
+                            lslBridge.onParcelScriptsChanged(parcelAllowsScripts)
+                            val old = _parcelMedia.value
+                            _parcelMedia.value = info.media
+                            if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
+                            // A new parcel (or a new environment version on this one)
+                            // means a new environment — the viewer's parcel-change
+                            // re-request (design §6, W-4).
+                            if (info.localId >= 0) {
+                                requestEnvironment(info.localId, parsed.envVersion)
+                                scope.launch {
+                                    try {
+                                        voice.refreshParcelVoice()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        // Best-effort: parcel voice refresh must not crash the event queue.
+                                    }
+                                }
                             }
                         }
                     }
