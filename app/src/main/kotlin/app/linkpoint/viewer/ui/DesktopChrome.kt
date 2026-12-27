@@ -1593,7 +1593,7 @@ internal fun DesktopTaskbar(
                         val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                         val openFloaters = remember(desktop.floaters) { desktop.floaters.filter { it.isOpen } }
                         DesktopTaskbarOverflowStrip(
-                            containerModifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f),
                             fillStripWidth = true,
                             horizontalArrangement = dockHorizontalArrangement,
                             isRtl = isRtl,
@@ -1665,7 +1665,7 @@ internal fun DesktopTaskbar(
 
                         // 4. 8 default dock buttons from the 12-item CBTN palette
                         DesktopTaskbarOverflowStrip(
-                            containerModifier = Modifier.widthIn(max = widthCaps.dockMaxWidth),
+                            modifier = Modifier.widthIn(max = widthCaps.dockMaxWidth),
                             fillStripWidth = false,
                             horizontalArrangement = dockHorizontalArrangement,
                             isRtl = isRtl,
@@ -1720,7 +1720,7 @@ internal fun DesktopTaskbar(
 
 @Composable
 private fun DesktopTaskbarOverflowStrip(
-    containerModifier: Modifier,
+    modifier: Modifier,
     fillStripWidth: Boolean,
     horizontalArrangement: Arrangement.Horizontal,
     isRtl: Boolean,
@@ -1742,7 +1742,7 @@ private fun DesktopTaskbarOverflowStrip(
         derivedStateOf { scrollState.canScrollForward }
     }
     Box(
-        modifier = containerModifier.desktopDockFlatOverflowEdgeDividers(
+        modifier = modifier.desktopDockFlatOverflowEdgeDividers(
             showStart = canScrollBackward,
             showEnd = canScrollForward,
             enabled = useFlatWireframeOverflowChrome,
