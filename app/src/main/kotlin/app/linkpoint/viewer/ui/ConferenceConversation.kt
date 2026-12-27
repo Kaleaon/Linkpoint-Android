@@ -74,7 +74,6 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 
 /**
@@ -432,7 +431,8 @@ internal fun ConferenceConversationView(
                     contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 ) {
                     items(visibleEntries, key = { it.id }) { line ->
-                        val locale = Locale.getDefault()
+                        val locale = LocalConfiguration.current.locales.get(0)
+                            ?: LocaleFormatters.defaultLocale()
                         val ts = remember(
                             line.timestampMs,
                             chatDisplayPrefs.showChatTimestamps,
@@ -606,8 +606,9 @@ internal fun ConferenceConversationView(
     if (showRoster) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-        val defaultLocale = Locale.getDefault()
-        val participants = remember(conference.participantIds, conference.participantNames, knownNames, activeLocaleTags, defaultLocale, hideNames, residentFallback, host.session.selfId) {
+        val activeLocale = LocalConfiguration.current.locales.get(0)
+            ?: LocaleFormatters.defaultLocale()
+        val participants = remember(conference.participantIds, conference.participantNames, knownNames, activeLocaleTags, activeLocale, hideNames, residentFallback, host.session.selfId) {
             conference.participantIds
                 .map { pid ->
                     val resolved = if (hideNames && pid != host.session.selfId) {
@@ -620,7 +621,7 @@ internal fun ConferenceConversationView(
                     pid to resolved
                 }
                 .sortedWith(
-                    compareBy<Pair<UUID, String>, String>(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.second }
+                    compareBy<Pair<UUID, String>, String>(LocaleFormatters.stringComparator(locale = activeLocale)) { it.second }
                         .thenBy { it.first },
                 )
         }

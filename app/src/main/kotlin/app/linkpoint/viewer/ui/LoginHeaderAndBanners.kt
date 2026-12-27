@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
+import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -73,10 +74,10 @@ internal fun loginHeaderDotShape(
 }
 
 /**
- * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color for the Orbital HUD login beacon
- * against the login card's opaque fallback surface (and against the plain + damped AGSL frosted
- * composite envelope over `#000000` and `#FFFFFF` scenes when [glassEnabled] is true) across
- * all canonical palettes.
+ * Computes a WCAG 2.2 contrast-compliant foreground color (`>= 4.5:1` AA, or `>= 7.0:1` when
+ * [highContrast] is true) for the Orbital HUD login beacon against the login card's opaque
+ * fallback surface (and against the plain + damped AGSL frosted composite envelope over `#000000`
+ * and `#FFFFFF` scenes when [glassEnabled] is true) across all canonical palettes.
  */
 internal fun resolveOrbitalLoginBeaconColor(
     colorScheme: ColorScheme,
@@ -86,21 +87,24 @@ internal fun resolveOrbitalLoginBeaconColor(
     isLight: Boolean = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35,
     glassAlpha: Float = 0.84f,
     refractionStrength: Float = 1.0f,
+    highContrast: Boolean = false,
 ): Color {
+    val minRatio = ColorContrast.textFloor(highContrast)
     val opaqueBackdrop = opaqueCardSurface.copy(alpha = 1f)
     if (!glassEnabled) {
         return ColorContrast.ensureMinContrast(
             fg = colorScheme.primary,
             bg = opaqueBackdrop,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = minRatio,
         )
     }
     val resolvedHighlight = highlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
-    val frostedTint = ColorContrast.resolveLiquidGlassTint(
+    val frostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
         baseTint = colorScheme.surfaceContainerHigh,
         alpha = glassAlpha,
         highlight = resolvedHighlight,
         isLight = isLight,
+        highContrast = highContrast,
         refractionStrength = refractionStrength,
     )
     val backgrounds = listOf(opaqueBackdrop) +
@@ -113,7 +117,7 @@ internal fun resolveOrbitalLoginBeaconColor(
     return ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = backgrounds,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minRatio,
     )
 }
 
@@ -171,6 +175,7 @@ internal fun ColumnScope.LoginBrandHeader(
                 glassEnabled = glassEnabled,
                 highlight = lp.specularHighlight,
                 isLight = lp.isLight,
+                highContrast = look.highContrast,
             )
             Row(
                 modifier = Modifier.testTag("login_header_orbital"),
@@ -304,7 +309,9 @@ internal fun ColumnScope.LoginBrandHeader(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerHighest)
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
+                        .bevel3DFrame(sunken = false, doubleBevel = false)
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
+                        .testTag("login_header_winamp_titlebar"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -325,13 +332,25 @@ internal fun ColumnScope.LoginBrandHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // Omitted levels is intentional here: offline login header renders a static theme preview.
-                WinampEqVisualizer(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(16.dp),
-                    bars = 14,
-                )
+                        .background(cs.background)
+                        .bevel3DFrame(sunken = true, doubleBevel = false)
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        )
+                        .testTag("login_header_winamp_eq_well"),
+                ) {
+                    // Omitted levels is intentional here: offline login header renders a static theme preview.
+                    WinampEqVisualizer(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp),
+                        bars = 14,
+                    )
+                }
             }
         }
 
@@ -355,11 +374,22 @@ internal fun ColumnScope.LoginBrandHeader(
 
         LoginHeaderStyle.FRUTIGER_AERO_GLOSS -> {
             val badgeRadius = layout.cornerLarge
-            val badgeLabelColor = resolveAeroLoginHeaderLabelColor(cs)
+            val useAeroGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
+            val badgeLabelColor = resolveAeroLoginHeaderLabelColor(
+                colorScheme = cs,
+                surfaceTreatment = look.surfaceTreatment,
+                minRatio = look.textFloor,
+            )
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(badgeRadius))
-                    .frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
+                    .then(
+                        if (useAeroGloss) {
+                            Modifier.frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
+                        } else {
+                            Modifier.background(cs.primaryContainer)
+                        },
+                    )
                     .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("login_header_frutiger_aero"),
             ) {

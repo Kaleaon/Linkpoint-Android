@@ -254,7 +254,6 @@ import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
-import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.chat.ChatAiModelGovernance
@@ -265,73 +264,7 @@ import app.linkpoint.viewer.chat.MlKitChatIntelligenceEngine
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
-import app.linkpoint.viewer.data.AvatarOverrideCodec
-import app.linkpoint.viewer.data.AvatarOverrideRecord
-import app.linkpoint.viewer.data.CachedFavoriteLandmark
-import app.linkpoint.viewer.data.CachedNotecardIndexEntry
-import app.linkpoint.viewer.data.CachedOutfitMetadata
-import app.linkpoint.viewer.data.CameraBookmarkCodec
-import app.linkpoint.viewer.data.ChatLogStore
-import app.linkpoint.viewer.data.ChatLogWindow
-import app.linkpoint.viewer.data.DoubleTapLandAction
-import app.linkpoint.viewer.data.GestureSoundboardStore
-import app.linkpoint.viewer.data.GridWebViewStorageManager
-import app.linkpoint.viewer.data.GroupChatSilenceState
-import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
-import app.linkpoint.viewer.data.GroupNoticeDigestSnapshot
-import app.linkpoint.viewer.data.GroupSilenceDuration
-import app.linkpoint.viewer.data.GroupSilenceRule
-import app.linkpoint.viewer.data.HopItineraryStore
-import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.Hud2dClusterPosition
-import app.linkpoint.viewer.data.Hud2dLayoutOrientation
-import app.linkpoint.viewer.data.HudClusterVisibilitySettings
-import app.linkpoint.viewer.data.HudOverlayLayoutSettings
-import app.linkpoint.viewer.data.HudOverlayPaddingPreset
-import app.linkpoint.viewer.data.JoystickHorizontalMode
-import app.linkpoint.viewer.data.LindenLedgerStore
-import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
-import app.linkpoint.viewer.data.MapTileLoader
-import app.linkpoint.viewer.data.MovementControlStyle
-import app.linkpoint.viewer.data.NavigationLayoutPreset
-import app.linkpoint.viewer.data.NavigationLayoutSettings
-import app.linkpoint.viewer.data.NotecardDraftStore
-import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
-import app.linkpoint.viewer.data.OfflineOutboxItem
-import app.linkpoint.viewer.data.OfflineOutboxResult
-import app.linkpoint.viewer.data.OfflineOutboxStore
-import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
-import app.linkpoint.viewer.data.OfflineOutboxSyncReport
-import app.linkpoint.viewer.data.OneHandedHudMode
-import app.linkpoint.viewer.data.OutfitLookbookStore
-import app.linkpoint.viewer.data.OutfitTag
-import app.linkpoint.viewer.data.OutfitWearHistory
-import app.linkpoint.viewer.data.PerformanceDeckStore
-import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.data.RentLeaseStore
-import app.linkpoint.viewer.data.RoleplayPersona
-import app.linkpoint.viewer.data.SavedAccountProfile
-import app.linkpoint.viewer.data.ScriptDialogShortcutsStore
-import app.linkpoint.viewer.data.SettingsBackupDocument
-import app.linkpoint.viewer.data.SettingsCategory
-import app.linkpoint.viewer.data.SettingsImportResult
-import app.linkpoint.viewer.data.SettingsRollbackSnapshot
-import app.linkpoint.viewer.data.SnapshotJournalStore
-import app.linkpoint.viewer.data.SpatialPinStore
-import app.linkpoint.viewer.data.StreamBookmark
-import app.linkpoint.viewer.data.StreamingCacheController
-import app.linkpoint.viewer.data.TelemetryVerbosity
-import app.linkpoint.viewer.data.ThumbstickPlacement
-import app.linkpoint.viewer.data.TrackJournalStore
-import app.linkpoint.viewer.data.compactGroupsSlot
-import app.linkpoint.viewer.data.loadBuildGridSettings
-import app.linkpoint.viewer.data.loadDefaultCreationPermissions
-import app.linkpoint.viewer.data.loadProxyConfig
-import app.linkpoint.viewer.data.navigationLayoutSettings
-import app.linkpoint.viewer.data.quickPrefsLayoutSettings
-import app.linkpoint.viewer.data.saveBuildGridSettings
-import app.linkpoint.viewer.data.saveDefaultCreationPermissions
-import app.linkpoint.viewer.data.saveProxyConfig
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -415,6 +348,7 @@ import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
@@ -921,12 +855,19 @@ class ViewerHost(
     private val _proxyConfig = MutableStateFlow(prefs.loadProxyConfig())
     val proxyConfig: StateFlow<ProxyConfig> = _proxyConfig.asStateFlow()
 
-    fun updateProxyConfig(config: ProxyConfig): ProxyConfig {
+    private val proxyTransportRebindCoordinator by lazy { createProxyTransportRebindCoordinator(this) }
+
+    internal fun commitProxyConfig(config: ProxyConfig): Pair<ProxyConfig, ProxyConfig> {
+        val previous = _proxyConfig.value
         val saved = prefs.saveProxyConfig(config)
         _proxyConfig.value = saved
         evictAllHttpIdleConnections()
-        return saved
+        return previous to saved
     }
+
+    fun updateProxyConfig(config: ProxyConfig): ProxyConfig = proxyTransportRebindCoordinator.updateProxyConfig(config)
+
+    suspend fun applyProxyConfig(config: ProxyConfig): ProxyApplyResult = proxyTransportRebindCoordinator.applyProxyConfig(config)
 
     suspend fun testProxyConfig(config: ProxyConfig): ProxyTestResult = withContext(Dispatchers.IO) {
         ProxyReachabilityTester.testProxy(config)
@@ -2534,6 +2475,7 @@ class ViewerHost(
             )
         },
         companionFilterPolicy = companionAlertFilterPolicy,
+        reconnectRestoreWatermark = session.reconnectRestoreWatermark,
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -4044,14 +3986,7 @@ class ViewerHost(
                 companionState = companionSessionManager.effectiveConnectionState(),
             )
         },
-        isAgentPausedProvider = {
-            resolveKeepaliveAgentPaused(
-                primaryState = session.state.value,
-                primaryAgentPaused = session.isAgentPaused.value,
-                companionState = companionSessionManager.effectiveConnectionState(),
-                companionsAllPaused = companionSessionManager.areAllConnectedSessionsPaused(),
-            )
-        },
+        isAgentPausedProvider = { isEffectiveAgentPaused() },
         isOnlineProvider = { networkMonitor.isOnline.value },
         autoReconnectStateProvider = {
             resolveEffectiveAutoReconnectState(
@@ -4544,7 +4479,7 @@ class ViewerHost(
     /** Currently selected companion alt account scope inside the Alt Monitor bottom sheet. */
     val selectedCompanionAccountScope = MutableStateFlow<String?>(null)
 
-    private fun companionHttpClientsFor(
+    internal fun companionHttpClientsFor(
         grid: Grid,
         gridPolicy: EndpointPolicy,
     ): Pair<Http, Http> {
@@ -4556,12 +4491,14 @@ class ViewerHost(
             maxRequestsPerHost = CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED,
             maxRequests = CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED,
             connectionPool = sharedHttpConnectionPool,
+            proxyConfigProvider = { _proxyConfig.value },
         )
         val companionEventQueueHttp = OkHttpViewerHttp(
             endpointPolicy = gridPolicy,
             maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
             maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
             connectionPool = sharedHttpConnectionPool,
+            proxyConfigProvider = { _proxyConfig.value },
         )
         return companionCapabilityHttp to companionEventQueueHttp
     }
@@ -4586,6 +4523,7 @@ class ViewerHost(
                         groupId = groupId,
                     )
                 },
+                socks5ProxyProvider = { _proxyConfig.value.activeSocks5UdpProxy() },
             )
         },
         loginAction = { grid, profile, password, mfaHash, gridPolicy ->
@@ -4621,15 +4559,11 @@ class ViewerHost(
             override fun onCompanionStateChanged(activeCount: Int) {
                 syncPowerWifiLock()
                 syncBackgroundKeepalive()
-                val hasActiveOrRetrying = activeCount > 0 ||
-                    companionSessionManager.hasActiveAutoReconnect() ||
-                    session.state.value != ConnectionState.DISCONNECTED ||
-                    isAutoReconnectActive()
-                if (hasActiveOrRetrying) {
+                if (shouldRetainSessionForegroundService(session.state.value, loginUi.value is LoginUi.Working, isAutoReconnectActive(), activeCount > 0 || companionSessionManager.hasActiveCompanionSessions(), companionSessionManager.hasActiveAutoReconnect())) {
                     connectivityObserver?.start()
                     syncForegroundService()
                 } else if (ViewerService.isRunning && !ViewerService.stopPending) {
-                    stopViewerService()
+                    stopSessionForegroundService()
                 }
             }
 
@@ -4854,20 +4788,39 @@ class ViewerHost(
             companionSessionManager.hasReconnectingOrConnectingSessions()
     }
 
+    fun isEffectiveAgentPaused(
+        primaryState: ConnectionState = session.state.value,
+        primaryAgentPaused: Boolean = session.isAgentPaused.value,
+        companionState: ConnectionState = companionSessionManager.effectiveConnectionState(),
+        companionsAllPaused: Boolean = companionSessionManager.areAllConnectedSessionsPaused(),
+    ): Boolean = resolveKeepaliveAgentPaused(
+        primaryState = primaryState,
+        primaryAgentPaused = primaryAgentPaused,
+        companionState = companionState,
+        companionsAllPaused = companionsAllPaused,
+    )
+
     internal fun syncPowerWifiLock(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
-        agentPaused: Boolean = session.isAgentPaused.value,
+        primaryAgentPaused: Boolean = session.isAgentPaused.value,
         voiceContinuityActive: Boolean = session.voice.voiceContinuityActive.value,
         loginInProgress: Boolean = loginUi.value is LoginUi.Working,
         autoReconnectActive: Boolean = isAutoReconnectActive(),
         companionState: ConnectionState = companionSessionManager.effectiveConnectionState(),
+        companionsAllPaused: Boolean = companionSessionManager.areAllConnectedSessionsPaused(),
     ) {
         val sessionActive = isEffectiveSessionActive(
             connectionState = state,
             loginInProgress = loginInProgress,
             autoReconnectActive = autoReconnectActive,
             companionState = companionState,
+        )
+        val effectiveAgentPaused = isEffectiveAgentPaused(
+            primaryState = state,
+            primaryAgentPaused = primaryAgentPaused,
+            companionState = companionState,
+            companionsAllPaused = companionsAllPaused,
         )
         val reconnectActive = state == ConnectionState.CONNECTING ||
             state == ConnectionState.RECONNECTING ||
@@ -4878,7 +4831,7 @@ class ViewerHost(
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
-            agentPaused = agentPaused,
+            agentPaused = effectiveAgentPaused,
             voiceContinuityActive = voiceContinuityActive,
             reconnectActive = reconnectActive,
         )
@@ -5341,12 +5294,29 @@ class ViewerHost(
         canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
     )
 
-    internal fun stopSessionForegroundService() {
-        if (companionSessionManager.hasActiveCompanionSessions() || companionSessionManager.hasActiveAutoReconnect()) {
+    internal fun stopSessionForegroundService(
+        primaryConnectionState: ConnectionState = session.state.value,
+        primaryLoginInProgress: Boolean = loginUi.value is LoginUi.Working,
+        primaryAutoReconnectActive: Boolean = isAutoReconnectActive(),
+        hasActiveCompanionSessions: Boolean = companionSessionManager.hasActiveCompanionSessions(),
+        hasCompanionAutoReconnect: Boolean = companionSessionManager.hasActiveAutoReconnect(),
+    ) {
+        if (shouldRetainSessionForegroundService(primaryConnectionState, primaryLoginInProgress, primaryAutoReconnectActive, hasActiveCompanionSessions, hasCompanionAutoReconnect)) {
             syncForegroundService()
+            syncPowerWifiLock(state = primaryConnectionState, loginInProgress = primaryLoginInProgress, autoReconnectActive = primaryAutoReconnectActive)
+            syncBackgroundKeepalive()
             return
         }
         stopViewerService()
+    }
+
+    private fun stopViewerService() {
+        clearForegroundServiceTimeoutState()
+        backgroundKeepaliveScheduler.cancel()
+        connectivityObserver?.stop()
+        powerAndWifiLocks.releaseAll()
+        ViewerService.markStopPending()
+        val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
 
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
@@ -6511,12 +6481,12 @@ class ViewerHost(
                 if (e.mfaRequired) {
                     // Purge any stale or expired trusted-device hash so retries submit cleanly.
                     prefs.clearMfaHash(grid.key, name)
-                    stopViewerService()
                     loginUi.value = LoginUi.NeedsMfa(
                         message = e.debugMessage,
                         rejectedCode = e.code == "mfa_failed" || e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
                         typedReason = e.typedReason,
                     )
+                    stopSessionForegroundService(primaryAutoReconnectActive = false)
                 } else {
                     loginUi.value = LoginUi.Failed(
                         message = e.debugMessage,
@@ -6569,9 +6539,7 @@ class ViewerHost(
                 if (loginJob === kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]) {
                     loginJob = null
                 }
-                if (loginUi.value !is LoginUi.NeedsMfa) {
-                    syncPowerWifiLock()
-                }
+                syncPowerWifiLock()
                 refreshActiveGrid()
             }
         }
@@ -7426,7 +7394,7 @@ class ViewerHost(
     internal fun startGroupNoticeChatLoggingBridge() = startGroupNoticeChatLogging()
 
     private fun startGroupNoticeChatLogging() {
-        scope.launch(persistenceIoDispatcher) {
+        val _ = scope.launch(persistenceIoDispatcher) {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
             session.groupNotices.collect { notices ->
@@ -7439,6 +7407,7 @@ class ViewerHost(
                     isScopeActive = ::isPersistenceScopeActive,
                     chatLogStore = chatLogStore,
                     onIncomingGroupNotice = backgroundNotifications::onIncomingGroupNotice,
+                    restoredNoticeIds = session.reconnectRestoreWatermark.value.restoredNoticeIds,
                 )
             }
         }
@@ -9270,7 +9239,8 @@ class ViewerHost(
     }
 
     fun setAudio(change: (AudioSettings) -> AudioSettings) {
-        val n = change(audioSettings.value)
+        val prev = audioSettings.value
+        val n = change(prev)
         prefs.masterMuted = n.masterMuted
         prefs.masterVolume = n.masterVolume
         prefs.soundOn = n.soundOn
@@ -9308,6 +9278,9 @@ class ViewerHost(
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
         spokenReadout.onSettingsChanged(n)
+        if (prev.effectiveUiInteractionOn != n.effectiveUiInteractionOn) {
+            val _ = WearPresencePublisher.publishAudioPreferencesUpdate(app)
+        }
     }
 
     fun setSpokenReadoutEnabled(enabled: Boolean) {
@@ -12365,8 +12338,9 @@ class ViewerHost(
             maxFriends = nextDefaults.appSearchMaxFriends,
         )
         appSearchSyncController.resetCachedSnapshots()
-        session.applyDeviceTier(newTier)
+        session.applyDeviceTier(newTier, syncLocalMeshBudget = false)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
+        localMeshController.syncLocalMeshBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
             maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
                 ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -13868,9 +13842,8 @@ class ViewerHost(
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
-        if (evictedLocalTextures.isNotEmpty()) {
-            evictLocalTextureIds(evictedLocalTextures)
-        }
+        if (evictedLocalTextures.isNotEmpty()) evictLocalTextureIds(evictedLocalTextures)
+        localMeshController.trimLocalMeshes(aggressive)
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
         voiceLiveCaptions.trimMemory(tier)

@@ -1682,7 +1682,6 @@ private fun NotificationCard(
         containerColor = cardSurfaceStyle.containerColor,
         border = cardSurfaceStyle.border,
         accentBarColor = cardSurfaceStyle.accentBarColor,
-        contentPadding = PaddingValues(look.densityTokens.cardPadding),
         modifier = Modifier
             .fillMaxWidth()
             .clip(look.cardShape)

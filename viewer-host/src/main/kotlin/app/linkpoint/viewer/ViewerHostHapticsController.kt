@@ -3,14 +3,20 @@ package app.linkpoint.viewer
 import android.app.Application
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.gamepadRumbleEnabled
+import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
+import app.linkpoint.viewer.data.worldHapticsEnabled
+import app.linkpoint.viewer.data.worldHapticsIntensity
+import app.linkpoint.viewer.data.worldHapticsQuietMode
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.components.WorldHapticEvent
 import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
 import app.linkpoint.viewer.ui.components.WorldHapticSettings
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -122,9 +128,13 @@ class ViewerHostHapticsController(
     }
 
     override fun setHapticFeedbackEnabled(enabled: Boolean) {
+        val changed = hapticFeedbackEnabled.value != enabled
         prefs.hapticFeedbackEnabled = enabled
         hapticFeedbackEnabled.value = enabled
         if (!enabled) worldHaptics.cancelAll()
+        if (changed) {
+            val _ = WearPresencePublisher.publishAudioPreferencesUpdate(app)
+        }
     }
 
     override fun setWorldHapticsEnabled(enabled: Boolean) {

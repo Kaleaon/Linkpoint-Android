@@ -4,6 +4,11 @@ import android.app.NotificationManager
 import android.content.SharedPreferences
 import android.media.AudioManager
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.uiSoundsCameraAndUiOn
+import app.linkpoint.viewer.data.uiSoundsChatOn
+import app.linkpoint.viewer.data.uiSoundsImAndGroupsOn
+import app.linkpoint.viewer.data.uiSoundsInventoryAndCommerceOn
+import app.linkpoint.viewer.data.uiSoundsWorldEventsOn
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope

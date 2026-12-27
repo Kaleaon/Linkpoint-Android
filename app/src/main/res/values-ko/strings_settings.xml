@@ -575,6 +575,7 @@
     <string name="settings_appearance_expand_all">모두 펼치기</string>
     <string name="settings_appearance_expand_group_action">%1$s 펼치기</string>
     <string name="settings_appearance_featured_combos_title">추천 디자인 조합</string>
+    <string name="settings_appearance_glass_high_contrast_paused_note">고대비가 활성화된 동안 일시 중지됨</string>
     <string name="settings_appearance_glass_summary">Android 13 이상에서 AGSL 유체 굴절 지원(미지원 시 선명한 반사 유리 대체)</string>
     <string name="settings_appearance_glass_title">굴절 유리 및 반사 블러</string>
     <string name="settings_appearance_layout_pack_title">레이아웃 팩 (%1$d)</string>

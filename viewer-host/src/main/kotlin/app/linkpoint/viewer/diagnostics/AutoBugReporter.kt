@@ -36,6 +36,11 @@ import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.bugAutoCaptureEnabled
+import app.linkpoint.viewer.data.bugAutoSaveDownloadsEnabled
+import app.linkpoint.viewer.data.bugAutoUploadEnabled
+import app.linkpoint.viewer.data.bugLastExitTimestampMs
+import app.linkpoint.viewer.data.bugUploadEndpoint
 import app.linkpoint.viewer.getPackageInfoCompat
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey

@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -49,7 +50,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -198,36 +198,50 @@ internal fun InventoryTexturePickerDialog(
     onDismiss: () -> Unit,
     titleOverride: String? = null,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds -> host.session.fetchInventoryFolders(folderIds) },
+    onFetchFolder: suspend (UUID, Boolean) -> Unit = { folderId, force ->
+        host.session.fetchInventoryFolder(folderId, force = force)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var useLibrary by remember { mutableStateOf(false) }
     val effectiveUseLibrary = useLibrary && inventory.libraryRootId != null
-    var loadingFolder by remember { mutableStateOf(false) }
+    val fetchState = rememberInventoryPickerFetchState(effectiveUseLibrary)
     var attemptedFolderIds by remember(effectiveUseLibrary) { mutableStateOf(emptySet<UUID>()) }
 
     val texturesRootFolderId = remember(inventory.folders, inventory.libraryRootId, effectiveUseLibrary) {
         selectProfileTexturesRootFolderId(inventory, useLibrary = effectiveUseLibrary)
     }
 
-    LaunchedEffect(texturesRootFolderId, effectiveUseLibrary, inventory.folders, inventory.loaded) {
-        val unloaded = collectUnloadedProfileTextureFolderIds(inventory, useLibrary = effectiveUseLibrary)
-            .filterNot { it in attemptedFolderIds }
+    LaunchedEffect(texturesRootFolderId, effectiveUseLibrary, inventory.folders, inventory.loaded, fetchState.retryNonce) {
+        val isManualRetry = fetchState.consumeManualRefresh()
+        if (texturesRootFolderId == null) {
+            fetchState.clearError()
+            return@LaunchedEffect
+        }
+        val rawUnloaded = collectUnloadedProfileTextureFolderIds(inventory, useLibrary = effectiveUseLibrary)
+        val unloaded = if (isManualRetry) {
+            rawUnloaded
+        } else {
+            rawUnloaded.filterNot { it in attemptedFolderIds }
+        }
         if (unloaded.isNotEmpty()) {
-            attemptedFolderIds = attemptedFolderIds + unloaded
-            loadingFolder = true
-            try {
-                host.session.fetchInventoryFolders(unloaded)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Best-effort folder load; empty state remains actionable.
-            } finally {
-                loadingFolder = false
+            val succeeded = fetchState.runFetch(context = context, logTag = "InventoryTexturePicker") {
+                onFetchFolders(unloaded)
             }
+            if (succeeded) {
+                attemptedFolderIds = attemptedFolderIds + unloaded
+            }
+        } else if (isManualRetry) {
+            val _ = fetchState.runFetch(context = context, logTag = "InventoryTexturePicker") {
+                onFetchFolder(texturesRootFolderId, true)
+            }
+        } else if (rawUnloaded.isEmpty()) {
+            fetchState.clearError()
         }
     }
 
@@ -285,7 +299,8 @@ internal fun InventoryTexturePickerDialog(
     // an async update that finishes before the dialog window first composes.
     val currentFilteredTextures = filteredTextures
     val currentHasLoadedTextures = hasLoadedTextures
-    val currentLoadingFolder = loadingFolder
+    val currentLoadingFolder = fetchState.isLoading
+    val currentFetchError = fetchState.errorMessage
 
     ThemedDialog(
         title = title,
@@ -363,6 +378,11 @@ internal fun InventoryTexturePickerDialog(
             }
         }
 
+        InventoryPickerFetchErrorBanner(
+            fetchState = fetchState,
+            testTag = "profile_texture_picker_error_banner",
+        )
+
         when {
             (currentLoadingFolder || !currentHasLoadedTextures) && currentFilteredTextures.isEmpty() -> {
                 Box(
@@ -384,7 +404,7 @@ internal fun InventoryTexturePickerDialog(
                 }
             }
 
-            currentFilteredTextures.isEmpty() -> {
+            currentFilteredTextures.isEmpty() && currentFetchError == null -> {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -400,29 +420,7 @@ internal fun InventoryTexturePickerDialog(
                     )
                     if (texturesRootFolderId != null) {
                         ThemedButton(
-                            onClick = {
-                                scope.launch {
-                                    loadingFolder = true
-                                    try {
-                                        val unloaded = collectUnloadedProfileTextureFolderIds(
-                                            inventory,
-                                            useLibrary = effectiveUseLibrary,
-                                        )
-                                        if (unloaded.isNotEmpty()) {
-                                            attemptedFolderIds = attemptedFolderIds + unloaded
-                                            host.session.fetchInventoryFolders(unloaded)
-                                        } else {
-                                            host.session.fetchInventoryFolder(texturesRootFolderId, force = true)
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Exception) {
-                                        // Best-effort folder load; empty state remains actionable.
-                                    } finally {
-                                        loadingFolder = false
-                                    }
-                                }
-                            },
+                            onClick = { fetchState.retry() },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -436,7 +434,7 @@ internal fun InventoryTexturePickerDialog(
                 }
             }
 
-            else -> {
+            currentFilteredTextures.isNotEmpty() -> {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -8,19 +8,50 @@ import android.content.UriPermission
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.scene.LocalMeshBudgetExceededException
+import app.linkpoint.core.scene.LocalMeshRegistry
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.putObjectLocal
+import app.linkpoint.viewer.data.DebugSettingResetResult
+import app.linkpoint.viewer.data.DebugSettingWriteResult
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SettingsBackupCodec
+import app.linkpoint.viewer.data.SettingsBackupDocument
+import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
+import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
+import app.linkpoint.viewer.host.ViewerHostPluralResourceProvider
+import app.linkpoint.viewer.host.ViewerHostStringResourceProvider
+import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
+import app.linkpoint.viewer.mediaaudio.MediaAudioPluralsKey
+import app.linkpoint.viewer.mediaaudio.MediaAudioResourceProvider
+import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
+import app.linkpoint.viewer.world.WorldRenderEngine
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.util.UUID
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -30,6 +61,18 @@ class SafUriGrantReleaserRobolectricTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
+        ViewerHostBridge.install(
+            stringProvider = ViewerHostStringResourceProvider { android.R.string.ok },
+            pluralProvider = ViewerHostPluralResourceProvider { 0 },
+            drawableProvider = ViewerHostDrawableResourceProvider { android.R.drawable.ic_dialog_info },
+            mipmapProvider = ViewerHostMipmapResourceProvider { android.R.drawable.ic_dialog_info },
+        )
+        MediaAudioHostBridge.install(
+            resourceProvider = object : MediaAudioResourceProvider {
+                override fun stringResId(key: MediaAudioStringKey): Int = android.R.string.ok
+                override fun pluralsResId(key: MediaAudioPluralsKey): Int = 0
+            },
+        )
         clearAllPersistedUriPermissions()
     }
 
@@ -50,7 +93,9 @@ class SafUriGrantReleaserRobolectricTest {
     private fun createHost(prefsName: String): ViewerHost {
         val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
-        return ViewerHost(app, Prefs(sp))
+        return ViewerHost(app, Prefs(sp)).apply {
+            toneRotationDispatcher = Dispatchers.Unconfined
+        }
     }
 
     private fun persistReadGrant(uri: Uri) {
@@ -179,7 +224,8 @@ class SafUriGrantReleaserRobolectricTest {
         val _ = host.session.localMeshes.updateBudget(maxEntries = 2, maxTotalBytes = singleEntryBytes * 3L)
         val reloadedId = host.session.localMeshes.activeEntries.value.last().id
         val _ = host.session.localMeshes.updateBudget(maxEntries = 2, maxTotalBytes = e3.residentBytes + e1.residentBytes)
-        val largerDae = (String(minimalColladaBytes(), Charsets.UTF_8) + "\n<!-- " + "x".repeat(4096) + " -->").toByteArray(Charsets.UTF_8)
+        val extraBytes = (e3.residentBytes / 2L).coerceIn(64L, 512L).toInt()
+        val largerDae = (String(minimalColladaBytes(), Charsets.UTF_8) + "\n<!-- " + "x".repeat(extraBytes) + " -->").toByteArray(Charsets.UTF_8)
         val _ = host.localMeshController.reloadLocalMesh(reloadedId, sourceBytes = largerDae)
         assertFalse("Evicted entry URI must be released on reloadLocalMesh", hasPersistedReadGrant(uri3))
         assertTrue(hasPersistedReadGrant(uri1))
@@ -315,6 +361,10 @@ class SafUriGrantReleaserRobolectricTest {
         // Verify SecurityException and IllegalArgumentException from ContentResolver are swallowed safely
         val throwingUri = "content://app.linkpoint.test.saf/throws".toUri()
         val throwingApp = object : Application() {
+            init {
+                attachBaseContext(app)
+            }
+
             private val fakeResolver = object : ContentResolver(app) {
                 override fun getPersistedUriPermissions(): List<UriPermission> = app.contentResolver.persistedUriPermissions
 
@@ -327,5 +377,379 @@ class SafUriGrantReleaserRobolectricTest {
         persistReadGrant(throwingUri)
         val throwingHost = ViewerHost(throwingApp, host.prefs)
         assertFalse(throwingHost.releaseUnreferencedSafReadGrant(throwingUri.toString()))
+    }
+
+    @Test
+    fun settingsBackupImportReleasesReplacedToneGrantsAcrossAllFourBranches() = runBlocking {
+        val host = createHost("saf_backup_import_tones_test")
+        val oldImUri = "content://app.linkpoint.test.saf/backup/old_im.ogg".toUri()
+        val newImUri = "content://app.linkpoint.test.saf/backup/new_im.ogg".toUri()
+        val oldIncomingUri = "content://app.linkpoint.test.saf/backup/old_incoming.ogg".toUri()
+        val newIncomingUri = "content://app.linkpoint.test.saf/backup/new_incoming.ogg".toUri()
+        val oldMissedUri = "content://app.linkpoint.test.saf/backup/old_missed.ogg".toUri()
+        val newMissedUri = "content://app.linkpoint.test.saf/backup/new_missed.ogg".toUri()
+        val oldUpdatesUri = "content://app.linkpoint.test.saf/backup/old_updates.ogg".toUri()
+        val newUpdatesUri = "content://app.linkpoint.test.saf/backup/new_updates.ogg".toUri()
+        listOf(
+            oldImUri,
+            newImUri,
+            oldIncomingUri,
+            newIncomingUri,
+            oldMissedUri,
+            newMissedUri,
+            oldUpdatesUri,
+            newUpdatesUri,
+        ).forEach(::persistReadGrant)
+
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, oldImUri.toString())
+        host.setIncomingVoiceCallRingtone(oldIncomingUri.toString())
+        host.setMissedVoiceCallTone(oldMissedUri.toString())
+        host.setAppUpdatesTone(oldUpdatesUri.toString())
+        host.awaitPendingToneRotations()
+
+        val document = SettingsBackupDocument(
+            schemaVersion = SettingsBackupCodec.CURRENT_SCHEMA_VERSION,
+            exportedAtUtc = "2026-12-26T00:00:00Z",
+            appVersion = "1.0.0-test",
+            categories = mapOf(
+                SettingsCategory.SOCIAL_AO to mapOf(
+                    "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}" to
+                        TypedPrefValue.StringVal(newImUri.toString()),
+                    "notify_tone_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}" to
+                        TypedPrefValue.StringVal(newIncomingUri.toString()),
+                    "notify_tone_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}" to
+                        TypedPrefValue.StringVal(newMissedUri.toString()),
+                    "notify_tone_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}" to
+                        TypedPrefValue.StringVal(newUpdatesUri.toString()),
+                ),
+            ),
+        )
+        val _ = host.importSettingsBackup(document, setOf(SettingsCategory.SOCIAL_AO))
+        host.awaitPendingToneRotations()
+
+        assertFalse("Replaced IM tone grant must be released after backup import", hasPersistedReadGrant(oldImUri))
+        assertFalse("Replaced incoming call tone grant must be released after backup import", hasPersistedReadGrant(oldIncomingUri))
+        assertFalse("Replaced missed call tone grant must be released after backup import", hasPersistedReadGrant(oldMissedUri))
+        assertFalse("Replaced app updates tone grant must be released after backup import", hasPersistedReadGrant(oldUpdatesUri))
+
+        assertTrue("Imported IM tone grant must remain persisted", hasPersistedReadGrant(newImUri))
+        assertTrue("Imported incoming call tone grant must remain persisted", hasPersistedReadGrant(newIncomingUri))
+        assertTrue("Imported missed call tone grant must remain persisted", hasPersistedReadGrant(newMissedUri))
+        assertTrue("Imported app updates tone grant must remain persisted", hasPersistedReadGrant(newUpdatesUri))
+    }
+
+    @Test
+    fun resetSettingsCategoriesAndRollbackReleaseReplacedToneGrants() = runBlocking {
+        val host = createHost("saf_reset_rollback_tones_test")
+        val initialImUri = "content://app.linkpoint.test.saf/reset/im_initial.ogg".toUri()
+        val initialIncomingUri = "content://app.linkpoint.test.saf/reset/incoming_initial.ogg".toUri()
+        val initialMissedUri = "content://app.linkpoint.test.saf/reset/missed_initial.ogg".toUri()
+        val initialUpdatesUri = "content://app.linkpoint.test.saf/reset/updates_initial.ogg".toUri()
+        val afterResetImUri = "content://app.linkpoint.test.saf/reset/im_after_reset.ogg".toUri()
+        val afterResetUpdatesUri = "content://app.linkpoint.test.saf/reset/updates_after_reset.ogg".toUri()
+        listOf(
+            initialImUri,
+            initialIncomingUri,
+            initialMissedUri,
+            initialUpdatesUri,
+            afterResetImUri,
+            afterResetUpdatesUri,
+        ).forEach(::persistReadGrant)
+
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, initialImUri.toString())
+        host.setIncomingVoiceCallRingtone(initialIncomingUri.toString())
+        host.setMissedVoiceCallTone(initialMissedUri.toString())
+        host.setAppUpdatesTone(initialUpdatesUri.toString())
+        host.awaitPendingToneRotations()
+
+        val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+        host.awaitPendingToneRotations()
+
+        assertFalse("IM tone grant must be released on category reset", hasPersistedReadGrant(initialImUri))
+        assertFalse("Incoming call tone grant must be released on category reset", hasPersistedReadGrant(initialIncomingUri))
+        assertFalse("Missed call tone grant must be released on category reset", hasPersistedReadGrant(initialMissedUri))
+        assertFalse("App updates tone grant must be released on category reset", hasPersistedReadGrant(initialUpdatesUri))
+
+        // Set new custom tones, then restore the rollback snapshot; the replaced post-reset grants must be released.
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, afterResetImUri.toString())
+        host.setAppUpdatesTone(afterResetUpdatesUri.toString())
+        host.awaitPendingToneRotations()
+        assertTrue(hasPersistedReadGrant(afterResetImUri))
+        assertTrue(hasPersistedReadGrant(afterResetUpdatesUri))
+
+        host.restoreSettingsRollback(rollback)
+        host.awaitPendingToneRotations()
+
+        assertFalse("Post-reset IM tone grant must be released on rollback", hasPersistedReadGrant(afterResetImUri))
+        assertFalse("Post-reset app updates tone grant must be released on rollback", hasPersistedReadGrant(afterResetUpdatesUri))
+    }
+
+    @Test
+    fun debugSettingWriteResetAndRollbackReleaseReplacedToneGrants() = runBlocking {
+        val host = createHost("saf_debug_setting_tones_test")
+        val uri1 = "content://app.linkpoint.test.saf/debug/tone_1.ogg".toUri()
+        val uri2 = "content://app.linkpoint.test.saf/debug/tone_2.ogg".toUri()
+        val missedUri = "content://app.linkpoint.test.saf/debug/missed.ogg".toUri()
+        listOf(uri1, uri2, missedUri).forEach(::persistReadGrant)
+
+        val imKey = "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}"
+        val missedKey = "notify_tone_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}"
+
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, uri1.toString())
+        host.setMissedVoiceCallTone(missedUri.toString())
+        host.awaitPendingToneRotations()
+        assertTrue(hasPersistedReadGrant(uri1))
+        assertTrue(hasPersistedReadGrant(missedUri))
+
+        val writeResult = host.writeDebugSetting(imKey, TypedPrefValue.StringVal(uri2.toString()))
+        assertTrue(writeResult is DebugSettingWriteResult.Success)
+        host.awaitPendingToneRotations()
+        assertFalse("Replaced IM tone grant must be released on writeDebugSetting", hasPersistedReadGrant(uri1))
+        assertTrue("Newly written IM tone grant must remain persisted", hasPersistedReadGrant(uri2))
+
+        val rollback = (writeResult as DebugSettingWriteResult.Success).rollback
+        assertTrue(host.restoreDebugSettingRollback(rollback))
+        host.awaitPendingToneRotations()
+        assertFalse("Written IM tone grant must be released on restoreDebugSettingRollback", hasPersistedReadGrant(uri2))
+
+        val resetResult = host.resetDebugSetting(missedKey)
+        assertTrue(resetResult is DebugSettingResetResult.Success)
+        host.awaitPendingToneRotations()
+        assertFalse("Missed call tone grant must be released on resetDebugSetting", hasPersistedReadGrant(missedUri))
+    }
+
+    @Test
+    fun prefsSyncRetainsSharedToneGrantsAcrossToneSlotsAndLocalMeshes() = runBlocking {
+        val host = createHost("saf_prefs_sync_shared_retention_test")
+        val sharedSlotsUri = "content://app.linkpoint.test.saf/shared_sync/slots.ogg".toUri()
+        val sharedMeshUri = "content://app.linkpoint.test.saf/shared_sync/mesh_and_tone.ogg".toUri()
+        val replacementUri = "content://app.linkpoint.test.saf/shared_sync/replacement.ogg".toUri()
+        listOf(sharedSlotsUri, sharedMeshUri, replacementUri).forEach(::persistReadGrant)
+
+        // Share sharedSlotsUri between PRIVATE_IM and missed call tone; share sharedMeshUri between app updates and a Local Mesh.
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, sharedSlotsUri.toString())
+        host.setMissedVoiceCallTone(sharedSlotsUri.toString())
+        host.setAppUpdatesTone(sharedMeshUri.toString())
+        host.awaitPendingToneRotations()
+        val meshEntry = host.localMeshController.registerLocalMesh(
+            displayName = "SharedMesh",
+            sourceBytes = minimalColladaBytes(),
+            sourceFileName = "shared.dae",
+            sourceUriString = sharedMeshUri.toString(),
+        )
+
+        // Replace PRIVATE_IM via debug setting write; missed call still references sharedSlotsUri.
+        val imKey = "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}"
+        assertTrue(host.writeDebugSetting(imKey, TypedPrefValue.StringVal(replacementUri.toString())) is DebugSettingWriteResult.Success)
+        host.awaitPendingToneRotations()
+        assertTrue("Shared tone URI must stay persisted while another tone slot references it", hasPersistedReadGrant(sharedSlotsUri))
+
+        // Reset SOCIAL_AO category: clears missed call (releasing sharedSlotsUri) and clears app updates (retaining sharedMeshUri due to Local Mesh).
+        val _ = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+        host.awaitPendingToneRotations()
+        assertFalse("Shared tone URI must be released once all tone slots are cleared", hasPersistedReadGrant(sharedSlotsUri))
+        assertFalse("Replacement tone URI must be released on category reset", hasPersistedReadGrant(replacementUri))
+        assertTrue("Tone URI still referenced by an active Local Mesh must be retained", hasPersistedReadGrant(sharedMeshUri))
+
+        // Finalizing Local Mesh removal releases the last reference to sharedMeshUri.
+        val _ = host.localMeshController.removeLocalMesh(meshEntry.id)
+        host.localMeshController.finalizeLocalMeshRemoval(meshEntry.sourceUri)
+        assertFalse("Shared mesh/tone URI must be released once Local Mesh reference is removed", hasPersistedReadGrant(sharedMeshUri))
+    }
+
+    @Test
+    fun supersededPrefsSyncRotationReleasesBothPreviousAndSupersededToneGrants() = runBlocking {
+        val host = createHost("saf_superseded_prefs_sync_test")
+        val uriA = "content://app.linkpoint.test.saf/superseded/a.ogg".toUri()
+        val uriB = "content://app.linkpoint.test.saf/superseded/b.ogg".toUri()
+        val uriC = "content://app.linkpoint.test.saf/superseded/c.ogg".toUri()
+        listOf(uriA, uriB, uriC).forEach(::persistReadGrant)
+
+        val imKey = "notify_tone_${BackgroundNotificationChannel.PRIVATE_IM.channelId}"
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, uriA.toString())
+        host.awaitPendingToneRotations()
+        assertTrue(hasPersistedReadGrant(uriA))
+
+        val queued = ArrayDeque<Runnable>()
+        host.toneRotationDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                queued.addLast(block)
+            }
+        }
+
+        // First prefs-sync queues rotation A -> B, then a second prefs-sync immediately supersedes it with B -> C.
+        assertTrue(host.writeDebugSetting(imKey, TypedPrefValue.StringVal(uriB.toString())) is DebugSettingWriteResult.Success)
+        assertTrue(host.writeDebugSetting(imKey, TypedPrefValue.StringVal(uriC.toString())) is DebugSettingWriteResult.Success)
+
+        while (queued.isNotEmpty()) {
+            queued.removeFirst().run()
+        }
+        host.awaitPendingToneRotations()
+
+        assertFalse("Original tone grant A must be released even when first rotation is superseded", hasPersistedReadGrant(uriA))
+        assertFalse("Superseded intermediate tone grant B must be released", hasPersistedReadGrant(uriB))
+        assertTrue("Latest tone grant C must remain persisted", hasPersistedReadGrant(uriC))
+    }
+
+    private fun registerEvictionRecordingEngine(
+        host: ViewerHost,
+        evictedMeshIds: MutableList<UUID>,
+    ): WorldRenderEngine {
+        val engine = Proxy.newProxyInstance(
+            WorldRenderEngine::class.java.classLoader,
+            arrayOf(WorldRenderEngine::class.java),
+        ) { _, method, args ->
+            if (method.name == "evictMeshes" && args != null && args.isNotEmpty()) {
+                @Suppress("UNCHECKED_CAST")
+                val ids = args[0] as Collection<UUID>
+                val _ = evictedMeshIds.addAll(ids)
+            }
+            when (method.returnType) {
+                Boolean::class.javaPrimitiveType -> false
+                Int::class.javaPrimitiveType -> 0
+                Long::class.javaPrimitiveType -> 0L
+                Float::class.javaPrimitiveType -> 0f
+                Double::class.javaPrimitiveType -> 0.0
+                else -> null
+            }
+        } as WorldRenderEngine
+        host.activeRenderEngineRegistry.register(engine, trimPriorEnginesTier = null)
+        return engine
+    }
+
+    @Test
+    fun runtimeTierDowngradeShrinksLocalMeshesRestoresSceneEvictsGpuAndReleasesSafGrants() {
+        val host = createHost("saf_mesh_tier_downgrade_test")
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+        val evictedGpuMeshes = ArrayList<UUID>()
+        val engine = registerEvictionRecordingEngine(host, evictedGpuMeshes)
+        try {
+            val originalSculpt = SculptInfo(UUID.randomUUID(), LocalMeshRegistry.SCULPT_TYPE_MESH)
+            val uris = (1..6).map { i -> "content://app.linkpoint.test.saf/document/tier_$i.dae".toUri() }
+            uris.forEach(::persistReadGrant)
+            val entries = uris.mapIndexed { idx, uri ->
+                val entry = host.localMeshController.registerLocalMesh(
+                    displayName = "Tier$idx",
+                    sourceBytes = minimalColladaBytes(),
+                    sourceFileName = "tier_$idx.dae",
+                    sourceUriString = uri.toString(),
+                )
+                host.session.scene.putObjectLocal(
+                    SimObject(
+                        localId = 500L + idx,
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.PRIM,
+                        position = Vec3(1f, 1f, 1f),
+                        scale = Vec3(1f, 1f, 1f),
+                        sculpt = originalSculpt,
+                    ),
+                )
+                assertTrue(host.localMeshController.applyLocalMeshOverride(500L + idx, entry.id))
+                entry
+            }
+            evictedGpuMeshes.clear()
+
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+            assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, host.session.localMeshes.maxEntries)
+            assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES, host.session.localMeshes.maxTotalBytes)
+            assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, host.session.localMeshes.size)
+            assertEquals(listOf(entries[0].id, entries[1].id), evictedGpuMeshes)
+            assertEquals(originalSculpt, host.session.scene.get(500L)?.sculpt)
+            assertEquals(originalSculpt, host.session.scene.get(501L)?.sculpt)
+            assertFalse("Evicted mesh 0 SAF grant must be released", hasPersistedReadGrant(uris[0]))
+            assertFalse("Evicted mesh 1 SAF grant must be released", hasPersistedReadGrant(uris[1]))
+            assertTrue("Retained mesh 2 SAF grant must remain persisted", hasPersistedReadGrant(uris[2]))
+            assertTrue("Retained mesh 5 SAF grant must remain persisted", hasPersistedReadGrant(uris[5]))
+        } finally {
+            host.activeRenderEngineRegistry.unregister(engine)
+        }
+    }
+
+    @Test
+    fun trimMemoryNormalAndAggressiveTrimLocalMeshesRestoreSceneEvictGpuAndReleaseSafGrants() {
+        val host = createHost("saf_mesh_trim_memory_test")
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        val evictedGpuMeshes = ArrayList<UUID>()
+        val engine = registerEvictionRecordingEngine(host, evictedGpuMeshes)
+        try {
+            val originalSculpt = SculptInfo(UUID.randomUUID(), LocalMeshRegistry.SCULPT_TYPE_MESH)
+            val uris = (1..4).map { i -> "content://app.linkpoint.test.saf/document/trim_$i.dae".toUri() }
+            uris.forEach(::persistReadGrant)
+            val entries = uris.mapIndexed { idx, uri ->
+                val entry = host.localMeshController.registerLocalMesh(
+                    displayName = "Trim$idx",
+                    sourceBytes = minimalColladaBytes(),
+                    sourceFileName = "trim_$idx.dae",
+                    sourceUriString = uri.toString(),
+                )
+                host.session.scene.putObjectLocal(
+                    SimObject(
+                        localId = 600L + idx,
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.PRIM,
+                        position = Vec3(1f, 1f, 1f),
+                        scale = Vec3(1f, 1f, 1f),
+                        sculpt = originalSculpt,
+                    ),
+                )
+                assertTrue(host.localMeshController.applyLocalMeshOverride(600L + idx, entry.id))
+                entry
+            }
+            evictedGpuMeshes.clear()
+
+            host.trimMemory(MemoryTrimTier.NORMAL)
+
+            assertEquals(2, host.session.localMeshes.size)
+            assertEquals(listOf(entries[0].id, entries[1].id), evictedGpuMeshes)
+            assertEquals(originalSculpt, host.session.scene.get(600L)?.sculpt)
+            assertEquals(originalSculpt, host.session.scene.get(601L)?.sculpt)
+            assertFalse("Normal-trimmed mesh 0 SAF grant must be released", hasPersistedReadGrant(uris[0]))
+            assertFalse("Normal-trimmed mesh 1 SAF grant must be released", hasPersistedReadGrant(uris[1]))
+            assertTrue("Retained mesh 2 SAF grant must remain persisted", hasPersistedReadGrant(uris[2]))
+            assertTrue("Retained mesh 3 SAF grant must remain persisted", hasPersistedReadGrant(uris[3]))
+
+            evictedGpuMeshes.clear()
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+            assertEquals(0, host.session.localMeshes.size)
+            assertEquals(listOf(entries[2].id, entries[3].id), evictedGpuMeshes)
+            assertEquals(originalSculpt, host.session.scene.get(602L)?.sculpt)
+            assertEquals(originalSculpt, host.session.scene.get(603L)?.sculpt)
+            assertFalse("Aggressive-trimmed mesh 2 SAF grant must be released", hasPersistedReadGrant(uris[2]))
+            assertFalse("Aggressive-trimmed mesh 3 SAF grant must be released", hasPersistedReadGrant(uris[3]))
+        } finally {
+            host.activeRenderEngineRegistry.unregister(engine)
+        }
+    }
+
+    @Test
+    fun registerAndReloadLocalMeshFailFastBeforeParsingOversizedSource() {
+        val host = createHost("saf_mesh_fail_fast_test")
+        val entry = host.localMeshController.registerLocalMesh(
+            displayName = "Valid",
+            sourceBytes = minimalColladaBytes(),
+            sourceFileName = "valid.dae",
+        )
+        val _ = host.session.localMeshes.updateBudget(maxEntries = 4, maxTotalBytes = 1024L)
+        val oversizedGarbage = ByteArray(2048) { 0x33 }
+
+        val registerEx = assertThrows(LocalMeshBudgetExceededException::class.java) {
+            val _ = host.localMeshController.registerLocalMesh(
+                displayName = "Huge",
+                sourceBytes = oversizedGarbage,
+                sourceFileName = "huge.dae",
+            )
+        }
+        assertEquals(1024L, registerEx.maxBytes)
+
+        val reloadEx = assertThrows(LocalMeshBudgetExceededException::class.java) {
+            val _ = host.localMeshController.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = oversizedGarbage,
+                sourceFileName = "huge.dae",
+            )
+        }
+        assertEquals(1024L, reloadEx.maxBytes)
     }
 }
