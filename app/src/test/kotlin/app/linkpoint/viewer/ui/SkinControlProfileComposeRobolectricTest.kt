@@ -311,7 +311,7 @@ class SkinControlProfileComposeRobolectricTest {
                         val expectedText = expectedCtx.getString(if (checked) resPair.first else resPair.second)
                         val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
                         val _ = node.assertExists()
-                        if (style == SwitchControlStyle.LCARS_PILL) {
+                        if (style == SwitchControlStyle.LCARS_PILL || style == SwitchControlStyle.TERMINAL_BRACKET) {
                             val _ = node.assert(
                                 !hasText(expectedText, substring = true) and
                                     !hasAnyDescendant(hasText(expectedText, substring = true)),

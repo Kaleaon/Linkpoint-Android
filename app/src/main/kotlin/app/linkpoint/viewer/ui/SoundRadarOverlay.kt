@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,12 +88,14 @@ import app.linkpoint.viewer.theme.SoundRadarReticleStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SegmentedMeter
-import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -1245,62 +1246,39 @@ internal fun SoundRadarQuickMutePopover(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                val muteStateDescription = stringResource(
-                    if (isMuted) {
-                        R.string.world_sound_live_mixer_unmute_session
-                    } else {
-                        R.string.world_sound_live_mixer_mute_session
-                    },
-                )
-                ThemedButton(
-                    onClick = {
-                        LinkpointUiAudio.performToggle(performUiAudio, checked = !isMuted)
-                        onToggleSessionMute()
-                    },
-                    variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
-                    playInteractionSound = false,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .semantics { stateDescription = muteStateDescription }
-                        .testTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG),
-                ) {
-                    Icon(
-                        imageVector = if (isMuted) LinkpointIcons.Media.VolumeOn else LinkpointIcons.Media.VolumeMuted,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (isMuted) {
-                            stringResource(R.string.world_sound_live_mixer_unmute_session)
-                        } else {
-                            stringResource(R.string.world_sound_live_mixer_mute_session)
+            val muteStateDescription = stringResource(
+                if (isMuted) {
+                    R.string.world_sound_live_mixer_unmute_session
+                } else {
+                    R.string.world_sound_live_mixer_mute_session
+                },
+            )
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = muteStateDescription,
+                        onClick = {
+                            LinkpointUiAudio.performToggle(performUiAudio, checked = !isMuted)
+                            onToggleSessionMute()
                         },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = onOpenMixer,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    playInteractionSound = false,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_sound_radar_open_mixer),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                        variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
+                        icon = if (isMuted) LinkpointIcons.Media.VolumeOn else LinkpointIcons.Media.VolumeMuted,
+                        stateDescription = muteStateDescription,
+                        playInteractionSound = false,
+                        testTag = SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG,
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.world_sound_radar_open_mixer),
+                        onClick = onOpenMixer,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        playInteractionSound = false,
+                        testTag = SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG,
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
+            )
 
             Text(
                 text = stringResource(R.string.world_sound_radar_popover_hint),

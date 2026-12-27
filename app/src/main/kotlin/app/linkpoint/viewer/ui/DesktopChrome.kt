@@ -817,7 +817,7 @@ internal fun DesktopMenuButtonsRow(
                 )
                 val controlShape = menuBarChrome.controlShape
                 val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = menuBarChrome.fontSize,
+                    fontSize = metadataFontSize(menuBarChrome.fontSize),
                     letterSpacing = menuBarChrome.letterSpacingEm.em,
                 )
                 val triggerVerticalPadding = if (triggerMinHeight < 28.dp) 2.dp else 4.dp

@@ -27,8 +27,8 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -218,7 +218,7 @@ internal fun GroupsActiveTitleBanner(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.group_action_create_group),
                     icon = Icons.Filled.AddCircleOutline,
                     onClick = onCreateGroup,
@@ -227,7 +227,7 @@ internal fun GroupsActiveTitleBanner(
                         .testTag("group_create_button"),
                 )
                 if (activeGroupId != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_info_clear_active_group_tag),
                         icon = Icons.Filled.Badge,
                         onClick = onClearActiveGroup,
@@ -352,7 +352,7 @@ internal fun GroupListCard(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_info_chat))
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (isTagActive) {
                             R.string.my_environments_active_badge
@@ -367,7 +367,7 @@ internal fun GroupListCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTagForGroupId("group_activate_tag", group.id),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_info_group_action_roles),
                     icon = LinkpointIcons.System.PermissionsShield,
                     onClick = onOpenRoles,
@@ -375,7 +375,7 @@ internal fun GroupListCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTagForGroupId("group_open_roles", group.id),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (group.acceptNotices) {
                             R.string.social_info_group_notices_on

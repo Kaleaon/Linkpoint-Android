@@ -77,14 +77,16 @@ import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -102,6 +104,7 @@ import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -512,82 +515,29 @@ fun AppearanceBottomSheet(
                     }
                 }
                 val isCompactStudioViewport = rememberIsCompactViewport()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = sheetPad)
-                        .selectableGroup(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (tab in ThemeStudioTab.entries) {
-                        val selected = activeTab == tab
-                        val tabColor = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        val density = LocalDensity.current
-                        val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-                        val compactTabLayout = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 360.dp
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioSelectable(
-                                    selected = selected,
-                                    role = Role.Tab,
-                                    sound = UiInteractionSound.TAB_SWITCH,
-                                    onClick = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        activeTab = tab
-                                    },
-                                )
-                                .testTag(tab.tag),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    vertical = 8.dp,
-                                    horizontal = if (compactTabLayout) 2.dp else 4.dp,
-                                ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(
-                                    if (compactTabLayout) 2.dp else LocalLinkpointLook.current.densityTokens.compactSpacing,
-                                ),
-                            ) {
-                                if (!compactTabLayout && !isCompactStudioViewport) {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = null,
-                                        tint = tabColor,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(tab.labelRes),
-                                    style = if (compactTabLayout) {
-                                        MaterialTheme.typography.labelSmall
-                                    } else {
-                                        MaterialTheme.typography.labelLarge
-                                    },
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = tabColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.dp)
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    ),
-                            )
-                        }
-                    }
-                }
+                val density = LocalDensity.current
+                val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+                val compactTabLayout = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 360.dp
+                ThemedSegmentedSelector(
+                    options = ThemeStudioTab.entries.map { tab ->
+                        ThemedSegmentedOption(
+                            value = tab,
+                            label = stringResource(tab.labelRes),
+                            icon = if (!compactTabLayout && !isCompactStudioViewport) tab.icon else null,
+                            testTag = tab.tag,
+                        )
+                    },
+                    selectedValue = activeTab,
+                    onSelect = { tab ->
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        activeTab = tab
+                    },
+                    modifier = Modifier.padding(horizontal = sheetPad),
+                    role = Role.Tab,
+                    fillMaxWidth = true,
+                    compact = true,
+                    hapticEffect = null,
+                )
                 ThemedHorizontalDivider()
 
                 when (activeTab) {
@@ -992,6 +942,9 @@ internal fun AppearanceStudioLauncherCard(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
+    val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
@@ -1004,7 +957,7 @@ internal fun AppearanceStudioLauncherCard(
         stringResource(
             when {
                 crtPausedByPowerPolicy -> R.string.settings_appearance_badge_crt_paused
-                crtEffectsEnabled -> R.string.settings_appearance_badge_crt_on
+                effectiveCrtEnabled -> R.string.settings_appearance_badge_crt_on
                 else -> R.string.settings_appearance_badge_crt_off
             },
         )
@@ -1060,7 +1013,7 @@ internal fun AppearanceStudioLauncherCard(
                             text = crtLabel,
                             accent = when {
                                 crtPausedByPowerPolicy -> lp.warn
-                                crtEffectsEnabled -> lp.ok
+                                effectiveCrtEnabled -> lp.ok
                                 else -> cs.onSurfaceVariant
                             },
                             modifier = Modifier.testTag("settings_appearance_crt_badge"),
@@ -1265,6 +1218,7 @@ internal fun LiveDesignPreviewCard(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val previewTypography = remember(activeLayout.key, largeTypeEnabled) {
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
@@ -1275,7 +1229,7 @@ internal fun LiveDesignPreviewCard(
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
-    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
@@ -1871,9 +1825,16 @@ private fun AppearanceLayoutPackSection(
 ) {
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
+    val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val activeChrome = LayoutPacks.byKey(currentLayoutKey).navChrome
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
+    val crtPausedNoteRes = when {
+        crtPausedByPowerPolicy -> R.string.settings_appearance_effects_paused_note
+        crtEffectsEnabled && (highContrast || reducedMotion) -> R.string.settings_appearance_crt_accessibility_paused_note
+        else -> null
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_layout_pack_title, LayoutPacks.ALL.size))
@@ -1907,9 +1868,9 @@ private fun AppearanceLayoutPackSection(
                                 .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                 .testTag("appearance_crt_scanlines_switch"),
                         )
-                        if (crtPausedByPowerPolicy) {
+                        if (crtPausedNoteRes != null) {
                             Text(
-                                text = stringResource(R.string.settings_appearance_effects_paused_note),
+                                text = stringResource(crtPausedNoteRes),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
@@ -2136,7 +2097,7 @@ private fun AppearanceColourPackSection(
             modifier = Modifier.selectableGroup(),
         ) {
             for (fam in STATIC_PALETTE_FILTER_FAMILIES) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(fam.labelRes),
                     selected = selectedFamily == fam,
                     accent = SettingsThemeStyle.presetGroupAccent(fam, cs, lp),
