@@ -196,7 +196,13 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ),
         desktop_chrome_adaptive_height_files=(
             "DesktopChrome.kt",
+            "ShellBookBottomDockChrome.kt",
             "ShellChromePrimitives.kt",
+            "ShellCyberpunkTelemetry.kt",
+            "ShellHeaderFrames.kt",
+            "ShellMetroCompactChrome.kt",
+            "ShellNavigationRails.kt",
+            "ShellTabLabelsAndBadges.kt",
             "components/DesktopChromeControls.kt",
         ),
         viewport_overlay_guarded_files=(
@@ -3530,8 +3536,16 @@ def check_ui_semantic_token_invariants(
             violations.extend(find_excessive_font_weight_violations(numbered, display))
             violations.extend(find_lcars_isolation_import_violations(source, display))
 
-        # ShellChromePrimitives.kt import isolation
-        if rel_ui == "ShellChromePrimitives.kt":
+        # ShellChromePrimitives.kt and extracted shell-chrome files import isolation
+        if rel_ui in {
+            "ShellBookBottomDockChrome.kt",
+            "ShellChromePrimitives.kt",
+            "ShellCyberpunkTelemetry.kt",
+            "ShellHeaderFrames.kt",
+            "ShellMetroCompactChrome.kt",
+            "ShellNavigationRails.kt",
+            "ShellTabLabelsAndBadges.kt",
+        }:
             violations.extend(
                 find_lcars_isolation_import_violations(
                     source,

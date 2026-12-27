@@ -859,6 +859,9 @@ class SystemDialogAndCsubTest {
     fun `root, notification center, and migrated screens wire unified shell csub bar and parity views`() {
         val root = listOf(
             "app/linkpoint/viewer/ui/Root.kt",
+            "app/linkpoint/viewer/ui/RootNavigationEffects.kt",
+            "app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
+            "app/linkpoint/viewer/ui/RootDestinationRouting.kt",
             "app/linkpoint/viewer/ui/RootHeaderActions.kt",
             "app/linkpoint/viewer/ui/RootLcarsShell.kt",
         ).joinToString("\n", transform = ::readAppSource)

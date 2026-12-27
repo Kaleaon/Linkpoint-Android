@@ -1,0 +1,429 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun RootNotificationDrawerHost(
+    host: ViewerHost,
+    onOpenSettings: () -> Unit,
+) {
+    val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
+    if (showNotificationDrawer) {
+        NotificationCenterDrawer(
+            host = host,
+            onDismiss = host::closeNotificationDrawer,
+            onOpenFullScreen = {
+                host.notificationDrawerOpen.value = false
+                host.requestAppNavigation(tab = "MORE", moreScreen = "NOTICES")
+            },
+            onOpenNotificationSettings = onOpenSettings,
+        )
+    }
+}
+
+internal fun shouldSuppressFloatingTeleportError(
+    currentDestination: NavDestination,
+    activeMoreSubscreen: String?,
+): Boolean = currentDestination == NavDestination.MAP ||
+    (currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name)
+
+@Composable
+internal fun BoxScope.RootModalAndStatusOverlays(
+    host: ViewerHost,
+    isZen: Boolean,
+    currentDestination: NavDestination,
+    snack: SnackbarHostState,
+    onNavigateToMore: () -> Unit,
+) {
+    val session = host.session
+    val context = LocalContext.current
+    val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val teleportState by session.teleportSession.collectAsStateWithLifecycle()
+    val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    val canSkipAndRetryLater = remember(teleportState, hopItineraryState) {
+        host.hopItineraryController.canSkipAndRetryLater(teleportState)
+    }
+    val suppressFloatingTeleportError = shouldSuppressFloatingTeleportError(
+        currentDestination = currentDestination,
+        activeMoreSubscreen = activeMoreSubscreen,
+    )
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        paneContentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize(),
+        paneTestTag = "teleport_banner_overlay_pane",
+    ) { overlayMetrics ->
+        TeleportModalSheet(
+            session = session,
+            recentLocations = recentTeleportLocations,
+            onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
+            onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
+            onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
+            onOpenMaturitySettings = {
+                session.cancelTeleportSession()
+                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+                host.openSettingsRequested.value = true
+                onNavigateToMore()
+            },
+            canSkipAndRetryLater = canSkipAndRetryLater,
+            onSkipAndRetryLater = {
+                val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
+            },
+            suppressErrorBanner = suppressFloatingTeleportError,
+            maxHeightDp = if (
+                overlayMetrics.isConstrained &&
+                overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+            ) {
+                overlayMetrics.paneHeightDp
+            } else {
+                Dp.Unspecified
+            },
+        )
+    }
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        paneContentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize(),
+        paneTestTag = "autopilot_chip_overlay_pane",
+    ) {
+        RootAutoPilotChipOverlay(
+            isZen = isZen,
+            destination = currentDestination,
+            host = host,
+        )
+    }
+    val posture = LocalWindowPosture.current
+    SystemDialogSheetHost(
+        host = host,
+        modifier = if (posture.isBook || posture.isTabletop) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier.align(Alignment.BottomCenter)
+        },
+        isZen = isZen,
+        renderPaymentModal = { target ->
+            LindenPaymentModal(
+                host = host,
+                target = target,
+                onDismiss = host::dismissPaymentModal,
+            )
+        },
+    )
+    val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
+    mediaFilterSnapshot.activePrompt?.let { prompt ->
+        MediaFilterConsentDialog(
+            prompt = prompt,
+            onDecision = { decision ->
+                host.respondToMediaFilterPrompt(prompt.domain, decision)
+            },
+        )
+    }
+}
+
+@Composable
+internal fun RootAutoPilotChipOverlay(
+    isZen: Boolean,
+    destination: NavDestination,
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    if (!shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) return
+    val session = host.session
+    val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    AutoPilotFloatingChip(
+        autoPilot = autoPilot,
+        onStop = { session.stopAutoPilot(context.getString(R.string.world_chat_status_autopilot_stopped)) },
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun RootModalDialogs(
+    host: ViewerHost,
+    abuseReportTarget: ViewerHost.AbuseReportTarget?,
+    inventoryShareTarget: ViewerHost.InventoryShareTarget?,
+) {
+    abuseReportTarget?.let { target ->
+        ReportAbuseDialog(
+            host = host,
+            target = target,
+            onDismiss = host::dismissAbuseReport,
+        )
+    }
+    inventoryShareTarget?.let { target ->
+        InventorySharePickerSheet(
+            host = host,
+            target = target,
+            onDismiss = host::dismissInventorySharePicker,
+        )
+    }
+    ExternalTeleportConfirmDialog(host)
+    PreTeleportReadinessSheet(host)
+    ExternalLocalRegionPairingDialog(host)
+    CrossGridReminderTeleportConfirmDialog(host)
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    hopItineraryState.pendingCrossGridStop?.let { crossGridPrompt ->
+        CrossGridHopStopConfirmDialog(
+            prompt = crossGridPrompt,
+            onConfirm = host.hopItineraryController::confirmCrossGridStopTeleport,
+            onDismiss = host.hopItineraryController::dismissCrossGridStopTeleport,
+        )
+    }
+    UriChatCommandConfirmDialog(host)
+    UriRoutineTriggerConfirmDialog(host)
+    UriGroupInspectorDialog(host)
+    UriParcelInspectorDialog(host)
+    UriAgentActionConfirmSheetHost(host)
+    UriObjectImInfoSheetHost(host)
+    UriExperienceInspectorSheetHost(host)
+    UriClassifiedInspectorSheetHost(host)
+    UriEventInspectorSheetHost(host)
+    UriSpatialPinImportSheetHost(host)
+}
+
+@Composable
+internal fun RootZenExitChromePreview(
+    formattedTitle: String,
+    destination: NavDestination,
+    alpha: Float,
+    navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
+) {
+    val look = LocalLinkpointLook.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { this.alpha = alpha }
+            .testTag("zen_exit_chrome_preview"),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
+            useDefaultBorder = false,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .safeTopBarPadding()
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = formattedTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
+            containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
+            useDefaultBorder = false,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .safeBottomBarPadding()
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val compactSelection = navLayout.compactSelectionFor(destination)
+                navLayout.compactItems.forEach { dest ->
+                    Text(
+                        text = stringResource(dest.labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (dest == compactSelection) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UriChatCommandConfirmDialog(host: ViewerHost) {
+    val pending by host.pendingChatCommandPrompt.collectAsStateWithLifecycle()
+    val cmd = pending ?: return
+    val cs = MaterialTheme.colorScheme
+
+    ThemedDialog(
+        title = stringResource(R.string.uri_chat_confirm_title),
+        subtitle = stringResource(R.string.uri_chat_confirm_subtitle, cmd.channel),
+        accentColor = cs.primary,
+        onDismissRequest = host::dismissPendingChatCommand,
+        modifier = Modifier.testTag("uri_chat_command_confirm_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = host::dismissPendingChatCommand,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
+            ) {
+                Text(stringResource(R.string.shell_login_cancel))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = host::confirmPendingChatCommand,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
+            ) {
+                Text(stringResource(R.string.uri_chat_confirm_send))
+            }
+        },
+    ) {
+        Text(
+            text = stringResource(R.string.uri_chat_confirm_body, cmd.channel),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedSurface(
+            shape = LocalLinkpointLook.current.cardShape,
+            containerColor = cs.surfaceContainerLowest,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = cmd.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
+    val pending by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
+    val trigger = pending ?: return
+    UriRoutineTriggerConfirmDialogContent(
+        trigger = trigger,
+        onDismiss = host::dismissPendingRoutineTrigger,
+        onConfirm = host::confirmPendingRoutineTrigger,
+    )
+}
+
+@Composable
+internal fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
+    val pending by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
+    val payload = pending ?: return
+    val scope = rememberCoroutineScope()
+    val defaultLocalRegionName = stringResource(R.string.shell_local_region_default_name)
+    app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog(
+        payload = payload,
+        onConfirm = {
+            host.dismissLocalRegionPairing()
+            scope.launch {
+                try {
+                    val _ = host.addCustomGrid(
+                        rawUri = payload.loginUrl,
+                        customLabel = payload.label ?: defaultLocalRegionName,
+                        tlsFingerprintSha256 = payload.tlsFingerprintSha256,
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort custom grid save; user can still add manually from LoginScreen.
+                }
+            }
+        },
+        onDismiss = host::dismissLocalRegionPairing,
+    )
+}
+
+@Composable
+internal fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
+    val prompt by host.pendingCrossGridReminderTeleport.collectAsStateWithLifecycle()
+    val pending = prompt ?: return
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val cs = MaterialTheme.colorScheme
+
+    ThemedDialog(
+        title = stringResource(R.string.event_reminder_cross_grid_title),
+        accentColor = cs.error,
+        onDismissRequest = host::dismissCrossGridReminderTeleport,
+        modifier = Modifier.testTag("cross_grid_reminder_teleport_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = host::dismissCrossGridReminderTeleport,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("cross_grid_reminder_teleport_cancel"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.shell_login_cancel))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = host::confirmCrossGridReminderTeleport,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("cross_grid_reminder_teleport_confirm"),
+            ) {
+                Text(stringResource(R.string.event_reminder_cross_grid_confirm))
+            }
+        },
+    ) {
+        Text(
+            text = stringResource(
+                R.string.event_reminder_cross_grid_body,
+                pending.reminderGridScope,
+                activeGrid.label,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurface,
+        )
+    }
+}

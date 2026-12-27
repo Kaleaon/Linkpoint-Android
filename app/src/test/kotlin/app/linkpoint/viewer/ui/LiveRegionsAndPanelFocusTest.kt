@@ -229,7 +229,12 @@ class LiveRegionsAndPanelFocusTest {
         val loginScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
             "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt") +
             "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt")
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val root = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavigationEffects.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         val systemDialogHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
         val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")

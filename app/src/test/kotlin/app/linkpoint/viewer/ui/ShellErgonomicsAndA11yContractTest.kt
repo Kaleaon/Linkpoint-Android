@@ -44,6 +44,23 @@ class ShellErgonomicsAndA11yContractTest {
 
     private fun uiFile(name: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$name").readText()
 
+    private fun shellChromeSources(): String = listOf(
+        "ShellChromePrimitives.kt",
+        "ShellCyberpunkTelemetry.kt",
+        "ShellTabLabelsAndBadges.kt",
+        "ShellBookBottomDockChrome.kt",
+        "ShellNavigationRails.kt",
+        "ShellHeaderFrames.kt",
+        "ShellMetroCompactChrome.kt",
+    ).joinToString("\n", transform = ::uiFile)
+
+    private fun rootShellSources(): String = listOf(
+        "Root.kt",
+        "RootNavigationEffects.kt",
+        "RootModalAndOverlayHosts.kt",
+        "RootDestinationRouting.kt",
+    ).joinToString("\n", transform = ::uiFile)
+
     private fun sliceFunction(
         src: String,
         signature: String,
@@ -545,7 +562,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun shellChromePrimitives_enforcesThemeTokensSemanticsAndScrollability() {
-        val primitivesSrc = uiFile("ShellChromePrimitives.kt")
+        val primitivesSrc = shellChromeSources()
         val stringsShellXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_shell.xml").readText()
 
         val requiredPrimitivesTokens =
@@ -596,7 +613,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun allTwentyOneShells_shareStateContractTokensTopBarBannerHeadingsScrollableRailsBadgesAndLocalizedLabels() {
-        val rootSrc = uiFile("Root.kt")
+        val rootSrc = rootShellSources()
         val rootNavSrc = uiFile("RootNavChromeShells.kt")
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
@@ -786,7 +803,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun splitCockpitReopenHeaderVoiceAndShellChromeContractsHold() {
-        val rootSrc = uiFile("Root.kt")
+        val rootSrc = rootShellSources()
         val designPackSrc = uiFile("DesignPackShells.kt")
         val classicSrc = uiFile("ClassicAppShells.kt")
 
@@ -853,8 +870,8 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun shellBottomBarInsetOrderingPackRulesWideRailsAndParcelAudioBarContractsHold() {
-        val primitivesSrc = uiFile("ShellChromePrimitives.kt")
-        val rootSrc = uiFile("Root.kt")
+        val primitivesSrc = shellChromeSources()
+        val rootSrc = rootShellSources()
         val rootNavSrc = uiFile("RootNavChromeShells.kt")
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
@@ -1343,6 +1360,9 @@ class ShellErgonomicsAndA11yContractTest {
     fun everyShellRenderingCompactRailHeader_wiresMergedHeaderChromeBudget() {
         val shellFiles = listOf(
             "Root.kt",
+            "RootNavigationEffects.kt",
+            "RootModalAndOverlayHosts.kt",
+            "RootDestinationRouting.kt",
             "RootNavChromeShells.kt",
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
@@ -1385,7 +1405,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun adaptiveRailOverflowAndCyberpunkAccent_enforceFocusRingFocusGroupAndWcagContrast() {
-        val primitivesSrc = uiFile("ShellChromePrimitives.kt")
+        val primitivesSrc = shellChromeSources()
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
 
         val overflowButtonBody = sliceFunction(primitivesSrc, "private fun AdaptiveRailOverflowButton(")

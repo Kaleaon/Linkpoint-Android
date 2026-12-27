@@ -79,7 +79,13 @@
   ],
   "desktop_chrome_adaptive_height_files": [
     "DesktopChrome.kt",
+    "ShellBookBottomDockChrome.kt",
     "ShellChromePrimitives.kt",
+    "ShellCyberpunkTelemetry.kt",
+    "ShellHeaderFrames.kt",
+    "ShellMetroCompactChrome.kt",
+    "ShellNavigationRails.kt",
+    "ShellTabLabelsAndBadges.kt",
     "components/DesktopChromeControls.kt"
   ],
   "viewport_overlay_guarded_files": [

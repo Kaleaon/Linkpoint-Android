@@ -129,6 +129,9 @@ class PeopleHubAndBadgesTest {
     fun allShellFilesWireDestinationBadgesAndBadgeComponents() {
         val rootSrc = listOf(
             "ui/Root.kt",
+            "ui/RootNavigationEffects.kt",
+            "ui/RootModalAndOverlayHosts.kt",
+            "ui/RootDestinationRouting.kt",
             "ui/RootNavChromeShells.kt",
             "ui/RootLcarsShell.kt",
             "ui/RootOrbitalShell.kt",
@@ -140,7 +143,10 @@ class PeopleHubAndBadgesTest {
         assertTrue("destinationBadges = destinationBadges" in rootSrc)
         assertTrue("PeopleHubScreen(host)" in rootSrc)
         assertTrue("ShellBadgedTabIcon" in rootSrc)
-        val shellChromeSrc = File(uiDir(), "ui/ShellChromePrimitives.kt").readText()
+        val shellChromeSrc = listOf(
+            "ui/ShellChromePrimitives.kt",
+            "ui/ShellTabLabelsAndBadges.kt",
+        ).joinToString("\n") { File(uiDir(), it).readText() }
         assertTrue("fun ShellBadgedTabIcon" in shellChromeSrc)
         assertTrue("LinkpointBadge(" in shellChromeSrc)
         assertTrue("state.badgeCount(dest)" in designPacksSrc)
@@ -157,7 +163,11 @@ class PeopleHubAndBadgesTest {
     @Test
     fun legacyRadarDebugTabMapsToPeopleHubNearby() {
         val mainActivitySrc = File(uiDir(), "MainActivity.kt").readText()
-        val rootSrc = File(uiDir(), "ui/Root.kt").readText()
+        val rootSrc = listOf(
+            "ui/Root.kt",
+            "ui/RootNavigationEffects.kt",
+            "ui/RootDestinationRouting.kt",
+        ).joinToString("\n") { File(uiDir(), it).readText() }
         assertTrue("PeopleHubTab.NEARBY" in mainActivitySrc)
         assertTrue("PeopleHubTab.NEARBY" in rootSrc)
     }
