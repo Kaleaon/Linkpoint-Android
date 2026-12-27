@@ -204,6 +204,7 @@ internal fun BuildStudioBulkContentPermissionsSheet(
     objectName: String,
     totalLinksetPrims: Int,
     modifiableLinksetPrimCount: Int,
+    modifier: Modifier = Modifier,
     selectedPrimModifiableCount: Int = if (modifiableLinksetPrimCount > 0) 1 else 0,
     canMutate: Boolean,
     readOnlyMessage: String = stringResource(R.string.world_build_studio_features_read_only),
@@ -219,7 +220,6 @@ internal fun BuildStudioBulkContentPermissionsSheet(
     onApply: (BuildStudioBulkContentPermissionsRequest) -> Unit,
     onCancelApply: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current

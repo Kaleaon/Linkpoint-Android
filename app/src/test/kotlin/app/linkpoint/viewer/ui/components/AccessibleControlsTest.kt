@@ -80,6 +80,8 @@ class AccessibleControlsTest {
             File("viewer-data/$relativePath"),
             File("../viewer-host/$relativePath"),
             File("viewer-host/$relativePath"),
+            File("../viewer-ui-state/$relativePath"),
+            File("viewer-ui-state/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }

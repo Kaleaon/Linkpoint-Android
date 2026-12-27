@@ -909,4 +909,85 @@ class BodyShapeEditorStateTest {
         assertEquals(expectedInnerByte, afterStackedSave.baselineParams!![shirtInnerSpec.paramIndex])
         assertEquals(expectedInnerByte, afterStackedSave.params[shirtInnerSpec.paramIndex])
     }
+
+    @Test
+    fun onWornLayerOrdersChangedReprojectsBaselineAndPreviewParamsWhilePreservingDirtyDrafts() {
+        val avatarId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111105")
+        val layer1Id = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111109")
+        val layer2Id = UUID.fromString("bbbbbbbb-2222-4222-8222-11111111110a")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+        val initialOrder = listOf<UUID?>(layer1Id, layer2Id)
+        val reordered = listOf<UUID?>(layer2Id, layer1Id)
+
+        val savedLayer1 = LLWearable.createDefault(WearableType.SHIRT, "Shirt 1")
+            .withSliderNormalized(sleeveSpec, 0.20f)
+            .withSliderNormalized(bottomSpec, 0.30f)
+        val savedLayer2 = LLWearable.createDefault(WearableType.SHIRT, "Shirt 2")
+            .withSliderNormalized(sleeveSpec, 0.80f)
+            .withSliderNormalized(bottomSpec, 0.70f)
+        val editedLayer1 = savedLayer1.withSliderNormalized(bottomSpec, 0.10f)
+        val editedLayer2 = savedLayer2.withSliderNormalized(bottomSpec, 0.90f)
+
+        val controller = AppearanceDraftController()
+        controller.bindSelfId(
+            avatarId,
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.SHIRT, savedLayer1, layer1Id, initialOrder)
+        controller.onWearableLoaded(WearableType.SHIRT, savedLayer2, layer2Id, initialOrder)
+        controller.onWearableEdited(
+            WearableType.SHIRT,
+            editedLayer1,
+            VisualParams.writeSlider(controller.state.value.params, bottomSpec, 0.10f),
+            layer1Id,
+        )
+        controller.onWearableEdited(
+            WearableType.SHIRT,
+            editedLayer2,
+            VisualParams.writeSlider(controller.state.value.params, bottomSpec, 0.90f),
+            layer2Id,
+        )
+        val _ = controller.onActiveLayerSelected(WearableType.SHIRT, layer1Id, initialOrder)
+
+        val expectedSavedLayer1 = savedLayer1.applyToVisualParams(VisualParams.defaultParams())
+        val expectedSavedLayer2 = savedLayer2.applyToVisualParams(VisualParams.defaultParams())
+        val expectedEditedLayer1 = editedLayer1.applyToVisualParams(VisualParams.defaultParams())
+        val expectedEditedLayer2 = editedLayer2.applyToVisualParams(VisualParams.defaultParams())
+
+        // Reorder [layer1, layer2] -> [layer2, layer1]: layer1 is now on top.
+        val afterReorder = controller.onWornLayerOrdersChanged(mapOf(WearableType.SHIRT to reordered))
+        assertEquals(reordered, afterReorder.wornLayerOrder[WearableType.SHIRT])
+        assertEquals(
+            setOf(WearableType.SHIRT to layer1Id, WearableType.SHIRT to layer2Id),
+            afterReorder.dirtySlots,
+        )
+        assertEquals(editedLayer1, afterReorder.draftWearables[WearableType.SHIRT to layer1Id])
+        assertEquals(editedLayer2, afterReorder.draftWearables[WearableType.SHIRT to layer2Id])
+        assertEquals(layer1Id, afterReorder.activeLayerIds[WearableType.SHIRT])
+        assertEquals(expectedSavedLayer1[sleeveSpec.paramIndex], afterReorder.baselineParams!![sleeveSpec.paramIndex])
+        assertEquals(expectedSavedLayer1[bottomSpec.paramIndex], afterReorder.baselineParams!![bottomSpec.paramIndex])
+        assertEquals(expectedEditedLayer1[sleeveSpec.paramIndex], afterReorder.params[sleeveSpec.paramIndex])
+        assertEquals(expectedEditedLayer1[bottomSpec.paramIndex], afterReorder.params[bottomSpec.paramIndex])
+        assertEquals(expectedEditedLayer1[bottomSpec.paramIndex], afterReorder.previewParams[bottomSpec.paramIndex])
+
+        // Reorder back [layer2, layer1] -> [layer1, layer2]: layer2 is now on top.
+        val afterRestore = controller.onWornLayerOrdersChanged(mapOf(WearableType.SHIRT to initialOrder))
+        assertEquals(initialOrder, afterRestore.wornLayerOrder[WearableType.SHIRT])
+        assertEquals(expectedSavedLayer2[sleeveSpec.paramIndex], afterRestore.baselineParams!![sleeveSpec.paramIndex])
+        assertEquals(expectedSavedLayer2[bottomSpec.paramIndex], afterRestore.baselineParams!![bottomSpec.paramIndex])
+        assertEquals(expectedEditedLayer2[sleeveSpec.paramIndex], afterRestore.params[sleeveSpec.paramIndex])
+        assertEquals(expectedEditedLayer2[bottomSpec.paramIndex], afterRestore.params[bottomSpec.paramIndex])
+        assertEquals(expectedEditedLayer2[bottomSpec.paramIndex], afterRestore.previewParams[bottomSpec.paramIndex])
+
+        // Non-stackable slots and unchanged orders are no-ops.
+        val afterNoOp = afterRestore.onWornLayerOrdersChanged(
+            mapOf(
+                WearableType.SKIN to listOf(layer1Id),
+                WearableType.SHIRT to initialOrder,
+            ),
+        )
+        assertEquals(afterRestore, afterNoOp)
+    }
 }
