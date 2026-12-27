@@ -452,8 +452,51 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
     }
 
     @Test
-    fun wideThemedDialogsAutomaticallyOptOutOfPress520dpMeasure() {
+    fun wideStandardThemedDialogClampsToPress520dpMeasureByDefault() {
         var requestedMaxWidth by mutableStateOf(540.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                ThemedDialog(
+                    title = "Wide Prose Dialog",
+                    onDismissRequest = {},
+                    modifier = Modifier.testTag("wide_prose_dialog_surface"),
+                    maxWidth = requestedMaxWidth,
+                    widthFraction = 1f,
+                    playTransitionSound = false,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .testTag("wide_prose_dialog_body"),
+                    ) {
+                        Text("Wide Prose Dialog Body")
+                    }
+                }
+            }
+        }
+
+        for (targetWidth in listOf(540.dp, 560.dp)) {
+            composeRule.runOnIdle {
+                requestedMaxWidth = targetWidth
+            }
+            composeRule.waitForIdle()
+
+            val dialogWidth = composeRule.onNodeWithTag("wide_prose_dialog_surface", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected default ThemedDialog(maxWidth = $targetWidth) width ($dialogWidth) to clamp to Press 520.dp measure",
+                dialogWidth > DEFAULT_DIALOG_MAX_WIDTH && dialogWidth <= 520.dp + 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun wideThemedDialogsWithExplicitOptOutExceedPress520dpMeasure() {
+        var requestedMaxWidth by mutableStateOf(640.dp)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -463,6 +506,7 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
                     modifier = Modifier.testTag("wide_dialog_surface"),
                     maxWidth = requestedMaxWidth,
                     widthFraction = 1f,
+                    applyReadingMeasure = false,
                     playTransitionSound = false,
                 ) {
                     Box(
@@ -477,7 +521,7 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
             }
         }
 
-        for (targetWidth in listOf(540.dp, 560.dp, 640.dp, 720.dp)) {
+        for (targetWidth in listOf(640.dp, 720.dp)) {
             composeRule.runOnIdle {
                 requestedMaxWidth = targetWidth
             }
@@ -488,7 +532,7 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
                 .getUnclippedBoundsInRoot()
                 .width
             assertTrue(
-                "Expected ThemedDialog(maxWidth = $targetWidth) width ($dialogWidth) to exceed Press 520.dp measure and respect $targetWidth",
+                "Expected ThemedDialog(maxWidth = $targetWidth, applyReadingMeasure = false) width ($dialogWidth) to exceed Press 520.dp measure and respect $targetWidth",
                 dialogWidth > 520.dp && dialogWidth <= targetWidth + 1.dp,
             )
         }

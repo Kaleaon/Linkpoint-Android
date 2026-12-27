@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
@@ -31,6 +34,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConferenceSession
+import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.NearbyAvatar
@@ -38,7 +42,9 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.viewer.DisconnectNotice
+import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -1640,6 +1646,203 @@ class PressQuietReadingScreensTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithText("Elena Vance").assertIsDisplayed()
+    }
+
+    @Test
+    fun profileGroupsCardRendersPlainLabelsOnPressAndBadgesWhenChipsEnabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(
+                GroupInfo(
+                    id = GROUP_ID,
+                    name = "Press Editorial Guild",
+                    acceptNotices = true,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        var activePack by mutableStateOf(pressPack)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ProfileScreen(
+                        host = host,
+                        selfIdOverride = SELF_ID,
+                        loadProfile = {
+                            AvatarProfile(
+                                id = SELF_ID,
+                                about = "Editorial reader profile.",
+                                bornOn = "04/12/2018",
+                                partnerId = null,
+                                profileUrl = "",
+                                flags = 0L,
+                            )
+                        },
+                        loadPicks = { emptyList() },
+                        onCopyToClipboard = { _, _, _ -> true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("profile_group_label_0", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_group_badge_0", useUnmergedTree = true).assertDoesNotExist()
+
+        composeRule.runOnIdle { activePack = boxPack }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("profile_group_badge_0", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_group_label_0", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun pressNotificationCardAlignsFlushHorizontallyAndDefaultKeepsCardPadding() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        val alertId = "press-flush-alert-1"
+        setSessionFlow(
+            host.session,
+            "_notifications",
+            listOf(
+                NotificationRecord(
+                    id = alertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Region Notice",
+                    body = "Flush alignment verification.",
+                    timestampMs = 1_700_000_000_000L,
+                    status = NotificationStatus.UNREAD,
+                ),
+            ),
+        )
+
+        var activePack by mutableStateOf(pressPack)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                NotificationCenterDrawer(
+                    host = host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressCard = composeRule.onNodeWithTag("notification_card_simulator_alert").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressAccent = composeRule.onNodeWithTag("notification_severity_accent_$alertId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Press notification card content flush (0dp inset), cardLeft=${pressCard.left.value} contentLeft=${pressAccent.left.value}",
+            abs(pressAccent.left.value - pressCard.left.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultCard = composeRule.onNodeWithTag("notification_card_simulator_alert").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultAccent = composeRule.onNodeWithTag("notification_severity_accent_$alertId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Default notification card to retain horizontal cardPadding, inset=${defaultAccent.left.value - defaultCard.left.value} dp",
+            (defaultAccent.left.value - defaultCard.left.value) >= 7f,
+        )
+    }
+
+    @Test
+    fun pressPeopleSearchRowAlignsFlushHorizontallyAndDefaultKeepsCardPadding() {
+        val person = DirPeopleResult(
+            agentId = PEER_ID,
+            firstName = "Elena",
+            lastName = "Vance",
+            online = true,
+        )
+
+        var activePack by mutableStateOf(pressPack)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                PeopleSearchResultRow(
+                    person = person,
+                    relationship = PeopleSearchRelationship.STRANGER,
+                    isConnected = true,
+                    statusLabel = "Online",
+                    friendBadgeLabel = "Friend",
+                    offeredBadgeLabel = "Offered",
+                    addFriendLabel = "Add Friend",
+                    imLabel = "IM",
+                    profileLabel = "Profile",
+                    onAddFriend = {},
+                    onOpenIm = {},
+                    onOpenProfile = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressRow = composeRule.onNodeWithTag("grid_search_people_row_$PEER_ID").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressAvatar = composeRule.onNodeWithTag("grid_search_people_avatar_$PEER_ID", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Press people search card content flush (0dp inset), rowLeft=${pressRow.left.value} avatarLeft=${pressAvatar.left.value}",
+            abs(pressAvatar.left.value - pressRow.left.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultRow = composeRule.onNodeWithTag("grid_search_people_row_$PEER_ID").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultAvatar = composeRule.onNodeWithTag("grid_search_people_avatar_$PEER_ID", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Default people search card to retain horizontal cardPadding, inset=${defaultAvatar.left.value - defaultRow.left.value} dp",
+            (defaultAvatar.left.value - defaultRow.left.value) >= 7f,
+        )
+    }
+
+    @Test
+    fun pressGriefGuardPanicCardIsFlushWhenInactiveAndPaddedWhenActive() {
+        var panicActive by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                GriefGuardQuarantineTray(
+                    griefGuardState = GriefGuardState(),
+                    panicShield = GriefPanicShieldState(active = panicActive),
+                    onSetPanicShieldActive = {},
+                    onRestoreIncident = {},
+                    onPromotePermanent = {},
+                    onReportAbuse = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val trayBounds = composeRule.onNodeWithTag("grief_guard_quarantine_tray").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val inactiveSwitch = composeRule.onNodeWithTag("grief_guard_tray_panic_switch").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected inactive Press panic card flush (0dp inset), trayLeft=${trayBounds.left.value} switchLeft=${inactiveSwitch.left.value}",
+            abs(inactiveSwitch.left.value - trayBounds.left.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { panicActive = true }
+        composeRule.waitForIdle()
+
+        val activeSwitch = composeRule.onNodeWithTag("grief_guard_tray_panic_switch").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected active opaque Press error panic card to retain horizontal padding, inset=${activeSwitch.left.value - trayBounds.left.value} dp",
+            (activeSwitch.left.value - trayBounds.left.value) >= 7f,
+        )
     }
 
     @Test

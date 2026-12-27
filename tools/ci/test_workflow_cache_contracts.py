@@ -31,6 +31,7 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
+ACTIONS_DIR = REPO_ROOT / ".github" / "actions"
 
 _STEP_CACHE_KEY_REF_RE = re.compile(
     r"^\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.cache-key\s*\}\}$"
@@ -40,6 +41,9 @@ _MATRIX_PIN_CLAUSE_RE = re.compile(
 )
 _MAIN_REF_CLAUSE_RE = re.compile(
     r"^github\.ref\s*==\s*(?:'refs/heads/main'|\"refs/heads/main\")$"
+)
+_NON_PR_EVENT_CLAUSE_RE = re.compile(
+    r"^github\.event_name\s*!=\s*(?:'pull_request'|\"pull_request\")$"
 )
 _GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
 _ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}")
@@ -105,6 +109,62 @@ def _requires_main_ref_guard(step_if: str) -> bool:
         _MAIN_REF_CLAUSE_RE.match(clause)
         for clause in _split_top_level_and_clauses(step_if)
     )
+
+
+def _requires_non_pr_main_ref_guard(step_if: str) -> bool:
+    clauses = _split_top_level_and_clauses(step_if)
+    has_non_pr = any(_NON_PR_EVENT_CLAUSE_RE.match(clause) for clause in clauses)
+    has_main_ref = any(_MAIN_REF_CLAUSE_RE.match(clause) for clause in clauses)
+    return has_non_pr and has_main_ref
+
+
+def _is_monolithic_cache_step(step: object) -> bool:
+    if not isinstance(step, dict):
+        return False
+    uses = str(step.get("uses") or "").strip()
+    return uses == "actions/cache" or uses.startswith("actions/cache@")
+
+
+def find_unguarded_tool_cache_writers(
+    label: str,
+    steps: list[dict],
+    *,
+    expected_save_count: int = 1,
+) -> list[str]:
+    errors: list[str] = []
+    save_steps: list[dict] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        if _is_monolithic_cache_step(step):
+            step_name = str(step.get("name") or "<unnamed>")
+            errors.append(
+                f"{label} (step '{step_name}'): must split monolithic actions/cache "
+                f"into actions/cache/restore and main-only actions/cache/save"
+            )
+        elif _is_cache_save_step(step):
+            save_steps.append(step)
+
+    if len(save_steps) != expected_save_count:
+        errors.append(
+            f"{label}: expected {expected_save_count} actions/cache/save step(s), "
+            f"found {len(save_steps)}"
+        )
+
+    for step in save_steps:
+        step_name = str(step.get("name") or "<unnamed>")
+        step_if = str(step.get("if") or "")
+        if not _requires_non_pr_main_ref_guard(step_if):
+            errors.append(
+                f"{label} (step '{step_name}'): tool cache save must require "
+                f"github.event_name != 'pull_request' && github.ref == 'refs/heads/main' "
+                f"as top-level && clauses in its if: guard"
+            )
+        if step.get("continue-on-error") is not True:
+            errors.append(
+                f"{label} (step '{step_name}'): tool cache save must set continue-on-error: true"
+            )
+    return errors
 
 
 def _load_workflows(paths: list[Path]) -> dict[str, dict]:
@@ -1073,6 +1133,126 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             "steps.prepare-big-oar.outputs.save_cache == 'true'"
         )
         self.assertEqual(audit_workflow("synthetic-oar-guarded.yml", guarded_wf), [])
+
+    def test_all_five_tool_cache_writers_gate_saves_to_main_with_continue_on_error(self) -> None:
+        composite_expectations = (
+            ("setup-android-sdk", 2),
+            ("setup-filament-matc", 1),
+            ("setup-ccache", 1),
+            ("setup-android-gmd", 1),
+        )
+        errors: list[str] = []
+        for action_name, expected_saves in composite_expectations:
+            action_path = ACTIONS_DIR / action_name / "action.yml"
+            self.assertTrue(action_path.is_file(), f"Missing {action_path}")
+            action = _load_workflows([action_path])["action.yml"]
+            steps = action.get("runs", {}).get("steps") or []
+            errors.extend(
+                find_unguarded_tool_cache_writers(
+                    f".github/actions/{action_name}/action.yml",
+                    steps,
+                    expected_save_count=expected_saves,
+                )
+            )
+            if action_name == "setup-ccache":
+                save_steps = [s for s in steps if _is_cache_save_step(s)]
+                self.assertEqual(len(save_steps), 1)
+                save_if = str(save_steps[0].get("if") or "")
+                self.assertIn("steps.install-ccache.outputs.static-installed == 'true'", save_if)
+                self.assertIn("steps.restore-ccache-bin.outputs.cache-hit != 'true'", save_if)
+            elif action_name == "setup-android-gmd":
+                save_steps = [s for s in steps if _is_cache_save_step(s)]
+                self.assertEqual(len(save_steps), 1)
+                save_if = str(save_steps[0].get("if") or "")
+                self.assertIn("steps.install-android-gmd.outputs.validated == 'true'", save_if)
+                self.assertIn("steps.restore-android-gmd.outputs.cache-hit != 'true'", save_if)
+                save_path = str((save_steps[0].get("with") or {}).get("path") or "")
+                self.assertIn("cache_dir", save_path)
+                self.assertNotIn("image_dir", save_path)
+
+        reusable_verify = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
+        firestore_steps = reusable_verify["jobs"]["firestore-rules-tests"]["steps"]
+        errors.extend(
+            find_unguarded_tool_cache_writers(
+                ".github/workflows/reusable-verify.yml:firestore-rules-tests",
+                firestore_steps,
+                expected_save_count=1,
+            )
+        )
+        self.assertEqual(
+            errors,
+            [],
+            msg="Tool cache writer contract violations:\n" + "\n".join(errors),
+        )
+
+    def test_synthetic_unguarded_tool_cache_writers_fail_and_guarded_pass(self) -> None:
+        monolithic_steps = [
+            {
+                "name": "Cache tool",
+                "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            }
+        ]
+        mono_errors = find_unguarded_tool_cache_writers("synthetic-mono", monolithic_steps)
+        self.assertTrue(any("monolithic actions/cache" in err for err in mono_errors))
+
+        missing_main_ref_steps = [
+            {
+                "name": "Save tool",
+                "if": "github.event_name != 'pull_request' && steps.restore.outputs.cache-hit != 'true'",
+                "continue-on-error": True,
+                "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            }
+        ]
+        self.assertEqual(
+            len(find_unguarded_tool_cache_writers("synthetic-no-main", missing_main_ref_steps)),
+            1,
+        )
+
+        missing_coe_steps = [
+            {
+                "name": "Save tool",
+                "if": "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'",
+                "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            }
+        ]
+        coe_errors = find_unguarded_tool_cache_writers("synthetic-no-coe", missing_coe_steps)
+        self.assertEqual(len(coe_errors), 1)
+        self.assertIn("continue-on-error: true", coe_errors[0])
+
+        weakened_or_steps = [
+            {
+                "name": "Save tool",
+                "if": "github.event_name != 'pull_request' || github.ref == 'refs/heads/main'",
+                "continue-on-error": True,
+                "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            }
+        ]
+        self.assertEqual(
+            len(find_unguarded_tool_cache_writers("synthetic-or", weakened_or_steps)),
+            1,
+        )
+
+        safe_steps = [
+            {
+                "name": "Restore tool",
+                "id": "restore-tool",
+                "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            },
+            {
+                "name": "Save tool",
+                "id": "save-tool",
+                "if": "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-tool.outputs.cache-hit != 'true'",
+                "continue-on-error": True,
+                "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            },
+        ]
+        self.assertEqual(find_unguarded_tool_cache_writers("synthetic-safe", safe_steps), [])
 
 
 if __name__ == "__main__":

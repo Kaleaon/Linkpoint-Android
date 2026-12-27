@@ -254,10 +254,14 @@ internal enum class LoginUpdateRowKind { NONE, READY, DEFERRED, DOWNLOADING, PER
  */
 internal fun loginUpdateRowKind(state: UpdateUiState, deferredTag: String?): LoginUpdateRowKind = when (state) {
     is UpdateUiState.ReadyToInstall -> LoginUpdateRowKind.READY
+
     is UpdateUiState.Downloading -> LoginUpdateRowKind.DOWNLOADING
+
     is UpdateUiState.NeedsInstallPermission -> LoginUpdateRowKind.PERMISSION
+
     is UpdateUiState.Idle ->
         if (deferredTag != null) LoginUpdateRowKind.DEFERRED else LoginUpdateRowKind.NONE
+
     else -> LoginUpdateRowKind.NONE
 }
 
@@ -290,14 +294,17 @@ internal fun LoginUpdateStatusRow(controller: UpdateController) {
             text = when (val s = state) {
                 is UpdateUiState.ReadyToInstall ->
                     stringResource(R.string.shell_update_ready_to_install, s.release.tag)
+
                 is UpdateUiState.Downloading ->
                     if (s.total > 0) {
                         stringResource(R.string.shell_update_downloading_progress, s.percent, s.release.tag)
                     } else {
                         stringResource(R.string.shell_update_downloading_indeterminate, s.release.tag)
                     }
+
                 is UpdateUiState.NeedsInstallPermission ->
                     stringResource(R.string.shell_update_permission_title)
+
                 else ->
                     stringResource(R.string.shell_update_ready_to_install, deferredTag.orEmpty())
             },
