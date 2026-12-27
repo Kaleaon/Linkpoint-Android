@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -40,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -91,7 +89,12 @@ internal const val PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP = 360f
 
 internal fun resolveNonWorldSplitHingeChevronIndex(destination: NavDestination): Int = StargateChevronSector.forDestination(destination).chevronIndex
 
-internal fun resolveNonWorldSplitToggleShape(isStargate: Boolean): Shape = if (isStargate) CutCornerShape(5.dp) else RectangleShape
+internal fun resolveNonWorldSplitToggleFrameStyle(navChrome: NavChrome): ChamferedContainerFrameStyle = resolveChamferedContainerFrameStyle(
+    navChrome = navChrome,
+    role = ChamferedContainerFrameRole.NON_WORLD_SPLIT_TOGGLE,
+)
+
+internal fun resolveNonWorldSplitToggleShape(navChrome: NavChrome): Shape = resolveNonWorldSplitToggleFrameStyle(navChrome).shape
 
 /**
  * Resolves live primary/secondary pane weights for [NonWorldSplitHost] by delegating to the
@@ -503,7 +506,8 @@ internal fun NonWorldSplitHost(
 
     val sidePaneToggleRail: @Composable () -> Unit = {
         val railBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
-        val toggleShape = resolveNonWorldSplitToggleShape(isStargate = stargateColors != null)
+        val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
+        val toggleShape = toggleFrameStyle.shape
         val railSurfaceModifier = if (usePspXmbFrostedChrome) {
             Modifier.rememberThemedChromeSurfaceDecoration(
                 pack = pack,
@@ -525,7 +529,7 @@ internal fun NonWorldSplitHost(
             stargateColors != null -> Modifier.stargateTacticalFrame(
                 borderColor = stargateColors.border,
                 chevronColor = stargateColors.chevronActive,
-                chamferSize = 5.dp,
+                chamferSize = toggleFrameStyle.chamferSize,
                 showChevronNotches = false,
             )
 
@@ -533,7 +537,7 @@ internal fun NonWorldSplitHost(
                 accentColor = cs.primary,
                 containerColor = railBackground,
                 colorScheme = cs,
-                cutSize = 5.dp,
+                cutSize = toggleFrameStyle.chamferSize,
                 showTopEdgeTicks = false,
                 highContrast = look.highContrast,
             )
@@ -609,7 +613,8 @@ internal fun NonWorldSplitHost(
 
     val sidePaneToggleBar: @Composable () -> Unit = {
         val barBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
-        val toggleShape = resolveNonWorldSplitToggleShape(isStargate = stargateColors != null)
+        val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
+        val toggleShape = toggleFrameStyle.shape
         val barSurfaceModifier = if (usePspXmbFrostedChrome) {
             Modifier.rememberThemedChromeSurfaceDecoration(
                 pack = pack,
@@ -631,7 +636,7 @@ internal fun NonWorldSplitHost(
             stargateColors != null -> Modifier.stargateTacticalFrame(
                 borderColor = stargateColors.border,
                 chevronColor = stargateColors.chevronActive,
-                chamferSize = 5.dp,
+                chamferSize = toggleFrameStyle.chamferSize,
                 showChevronNotches = false,
             )
 
@@ -639,7 +644,7 @@ internal fun NonWorldSplitHost(
                 accentColor = cs.primary,
                 containerColor = barBackground,
                 colorScheme = cs,
-                cutSize = 5.dp,
+                cutSize = toggleFrameStyle.chamferSize,
                 showTopEdgeTicks = false,
                 highContrast = look.highContrast,
             )
