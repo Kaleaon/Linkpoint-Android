@@ -1,0 +1,1 @@
+world|unfolded_foldable_768dp_shell_chrome_ime_open|collapsed_node|tag='chat_transcript_list'

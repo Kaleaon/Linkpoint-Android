@@ -61,8 +61,7 @@ import app.linkpoint.core.scene.StudioPlanRezSession
 import app.linkpoint.core.scene.StudioPlanTextureQuoteSummary
 import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import app.linkpoint.core.scene.evaluateStudioProjectPreflight
-import app.linkpoint.core.scene.referencedUploadableMaterialIds
-import app.linkpoint.core.scene.referencedUploadableTextureIds
+import app.linkpoint.core.scene.planAssetUploads
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.LocalGridRuntime
@@ -324,6 +323,9 @@ internal fun RezStudioPlanWizardDialog(
         }
     }
 
+    val hasModifyMaterialParamsCapability = remember(capabilities) {
+        rezSession.hasModifyMaterialParamsCapability
+    }
     val hasRenderMaterialsCapability = remember(capabilities) {
         rezSession.hasRenderMaterialsCapability
     }
@@ -881,15 +883,17 @@ internal fun RezStudioPlanWizardDialog(
                     )
                 }
 
-                val referencedLocalIds = remember(effectiveProject, hasRenderMaterialsCapability) {
-                    effectiveProject.referencedUploadableTextureIds(
+                val uploadPlan = remember(
+                    effectiveProject,
+                    hasModifyMaterialParamsCapability,
+                    hasRenderMaterialsCapability,
+                ) {
+                    effectiveProject.planAssetUploads(
+                        includePbrMaterials = hasModifyMaterialParamsCapability,
                         includeLegacyMaterials = hasRenderMaterialsCapability,
                     )
                 }
-                val referencedMaterialIds = remember(effectiveProject) {
-                    effectiveProject.referencedUploadableMaterialIds()
-                }
-                val totalUploadableAssets = referencedLocalIds.size + referencedMaterialIds.size
+                val totalUploadableAssets = uploadPlan.textureIds.size + uploadPlan.materialIds.size
                 if (totalUploadableAssets > 0) {
                     ThemedHorizontalDivider()
                     RezStudioPlanTexturesSection(

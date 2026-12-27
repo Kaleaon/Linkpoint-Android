@@ -489,8 +489,13 @@
     <string name="hud_layout_edit_2d_banner_title">Editando layout do HUD 2D</string>
     <string name="hud_layout_edit_2d_button">Editar layout do HUD 2D</string>
     <string name="hud_layout_edit_2d_handle_cd">Alça de arraste de %1$s na coluna %2$d, linha %3$d da grade</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">Não é possível mover %1$s mais para baixo</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">Não é possível mover %1$s mais para a esquerda</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">Não é possível mover %1$s mais para a direita</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">Não é possível mover %1$s mais para cima</string>
     <string name="hud_layout_edit_2d_nudge_down">Mover %1$s uma célula da grade para baixo</string>
     <string name="hud_layout_edit_2d_nudge_left">Mover %1$s uma célula da grade para a esquerda</string>
+    <string name="hud_layout_edit_2d_nudge_moved">%1$s movido para a coluna %2$d, linha %3$d da grade</string>
     <string name="hud_layout_edit_2d_nudge_right">Mover %1$s uma célula da grade para a direita</string>
     <string name="hud_layout_edit_2d_nudge_up">Mover %1$s uma célula da grade para cima</string>
     <string name="hud_layout_edit_2d_reset_button">Redefinir posições (%1$s)</string>
@@ -4729,6 +4734,10 @@
     <string name="world_quick_prefs_audio_section">Áudio e sinais</string>
     <string name="world_quick_prefs_audio_ui_chimes">Sinos da interface</string>
     <string name="world_quick_prefs_audio_world">Mundo</string>
+    <string name="world_quick_prefs_avatar_group_titles">Títulos de grupo</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Brevemente</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Desativado</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">Ativado</string>
     <string name="world_quick_prefs_avatar_nameplates">Placas de nome de avatares</string>
     <string name="world_quick_prefs_ban_lines_collision">Na colisão</string>
     <string name="world_quick_prefs_ban_lines_hide">Ocultar</string>
@@ -5023,6 +5032,7 @@
     <string name="world_sound_radar_open_mixer">Abrir mixer</string>
     <string name="world_sound_radar_popover_close_cd">Fechar controles rápidos de som</string>
     <string name="world_sound_radar_popover_hint">Somente áudio da sessão · Toque fora para fechar</string>
+    <string name="world_sound_radar_unknown_speaker">Avatar %1$s</string>
     <string name="world_sound_recent_tracks_clear">Limpar histórico</string>
     <string name="world_sound_recent_tracks_clear_message">Isso remove todo o histórico de músicas salvo neste dispositivo.</string>
     <string name="world_sound_recent_tracks_clear_title">Limpar faixas recentes?</string>

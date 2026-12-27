@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -15,7 +18,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -277,5 +285,160 @@ fun ResponsiveLazyColumn(
             horizontalAlignment = horizontalAlignment,
             content = content,
         )
+    }
+}
+
+/**
+ * Low-level movable two-pane slot host that wraps [primaryContent] and [secondaryContent] with
+ * [movableContentOf] backed by [rememberUpdatedState]. Callers arrange the provided movable slot
+ * lambdas across responsive layout branches while keeping each slot's composition state (scroll
+ * position, focus, local editor state) alive and ensuring each slot is invoked at most once per
+ * composition frame.
+ */
+@Composable
+fun MovableTwoPaneLayout(
+    primaryContent: @Composable (Modifier) -> Unit,
+    secondaryContent: @Composable (Modifier) -> Unit,
+    content: @Composable (
+        primaryPane: @Composable (Modifier) -> Unit,
+        secondaryPane: @Composable (Modifier) -> Unit,
+    ) -> Unit,
+) {
+    val currentPrimaryContent = rememberUpdatedState(primaryContent)
+    val currentSecondaryContent = rememberUpdatedState(secondaryContent)
+    val movablePrimary = remember {
+        movableContentOf<Modifier> { paneModifier ->
+            currentPrimaryContent.value(paneModifier)
+        }
+    }
+    val movableSecondary = remember {
+        movableContentOf<Modifier> { paneModifier ->
+            currentSecondaryContent.value(paneModifier)
+        }
+    }
+    content(movablePrimary, movableSecondary)
+}
+
+/**
+ * Shared internal two-pane container for side-by-side (`Row`) to stacked (`Column`) responsive
+ * transitions. Wraps [primaryContent] and [secondaryContent] via [MovableTwoPaneLayout] so pane
+ * state, text focus, and local state survive width/orientation transitions across foldable and
+ * tablet breakpoints without duplicating hinge geometry logic from `FoldableTwoPaneScaffold`.
+ */
+@Composable
+fun MovableTwoPaneContainer(
+    useTwoPane: Boolean,
+    modifier: Modifier = Modifier,
+    twoPaneModifier: Modifier = Modifier,
+    stackedModifier: Modifier = Modifier,
+    primaryTwoPaneModifier: RowScope.() -> Modifier = { Modifier.weight(1f) },
+    secondaryTwoPaneModifier: RowScope.() -> Modifier = { Modifier.weight(1f) },
+    primaryStackedModifier: ColumnScope.() -> Modifier = { Modifier.fillMaxWidth() },
+    secondaryStackedModifier: ColumnScope.() -> Modifier = { Modifier.fillMaxWidth() },
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    verticalAlignment: Alignment.Vertical = Alignment.Top,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    divider: (@Composable RowScope.() -> Unit)? = null,
+    primaryContent: @Composable (Modifier) -> Unit,
+    secondaryContent: @Composable (Modifier) -> Unit,
+) {
+    MovableTwoPaneLayout(
+        primaryContent = primaryContent,
+        secondaryContent = secondaryContent,
+    ) { movablePrimary, movableSecondary ->
+        if (useTwoPane) {
+            Row(
+                modifier = modifier.then(twoPaneModifier),
+                horizontalArrangement = horizontalArrangement,
+                verticalAlignment = verticalAlignment,
+            ) {
+                movablePrimary(primaryTwoPaneModifier())
+                divider?.invoke(this)
+                movableSecondary(secondaryTwoPaneModifier())
+            }
+        } else {
+            Column(
+                modifier = modifier.then(stackedModifier),
+                verticalArrangement = verticalArrangement,
+                horizontalAlignment = horizontalAlignment,
+            ) {
+                movablePrimary(primaryStackedModifier())
+                movableSecondary(secondaryStackedModifier())
+            }
+        }
+    }
+}
+
+/**
+ * Shared internal list-detail container that preserves both primary list and secondary detail pane
+ * composition state as the secondary pane moves between an inline side pane (when [useTwoPane] is
+ * `true`) and [ThemedBottomSheet] (when [useTwoPane] is `false`).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MovableListDetailContainer(
+    useTwoPane: Boolean,
+    showDetail: Boolean,
+    onDismissDetail: () -> Unit,
+    detailSheetTitle: String,
+    modifier: Modifier = Modifier,
+    primaryTwoPaneModifier: RowScope.() -> Modifier = { Modifier.weight(1f).fillMaxHeight() },
+    detailTwoPaneModifier: RowScope.() -> Modifier = { Modifier.weight(1f).fillMaxHeight() },
+    primarySinglePaneModifier: Modifier = Modifier.fillMaxSize(),
+    detailSheetContentModifier: Modifier = Modifier,
+    showVerticalDivider: Boolean = true,
+    wrapExpandedEmptyListInResponsiveContainer: Boolean = false,
+    expandedEmptyListContentModifier: Modifier = Modifier,
+    sheetDelegateHeaderFocus: Boolean = true,
+    sheetCompactHeightScrollAdaptive: Boolean = false,
+    sheetArchetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.CONTENT_READER,
+    primaryContent: @Composable (Modifier) -> Unit,
+    detailContent: @Composable (Modifier) -> Unit,
+) {
+    MovableTwoPaneLayout(
+        primaryContent = primaryContent,
+        secondaryContent = detailContent,
+    ) { movablePrimary, movableDetail ->
+        Box(modifier = modifier.fillMaxSize()) {
+            if (useTwoPane) {
+                if (showDetail) {
+                    Row(Modifier.fillMaxSize()) {
+                        movablePrimary(primaryTwoPaneModifier())
+                        if (showVerticalDivider) {
+                            ThemedVerticalDivider()
+                        }
+                        Box(modifier = detailTwoPaneModifier()) {
+                            movableDetail(Modifier)
+                        }
+                    }
+                } else if (wrapExpandedEmptyListInResponsiveContainer) {
+                    ResponsiveScreenContainer(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: primary pane applies section and list padding
+                        contentModifier = expandedEmptyListContentModifier,
+                    ) {
+                        movablePrimary(primarySinglePaneModifier)
+                    }
+                } else {
+                    movablePrimary(primarySinglePaneModifier)
+                }
+            } else {
+                movablePrimary(primarySinglePaneModifier)
+                if (showDetail) {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    ThemedBottomSheet(
+                        onDismissRequest = onDismissDetail,
+                        paneTitleText = detailSheetTitle,
+                        sheetState = sheetState,
+                        delegateHeaderFocus = sheetDelegateHeaderFocus,
+                        compactHeightScrollAdaptive = sheetCompactHeightScrollAdaptive,
+                        archetype = sheetArchetype,
+                    ) {
+                        movableDetail(detailSheetContentModifier)
+                    }
+                }
+            }
+        }
     }
 }

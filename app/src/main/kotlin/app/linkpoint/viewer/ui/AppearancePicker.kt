@@ -1042,10 +1042,12 @@ internal fun AppearanceStudioLauncherCard(
 internal fun previewCardUsesShaderBackdrop(
     previewCardChrome: PreviewCardChrome,
     glassEnabled: Boolean = true,
+    highContrast: Boolean = false,
 ): Boolean = when (previewCardChrome) {
-    PreviewCardChrome.LIQUID_GLASS -> glassEnabled
+    PreviewCardChrome.LIQUID_GLASS -> glassEnabled && !highContrast
 
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS -> !highContrast
+
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
     PreviewCardChrome.PSP_XMB_FROSTED,
     -> true
@@ -1068,13 +1070,15 @@ internal fun previewCardContainerColor(
     previewCardChrome: PreviewCardChrome,
     cardSurface: Color,
     glassEnabled: Boolean = true,
-): Color = when {
-    previewCardUsesShaderBackdrop(previewCardChrome, glassEnabled) -> Color.Transparent
-
-    previewCardChrome == PreviewCardChrome.LIQUID_GLASS && !glassEnabled && cardSurface != Color.Transparent ->
-        cardSurface.copy(alpha = 1f)
-
-    else -> cardSurface
+    highContrast: Boolean = false,
+): Color {
+    val promoteOpaque = (previewCardChrome == PreviewCardChrome.LIQUID_GLASS && (!glassEnabled || highContrast)) ||
+        (previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && highContrast)
+    return when {
+        previewCardUsesShaderBackdrop(previewCardChrome, glassEnabled, highContrast) -> Color.Transparent
+        promoteOpaque && cardSurface != Color.Transparent -> cardSurface.copy(alpha = 1f)
+        else -> cardSurface
+    }
 }
 
 /**
@@ -1112,12 +1116,13 @@ internal fun previewCardBorder(
     @Suppress("UNUSED_PARAMETER") activeLayout: LayoutPack,
     glassEnabled: Boolean = true,
 ): BorderStroke? = when (previewLook.previewCardChrome) {
-    PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled) null else previewLook.cardBorder
+    PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled && !previewLook.highContrast) null else previewLook.cardBorder
+
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS -> if (previewLook.highContrast) previewLook.cardBorder else null
 
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
     PreviewCardChrome.STARGATE_COMMAND,
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
@@ -1224,14 +1229,18 @@ internal fun LiveDesignPreviewCard(
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
     val chrome = activeLayout.navChrome
-    val previewLook = remember(activeLayout, cs, lp, look) {
-        if (look.layoutKey == activeLayout.key) look else LookResolver.resolve(activeLayout, cs, lp)
+    val previewLook = remember(activeLayout, cs, lp, look, highContrast) {
+        if (look.layoutKey == activeLayout.key && look.highContrast == highContrast) {
+            look
+        } else {
+            LookResolver.resolve(activeLayout, cs, lp, highContrast = highContrast)
+        }
     }
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
     val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
-    val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
+    val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy && !highContrast
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
     val useHairlineInnerFrame = previewCardUsesHairlineInnerFrame(previewLook.previewCardChrome, chrome)
@@ -1239,6 +1248,7 @@ internal fun LiveDesignPreviewCard(
         previewCardChrome = previewLook.previewCardChrome,
         cardSurface = previewLook.cardSurface,
         glassEnabled = effectiveGlassEnabled,
+        highContrast = highContrast,
     )
 
     val cardModifier = when (previewLook.previewCardChrome) {
@@ -1261,10 +1271,13 @@ internal fun LiveDesignPreviewCard(
                 )
         }
 
-        PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
+        PreviewCardChrome.FRUTIGER_AERO_GLOSS -> if (!highContrast) {
             Modifier
                 .fillMaxWidth()
                 .frutigerAeroGloss(cornerRadius = activeLayout.cornerMedium, tint = cs.surfaceContainerHigh)
+        } else {
+            Modifier.fillMaxWidth()
+        }
 
         PreviewCardChrome.ART_DECO_STEPPED ->
             Modifier

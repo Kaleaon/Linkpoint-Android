@@ -79,6 +79,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.linkpoint.core.RlvaTouchBlockReason
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.audio.MediaFilterSource
@@ -1724,16 +1725,12 @@ fun SharedMediaSheet(
         ThemedFlowActionRow(
             modifier = Modifier.testTag("shared_media_action_strip"),
         ) {
-            val touchReach = remember(isHud, rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
-                if (isHud) {
-                    ViewerSession.RlvaTouchReach(allowed = true, exemptAsHudOrSelfAttachment = true)
-                } else {
-                    session.queryRlvaTouchReach(
-                        localId = obj.localId,
-                        position = hit.worldPoint,
-                        rlvaEnabled = rlvaEnabled,
-                    )
-                }
+            val touchReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
+                session.queryRlvaTouchReach(
+                    localId = obj.localId,
+                    position = hit.worldPoint,
+                    rlvaEnabled = rlvaEnabled,
+                )
             }
             val touchBlockedByRlva = touchReach.blockedByRlva
             val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -1743,7 +1740,9 @@ fun SharedMediaSheet(
                 onClick = {
                     if (touchBlockedByRlva) {
                         activeStatus = SharedMediaRecovery.touchBlockedNotice(
-                            touchReach.maxDistanceMeters,
+                            touchReach.maxDistanceMeters.takeIf {
+                                touchReach.blockReason == RlvaTouchBlockReason.DISTANCE_EXCEEDED
+                            },
                         )
                     } else if (runConnectedSessionAction(
                             session = session,

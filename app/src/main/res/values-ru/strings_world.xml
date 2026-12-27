@@ -495,8 +495,13 @@
     <string name="hud_layout_edit_2d_banner_title">Редактирование макета 2D HUD</string>
     <string name="hud_layout_edit_2d_button">Изменить макет 2D HUD</string>
     <string name="hud_layout_edit_2d_handle_cd">Маркер перетаскивания %1$s в столбце %2$d, строке %3$d сетки</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">Невозможно сдвинуть %1$s ниже</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">Невозможно сдвинуть %1$s левее</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">Невозможно сдвинуть %1$s правее</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">Невозможно сдвинуть %1$s выше</string>
     <string name="hud_layout_edit_2d_nudge_down">Сдвинуть %1$s на одну ячейку сетки вниз</string>
     <string name="hud_layout_edit_2d_nudge_left">Сдвинуть %1$s на одну ячейку сетки влево</string>
+    <string name="hud_layout_edit_2d_nudge_moved">%1$s перемещён в столбец %2$d, строку %3$d сетки</string>
     <string name="hud_layout_edit_2d_nudge_right">Сдвинуть %1$s на одну ячейку сетки вправо</string>
     <string name="hud_layout_edit_2d_nudge_up">Сдвинуть %1$s на одну ячейку сетки вверх</string>
     <string name="hud_layout_edit_2d_reset_button">Сбросить позиции (%1$s)</string>
@@ -4905,6 +4910,10 @@
     <string name="world_quick_prefs_audio_section">Звук и сигналы</string>
     <string name="world_quick_prefs_audio_ui_chimes">Звуки интерфейса</string>
     <string name="world_quick_prefs_audio_world">Мир</string>
+    <string name="world_quick_prefs_avatar_group_titles">Титулы групп</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Кратко</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Выкл.</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">Вкл.</string>
     <string name="world_quick_prefs_avatar_nameplates">Имена над аватарами</string>
     <string name="world_quick_prefs_ban_lines_collision">При столкновении</string>
     <string name="world_quick_prefs_ban_lines_hide">Скрыть</string>
@@ -5202,6 +5211,7 @@
     <string name="world_sound_radar_open_mixer">Открыть микшер</string>
     <string name="world_sound_radar_popover_close_cd">Закрыть быстрое управление звуком</string>
     <string name="world_sound_radar_popover_hint">Только звук сеанса · Нажмите вне окна, чтобы закрыть</string>
+    <string name="world_sound_radar_unknown_speaker">Аватар %1$s</string>
     <string name="world_sound_recent_tracks_clear">Очистить историю</string>
     <string name="world_sound_recent_tracks_clear_message">Это удалит всю сохранённую историю песен с этого устройства.</string>
     <string name="world_sound_recent_tracks_clear_title">Очистить недавние треки?</string>

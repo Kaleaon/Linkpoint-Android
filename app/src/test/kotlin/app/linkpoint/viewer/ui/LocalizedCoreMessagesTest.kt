@@ -231,6 +231,8 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RlvaOutfitRestricted)
             add(SessionNoticeReason.RlvaShapeRestricted)
             add(SessionNoticeReason.RlvaTouchDistanceExceeded(1.5f))
+            add(SessionNoticeReason.RlvaTouchRestricted)
+            add(SessionNoticeReason.RlvaEditRestricted)
             add(SessionNoticeReason.RlvaSitDistanceExceeded(2.0f))
             add(SessionNoticeReason.RlvaRemoveWearableRestricted(WearableType.SHIRT))
             add(SessionNoticeReason.RlvaReorderWearableRestricted(WearableType.JACKET))
