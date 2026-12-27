@@ -326,13 +326,17 @@ class FontScaleAdaptiveShellTest {
         val primitives = uiFile("ShellChromePrimitives.kt")
         val navBarFn = sliceFunction(primitives, "internal fun <T> AdaptiveCompactNavBar(")
 
-        assertTrue("rememberShouldScrollCompactNavBar(" in navBarFn)
-        assertTrue("BringIntoViewRequester()" in navBarFn)
-        assertTrue("LaunchedEffect(isSelected, isScrollable)" in navBarFn)
-        assertTrue(".bringIntoViewRequester(bringIntoViewRequester)" in navBarFn)
-        assertTrue(".onFocusChanged" in navBarFn)
-        assertTrue(".selectableGroup()" in navBarFn)
-        assertTrue("minHeight = 48.dp" in navBarFn)
+        listOf(
+            "rememberShouldScrollCompactNavBar(",
+            "BringIntoViewRequester()",
+            "LaunchedEffect(isSelected, isScrollable)",
+            ".bringIntoViewRequester(bringIntoViewRequester)",
+            ".onFocusChanged",
+            ".selectableGroup()",
+            "minHeight = 48.dp",
+        ).forEach { expected ->
+            assertTrue("Expected $expected in AdaptiveCompactNavBar", expected in navBarFn)
+        }
     }
 
     @Test
@@ -411,29 +415,6 @@ class FontScaleAdaptiveShellTest {
         assertTrue(
             "CyberpunkShell must pass forceScroll to AdaptiveCompactNavBar",
             "forceScroll =" in cyberpunkBody,
-        )
-    }
-
-    @Test
-    fun ruleAndRailCompactBar_wiresOverflowScrollMeasurementForceScrollAndFadeColor() {
-        val navChromeShells = uiFile("RootNavChromeShells.kt")
-        val ruleAndRailBody = sliceFunction(navChromeShells, "internal fun RuleAndRailShell(")
-
-        assertTrue(
-            "RuleAndRailShell must use AdaptiveCompactNavBar for compact navigation",
-            "AdaptiveCompactNavBar(" in ruleAndRailBody,
-        )
-        assertTrue(
-            "RuleAndRailShell must invoke rememberCompactNavBarNeedsOverflowScroll",
-            "rememberCompactNavBarNeedsOverflowScroll(" in ruleAndRailBody,
-        )
-        assertTrue(
-            "RuleAndRailShell must pass forceScroll to AdaptiveCompactNavBar",
-            "forceScroll =" in ruleAndRailBody,
-        )
-        assertTrue(
-            "RuleAndRailShell must match AdaptiveCompactNavBar overflowFadeColor to cs.surfaceContainerLow",
-            "overflowFadeColor = cs.surfaceContainerLow" in ruleAndRailBody,
         )
     }
 

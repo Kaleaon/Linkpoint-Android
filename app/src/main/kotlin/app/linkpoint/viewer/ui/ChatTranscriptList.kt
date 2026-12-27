@@ -34,6 +34,7 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -43,7 +44,6 @@ import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -105,6 +105,9 @@ internal fun TranscriptList(
     searchPausedAutoScroll: Boolean = false,
     headerContent: (@Composable () -> Unit)? = null,
     footerContent: (@Composable () -> Unit)? = null,
+    chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
+    showChatTimestamps: Boolean = true,
+    showChatTimestampSeconds: Boolean = false,
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
     val context = LocalContext.current
@@ -196,8 +199,13 @@ internal fun TranscriptList(
             }
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
                 val locale = Locale.getDefault()
-                val time = remember(msg.timestampMs, locale) {
-                    LocaleFormatters.formatLocalizedShortTime(msg.timestampMs, locale = locale)
+                val time = remember(msg.timestampMs, showChatTimestamps, showChatTimestampSeconds, locale) {
+                    formatChatTimestamp(
+                        timestampMs = msg.timestampMs,
+                        showTimestamps = showChatTimestamps,
+                        showSeconds = showChatTimestampSeconds,
+                        locale = locale,
+                    )
                 }
                 val senderId = msg.senderId
                 val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
@@ -312,11 +320,13 @@ internal fun TranscriptList(
                     activeOccurrenceIndex = activeSenderOccurrence,
                 )
                 val primarySet = senderSetInfo?.primarySet
-                val messageBodyStyle = if (isCommandPromptChrome) {
-                    MaterialTheme.typography.bodyMedium.copy(fontFamily = look.monoFontFamily)
-                } else {
-                    MaterialTheme.typography.bodyMedium
-                }
+                val messageBodyStyle = (
+                    if (isCommandPromptChrome) {
+                        MaterialTheme.typography.bodyMedium.copy(fontFamily = look.monoFontFamily)
+                    } else {
+                        MaterialTheme.typography.bodyMedium
+                    }
+                    ).scaledBy(chatFontSize)
                 val (rowSurfaceStyle, effectiveBodyColor) = resolveChatTranscriptRowVisuals(
                     look = look,
                     colorScheme = cs,
@@ -466,15 +476,17 @@ internal fun TranscriptList(
                                     modifier = Modifier.testTag("chat_set_badge_${msg.id}"),
                                 )
                             }
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "· $time",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                softWrap = false,
-                            )
+                            if (time != null) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "· $time",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    softWrap = false,
+                                )
+                            }
                             if (isKeywordMatch) {
                                 Spacer(Modifier.width(6.dp))
                                 KeywordAlertBadge(

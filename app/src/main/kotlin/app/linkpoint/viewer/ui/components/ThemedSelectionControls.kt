@@ -74,6 +74,7 @@ import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.util.Locale
@@ -113,9 +114,10 @@ fun ThemedChip(
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
-    val useFrostedGlass = isFrostedSurface && glassEnabled
-    val forceOpaqueContainer = isFrostedSurface && !glassEnabled
+    val frostedMode = rememberFrostedControlSurfaceMode(look = look, glassEnabled = glassEnabled)
+    val useFrostedGlass = frostedMode == FrostedControlSurfaceMode.STANDALONE_GLASS
+    val useNestedFrostedInset = frostedMode == FrostedControlSurfaceMode.NESTED_INSET
+    val forceOpaqueContainer = frostedMode == FrostedControlSurfaceMode.OPAQUE_FALLBACK
     val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
     val densityTokens = look.densityTokens
     val chipLabelHorizontalPadding = (densityTokens.menuItemHorizontalPadding - 10.dp).coerceAtLeast(0.dp)
@@ -379,6 +381,7 @@ fun ThemedChip(
                     useAeroGloss = useAeroGloss,
                     frostedSurface = frostedChipSurface,
                     useRetroBevelContainer = applyRetroBevel,
+                    useNestedFrostedInset = useNestedFrostedInset,
                 ),
                 border = if (
                     shouldSuppressThemedFilterChipBorder(
@@ -389,6 +392,30 @@ fun ThemedChip(
                     )
                 ) {
                     null
+                } else if (useNestedFrostedInset) {
+                    when {
+                        !enabled -> FilterChipDefaults.filterChipBorder(
+                            enabled = false,
+                            selected = effectiveSelected,
+                            borderColor = look.chipBorderColor,
+                            selectedBorderColor = look.chipActiveContainer,
+                            disabledBorderColor = stateTokens.chipDisabledBorderColor,
+                            disabledSelectedBorderColor = stateTokens.chipDisabledSelectedBorderColor,
+                            borderWidth = look.controlBorderWidth,
+                            selectedBorderWidth = look.controlBorderWidth,
+                        )
+
+                        effectiveSelected -> FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = true,
+                            borderColor = look.chipBorderColor,
+                            selectedBorderColor = look.chipActiveContainer,
+                            borderWidth = look.controlBorderWidth,
+                            selectedBorderWidth = look.controlBorderWidth,
+                        )
+
+                        else -> resolveFrostedInsetBorder(look = look, colorScheme = cs)
+                    }
                 } else {
                     resolveThemedFilterChipBorder(
                         enabled = enabled,
@@ -424,9 +451,21 @@ fun ThemedChip(
                     useAeroGloss = useAeroGloss,
                     frostedSurface = frostedChipSurface,
                     useRetroBevelContainer = applyRetroBevel,
+                    useNestedFrostedInset = useNestedFrostedInset,
                 ),
                 border = if (isRetroBevel || useFrostedGlass || useAeroGloss) {
                     null
+                } else if (useNestedFrostedInset) {
+                    if (enabled) {
+                        resolveFrostedInsetBorder(look = look, colorScheme = cs)
+                    } else {
+                        AssistChipDefaults.assistChipBorder(
+                            enabled = false,
+                            borderColor = look.chipBorderColor,
+                            disabledBorderColor = stateTokens.chipDisabledBorderColor,
+                            borderWidth = look.controlBorderWidth,
+                        )
+                    }
                 } else {
                     resolveThemedAssistChipBorder(
                         enabled = enabled,
@@ -458,7 +497,13 @@ internal fun resolveThemedFilterChipColors(
     useAeroGloss: Boolean = false,
     frostedSurface: FrostedControlSurfaceSpec? = null,
     useRetroBevelContainer: Boolean = false,
+    useNestedFrostedInset: Boolean = false,
 ): SelectableChipColors {
+    val nestedInsetFill = if (useNestedFrostedInset) {
+        resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = look.isLight)
+    } else {
+        Color.Unspecified
+    }
     val disabledContentColor = if (selected) {
         stateTokens.chipDisabledSelectedContentColor
     } else {
@@ -466,17 +511,28 @@ internal fun resolveThemedFilterChipColors(
     }
     val inactiveContainer = when {
         useRetroBevelContainer || useFrostedGlass || useAeroGloss -> Color.Transparent
+        useNestedFrostedInset -> nestedInsetFill
         forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
         else -> look.chipInactiveContainer
     }
     val activeContainer = when {
         useRetroBevelContainer || useFrostedGlass || useAquaSelectedGel || useAeroGloss -> Color.Transparent
+        useNestedFrostedInset -> look.chipActiveContainer.copy(alpha = 0.88f)
         forceOpaqueContainer -> look.chipActiveContainer.copy(alpha = 1f)
         else -> look.chipActiveContainer
     }
     val selectedContentColor = when {
         useFrostedGlass && frostedSurface != null ->
             frostedSurface.calibrateForeground(look.chipActiveContent)
+
+        useNestedFrostedInset ->
+            calibrateNestedFrostedForeground(
+                rawForeground = look.chipActiveContent,
+                look = look,
+                colorScheme = colorScheme,
+                isLight = look.isLight,
+                insetColor = activeContainer,
+            )
 
         useAquaSelectedGel && aquaSelectedGelContentColor != null ->
             aquaSelectedGelContentColor
@@ -491,18 +547,30 @@ internal fun resolveThemedFilterChipColors(
 
         else -> look.chipActiveContent
     }
-    val inactiveContentColor = if (useFrostedGlass && frostedSurface != null) {
-        frostedSurface.calibrateForeground(look.chipInactiveContent)
-    } else {
-        look.chipInactiveContent
+    val inactiveContentColor = when {
+        useFrostedGlass && frostedSurface != null ->
+            frostedSurface.calibrateForeground(look.chipInactiveContent)
+
+        useNestedFrostedInset ->
+            calibrateNestedFrostedForeground(
+                rawForeground = look.chipInactiveContent,
+                look = look,
+                colorScheme = colorScheme,
+                isLight = look.isLight,
+                insetColor = nestedInsetFill,
+            )
+
+        else -> look.chipInactiveContent
     }
     val disabledContainer = when {
         useRetroBevelContainer || useFrostedGlass -> Color.Transparent
+        useNestedFrostedInset -> nestedInsetFill.copy(alpha = nestedInsetFill.alpha * 0.6f)
         forceOpaqueContainer -> stateTokens.chipDisabledContainerColor.copy(alpha = 1f)
         else -> stateTokens.chipDisabledContainerColor
     }
     val disabledSelectedContainer = when {
         useRetroBevelContainer || useFrostedGlass -> Color.Transparent
+        useNestedFrostedInset -> stateTokens.chipDisabledSelectedContainerColor.copy(alpha = 0.65f)
         forceOpaqueContainer -> stateTokens.chipDisabledSelectedContainerColor.copy(alpha = 1f)
         else -> stateTokens.chipDisabledSelectedContainerColor
     }
@@ -561,15 +629,32 @@ internal fun resolveThemedAssistChipColors(
     useAeroGloss: Boolean = false,
     frostedSurface: FrostedControlSurfaceSpec? = null,
     useRetroBevelContainer: Boolean = false,
+    useNestedFrostedInset: Boolean = false,
 ): ChipColors {
-    val inactiveContentColor = if (useFrostedGlass && frostedSurface != null) {
-        frostedSurface.calibrateForeground(look.chipInactiveContent)
+    val nestedInsetFill = if (useNestedFrostedInset) {
+        resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = look.isLight)
     } else {
-        look.chipInactiveContent
+        Color.Unspecified
+    }
+    val inactiveContentColor = when {
+        useFrostedGlass && frostedSurface != null ->
+            frostedSurface.calibrateForeground(look.chipInactiveContent)
+
+        useNestedFrostedInset ->
+            calibrateNestedFrostedForeground(
+                rawForeground = look.chipInactiveContent,
+                look = look,
+                colorScheme = colorScheme,
+                isLight = look.isLight,
+                insetColor = nestedInsetFill,
+            )
+
+        else -> look.chipInactiveContent
     }
     return AssistChipDefaults.assistChipColors(
         containerColor = when {
             useRetroBevelContainer || useFrostedGlass || useAeroGloss -> Color.Transparent
+            useNestedFrostedInset -> nestedInsetFill
             forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
             else -> look.chipInactiveContainer
         },
@@ -577,6 +662,7 @@ internal fun resolveThemedAssistChipColors(
         leadingIconContentColor = inactiveContentColor,
         disabledContainerColor = when {
             useRetroBevelContainer || useFrostedGlass -> Color.Transparent
+            useNestedFrostedInset -> nestedInsetFill.copy(alpha = nestedInsetFill.alpha * 0.6f)
             forceOpaqueContainer -> stateTokens.chipDisabledContainerColor.copy(alpha = 1f)
             else -> stateTokens.chipDisabledContainerColor
         },

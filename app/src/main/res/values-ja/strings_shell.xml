@@ -1670,6 +1670,7 @@
     <string name="shell_login_password_not_saved_disclosure">パスワードはグリッドのログインサービスにのみ送信され、このデバイスには保存されません。</string>
     <string name="shell_login_password_optional">パスワード(任意)</string>
     <string name="shell_login_password_saved_disclosure">保存されたパスワードとMFAハッシュはAndroid Keystoreで暗号化され、選択したグリッドにのみ送信されます。</string>
+    <string name="shell_login_proxy">プロキシ</string>
     <string name="shell_login_qr_destination_set">目的地を設定しました: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">サインインしてスキャンしたグループ招待を開いてください。</string>
     <string name="shell_login_qr_mcp_hint">MCP QRコードは外部AIクライアントでスキャンします。</string>
