@@ -723,14 +723,14 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
-    val launchRecoverPfs: () -> Unit = launchRecover@{
-        val activeController = controller ?: return@launchRecover
+    fun launchRecoverPfs(discardSessionEdits: Boolean = false) {
+        val activeController = controller ?: return
         pfsWorking = true
         statusBanner = null
         val _ = scope.launch {
             try {
                 val result = try {
-                    Result.success(activeController.recoverFromStore())
+                    Result.success(activeController.recoverFromStore(discardSessionEdits = discardSessionEdits))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1236,7 +1236,7 @@ internal fun OfflineBuildStudioScreen(
                     onClick = {
                         pendingPfsOverwriteAction = null
                         if (isRecover) {
-                            launchRecoverPfs()
+                            launchRecoverPfs(discardSessionEdits = true)
                         } else {
                             launchOpenPfsPicker()
                         }

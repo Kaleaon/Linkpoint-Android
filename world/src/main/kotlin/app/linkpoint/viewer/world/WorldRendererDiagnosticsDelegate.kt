@@ -168,6 +168,7 @@ internal class WorldRendererDiagnosticsDelegate(
                         projectorShadowAvatarMoved = false
                         projectorShadowPass.releaseTargets()
                     },
+                    unbindAndReleaseProjectorGoboAtlas = { unbindAndReleaseProjectorGoboAtlas() },
                     unbindAndReleaseRefraction = ::releaseRefractionTargets,
                     unbindAndReleaseSceneDepth = ::releaseSceneDepthTarget,
                     unbindPlanarMirror = {
