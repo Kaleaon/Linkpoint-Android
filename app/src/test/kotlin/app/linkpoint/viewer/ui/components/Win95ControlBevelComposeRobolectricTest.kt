@@ -1,12 +1,15 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -56,6 +59,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
@@ -66,6 +70,10 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamMeta
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -85,11 +93,14 @@ import app.linkpoint.viewer.ui.DesktopMenuButtonsRow
 import app.linkpoint.viewer.ui.LiveDesignPreviewCard
 import app.linkpoint.viewer.ui.LiveDesignPreviewCardForTest
 import app.linkpoint.viewer.ui.LoginCardShell
+import app.linkpoint.viewer.ui.MoreHubTile
+import app.linkpoint.viewer.ui.MoreHubTileModel
 import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.ShellChromeState
 import app.linkpoint.viewer.ui.Win95ClassicShell
 import app.linkpoint.viewer.ui.WorldChatBar
 import app.linkpoint.viewer.ui.defaultDesktopFloaters
+import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -404,17 +415,39 @@ class Win95ControlBevelComposeRobolectricTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
 
-        val squareBounds = composeRule
+        val squareNode = composeRule
             .onNodeWithTag("tool_panel_close_bevel_square", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
+        val squareBounds = squareNode.getUnclippedBoundsInRoot()
         assertEquals("Win95 beveled close square width must be 28dp", 28.dp, squareBounds.width)
         assertEquals("Win95 beveled close square height must be 28dp", 28.dp, squareBounds.height)
+
+        fun closeSquareBevel(): Bevel3DFrameElement {
+            val bevels = squareNode
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("Win95 close square must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        val idleBevel = closeSquareBevel()
+        assertEquals("Win95 close square bevel thickness must be 2dp", 2.dp, idleBevel.strokeWidth)
+        assertTrue("Win95 close square must use doubleBevel", idleBevel.doubleBevel)
+        assertFalse("Idle Win95 close square bevel must be raised", idleBevel.sunken)
 
         // Exercise pressed state inversion and release click
         outer.performTouchInput { down(center) }
         composeRule.waitForIdle()
+        val pressedBevel = closeSquareBevel()
+        assertEquals("Pressed Win95 close square bevel thickness must remain 2dp", 2.dp, pressedBevel.strokeWidth)
+        assertTrue("Pressed Win95 close square must keep doubleBevel", pressedBevel.doubleBevel)
+        assertTrue("Pressed Win95 close square bevel must invert to sunken", pressedBevel.sunken)
+
         outer.performTouchInput { up() }
         composeRule.waitForIdle()
+        val releasedBevel = closeSquareBevel()
+        assertFalse("Released Win95 close square bevel must return to raised", releasedBevel.sunken)
         assertEquals("Press and release on Win95 close button must invoke onClose", 1, closeClicks)
     }
 
@@ -2502,5 +2535,523 @@ class Win95ControlBevelComposeRobolectricTest {
             composeRule.waitForIdle()
             assertEquals("$packKey disabled ThemedHudIconButton must not invoke onClick", 0, disabledClicks)
         }
+    }
+
+    @Test
+    fun parcelAudioBarRendersRetroBevelTokensAcrossWin95AndWinamp() {
+        var activePackKey by mutableStateOf("win95")
+        val audioState = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/live",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Track", station = "Station"),
+        )
+        val audioSettings = AudioSettings(musicOn = true, musicVolume = 0.6f)
+
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                ParcelAudioBarContent(
+                    audioState = audioState,
+                    audioSettings = audioSettings,
+                    compact = false,
+                    onPrimaryAction = {},
+                    onToggleMusicMute = {},
+                    onVolumeChange = {},
+                )
+            }
+        }
+
+        for (packKey in listOf("win95", "winamp")) {
+            activePackKey = packKey
+            composeRule.waitForIdle()
+            val expectedThickness = if (packKey == "win95") 2.dp else 1.25.dp
+            val expectedDoubleBevel = packKey == "win95"
+
+            val barBevels = composeRule.onNodeWithTag("parcel_audio_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("$packKey parcel_audio_bar must apply exactly one Bevel3DFrameElement", 1, barBevels.size)
+            assertEquals("$packKey parcel_audio_bar bevel thickness", expectedThickness, barBevels.single().strokeWidth)
+            assertEquals("$packKey parcel_audio_bar doubleBevel", expectedDoubleBevel, barBevels.single().doubleBevel)
+            assertFalse("$packKey parcel_audio_bar bevel must be raised", barBevels.single().sunken)
+        }
+    }
+
+    @Test
+    fun win95ClassicShellChromeResolvesCanonical2DpDoubleBevelsAndPolarityInversion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        var compactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 411.dp, height = if (compactHeight) 360.dp else 800.dp)) {
+                    val state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Welcome Island",
+                        balance = "L$1,000",
+                        isWide = false,
+                        isCompactHeight = compactHeight,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = { selectedDestination = it },
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                    )
+                    Win95ClassicShell(state = state) {
+                        Text("Win95 Shell Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun bevelOnTag(tag: String): Bevel3DFrameElement {
+            val bevels = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("$tag must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        // Standard layout: top bar, 18dp single-bevel titlebar icon, taskbar, Start, tabs, menu trigger
+        val topBarBevel = bevelOnTag("shell_win95_top_bar")
+        assertEquals(2.dp, topBarBevel.strokeWidth)
+        assertTrue(topBarBevel.doubleBevel)
+        assertFalse(topBarBevel.sunken)
+
+        val titleIconBevel = bevelOnTag("shell_win95_titlebar_icon")
+        assertEquals(2.dp, titleIconBevel.strokeWidth)
+        assertFalse("18dp Win95 titlebar icon box must remain single-bevel", titleIconBevel.doubleBevel)
+        assertFalse(titleIconBevel.sunken)
+
+        val taskbarBevel = bevelOnTag("shell_win95_taskbar")
+        assertEquals(2.dp, taskbarBevel.strokeWidth)
+        assertTrue(taskbarBevel.doubleBevel)
+        assertFalse(taskbarBevel.sunken)
+
+        val startIdleBevel = bevelOnTag("win95_start_button")
+        assertEquals(2.dp, startIdleBevel.strokeWidth)
+        assertTrue(startIdleBevel.doubleBevel)
+        assertFalse(startIdleBevel.sunken)
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsNotSelected()
+
+        val activeTabBevel = bevelOnTag("nav_tab_world")
+        assertEquals(2.dp, activeTabBevel.strokeWidth)
+        assertTrue(activeTabBevel.doubleBevel)
+        assertTrue("Selected taskbar tab must be sunken", activeTabBevel.sunken)
+
+        val inactiveTabBevel = bevelOnTag("nav_tab_chat")
+        assertEquals(2.dp, inactiveTabBevel.strokeWidth)
+        assertTrue(inactiveTabBevel.doubleBevel)
+        assertFalse("Unselected taskbar tab must be raised", inactiveTabBevel.sunken)
+
+        // Menu trigger starts raised, inverts to sunken when expanded
+        val menuCollapsedBevel = bevelOnTag("win95_menu_file")
+        assertEquals(2.dp, menuCollapsedBevel.strokeWidth)
+        assertTrue(menuCollapsedBevel.doubleBevel)
+        assertFalse(menuCollapsedBevel.sunken)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
+        composeRule.waitForIdle()
+        val menuExpandedBevel = bevelOnTag("win95_menu_file")
+        assertEquals(2.dp, menuExpandedBevel.strokeWidth)
+        assertTrue(menuExpandedBevel.doubleBevel)
+        assertTrue("Expanded Win95 menu trigger must invert to sunken", menuExpandedBevel.sunken)
+
+        // Selecting MORE sinks Start button and marks it selected
+        selectedDestination = NavDestination.MORE
+        composeRule.waitForIdle()
+        val startSelectedBevel = bevelOnTag("win95_start_button")
+        assertEquals(2.dp, startSelectedBevel.strokeWidth)
+        assertTrue(startSelectedBevel.doubleBevel)
+        assertTrue("Selected Start button must invert to sunken", startSelectedBevel.sunken)
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
+
+        // Compact-height layout: compact rail, rail tabs, compact action tray, and 18dp titlebar icon
+        selectedDestination = NavDestination.WORLD
+        compactHeight = true
+        composeRule.waitForIdle()
+
+        val railBevel = bevelOnTag("shell_win95_compact_rail")
+        assertEquals(2.dp, railBevel.strokeWidth)
+        assertTrue(railBevel.doubleBevel)
+        assertFalse(railBevel.sunken)
+
+        val railActiveTabBevel = bevelOnTag("nav_tab_world")
+        assertEquals(2.dp, railActiveTabBevel.strokeWidth)
+        assertTrue(railActiveTabBevel.doubleBevel)
+        assertTrue("Active compact rail tab must be sunken", railActiveTabBevel.sunken)
+
+        val railInactiveTabBevel = bevelOnTag("nav_tab_chat")
+        assertEquals(2.dp, railInactiveTabBevel.strokeWidth)
+        assertTrue(railInactiveTabBevel.doubleBevel)
+        assertFalse("Inactive compact rail tab must be raised", railInactiveTabBevel.sunken)
+
+        val actionTrayBevel = bevelOnTag("shell_win95_compact_action_tray")
+        assertEquals(2.dp, actionTrayBevel.strokeWidth)
+        assertTrue(actionTrayBevel.doubleBevel)
+        assertFalse(actionTrayBevel.sunken)
+
+        val compactTitleIconBevel = bevelOnTag("shell_win95_titlebar_icon")
+        assertEquals(2.dp, compactTitleIconBevel.strokeWidth)
+        assertFalse("Compact 18dp Win95 titlebar icon box must remain single-bevel", compactTitleIconBevel.doubleBevel)
+    }
+
+    private fun collectInteractiveOverlayDrawBorderFlags(
+        hostNode: SemanticsNode,
+    ): List<Boolean?> = hostNode.layoutInfo.getModifierInfo().mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "DrawWithContentElement") return@mapNotNull null
+        val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" }
+            ?: return@mapNotNull null
+        onDrawField.isAccessible = true
+        val lambda = onDrawField.get(mod) ?: return@mapNotNull null
+        var capturedDrawBorder: Boolean? = null
+        var hasVisuals = false
+        lambda.javaClass.declaredFields.forEach { field ->
+            field.isAccessible = true
+            val value = field.get(lambda)
+            when {
+                value is Boolean && (field.name.contains("drawBorder") || field.type == java.lang.Boolean.TYPE) ->
+                    capturedDrawBorder = value
+
+                value?.javaClass?.simpleName == "InteractiveStateVisuals" -> hasVisuals = true
+            }
+        }
+        if (hasVisuals) capturedDrawBorder else null
+    }
+
+    @Test
+    fun interactiveBevelSurfacesSuppressBordersAndSinkOnPressAcrossWin95AndWinamp() {
+        var activePackKey by mutableStateOf("win95")
+        var cardClicks by mutableStateOf(0)
+        var surfaceClicks by mutableStateOf(0)
+        var holdActive by mutableStateOf(false)
+        var holdStarts by mutableStateOf(0)
+        var holdEnds by mutableStateOf(0)
+        var readerLargeText by mutableStateOf(false)
+        var tileClicks by mutableStateOf(0)
+
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val layout = LocalLinkpointLayout.current
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val hubChrome = resolveMoreHubChromeConfig(
+                    navChrome = layout.navChrome,
+                    look = look,
+                    colorScheme = cs,
+                )
+                Column(modifier = Modifier.padding(12.dp)) {
+                    ThemedCard(
+                        onClick = { cardClicks += 1 },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("retro_clickable_card_host"),
+                    ) {
+                        Text("Card", modifier = Modifier.testTag("retro_clickable_card_child"))
+                    }
+                    ThemedClickableSurface(
+                        onClick = { surfaceClicks += 1 },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("retro_clickable_surface_host"),
+                    ) {
+                        Text("Surface", modifier = Modifier.testTag("retro_clickable_surface_child"))
+                    }
+                    ThemedHoldActionButton(
+                        active = holdActive,
+                        onHoldStart = { holdStarts += 1 },
+                        onHoldEnd = { holdEnds += 1 },
+                        onAccessibleActivate = {},
+                        contentDescription = "Hold action",
+                        stateDescription = if (holdActive) "Active" else "Idle",
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("retro_hold_button_host"),
+                    ) {
+                        Text("Hold", modifier = Modifier.testTag("retro_hold_button_child"))
+                    }
+                    ReaderTypographyToggle(
+                        largeText = readerLargeText,
+                        onToggle = { readerLargeText = it },
+                        playInteractionSound = false,
+                    )
+                    MoreHubTile(
+                        tile = MoreHubTileModel(
+                            title = "Explore",
+                            subtitle = "Destinations",
+                            icon = Icons.Filled.Explore,
+                            testTag = "retro_more_hub_tile_host",
+                            onClick = { tileClicks += 1 },
+                        ),
+                        layout = layout,
+                        look = look,
+                        hubChrome = hubChrome,
+                        tileShape = look.tileShape,
+                        tileSurfaceColor = cs.surfaceContainerHigh,
+                        profileAndTileBorder = null,
+                        isFrosted = false,
+                    )
+                }
+            }
+        }
+
+        for (packKey in listOf("win95", "winamp")) {
+            activePackKey = packKey
+            holdActive = false
+            readerLargeText = false
+            composeRule.waitForIdle()
+            val expectedDoubleBevel = packKey == "win95"
+
+            fun bevelAndBorderCountFor(hostTag: String, childTag: String? = null): Pair<Bevel3DFrameElement, Int> {
+                val hostNode = composeRule.onNodeWithTag(hostTag, useUnmergedTree = true).fetchSemanticsNode()
+                val innerNode = if (childTag != null) {
+                    composeRule.onNodeWithTag(childTag, useUnmergedTree = true).fetchSemanticsNode()
+                } else {
+                    hostNode
+                }
+                val bevels = collectBevelElementsOnChain(
+                    innerNode = innerNode,
+                    stopAt = hostNode.layoutInfo,
+                )
+                assertEquals("$packKey $hostTag must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+                val borderCount = countBorderModifiersOnChain(
+                    startLayoutInfo = innerNode.layoutInfo,
+                    stopAt = hostNode.layoutInfo,
+                )
+                return bevels.single() to borderCount
+            }
+
+            fun assertHoverSuppressesInteractiveBorder(hostTag: String) {
+                val node = composeRule.onNodeWithTag(hostTag, useUnmergedTree = true)
+                val _ = node.performMouseInput { enter(center) }
+                composeRule.waitForIdle()
+                val drawBorderFlags = collectInteractiveOverlayDrawBorderFlags(node.fetchSemanticsNode())
+                assertEquals("$packKey $hostTag hover must attach one interactive overlay", 1, drawBorderFlags.size)
+                assertEquals(
+                    "$packKey $hostTag hover overlay must suppress flat border",
+                    false,
+                    drawBorderFlags.single(),
+                )
+                val _ = node.performMouseInput { exit() }
+                composeRule.waitForIdle()
+            }
+
+            // 1. Clickable ThemedCard: no resting/hover/press border, sinks on press, returns to raised.
+            val (cardIdleBevel, cardIdleBorders) = bevelAndBorderCountFor(
+                "retro_clickable_card_host",
+                "retro_clickable_card_child",
+            )
+            assertFalse("$packKey clickable ThemedCard must start raised", cardIdleBevel.sunken)
+            assertEquals("$packKey clickable ThemedCard doubleBevel", expectedDoubleBevel, cardIdleBevel.doubleBevel)
+            assertEquals("$packKey clickable ThemedCard resting BorderModifier count", 0, cardIdleBorders)
+            assertHoverSuppressesInteractiveBorder("retro_clickable_card_host")
+            val beforeCardClicks = cardClicks
+            val cardNode = composeRule.onNodeWithTag("retro_clickable_card_host", useUnmergedTree = true)
+            val _ = cardNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val (cardPressedBevel, cardPressedBorders) = bevelAndBorderCountFor(
+                "retro_clickable_card_host",
+                "retro_clickable_card_child",
+            )
+            assertTrue("$packKey pressed clickable ThemedCard must be sunken", cardPressedBevel.sunken)
+            assertEquals("$packKey pressed clickable ThemedCard BorderModifier count", 0, cardPressedBorders)
+            assertEquals(
+                "$packKey pressed clickable ThemedCard must suppress interactive border",
+                listOf(false),
+                collectInteractiveOverlayDrawBorderFlags(cardNode.fetchSemanticsNode()),
+            )
+            val _ = cardNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("$packKey clickable ThemedCard release must invoke onClick", beforeCardClicks + 1, cardClicks)
+            val (cardReleasedBevel, _) = bevelAndBorderCountFor(
+                "retro_clickable_card_host",
+                "retro_clickable_card_child",
+            )
+            assertFalse("$packKey released clickable ThemedCard must return to raised", cardReleasedBevel.sunken)
+
+            // 2. ThemedClickableSurface: hover border suppressed, sinks on press, returns to raised.
+            val (surfaceIdleBevel, surfaceIdleBorders) = bevelAndBorderCountFor(
+                "retro_clickable_surface_host",
+                "retro_clickable_surface_child",
+            )
+            assertFalse("$packKey ThemedClickableSurface must start raised", surfaceIdleBevel.sunken)
+            assertEquals("$packKey ThemedClickableSurface resting BorderModifier count", 0, surfaceIdleBorders)
+            assertHoverSuppressesInteractiveBorder("retro_clickable_surface_host")
+            val beforeSurfaceClicks = surfaceClicks
+            val surfaceNode = composeRule.onNodeWithTag("retro_clickable_surface_host", useUnmergedTree = true)
+            val _ = surfaceNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val (surfacePressedBevel, _) = bevelAndBorderCountFor(
+                "retro_clickable_surface_host",
+                "retro_clickable_surface_child",
+            )
+            assertTrue("$packKey pressed ThemedClickableSurface must be sunken", surfacePressedBevel.sunken)
+            val _ = surfaceNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("$packKey ThemedClickableSurface release must invoke onClick", beforeSurfaceClicks + 1, surfaceClicks)
+            val (surfaceReleasedBevel, _) = bevelAndBorderCountFor(
+                "retro_clickable_surface_host",
+                "retro_clickable_surface_child",
+            )
+            assertFalse("$packKey released ThemedClickableSurface must return to raised", surfaceReleasedBevel.sunken)
+
+            // 3. ThemedHoldActionButton: hover border suppressed, sinks on pointer hold and active state.
+            val (holdIdleBevel, holdIdleBorders) = bevelAndBorderCountFor(
+                "retro_hold_button_host",
+                "retro_hold_button_child",
+            )
+            assertFalse("$packKey idle ThemedHoldActionButton must start raised", holdIdleBevel.sunken)
+            assertEquals("$packKey idle ThemedHoldActionButton resting BorderModifier count", 0, holdIdleBorders)
+            assertHoverSuppressesInteractiveBorder("retro_hold_button_host")
+            val beforeHoldStarts = holdStarts
+            val beforeHoldEnds = holdEnds
+            val holdNode = composeRule.onNodeWithTag("retro_hold_button_host", useUnmergedTree = true)
+            val _ = holdNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            assertEquals("$packKey pointer hold must invoke onHoldStart", beforeHoldStarts + 1, holdStarts)
+            val (holdHeldBevel, _) = bevelAndBorderCountFor(
+                "retro_hold_button_host",
+                "retro_hold_button_child",
+            )
+            assertTrue("$packKey pointer-held ThemedHoldActionButton must be sunken", holdHeldBevel.sunken)
+            assertEquals(
+                "$packKey pointer-held ThemedHoldActionButton must suppress interactive border",
+                listOf(false),
+                collectInteractiveOverlayDrawBorderFlags(holdNode.fetchSemanticsNode()),
+            )
+            val _ = holdNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("$packKey pointer release must invoke onHoldEnd", beforeHoldEnds + 1, holdEnds)
+            val (holdReleasedBevel, _) = bevelAndBorderCountFor(
+                "retro_hold_button_host",
+                "retro_hold_button_child",
+            )
+            assertFalse("$packKey released ThemedHoldActionButton must return to raised", holdReleasedBevel.sunken)
+            holdActive = true
+            composeRule.waitForIdle()
+            val (holdActiveBevel, holdActiveBorders) = bevelAndBorderCountFor(
+                "retro_hold_button_host",
+                "retro_hold_button_child",
+            )
+            assertTrue("$packKey active ThemedHoldActionButton must be sunken", holdActiveBevel.sunken)
+            assertEquals("$packKey active ThemedHoldActionButton BorderModifier count", 0, holdActiveBorders)
+
+            // 4. ReaderTypographyToggle: no resting/hover/press border, sinks on press and when largeText=true.
+            val (toggleIdleBevel, toggleIdleBorders) = bevelAndBorderCountFor(READER_TYPOGRAPHY_TOGGLE_TEST_TAG)
+            assertFalse("$packKey inactive ReaderTypographyToggle must start raised", toggleIdleBevel.sunken)
+            assertEquals("$packKey ReaderTypographyToggle doubleBevel", expectedDoubleBevel, toggleIdleBevel.doubleBevel)
+            assertEquals("$packKey ReaderTypographyToggle resting BorderModifier count", 0, toggleIdleBorders)
+            assertHoverSuppressesInteractiveBorder(READER_TYPOGRAPHY_TOGGLE_TEST_TAG)
+            val toggleNode = composeRule.onNodeWithTag(READER_TYPOGRAPHY_TOGGLE_TEST_TAG, useUnmergedTree = true)
+            val _ = toggleNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val (togglePressedBevel, togglePressedBorders) = bevelAndBorderCountFor(READER_TYPOGRAPHY_TOGGLE_TEST_TAG)
+            assertTrue("$packKey pressed ReaderTypographyToggle must be sunken", togglePressedBevel.sunken)
+            assertEquals("$packKey pressed ReaderTypographyToggle BorderModifier count", 0, togglePressedBorders)
+            val _ = toggleNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertTrue("$packKey ReaderTypographyToggle release must toggle largeText to true", readerLargeText)
+            val (toggleActiveBevel, toggleActiveBorders) = bevelAndBorderCountFor(READER_TYPOGRAPHY_TOGGLE_TEST_TAG)
+            assertTrue("$packKey active ReaderTypographyToggle must remain sunken", toggleActiveBevel.sunken)
+            assertEquals("$packKey active ReaderTypographyToggle BorderModifier count", 0, toggleActiveBorders)
+
+            // 5. MoreHubTile: sinks on press and returns to raised on release.
+            val (tileIdleBevel, tileIdleBorders) = bevelAndBorderCountFor("retro_more_hub_tile_host")
+            assertFalse("$packKey idle MoreHubTile must start raised", tileIdleBevel.sunken)
+            assertEquals("$packKey MoreHubTile doubleBevel", expectedDoubleBevel, tileIdleBevel.doubleBevel)
+            assertEquals("$packKey MoreHubTile resting BorderModifier count", 0, tileIdleBorders)
+            val beforeTileClicks = tileClicks
+            val tileNode = composeRule.onNodeWithTag("retro_more_hub_tile_host", useUnmergedTree = true)
+            val _ = tileNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val (tilePressedBevel, _) = bevelAndBorderCountFor("retro_more_hub_tile_host")
+            assertTrue("$packKey pressed MoreHubTile must be sunken", tilePressedBevel.sunken)
+            val _ = tileNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("$packKey MoreHubTile release must invoke onClick", beforeTileClicks + 1, tileClicks)
+            val (tileReleasedBevel, _) = bevelAndBorderCountFor("retro_more_hub_tile_host")
+            assertFalse("$packKey released MoreHubTile must return to raised", tileReleasedBevel.sunken)
+        }
+    }
+
+    @Test
+    fun nonBevelPackPreservesReaderToggleBorderAndExplicitDrawBorderOptInWorksOnWin95() {
+        var packKey by mutableStateOf("m3_expressive")
+
+        composeRule.setContent {
+            val paletteKey = if (packKey == "win95") "win95_classic" else Palettes.ALL.first().key
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(packKey),
+            ) {
+                val explicitOptInInteraction = remember { MutableInteractionSource() }
+                Column(modifier = Modifier.padding(12.dp)) {
+                    ReaderTypographyToggle(
+                        largeText = false,
+                        onToggle = {},
+                        playInteractionSound = false,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .themedInteractiveState(
+                                interactionSource = explicitOptInInteraction,
+                                drawBorder = true,
+                            )
+                            .testTag("explicit_opt_in_draw_border_host"),
+                    )
+                }
+            }
+        }
+
+        // M3 Expressive preserves resting border and interactive hover border on ReaderTypographyToggle.
+        val m3ToggleNode = composeRule.onNodeWithTag(READER_TYPOGRAPHY_TOGGLE_TEST_TAG, useUnmergedTree = true)
+        val m3Borders = countBorderModifiersOnChain(
+            startLayoutInfo = m3ToggleNode.fetchSemanticsNode().layoutInfo,
+            stopAt = m3ToggleNode.fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue("M3 Expressive ReaderTypographyToggle must retain resting BorderModifier", m3Borders >= 1)
+        val _ = m3ToggleNode.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        assertEquals(
+            "M3 Expressive ReaderTypographyToggle hover must draw flat border",
+            listOf(true),
+            collectInteractiveOverlayDrawBorderFlags(m3ToggleNode.fetchSemanticsNode()),
+        )
+        val _ = m3ToggleNode.performMouseInput { exit() }
+        composeRule.waitForIdle()
+
+        // Explicit drawBorder = true opt-in still draws flat border even under WIN95.
+        packKey = "win95"
+        composeRule.waitForIdle()
+        val optInNode = composeRule.onNodeWithTag("explicit_opt_in_draw_border_host", useUnmergedTree = true)
+        val _ = optInNode.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Explicit drawBorder = true opt-in must still draw interactive border on WIN95",
+            listOf(true),
+            collectInteractiveOverlayDrawBorderFlags(optInNode.fetchSemanticsNode()),
+        )
     }
 }

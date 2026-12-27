@@ -4,8 +4,11 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.parcel.BanLineKind
 import app.linkpoint.core.parcel.ParcelPropertiesProtocol
 import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
@@ -489,6 +492,144 @@ class ParcelPropertiesRoutingTest {
                 assertEquals(30, session.parcel.value?.localId)
                 assertEquals(activeRevAfterInit + 1L, session.parcelPropertiesRevision.value)
                 assertFalse(session.parcelAllowsFly.value)
+            } finally {
+                eq.close()
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun activeParcelDwellAutoRequestPreservationAndFiltering() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val eq = ScriptedEventQueue()
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/eq")).toByteArray(),
+                    )
+
+                    url.endsWith("/eq") -> eq.pollResponse()
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, sc)
+            try {
+                // Calling requestParcelDwell() while disconnected must be a safe no-op.
+                session.requestParcelDwell()
+
+                session.connect(login(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
+                val parcelAId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001")
+                val parcelBId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000002")
+
+                // 1. Active non-public parcel load auto-requests ParcelDwellRequest.
+                sim.packets.clear()
+                eq.enqueue(
+                    parcelEvent(
+                        localId = 10,
+                        name = "Sunset Harbor Plaza",
+                        parcelFlags = ParcelFlags.ALLOW_FLY,
+                        sequenceId = ParcelPropertiesProtocol.SEQ_SELECTED_PARCEL,
+                        requestResult = ParcelPropertiesProtocol.REQUEST_RESULT_SUCCESS,
+                        ownerId = sim.agent,
+                    ),
+                )
+                val loadedA = session.parcel.awaitStateValue(what = "active parcel 10") { it?.takeIf { p -> p.localId == 10 } }
+                assertNull(loadedA.dwell)
+                val reqBody = sim.awaitPacket(Msg.ParcelDwellRequest)
+                val reqReader = WireReader(reqBody)
+                assertEquals(sim.agent, reqReader.uuid())
+                val _ = reqReader.uuid() // sessionId
+                assertEquals(10, reqReader.s32())
+                assertEquals(Messages.NULL_UUID, reqReader.uuid())
+
+                // 2. Stale localId reply is ignored.
+                sim.inject(
+                    Outgoing(
+                        Msg.ParcelDwellReply,
+                        WireWriter().uuid(sim.agent).s32(999).uuid(parcelBId).f32(9999f).toByteArray(),
+                        true,
+                    ),
+                )
+                delay(100)
+                assertNull(session.parcel.value?.dwell)
+
+                // 3. Non-finite and negative dwell replies are ignored.
+                for (badDwell in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -1f)) {
+                    sim.inject(
+                        Outgoing(
+                            Msg.ParcelDwellReply,
+                            WireWriter().uuid(sim.agent).s32(10).uuid(parcelAId).f32(badDwell).toByteArray(),
+                            true,
+                        ),
+                    )
+                }
+                delay(100)
+                assertNull(session.parcel.value?.dwell)
+
+                // 4. Valid ParcelDwellReply updates active parcel dwell.
+                sim.inject(
+                    Outgoing(
+                        Msg.ParcelDwellReply,
+                        WireWriter().uuid(sim.agent).s32(10).uuid(parcelAId).f32(1482f).toByteArray(),
+                        true,
+                    ),
+                )
+                val withDwell = session.parcel.awaitStateValue(what = "parcel 10 dwell 1482") {
+                    it?.takeIf { p -> p.localId == 10 && p.dwell == 1482f }
+                }
+                assertEquals(1482f, withDwell.dwell)
+
+                // 5. Same-parcel ParcelProperties refresh preserves existing dwell.
+                eq.enqueue(
+                    parcelEvent(
+                        localId = 10,
+                        name = "Sunset Harbor Plaza Renamed",
+                        parcelFlags = ParcelFlags.ALLOW_FLY,
+                        sequenceId = ParcelPropertiesProtocol.SEQ_SELECTED_PARCEL,
+                        requestResult = ParcelPropertiesProtocol.REQUEST_RESULT_SUCCESS,
+                        ownerId = sim.agent,
+                    ),
+                )
+                val refreshedA = session.parcel.awaitStateValue(what = "refreshed parcel 10") {
+                    it?.takeIf { p -> p.name == "Sunset Harbor Plaza Renamed" }
+                }
+                assertEquals(1482f, refreshedA.dwell)
+                // Drain the dwell refresh request triggered by parcel 10 before testing public parcel 20.
+                val _ = sim.awaitPacket(Msg.ParcelDwellRequest)
+
+                // 6. Crossing to a different parcel resets dwell to null; public parcel skips auto-request.
+                sim.packets.clear()
+                eq.enqueue(
+                    parcelEvent(
+                        localId = 20,
+                        name = "Public Road",
+                        parcelFlags = ParcelFlags.ALLOW_FLY,
+                        sequenceId = ParcelPropertiesProtocol.SEQ_SELECTED_PARCEL,
+                        requestResult = ParcelPropertiesProtocol.REQUEST_RESULT_SUCCESS,
+                        ownerId = null,
+                    ),
+                )
+                val publicParcel = session.parcel.awaitStateValue(what = "public parcel 20") {
+                    it?.takeIf { p -> p.localId == 20 }
+                }
+                assertNull(publicParcel.dwell)
+                delay(100)
+                val dwellRequestsForPublicParcel = sim.packets.filter { (id, body) ->
+                    if (id != Msg.ParcelDwellRequest) return@filter false
+                    val reader = WireReader(body)
+                    val _ = reader.uuid()
+                    val _ = reader.uuid()
+                    reader.s32() == 20
+                }
+                assertTrue(
+                    "Public parcel must not auto-send ParcelDwellRequest",
+                    dwellRequestsForPublicParcel.isEmpty(),
+                )
             } finally {
                 eq.close()
                 session.logout()

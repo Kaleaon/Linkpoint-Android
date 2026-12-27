@@ -21,12 +21,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -61,6 +63,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import android.view.PointerIcon as AndroidPointerIcon
 
 /**
  * Canonical 1440x900 desktop floater geometry and viewport-bounds tests covering all 20 floaters
@@ -1238,6 +1241,173 @@ class DesktopFloatersComposeRobolectricTest {
         assertTrue(abs(rect.height() - resizeBounds.height.value * density) <= 2f)
         assertTrue(rect.height() / density <= 200f)
     }
+
+    @Test
+    fun titlebarCloseButtonUpperCornersReceiveClicksInStandardAndMacAquaThemes() {
+        var standardCloseClicks = 0
+        var macAquaCloseClicks = 0
+        var standardRectChanges = 0
+        var macAquaRectChanges = 0
+
+        composeRule.setContent {
+            Box(modifier = Modifier.fillMaxSize()) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    FloaterWindowFrame(
+                        panelId = "std_close",
+                        title = "Standard",
+                        rect = LpRect(xDp = 80, yDp = 80, widthDp = 360, heightDp = 280),
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { standardRectChanges += 1 },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = { standardCloseClicks += 1 },
+                    ) {
+                        Text("Standard Body")
+                    }
+                }
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("mac_aqua"),
+                ) {
+                    FloaterWindowFrame(
+                        panelId = "aqua_close",
+                        title = "Mac Aqua",
+                        rect = LpRect(xDp = 520, yDp = 80, widthDp = 360, heightDp = 280),
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 2,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { macAquaRectChanges += 1 },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = { macAquaCloseClicks += 1 },
+                    ) {
+                        Text("Aqua Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        val insetPx = 2f * density
+
+        // Tap upper-right and upper-left corners of standard FloaterCaptionButton close target.
+        composeRule.onNodeWithTag("floater_close_std_close").performTouchInput {
+            click(Offset(right - insetPx, top + insetPx))
+        }
+        composeRule.onNodeWithTag("floater_close_std_close").performTouchInput {
+            click(Offset(left + insetPx, top + insetPx))
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Upper corners of standard floater close button must fire onClose without resize interception",
+            2,
+            standardCloseClicks,
+        )
+        assertEquals("Clicking standard close button corners must not trigger resize", 0, standardRectChanges)
+
+        // Tap upper-left and upper-right corners of Mac Aqua traffic-light close target.
+        composeRule.onNodeWithTag("floater_close_aqua_close").performTouchInput {
+            click(Offset(left + insetPx, top + insetPx))
+        }
+        composeRule.onNodeWithTag("floater_close_aqua_close").performTouchInput {
+            click(Offset(right - insetPx, top + insetPx))
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Upper corners of Mac Aqua floater close button must fire onClose without resize interception",
+            2,
+            macAquaCloseClicks,
+        )
+        assertEquals("Clicking Mac Aqua close button corners must not trigger resize", 0, macAquaRectChanges)
+    }
+
+    @Test
+    fun perimeterResizeHandlesMapAllEightEdgesToDirectionalPointerIcons() {
+        val expectedTypes = mapOf(
+            FloaterResizeEdge.LEFT to AndroidPointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW,
+            FloaterResizeEdge.RIGHT to AndroidPointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW,
+            FloaterResizeEdge.TOP to AndroidPointerIcon.TYPE_VERTICAL_DOUBLE_ARROW,
+            FloaterResizeEdge.BOTTOM to AndroidPointerIcon.TYPE_VERTICAL_DOUBLE_ARROW,
+            FloaterResizeEdge.TOP_LEFT to AndroidPointerIcon.TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW,
+            FloaterResizeEdge.BOTTOM_RIGHT to AndroidPointerIcon.TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW,
+            FloaterResizeEdge.TOP_RIGHT to AndroidPointerIcon.TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW,
+            FloaterResizeEdge.BOTTOM_LEFT to AndroidPointerIcon.TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW,
+        )
+        assertEquals(FloaterResizeEdge.entries.size, expectedTypes.size)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "cursors",
+                        title = "Cursors",
+                        rect = LpRect(xDp = 120, yDp = 100, widthDp = 360, heightDp = 280),
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (edge in FloaterResizeEdge.entries) {
+            val expectedType = requireNotNull(expectedTypes[edge])
+            assertEquals("FloaterResizeEdge.$edge pointerIconType mismatch", expectedType, edge.pointerIconType)
+            val tag = "${edge.testTagPrefix}cursors"
+            assertEquals(
+                "$tag must attach directional PointerIcon($expectedType)",
+                listOf(PointerIcon(expectedType)),
+                pointerHoverIconsForTag(tag),
+            )
+        }
+        assertEquals(
+            "Titlebar drag cursor must remain PointerIcon.Hand",
+            listOf(PointerIcon.Hand),
+            pointerHoverIconsForTag("floater_titlebar_cursors"),
+        )
+    }
+
+    private fun pointerHoverIconsForTag(tag: String): List<PointerIcon> = composeRule.onNodeWithTag(tag)
+        .fetchSemanticsNode()
+        .layoutInfo
+        .getModifierInfo()
+        .mapNotNull { info ->
+            val mod = info.modifier
+            if (mod.javaClass.simpleName != "PointerHoverIconModifierElement") return@mapNotNull null
+            val iconField = mod.javaClass.declaredFields.firstOrNull { it.name == "icon" } ?: return@mapNotNull null
+            iconField.isAccessible = true
+            iconField.get(mod) as? PointerIcon
+        }
 
     private fun closeAllCanonicalFloaters() {
         for (panelId in CANONICAL_FLOATER_IDS) {

@@ -38,6 +38,7 @@ import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -67,13 +68,18 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
      */
     private fun awaitGridCacheIdle(host: ViewerHost) {
         val idle = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            idle.complete(Unit)
-        }
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
-            shadowOf(Looper.getMainLooper()).idle()
-            idle.isCompleted
+        val scope = CoroutineScope(Dispatchers.IO)
+        try {
+            val _ = scope.launch {
+                host.awaitGridCacheIdle()
+                val _ = idle.complete(Unit)
+            }
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                shadowOf(Looper.getMainLooper()).idle()
+                idle.isCompleted
+            }
+        } finally {
+            scope.cancel()
         }
     }
 

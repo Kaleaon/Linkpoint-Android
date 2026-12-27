@@ -39,6 +39,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -131,7 +133,14 @@ import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
@@ -139,6 +148,9 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorder
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
@@ -257,6 +269,26 @@ class BrutalistLayoutContractRobolectricTest {
             expectedSubtitleUpper = "RAW GRID · 128,128",
         )
 
+        fun assertAllCompactTabsHaveOneDpBorders(activeDestination: NavDestination) {
+            NavDestination.COMPACT_ITEMS.forEach { destination ->
+                val tabNode = composeRule.onNode(
+                    hasTestTag("nav_tab_${destination.testTagKey}") and
+                        hasAnyAncestor(hasTestTag("shell_brutalist_bar")),
+                )
+                val _ = tabNode.assertIsDisplayed()
+                val borderWidths = extractSubtreeBorderWidthsDp(tabNode.fetchSemanticsNode().layoutInfo)
+                val stateLabel = if (destination == activeDestination) "active" else "inactive"
+                assertEquals(
+                    "Compact Brutalist $stateLabel tab nav_tab_${destination.testTagKey} must render a 1dp border",
+                    listOf(1.dp),
+                    borderWidths,
+                )
+            }
+        }
+
+        // Every active and inactive compact bar tab must carry a 1dp structural outline border.
+        assertAllCompactTabsHaveOneDpBorders(activeDestination = NavDestination.CHAT)
+
         // Clicking a different compact bar tab honors >= 48dp touch target and updates active selection.
         val targetDestination = NavDestination.COMPACT_ITEMS.first { it != NavDestination.CHAT }
         val targetTab = composeRule.onNodeWithTag("nav_tab_${targetDestination.testTagKey}")
@@ -270,6 +302,7 @@ class BrutalistLayoutContractRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(targetDestination, selected)
+        assertAllCompactTabsHaveOneDpBorders(activeDestination = targetDestination)
     }
 
     @Test
@@ -2964,6 +2997,224 @@ class BrutalistLayoutContractRobolectricTest {
             "ThemedDialog header must delegate focus ring shape to Brutalist LocalFocusRingShape",
             null,
             extractFocusRingShapeOverride(dialogTitleSemantics.layoutInfo),
+        )
+    }
+
+    @Test
+    fun brutalistThemedDialogAndAlertDialog_renderStructuralFooterDividerAndFlatOpaqueFooter() {
+        var activePack by mutableStateOf(brutalistPack)
+        var renderAlertDialog by mutableStateOf(false)
+        var activeHighContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = activeHighContrast,
+            ) {
+                if (renderAlertDialog) {
+                    ThemedAlertDialog(
+                        onDismissRequest = {},
+                        title = { Text("Brutalist Alert") },
+                        text = { Text("Alert body text") },
+                        dismissButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                            ) {
+                                Text("Confirm")
+                            }
+                        },
+                    )
+                } else {
+                    ThemedDialog(
+                        onDismissRequest = {},
+                        title = "Brutalist Action Dialog",
+                        dismissButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                            ) {
+                                Text("Confirm")
+                            }
+                        },
+                    ) {
+                        Text("Action dialog body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Action-bearing ThemedDialog in Brutalist renders a 1dp structural divider and flat opaque footer.
+        val dialogDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Brutalist ThemedDialog footer divider must have >= 1.dp thickness, got ${dialogDividerBounds.height}",
+            dialogDividerBounds.height >= 1.dp,
+        )
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val dialogFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val dialogFooterBackgrounds = extractNodeBackgroundColors(dialogFooterNode.layoutInfo)
+        assertTrue(
+            "Brutalist ThemedDialog footer must omit translucent surfaceDim fill, got $dialogFooterBackgrounds",
+            dialogFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
+        )
+
+        // High-contrast Brutalist ThemedDialog keeps the structural divider and flat opaque footer.
+        activeHighContrast = true
+        composeRule.waitForIdle()
+        val hcDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast Brutalist ThemedDialog footer divider must have positive thickness, got ${hcDividerBounds.height}",
+            hcDividerBounds.height >= 1.dp,
+        )
+
+        // Action-bearing ThemedAlertDialog in Brutalist delegates to the same flat footer and structural divider.
+        activeHighContrast = false
+        renderAlertDialog = true
+        composeRule.waitForIdle()
+        val alertDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Brutalist ThemedAlertDialog footer divider must have >= 1.dp thickness, got ${alertDividerBounds.height}",
+            alertDividerBounds.height >= 1.dp,
+        )
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val alertFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val alertFooterBackgrounds = extractNodeBackgroundColors(alertFooterNode.layoutInfo)
+        assertTrue(
+            "Brutalist ThemedAlertDialog footer must omit translucent surfaceDim fill, got $alertFooterBackgrounds",
+            alertFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
+        )
+
+        // Non-Brutalist Liquid Glass preserves its translucent surfaceDim footer tint and omits the divider.
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val lgFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val lgFooterBackgrounds = extractNodeBackgroundColors(lgFooterNode.layoutInfo)
+        assertTrue(
+            "Non-Brutalist Liquid Glass footer must preserve 0.22f surfaceDim tint, got $lgFooterBackgrounds",
+            lgFooterBackgrounds.any { kotlin.math.abs(it.alpha - 0.22f) < 0.02f },
+        )
+
+        // Non-Brutalist Press preserves its editorial divider tag and 0.22f surfaceDim footer tint.
+        activePack = LayoutPacks.PRESS
+        composeRule.waitForIdle()
+        val pressDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Press ThemedAlertDialog must preserve editorial footer divider, got ${pressDividerBounds.height}",
+            pressDividerBounds.height >= 0.5.dp,
+        )
+        composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val pressFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val pressFooterBackgrounds = extractNodeBackgroundColors(pressFooterNode.layoutInfo)
+        assertTrue(
+            "Press footer must preserve 0.22f surfaceDim tint, got $pressFooterBackgrounds",
+            pressFooterBackgrounds.any { kotlin.math.abs(it.alpha - 0.22f) < 0.02f },
+        )
+    }
+
+    @Test
+    fun brutalistDialogFooterChrome_omitsDividerWhenButtonlessAndMeetsHighContrastDividerFloor() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = brutalistPack,
+            ) {
+                ThemedDialog(
+                    onDismissRequest = {},
+                    title = "Buttonless Brutalist",
+                ) {
+                    Text("No footer actions")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertDoesNotExist()
+
+        // Verify resolveThemedDialogFooterChrome and high-contrast divider contrast floor directly.
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, brutalistPack)
+        val extra = buildLinkpointExtraColors(palette)
+        val hcLook = LookResolver.resolve(
+            layout = brutalistPack,
+            colorScheme = cs,
+            extra = extra,
+            highContrast = true,
+        )
+        val brutalistFooter = resolveThemedDialogFooterChrome(
+            headStyle = brutalistPack.look.head,
+            chromeProfile = hcLook.chromeProfile,
+            colorScheme = cs,
+        )
+        assertTrue("Brutalist footer chrome must enable divider", brutalistFooter.showDivider)
+        assertEquals(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG, brutalistFooter.dividerTestTag)
+        assertEquals(Color.Transparent, brutalistFooter.backgroundColor)
+
+        val tokens = modalChromeTokens(
+            pack = brutalistPack,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            typography = Typography(),
+            extra = extra,
+            resolvedLook = hcLook,
+        )
+        val hcDivider = resolveThemedDividerStyle(
+            look = hcLook,
+            style = ThemedDividerStyle.SINGLE,
+            surfaceColor = tokens.opaqueSurfaceRef,
+            highContrast = hcLook.highContrast,
+        )
+        assertEquals(1.0f, hcDivider.color.alpha, 0.001f)
+        assertTrue("High-contrast Brutalist divider thickness must be >= 1.dp", hcDivider.thickness >= 1.dp)
+        val contrast = ColorContrast.contrastRatio(hcDivider.color, tokens.opaqueSurfaceRef)
+        assertTrue(
+            "High-contrast Brutalist dialog footer divider must meet 4.5:1 contrast floor, got $contrast",
+            contrast >= 4.5,
         )
     }
 }

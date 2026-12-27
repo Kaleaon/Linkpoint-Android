@@ -800,4 +800,76 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
             }
         }
     }
+
+    @Test
+    fun floatingDockShellsAt760dpBookWith20dpHingeActivateScrolling() {
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val viewportWidthInt = 760
+        val viewportHeightInt = 900
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-port")
+        val floatingDockChromes = listOf(
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.ORBITAL_HUD,
+            NavChrome.MAC_AQUA,
+            NavChrome.LIQUID_GLASS,
+        )
+        var activeChrome by mutableStateOf(floatingDockChromes.first())
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val bookPosture = buildCenteredBookPosture(
+                viewportWidthDp = viewportWidthInt,
+                viewportHeightDp = viewportHeightInt,
+                density = density,
+                hingeWidthDp = 20f,
+            )
+            val isWide = shouldUseWideNavChrome(
+                availWidthDp = viewportWidthInt.toFloat(),
+                posture = bookPosture,
+            )
+            assertFalse("760dp BOOK posture must remain in compact nav mode", isWide)
+            val pack = packFor(activeChrome)
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            pack = pack,
+                            isWide = isWide,
+                            viewportWidthDp = viewportWidthInt.dp,
+                            selected = NavDestination.WORLD,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        for (chrome in floatingDockChromes) {
+            composeRule.runOnUiThread { activeChrome = chrome }
+            composeRule.waitForIdle()
+
+            val containerTag = compactContainerTagFor(chrome)
+            val containerBounds = composeRule.onNodeWithTag(containerTag, useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertInsideLeadingBookPane(
+                label = "${chrome.name} 760dp BOOK $containerTag",
+                bounds = containerBounds,
+                viewportWidthDp = viewportWidthInt.toFloat(),
+                hingeLeftDp = 370f,
+                hingeRightDp = 390f,
+                layoutDirection = LayoutDirection.Ltr,
+            )
+            val overflowEndNodes = composeRule
+                .onAllNodesWithTag("adaptive_nav_overflow_end", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            assertTrue(
+                "${chrome.name} on 760dp BOOK foldable with 20dp hinge must activate horizontal scrolling on $containerTag",
+                overflowEndNodes.isNotEmpty(),
+            )
+        }
+    }
 }

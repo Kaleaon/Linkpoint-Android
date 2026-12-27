@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -141,6 +142,7 @@ class MacAquaGelTest {
             val cs = buildLinkpointColorScheme(palette, aqua)
             val lp = buildLinkpointExtraColors(palette, aqua)
             val look = LookResolver.resolve(aqua, cs, lp)
+            val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
 
             val variants = listOf(
                 Triple("PRIMARY", look.primaryButtonContainer, look.primaryButtonContent),
@@ -153,6 +155,7 @@ class MacAquaGelTest {
                     primary = cs.primary,
                     scrim = cs.scrim,
                     specularHighlight = lp.specularHighlight,
+                    policy = policy,
                     foreground = contentColor,
                     alternateForeground = cs.onSurface,
                     pressed = false,
@@ -162,6 +165,7 @@ class MacAquaGelTest {
                     primary = cs.primary,
                     scrim = cs.scrim,
                     specularHighlight = lp.specularHighlight,
+                    policy = policy,
                     foreground = contentColor,
                     alternateForeground = cs.onSurface,
                     pressed = true,
@@ -277,11 +281,13 @@ class MacAquaGelTest {
         val primaryBlue = Color(red = 0.16f, green = 0.48f, blue = 0.92f, alpha = 1.0f)
         val scrim = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
 
+        val policy = MacAquaAccessibilityPolicy.from(highContrast = false, glassEnabled = true)
         val unpressed = resolveMacAquaButtonGelStyle(
             containerColor = destructiveRed,
             primary = primaryBlue,
             scrim = scrim,
             specularHighlight = highlight,
+            policy = policy,
             pressed = false,
             cornerRadius = 12.dp,
         )
@@ -290,6 +296,7 @@ class MacAquaGelTest {
             primary = primaryBlue,
             scrim = scrim,
             specularHighlight = highlight,
+            policy = policy,
             pressed = true,
             cornerRadius = 12.dp,
         )
@@ -313,6 +320,7 @@ class MacAquaGelTest {
             val stateTokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
 
             for (glassEnabled in listOf(true, false)) {
+                val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
                 for (checked in listOf(true, false)) {
                     val sw = resolveMacAquaSwitchColors(
                         resolved = look,
@@ -320,7 +328,7 @@ class MacAquaGelTest {
                         specularHighlight = lp.specularHighlight,
                         switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
                         checked = checked,
-                        glassEnabled = glassEnabled,
+                        policy = policy,
                     )
                     val trackBase = if (checked) sw.checkedTrackGel.base.copy(alpha = 1f) else sw.uncheckedTrackFill.copy(alpha = 1f)
                     val trackPeak = if (checked && glassEnabled) sw.checkedTrackGel.specularPeakSurface else trackBase
@@ -364,7 +372,7 @@ class MacAquaGelTest {
                 val cb = resolveMacAquaCheckboxColors(
                     colorScheme = cs,
                     specularHighlight = lp.specularHighlight,
-                    glassEnabled = glassEnabled,
+                    policy = policy,
                 )
                 val cbPeak = if (glassEnabled) cb.checkedGel.specularPeakSurface else cb.checkedGel.base.copy(alpha = 1f)
                 assertTrue(
@@ -387,7 +395,7 @@ class MacAquaGelTest {
                 val radio = resolveMacAquaRadioColors(
                     colorScheme = cs,
                     specularHighlight = lp.specularHighlight,
-                    glassEnabled = glassEnabled,
+                    policy = policy,
                 )
                 val radioPeak = if (glassEnabled) radio.selectedGel.specularPeakSurface else radio.selectedGel.base.copy(alpha = 1f)
                 assertTrue(
@@ -410,7 +418,7 @@ class MacAquaGelTest {
                 val orb = resolveMacAquaSliderOrbColors(
                     colorScheme = cs,
                     specularHighlight = lp.specularHighlight,
-                    glassEnabled = glassEnabled,
+                    policy = policy,
                 )
                 val orbPeak = if (glassEnabled) orb.orbGel.specularPeakSurface else orb.orbGel.base.copy(alpha = 1f)
                 assertTrue(
@@ -438,6 +446,7 @@ class MacAquaGelTest {
             val cs = buildLinkpointColorScheme(palette, aqua)
             val lp = buildLinkpointExtraColors(palette, aqua)
             val look = LookResolver.resolve(aqua, cs, lp)
+            val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
 
             val enabledTab = resolveMacAquaSegmentedTabGel(
                 containerColor = look.segActiveContainer,
@@ -446,6 +455,7 @@ class MacAquaGelTest {
                 scrim = cs.scrim,
                 onSurface = cs.onSurface,
                 specularHighlight = lp.specularHighlight,
+                policy = policy,
                 enabled = true,
             )
             val tabFg = enabledTab.contentColor!!
@@ -464,6 +474,7 @@ class MacAquaGelTest {
                 scrim = cs.scrim,
                 onSurface = cs.onSurface,
                 specularHighlight = lp.specularHighlight,
+                policy = policy,
                 enabled = false,
                 surface = cs.surface,
             )
@@ -495,6 +506,7 @@ class MacAquaGelTest {
                 preferredForeground = chipFg,
                 colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
+                policy = policy,
                 enabled = true,
             )
             val resolvedChipFg = enabledChip.contentColor!!
@@ -511,6 +523,7 @@ class MacAquaGelTest {
                 preferredForeground = chipFg,
                 colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
+                policy = policy,
                 enabled = false,
             )
             val disabledChipFg = disabledChip.contentColor!!
@@ -545,6 +558,11 @@ class MacAquaGelTest {
             val cs = buildLinkpointColorScheme(palette, aqua)
             val lp = buildLinkpointExtraColors(palette, aqua)
             val look = LookResolver.resolve(aqua, cs, lp)
+            val standardPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
+            val highContrastPolicy = MacAquaAccessibilityPolicy.from(
+                LookResolver.resolve(aqua, cs, lp, highContrast = true),
+                glassEnabled = true,
+            )
 
             val enabledTab = resolveMacAquaSegmentedTabGel(
                 containerColor = look.segActiveContainer,
@@ -553,9 +571,9 @@ class MacAquaGelTest {
                 scrim = cs.scrim,
                 onSurface = cs.onSurface,
                 specularHighlight = lp.specularHighlight,
+                policy = highContrastPolicy,
                 enabled = true,
                 surface = cs.surface,
-                highContrast = true,
             )
             val standardDisabledTab = resolveMacAquaSegmentedTabGel(
                 containerColor = look.segActiveContainer,
@@ -564,9 +582,9 @@ class MacAquaGelTest {
                 scrim = cs.scrim,
                 onSurface = cs.onSurface,
                 specularHighlight = lp.specularHighlight,
+                policy = standardPolicy,
                 enabled = false,
                 surface = cs.surface,
-                highContrast = false,
             )
             val highContrastDisabledTab = resolveMacAquaSegmentedTabGel(
                 containerColor = look.segActiveContainer,
@@ -575,9 +593,9 @@ class MacAquaGelTest {
                 scrim = cs.scrim,
                 onSurface = cs.onSurface,
                 specularHighlight = lp.specularHighlight,
+                policy = highContrastPolicy,
                 enabled = false,
                 surface = cs.surface,
-                highContrast = true,
             )
 
             val expectedHcBase = ColorContrast.blend(
@@ -618,6 +636,7 @@ class MacAquaGelTest {
             val cs = buildLinkpointColorScheme(palette, aqua)
             val lp = buildLinkpointExtraColors(palette, aqua)
             val look = LookResolver.resolve(aqua, cs, lp)
+            val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
             val tabRowStyle = resolveThemedTabRowStyle(look)
 
             val controls = listOf(
@@ -633,6 +652,7 @@ class MacAquaGelTest {
                     primary = cs.primary,
                     scrim = cs.scrim,
                     specularHighlight = lp.specularHighlight,
+                    policy = policy,
                     foreground = preferredContent,
                     alternateForeground = cs.onSurface,
                     pressed = false,
@@ -643,6 +663,7 @@ class MacAquaGelTest {
                     primary = cs.primary,
                     scrim = cs.scrim,
                     specularHighlight = lp.specularHighlight,
+                    policy = policy,
                     foreground = preferredContent,
                     alternateForeground = cs.onSurface,
                     pressed = true,
@@ -761,6 +782,7 @@ class MacAquaGelTest {
             primary = baseRgb,
             scrim = Color.Black,
             specularHighlight = highlight,
+            policy = MacAquaAccessibilityPolicy.from(highContrast = false, glassEnabled = true),
             foreground = lowContrastPreferred,
             alternateForeground = Color.Black,
             pressed = false,
@@ -871,11 +893,14 @@ class MacAquaGelTest {
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, aqua)
             val lp = buildLinkpointExtraColors(palette, aqua)
+            val look = LookResolver.resolve(aqua, cs, lp)
+            val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
 
             // 1. Desktop taskbar SAY pill
             val sayGel = resolveDesktopChatSayAquaGelStyle(
                 colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
+                policy = policy,
             )
             assertEquals("SAY gel cornerRadius must be 999.dp (${palette.key})", 999.dp, sayGel.cornerRadius)
             val sayFg = requireNotNull(sayGel.contentColor) { "SAY gel contentColor must be resolved (${palette.key})" }
@@ -894,6 +919,7 @@ class MacAquaGelTest {
             val controlGel = resolveMacAquaControlGelColors(
                 colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
+                policy = policy,
             )
             val controlPeak = macAquaGelSpecularPeak(controlGel.base, controlGel.highlight)
             assertTrue(
@@ -914,6 +940,7 @@ class MacAquaGelTest {
                 onPrimaryContainer = cs.onPrimaryContainer,
                 onPrimary = cs.onPrimary,
                 scrim = cs.scrim,
+                policy = policy,
             )
             val dockTab = resolveMacAquaTabGelStyle(
                 layout = aqua,
@@ -923,6 +950,7 @@ class MacAquaGelTest {
                 onPrimaryContainer = cs.onPrimaryContainer,
                 onPrimary = cs.onPrimary,
                 scrim = cs.scrim,
+                policy = policy,
                 baseAlpha = 0.92f,
             )
             assertEquals(aqua.navIndicatorRadius.topStart, railTab.cornerRadius)

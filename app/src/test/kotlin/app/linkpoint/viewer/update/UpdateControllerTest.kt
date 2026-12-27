@@ -16,7 +16,9 @@ import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -30,6 +32,7 @@ import okio.BufferedSource
 import okio.Source
 import okio.Timeout
 import okio.buffer
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -43,15 +46,25 @@ import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class UpdateControllerTest {
 
+    private val managedScopes = ArrayList<CoroutineScope>()
     private lateinit var app: TestLinkpointApp
     private lateinit var prefs: Prefs
     private val fakeApkBytes = "fake-apk-payload".toByteArray(Charsets.UTF_8)
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
+
+    private fun newManagedScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
 
     private class RecordingNotificationPoster : UpdateNotificationPoster {
         val postedReleases = mutableListOf<ReleaseInfo>()
@@ -126,7 +139,7 @@ class UpdateControllerTest {
     ): UpdateController = UpdateController(
         app = app,
         prefs = prefs,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        scope = newManagedScope(),
         appInForeground = appInForeground,
         checker = checker,
         notificationPoster = poster,
@@ -241,21 +254,28 @@ class UpdateControllerTest {
                     .build()
             }
             .build()
+        // Dedicated executor thread for the blocking read, not a real dispatcher
+        // (guardrail); latch semantics unchanged.
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-update-download-io").apply { isDaemon = true }
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
         val checker = UpdateChecker(
             client = client,
             latestUrl = UpdateChecker.LATEST_RELEASE_URL,
             versionName = "2.0.0",
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = ioDispatcher,
         )
         val release = sampleRelease(sizeBytes = firstChunk.size + 100L, sha256 = null)
         val dest = File(app.cacheDir, "updates/cancel-test.apk")
-        val deferred = async(Dispatchers.IO) { checker.download(release.apk!!, dest) { _, _ -> } }
+        val deferred = async(ioDispatcher) { checker.download(release.apk!!, dest) { _, _ -> } }
         assertTrue("download must reach the blocking read", entered.await(5, TimeUnit.SECONDS))
         deferred.cancel()
         releaseLatch.countDown()
         val error = runCatching { deferred.await() }.exceptionOrNull()
         assertTrue("Expected CancellationException but was $error", error is kotlinx.coroutines.CancellationException)
         assertFalse("partial APK must be deleted", dest.exists())
+        ioExecutor.shutdownNow()
     }
 
     @Test
@@ -932,7 +952,7 @@ class UpdateControllerTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = foreground,
             checker = checker,
             notificationPoster = RecordingNotificationPoster(),
@@ -975,7 +995,7 @@ class UpdateControllerTest {
         val controller = UpdateController(
             app = app,
             prefs = prefs,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             appInForeground = foreground,
             checker = fakeChecker(),
             notificationPoster = RecordingNotificationPoster(),

@@ -705,6 +705,7 @@ class WorldChatBarTest {
         }
 
         val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val miniFeed = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatMiniFeed.kt")
         val stringsWorld = readAppLocaleCatalogText("src/main/res/values/strings_world.xml")
 
         assertTrue("WorldChatBar must collect unreadLocalChat", chatBar.contains("host.session.unreadLocalChat.collectAsStateWithLifecycle()"))
@@ -718,9 +719,14 @@ class WorldChatBarTest {
 
         // Verify TalkBack deduplication: NearbyChatOverlayStrip must never attach a live region.
         val stripStart = chatBar.indexOf("fun NearbyChatOverlayStrip(")
-        val miniFeedStart = chatBar.indexOf("private fun WorldChatMiniFeed(")
-        assertTrue("NearbyChatOverlayStrip must exist", stripStart >= 0 && miniFeedStart > stripStart)
-        val stripBody = chatBar.substring(stripStart, miniFeedStart)
+        assertTrue("NearbyChatOverlayStrip must exist", stripStart >= 0)
+        assertTrue(
+            "WorldChatMiniFeed must exist in WorldChatMiniFeed.kt",
+            miniFeed.contains("fun WorldChatMiniFeed("),
+        )
+        // NearbyChatOverlayStrip is the last function in WorldChatBar.kt
+        // (WorldChatMiniFeed lives in its own file), so its body runs to EOF.
+        val stripBody = chatBar.substring(stripStart)
         assertFalse("NearbyChatOverlayStrip must not use linkpointPoliteStatus", stripBody.contains("linkpointPoliteStatus"))
         assertFalse("NearbyChatOverlayStrip must not use linkpointAssertiveAlert", stripBody.contains("linkpointAssertiveAlert"))
         assertFalse("NearbyChatOverlayStrip must not set liveRegion", stripBody.contains("liveRegion"))
