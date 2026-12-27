@@ -997,11 +997,12 @@ private fun RadarPlotCanvas(
         RadarElevationTagCache<TextLayoutResult>()
     }
     val radarShape = LocalLinkpointLook.current.cardShape
-    val pipBoyTokens = remember(cs, lp) {
+    val pipBoyTokens = remember(cs, lp, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
 

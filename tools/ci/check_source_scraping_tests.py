@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """CI ratchet guardrail preventing new .kt source-scraping tests.
 
-Scans every module test source set (app, core, wear, mockgrid,
-macrobenchmark; test, androidTest, benchmarkTest, liveTest, settingsTest,
-and macrobenchmark/src/main/kotlin) for files that read
-production .kt source paths via readText(), readLines(), useLines, forEachLine, or Java NIO
+Scans every discovered module test and benchmark source set (via
+tools/ci/kotlin_source_roots.py, including test, androidTest, benchmarkTest,
+liveTest, settingsTest, and macrobenchmark/src/main/kotlin, while explicitly
+excluding core/src/testFixtures/kotlin and world/src/testFixtures/kotlin) for
+files that read production .kt source paths via readText(), readLines(),
+useLines, forEachLine, or Java NIO
 Files.readAllLines()/Files.readString()/Files.lines()/Files.readAllBytes(),
 enforces per-file scraping-check ceilings from
 tools/ci/source_scraping_test_allowlist.txt, rejects unlisted .kt scrapers,
@@ -19,34 +21,17 @@ import re
 import sys
 from pathlib import Path
 
-ALLOWLIST_REL_PATH = Path("tools/ci/source_scraping_test_allowlist.txt")
-# Every Kotlin test source set in the repo. core/src/testFixtures is
-# deliberately excluded: it holds shared harness/scanner fixtures
-# (e.g. WallClockPollingScanner), not tests. Roots that do not exist
-# in a given tree (sparse/import checkouts, guardrail test fixtures)
-# are skipped; a missing root cannot hide an allowlisted scraper,
-# because its allowlist entries then fail as stale.
-TEST_ROOT_REL_PATHS = (
-    Path("app/src/test/kotlin"),
-    Path("app/src/androidTest/kotlin"),
-    Path("app/src/benchmarkTest/kotlin"),
-    Path("viewer-contracts/src/test/kotlin"),
-    Path("world/src/test/kotlin"),
-    Path("world/src/benchmarkTest/kotlin"),
-    Path("viewer-data/src/test/kotlin"),
-    Path("viewer-data/src/benchmarkTest/kotlin"),
-    Path("media-audio/src/test/kotlin"),
-    Path("media-audio/src/benchmarkTest/kotlin"),
-    Path("viewer-host/src/test/kotlin"),
-    Path("wear-contract/src/test/kotlin"),
-    Path("core/src/test/kotlin"),
-    Path("core/src/settingsTest/kotlin"),
-    Path("core/src/benchmarkTest/kotlin"),
-    Path("core/src/liveTest/kotlin"),
-    Path("mockgrid/src/test/kotlin"),
-    Path("wear/src/test/kotlin"),
-    Path("macrobenchmark/src/main/kotlin"),
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_source_roots import (
+    BENCHMARK_MAIN_ROOTS,
+    TEST_AND_BENCHMARK_SOURCE_SETS,
+    discover_source_scraping_test_roots,
 )
+
+ALLOWLIST_REL_PATH = Path("tools/ci/source_scraping_test_allowlist.txt")
 ROBOLECTRIC_EXAMPLE_PATH = (
     "app/src/test/kotlin/app/linkpoint/viewer/ui/CoreScreensComposeRobolectricTest.kt"
 )
@@ -164,12 +149,16 @@ def scan_test_tree(repo_root: Path) -> dict[str, int]:
     """Scan all test source sets; return {rel_path: scraping_check_count}."""
     scrapers: dict[str, int] = {}
     present_roots = [
-        repo_root / rel for rel in TEST_ROOT_REL_PATHS if (repo_root / rel).is_dir()
+        repo_root / rel
+        for rel in discover_source_scraping_test_roots(repo_root)
+        if (repo_root / rel).is_dir()
     ]
     if not present_roots:
+        expected_sets = sorted(TEST_AND_BENCHMARK_SOURCE_SETS)
+        benchmark_mains = sorted(rel.as_posix() for rel in BENCHMARK_MAIN_ROOTS)
         raise FileNotFoundError(
             f"Expected at least one test directory under '{repo_root}' "
-            f"(looked for {[rel.as_posix() for rel in TEST_ROOT_REL_PATHS]})"
+            f"(looked for */src/<{', '.join(expected_sets)}>/kotlin or {benchmark_mains})"
         )
     for test_root in present_roots:
         for kt_file in sorted(test_root.rglob("*.kt")):

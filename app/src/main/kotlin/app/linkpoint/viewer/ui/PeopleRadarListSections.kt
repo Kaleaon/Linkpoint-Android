@@ -6,12 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -311,7 +306,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
-                                                imageVector = Icons.Filled.ViewInAr,
+                                                imageVector = LinkpointIcons.World.Object3d,
                                                 contentDescription = null,
                                                 tint = bandColor,
                                                 modifier = Modifier.size(20.dp),
@@ -407,7 +402,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                         val touchLabel = stringResource(R.string.world_area_search_action_touch)
                                         ThemedChip(
                                             label = touchLabel,
-                                            icon = Icons.Filled.TouchApp,
+                                            icon = LinkpointIcons.Action.TouchInteract,
                                             enabled = isConnected,
                                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                 touchLabel,
@@ -476,7 +471,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                         val focusLabel = stringResource(R.string.radar_object_focus)
                                         ThemedChip(
                                             label = focusLabel,
-                                            icon = Icons.Filled.CenterFocusStrong,
+                                            icon = LinkpointIcons.World.FocusCamera,
                                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                 focusLabel,
                                                 displayName,
@@ -495,7 +490,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                         val modToggleLabel = stringResource(R.string.radar_action_moderation)
                                         ThemedChip(
                                             label = modToggleLabel,
-                                            icon = Icons.Filled.Gavel,
+                                            icon = LinkpointIcons.System.Moderation,
                                             checked = isObjModerationOpen,
                                             accent = cs.error,
                                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -1157,7 +1152,7 @@ private fun RadarAvatarCard(
                                 val modToggleLabel = stringResource(R.string.radar_action_moderation)
                                 ThemedChip(
                                     label = modToggleLabel,
-                                    icon = Icons.Filled.Gavel,
+                                    icon = LinkpointIcons.System.Moderation,
                                     checked = isModerationOpen,
                                     accent = cs.error,
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -1230,7 +1225,7 @@ private fun RadarAvatarCard(
                                     val lookAtLabel = stringResource(R.string.social_people_look_at)
                                     ThemedChip(
                                         label = lookAtLabel,
-                                        icon = Icons.Filled.CenterFocusStrong,
+                                        icon = LinkpointIcons.World.FocusCamera,
                                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                             lookAtLabel,
                                             residentDisplayName,
@@ -1295,7 +1290,7 @@ private fun RadarAvatarCard(
                                     val payRadarLabel = stringResource(R.string.social_people_pay_l)
                                     ThemedChip(
                                         label = payRadarLabel,
-                                        icon = Icons.Filled.AttachMoney,
+                                        icon = LinkpointIcons.World.PayLinden,
                                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                             payRadarLabel,
                                             residentDisplayName,
@@ -1479,7 +1474,7 @@ private fun RadarAvatarModerationPanel(
                     val estateBanLabel = stringResource(R.string.radar_action_estate_ban)
                     ThemedChip(
                         label = estateBanLabel,
-                        icon = Icons.Filled.Gavel,
+                        icon = LinkpointIcons.System.Moderation,
                         accent = cs.error,
                         enabled = isConnected,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(

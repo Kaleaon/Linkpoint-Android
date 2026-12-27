@@ -71,6 +71,8 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             minMeters = session.rlva.minCameraDistanceMeters(),
             maxMeters = session.rlva.maxCameraDistanceMeters(),
             allowCameraUnlock = session.rlva.canUnlockCamera(),
+            minZoomFactor = session.rlva.minCameraZoomFactor(),
+            maxZoomFactor = session.rlva.maxCameraZoomFactor(),
         )
         val seatTransform = cameraRig.updateSitFrame(
             scene = session.scene,

@@ -21,13 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -284,7 +280,7 @@ internal enum class MoreScreen(
     GESTURES(
         labelRes = R.string.more_gestures_label,
         subtitleRes = R.string.more_gestures_subtitle,
-        icon = Icons.Filled.RecordVoiceOver,
+        icon = LinkpointIcons.Comms.VoiceSpeaking,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     ASSET_UPLOAD(
@@ -296,7 +292,7 @@ internal enum class MoreScreen(
     CONTROLS(
         labelRes = R.string.more_controls_label,
         subtitleRes = R.string.more_controls_subtitle,
-        icon = Icons.Filled.Gamepad,
+        icon = LinkpointIcons.System.Gamepad,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     DESTINATIONS(
@@ -369,7 +365,7 @@ internal enum class MoreScreen(
     EXPERIENCES(
         labelRes = R.string.more_experiences_label,
         subtitleRes = R.string.more_experiences_subtitle,
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     CALENDAR(
@@ -400,7 +396,7 @@ internal enum class MoreScreen(
     DIAGNOSTICS(
         labelRes = R.string.more_diagnostics_label,
         subtitleRes = R.string.more_diagnostics_subtitle,
-        icon = Icons.Filled.BugReport,
+        icon = LinkpointIcons.System.BugReport,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     OFFLINE_GRID(

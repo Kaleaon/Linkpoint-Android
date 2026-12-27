@@ -18,9 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.KeyOff
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
@@ -431,7 +429,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 if (gyroViewfinderState.enabled) {
                     ThemedHudChip(
                         label = stringResource(R.string.phototools_gyro_recenter),
-                        icon = Icons.Filled.CenterFocusStrong,
+                        icon = LinkpointIcons.World.FocusCamera,
                         enabled = !gyroViewfinderState.locked,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
@@ -449,7 +447,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                 R.string.phototools_gyro_lock_framing
                             },
                         ),
-                        icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
+                        icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else LinkpointIcons.System.Unlocked,
                         checked = gyroViewfinderState.locked,
                         accent = cs.tertiary,
                         onClick = {

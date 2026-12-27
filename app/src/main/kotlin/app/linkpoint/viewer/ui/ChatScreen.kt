@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -2183,7 +2181,7 @@ private fun Messages(
                         add(
                             AdaptiveActionItem(
                                 label = imVoiceCallLabel,
-                                icon = Icons.Filled.Call,
+                                icon = LinkpointIcons.Comms.VoiceCall,
                                 enabled = !imCallController.isBusy,
                                 onClick = imCallController.requestAndStart,
                                 testTag = "im_voice_call_button",
