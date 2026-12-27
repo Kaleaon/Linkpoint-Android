@@ -400,7 +400,7 @@ class TextureConsoleComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h568dp")
+    @Config(qualifiers = "w320dp-h533dp")
     fun narrow320dpAt2xFontScaleStacksSearchSortAndCardActionsWithoutClipping() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

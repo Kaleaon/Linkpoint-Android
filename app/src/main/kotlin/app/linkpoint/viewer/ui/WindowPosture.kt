@@ -38,6 +38,7 @@ internal val COMPACT_INSPECTOR_CALLOUT_ROW_MIN_HEIGHT: Dp = 120.dp
 internal val COMPACT_FOOTER_FOLD_MIN_HEIGHT: Dp = 420.dp
 internal val COMPACT_SEARCH_HEADER_FOLD_MIN_HEIGHT: Dp = 480.dp
 internal val COMPACT_DEBUG_FILTER_STACK_MIN_WIDTH: Dp = 400.dp
+internal val TEXTURE_CONSOLE_SEARCH_STACK_MIN_WIDTH: Dp = 400.dp
 internal val COMPACT_DEBUG_ROW_VALUE_STACK_MIN_WIDTH: Dp = 360.dp
 internal val COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT: Dp = 280.dp
 internal val COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT: Dp = 280.dp
@@ -510,6 +511,19 @@ internal fun shouldStackDebugFilterToggle(
 ): Boolean {
     val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
     return (availableWidth != Dp.Unspecified && availableWidth < COMPACT_DEBUG_FILTER_STACK_MIN_WIDTH) ||
+        safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+}
+
+/**
+ * Returns `true` when the Texture Console search field and sort control should stack
+ * vertically on narrow widths (`< 400.dp`) or large font scales (`>= 1.5f`).
+ */
+internal fun shouldStackTextureConsoleSearchAndSort(
+    availableWidth: Dp,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return (availableWidth != Dp.Unspecified && availableWidth < TEXTURE_CONSOLE_SEARCH_STACK_MIN_WIDTH) ||
         safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
 }
 

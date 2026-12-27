@@ -379,7 +379,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h568dp")
+    @Config(qualifiers = "w320dp-h533dp")
     fun addSettingSheetUsesSingleRowCategoryChipStripOn320dpPortrait() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
