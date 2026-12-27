@@ -23,6 +23,7 @@ if _TOOLS_CI_DIR not in sys.path:
 from kotlin_lexing_helpers import (  # noqa: E402
     KOTLIN_TOKEN_RE,
     mask_kotlin_strings_and_comments_fast,
+    strip_kotlin_comments_preserving_strings,
 )
 
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
@@ -461,77 +462,6 @@ def load_ui_ratcheted_token_allowlists(
 
 
 # --- Fast Comment / String Stripping & Offset Utilities ---
-
-@lru_cache(maxsize=16)
-def strip_kotlin_comments_preserving_strings(source: str) -> str:
-    """Strip // and nested /* ... */ comments while preserving strings, newlines, and offsets."""
-    n = len(source)
-    out: list[str] = []
-    i = 0
-    block_depth = 0
-    in_line_comment = False
-    in_string = False
-    in_raw_string = False
-    while i < n:
-        ch = source[i]
-        nxt = source[i + 1] if i + 1 < n else ""
-        if in_line_comment:
-            if ch == "\n":
-                in_line_comment = False
-                out.append("\n")
-            else:
-                out.append(" ")
-            i += 1
-        elif block_depth > 0:
-            if ch == "/" and nxt == "*":
-                block_depth += 1
-                out.append("  ")
-                i += 2
-            elif ch == "*" and nxt == "/":
-                block_depth -= 1
-                out.append("  ")
-                i += 2
-            else:
-                out.append("\n" if ch == "\n" else " ")
-                i += 1
-        elif in_raw_string:
-            if ch == '"' and i + 2 < n and source[i + 1] == '"' and source[i + 2] == '"':
-                in_raw_string = False
-                out.append('"""')
-                i += 3
-            else:
-                out.append(ch)
-                i += 1
-        elif in_string:
-            if ch == "\\" and i + 1 < n:
-                out.append(ch)
-                out.append(nxt)
-                i += 2
-            else:
-                if ch == '"':
-                    in_string = False
-                out.append(ch)
-                i += 1
-        elif ch == "/" and nxt == "/":
-            in_line_comment = True
-            out.append("  ")
-            i += 2
-        elif ch == "/" and nxt == "*":
-            block_depth = 1
-            out.append("  ")
-            i += 2
-        elif ch == '"' and i + 2 < n and source[i + 1] == '"' and source[i + 2] == '"':
-            in_raw_string = True
-            out.append('"""')
-            i += 3
-        elif ch == '"':
-            in_string = True
-            out.append(ch)
-            i += 1
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
 
 
 def _compute_line_starts(lines: Sequence[str]) -> list[int]:
