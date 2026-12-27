@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -128,7 +126,7 @@ fun LandExperiencesPanel(
                 kind = StateBlockKind.EMPTY,
                 title = stringResource(R.string.settings_land_experiences_unsupported_title),
                 message = stringResource(R.string.settings_land_experiences_unsupported_body),
-                icon = Icons.Filled.Security,
+                icon = LinkpointIcons.System.Security,
                 scrollable = false,
                 modifier = Modifier
                     .fillMaxWidth()

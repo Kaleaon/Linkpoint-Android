@@ -11,6 +11,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -26,6 +32,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
@@ -35,6 +42,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionDebugConsoleCapability
 import app.linkpoint.core.model.RegionDebugConsoleEntry
 import app.linkpoint.core.model.RegionDebugConsoleEntryKind
+import app.linkpoint.core.model.RegionDebugConsoleError
 import app.linkpoint.core.model.RegionDebugConsoleState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Caps
@@ -43,6 +51,8 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -388,5 +398,194 @@ class RegionDebugConsoleComposeRobolectricTest {
             "Send button ($sendBounds) should sit on the second footer row below command input ($inputBounds)",
             sendBounds.top >= inputBounds.bottom - 2.dp,
         )
+    }
+
+    @Test
+    fun accessibilityLiveRegionsErrorBadgesAndRegionDividerHeadingsAreExposed() {
+        var consoleState by mutableStateOf(
+            RegionDebugConsoleState(
+                entries = listOf(
+                    RegionDebugConsoleEntry(
+                        id = 1L,
+                        kind = RegionDebugConsoleEntryKind.REGION_DIVIDER,
+                        text = "Aurelia Sandbox",
+                        timestampMs = 1_700_000_000_000L,
+                        regionName = "Aurelia Sandbox",
+                    ),
+                    RegionDebugConsoleEntry(
+                        id = 2L,
+                        kind = RegionDebugConsoleEntryKind.COMMAND,
+                        text = "get region_info",
+                        timestampMs = 1_700_000_000_100L,
+                        regionName = "Aurelia Sandbox",
+                    ),
+                    RegionDebugConsoleEntry(
+                        id = 3L,
+                        kind = RegionDebugConsoleEntryKind.RESPONSE,
+                        text = "Region: Aurelia Sandbox\nFPS: 45.0",
+                        timestampMs = 1_700_000_000_200L,
+                        regionName = "Aurelia Sandbox",
+                    ),
+                ),
+                commandHistory = listOf("get region_info"),
+                regionName = "Aurelia Sandbox",
+            ),
+        )
+        var canManage by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RegionDebugConsoleSheet(
+                    state = consoleState,
+                    regionName = "Aurelia Sandbox",
+                    isConnected = true,
+                    canManageEstate = canManage,
+                    capability = RegionDebugConsoleCapability.SIM_CONSOLE_ASYNC,
+                    onSendCommand = {},
+                    onClear = {},
+                    onDismiss = {},
+                    onCopyText = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Region divider exposes Heading semantics for TalkBack heading navigation
+        composeRule.onNodeWithText("Entered Aurelia Sandbox")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+
+        // Latest RESPONSE entry exposes Polite live region
+        composeRule.onNodeWithTag("region_debug_console_entry_3")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        // Copy feedback exposes Polite live region
+        composeRule.onNodeWithTag("region_debug_console_copy_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("region_debug_console_copied_feedback")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        // Unavailable banner exposes Polite live region
+        canManage = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("region_debug_console_unavailable_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        // Appending multiple entries (COMMAND + ERROR) moves live region to newest ERROR entry with Assertive mode
+        // and renders a visible non-color ERROR status badge alongside the localized error message.
+        consoleState = consoleState.copy(
+            entries = consoleState.entries + listOf(
+                RegionDebugConsoleEntry(
+                    id = 4L,
+                    kind = RegionDebugConsoleEntryKind.COMMAND,
+                    text = "set time_dilation 0.5",
+                    timestampMs = 1_700_000_001_000L,
+                    regionName = "Aurelia Sandbox",
+                ),
+                RegionDebugConsoleEntry(
+                    id = 5L,
+                    kind = RegionDebugConsoleEntryKind.ERROR,
+                    text = "",
+                    errorReason = RegionDebugConsoleError.PermissionDenied,
+                    timestampMs = 1_700_000_001_100L,
+                    regionName = "Aurelia Sandbox",
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        // Older RESPONSE entry no longer holds a live region
+        val olderResponseLiveRegion = composeRule.onNodeWithTag("region_debug_console_entry_3")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.LiveRegion)
+        assertNull("Older RESPONSE entry must not retain LiveRegion semantics", olderResponseLiveRegion)
+
+        // Latest ERROR entry exposes Assertive live region, visible ERROR badge, and localized description
+        composeRule.onNodeWithTag("region_debug_console_entry_5")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        composeRule.onNodeWithTag("region_debug_console_error_badge_5")
+            .assertIsDisplayed()
+            .assertTextContains("ERROR")
+        composeRule.onNodeWithText("Estate manager or region owner permissions are required.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun quickCommandChipsWrapWithoutClippingAt2xFontScaleOn320dpViewport() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp-port")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    RegionDebugConsoleSheet(
+                        state = RegionDebugConsoleState(
+                            entries = emptyList(),
+                            commandHistory = emptyList(),
+                            regionName = "Compact Sandbox",
+                        ),
+                        regionName = "Compact Sandbox",
+                        isConnected = true,
+                        canManageEstate = true,
+                        capability = RegionDebugConsoleCapability.SIM_CONSOLE_ASYNC,
+                        onSendCommand = {},
+                        onClear = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chipRowBounds = composeRule.onNodeWithTag("region_debug_console_quick_chips")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        for (cmd in REGION_DEBUG_QUICK_COMMANDS) {
+            val tag = "region_debug_console_chip_${cmd.replace(' ', '_')}"
+            composeRule.onNodeWithTag("region_debug_console_quick_chips")
+                .performScrollToNode(hasTestTag(tag))
+            composeRule.waitForIdle()
+
+            val chipNode = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val chipBounds = chipNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Quick-command chip '$cmd' width (${chipBounds.width}) must stay within container width (${chipRowBounds.width})",
+                chipBounds.width <= chipRowBounds.width + 1.dp,
+            )
+
+            val textLayouts = mutableListOf<TextLayoutResult>()
+            val layoutAction = chipNode.fetchSemanticsNode().config
+                .getOrNull(SemanticsActions.GetTextLayoutResult)
+                ?.action
+            assertTrue(
+                "Quick-command chip '$cmd' should expose TextLayoutResult",
+                layoutAction?.invoke(textLayouts) == true && textLayouts.isNotEmpty(),
+            )
+            val layout = textLayouts.first()
+            for (line in 0 until layout.lineCount) {
+                assertFalse(
+                    "Quick-command chip '$cmd' must not ellipsize line $line at 200% font scale",
+                    layout.isLineEllipsized(line),
+                )
+            }
+            assertFalse(
+                "Quick-command chip '$cmd' must not overflow width at 200% font scale",
+                layout.didOverflowWidth,
+            )
+            assertFalse(
+                "Quick-command chip '$cmd' must not overflow height at 200% font scale",
+                layout.didOverflowHeight,
+            )
+        }
     }
 }

@@ -1732,6 +1732,7 @@
     <string name="social_rlva_log_status_applied">적용됨</string>
     <string name="social_rlva_log_status_blocked_policy">정책으로 차단됨</string>
     <string name="social_rlva_log_status_rejected_owner">거부된 소유자</string>
+    <string name="social_rlva_log_status_unsupported">지원되지 않음</string>
     <string name="social_rlva_log_trust_owner">소유자 신뢰</string>
     <string name="social_rlva_object_fallback">개체</string>
     <string name="social_rlva_owner_public_furniture">소유자: 공개 오브젝트 · 가구 안전 정책으로 허용됨</string>

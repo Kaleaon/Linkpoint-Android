@@ -43,7 +43,7 @@ _MAIN_REF_CLAUSE_RE = re.compile(
 )
 _GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
 _ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}")
-_SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=])spotless(?:Check|Apply)(?=$|[\s'\")])")
+_SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=:])spotless(?:Check|Apply)(?=$|[\s'\")])")
 _STOP_FLAG_RE = re.compile(r"(?:^|[\s'\"])--stop(?=$|[\s'\"|;&])")
 _NO_CONFIG_CACHE_RE = re.compile(r"(?:^|[\s'\"])--no-configuration-cache(?=$|[\s'\"|;&])")
 
@@ -178,15 +178,17 @@ def _resolve_effective_cache_key(job: dict, step: dict) -> str:
         if uses == "./.github/actions/setup-gradle-config-cache":
             with_cfg = candidate.get("with") or {}
             scope = str(with_cfg.get("scope") or "").strip()
-            key_version = str(with_cfg.get("key-version") or "v3").strip()
+            key_version = str(with_cfg.get("key-version") or "v4").strip()
             key_suffix = str(with_cfg.get("key-suffix") or "").strip()
             include_import = str(
                 with_cfg.get("include-import-build-scripts") or "false"
             ).strip()
+            task_signature = str(with_cfg.get("task-signature") or "").strip()
             suffix_part = f"-{key_suffix}" if key_suffix else ""
+            tasks_part = f"-tasks:{task_signature}" if task_signature else ""
             return (
                 f"gradle-config-cache-{key_version}-${{{{ runner.os }}}}-"
-                f"{scope}-import:{include_import}{suffix_part}"
+                f"{scope}-import:{include_import}{tasks_part}{suffix_part}"
             )
         if uses == "./.github/actions/setup-ccache":
             with_cfg = candidate.get("with") or {}
@@ -504,14 +506,30 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         config_cache_count += 1
                         with self.subTest(workflow=wf_name, job=job_id):
                             self.assertEqual(
-                                str(with_cfg.get("key-version") or "v3").strip(),
-                                "v3",
+                                str(with_cfg.get("key-version") or "v4").strip(),
+                                "v4",
                             )
                             self.assertEqual(
                                 str(with_cfg.get("key-suffix") or "").strip(),
-                                "",
-                                f"{wf_name}:{job_id} must omit key-suffix so v3 config-cache keys are content-addressed",
+                                "${{ github.run_id }}-${{ github.run_attempt }}",
+                                f"{wf_name}:{job_id} must set run-scoped key-suffix for v4 miss-aware config-cache refresh",
                             )
+                            self.assertTrue(
+                                str(with_cfg.get("task-signature") or "").strip(),
+                                f"{wf_name}:{job_id} must set a non-empty task-signature for v4 config-cache hashing",
+                            )
+                            raw_path = str(with_cfg.get("path") or "").strip()
+                            if raw_path:
+                                path_entries = [
+                                    line.strip() for line in raw_path.splitlines() if line.strip()
+                                ]
+                                self.assertTrue(
+                                    any(
+                                        p == "build-logic/build" or p.endswith("/build-logic/build")
+                                        for p in path_entries
+                                    ),
+                                    f"{wf_name}:{job_id} config-cache restore path must include build-logic/build",
+                                )
                     elif uses.startswith("gradle/actions/setup-gradle@"):
                         with self.subTest(workflow=wf_name, job=job_id, check="gradle-home-cache-excludes"):
                             self.assertEqual(
@@ -607,7 +625,9 @@ class WorkflowCacheContractsTest(unittest.TestCase):
 
     def test_emulator_smoke_apk_restores_debug_x86_64_ccache_read_only(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "emulator-smoke-apk.yml"])["emulator-smoke-apk.yml"]
-        steps = wf["jobs"]["build"]["steps"]
+        build_job = wf["jobs"]["build"]
+        self.assertEqual(build_job.get("timeout-minutes"), 45)
+        steps = build_job["steps"]
         restore_steps = [
             s for s in steps
             if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-ccache"
@@ -615,11 +635,43 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         save_steps = [
             s for s in steps
             if _is_cache_save_step(s)
-            and (s.get("with") or {}).get("path") == "~/.cache/ccache"
         ]
         self.assertEqual(len(restore_steps), 1)
         self.assertEqual(restore_steps[0]["with"]["profile"], "debug-x86_64")
         self.assertEqual(len(save_steps), 0)
+
+        build_cache_restores = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/restore@")
+            and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(len(build_cache_restores), 1)
+        restore_keys = [
+            line.strip()
+            for line in str(build_cache_restores[0]["with"].get("restore-keys") or "").splitlines()
+            if line.strip()
+        ]
+        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-app-debug-", restore_keys)
+
+        config_cache_restores = [
+            s for s in steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        self.assertEqual(len(config_cache_restores), 1)
+        self.assertEqual(config_cache_restores[0]["with"]["scope"], "emulator-smoke-apk")
+
+        gradle_steps = [
+            str(s.get("run") or "")
+            for s in steps
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(gradle_steps), 1)
+        gradle_run = gradle_steps[0]
+        self.assertIn("--build-cache", gradle_run)
+        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
+        self.assertNotIn("--no-build-cache", gradle_run)
+        self.assertNotIn("--no-configuration-cache", gradle_run)
 
     def test_synthetic_parallel_job_cache_collision_fails_and_safe_variants_pass(self) -> None:
         colliding_wf = {
@@ -670,7 +722,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         {
                             "id": "restore-config-cache",
                             "uses": "./.github/actions/setup-gradle-config-cache",
-                            "with": {"scope": "dup-scope", "key-version": "v3"},
+                            "with": {"scope": "dup-scope", "key-version": "v4"},
                         },
                         {
                             "name": "Save config A",
@@ -687,7 +739,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         {
                             "id": "restore-config-cache",
                             "uses": "./.github/actions/setup-gradle-config-cache",
-                            "with": {"scope": "dup-scope", "key-version": "v3"},
+                            "with": {"scope": "dup-scope", "key-version": "v4"},
                         },
                         {
                             "name": "Save config B",

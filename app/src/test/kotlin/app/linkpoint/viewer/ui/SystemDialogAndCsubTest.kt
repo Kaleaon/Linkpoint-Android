@@ -857,7 +857,11 @@ class SystemDialogAndCsubTest {
 
     @Test
     fun `root, notification center, and migrated screens wire unified shell csub bar and parity views`() {
-        val root = readAppSource("app/linkpoint/viewer/ui/Root.kt")
+        val root = listOf(
+            "app/linkpoint/viewer/ui/Root.kt",
+            "app/linkpoint/viewer/ui/RootHeaderActions.kt",
+            "app/linkpoint/viewer/ui/RootLcarsShell.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue("Root must mount SystemDialogSheetHost", root.contains("SystemDialogSheetHost("))
         assertTrue("Root must mount AutoPilotFloatingChip overlay", root.contains("AutoPilotFloatingChip("))
         assertTrue("Root must keep movableContentOf for viewport", root.contains("movableContentOf"))
@@ -882,7 +886,13 @@ class SystemDialogAndCsubTest {
         val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt")
         assertTrue("BuildStudioSheet must use ThemedSegmentedSubViewBar", buildStudio.contains("ThemedSegmentedSubViewBar("))
 
-        val people = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val people = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { readAppSource("app/linkpoint/viewer/ui/$it") }
         assertTrue("PeopleHubScreen must use ThemedSegmentedSubViewBar", people.contains("ThemedSegmentedSubViewBar("))
         assertFalse("PeopleScreens must not use raw SecondaryScrollableTabRow", people.contains("SecondaryScrollableTabRow"))
         assertTrue("RadarScreen must render RadarElevationBadge", people.contains("RadarElevationBadge("))
@@ -976,7 +986,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_CHAT to "app/linkpoint/viewer/ui/ChatScreen.kt",
             ScreenSubViewRegistry.SCREEN_PEOPLE to "app/linkpoint/viewer/ui/PeopleScreens.kt",
             ScreenSubViewRegistry.SCREEN_CONTACTS to "app/linkpoint/viewer/ui/ContactsScreen.kt",
-            ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleScreens.kt",
+            ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleRadarTab.kt",
             ScreenSubViewRegistry.SCREEN_PROFILE to "app/linkpoint/viewer/ui/ProfileScreen.kt",
             ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/GroupsScreen.kt",
             ScreenSubViewRegistry.SCREEN_NOTICES to "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
@@ -1025,7 +1035,7 @@ class SystemDialogAndCsubTest {
         assertFalse("GridSearchScreen must not render duplicate local GridSearchTab chips", gridSearchScreen.contains("grid_search_tab_"))
 
         // Verify Root hosts the live Inventory Inbox badge and gates shell bar on hasLiveShellConsumer (excluding WORLD/BUILD)
-        val root = readAppSource("app/linkpoint/viewer/ui/Root.kt")
+        val root = readAppSource("app/linkpoint/viewer/ui/RootHeaderActions.kt")
         assertTrue("Root must wire live inbox unread badge tag", root.contains("inventory_tab_inbox_badge"))
         assertTrue("Root must gate shell sub-view bar on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
         assertFalse("SCREEN_WORLD must be excluded from top shell bar", ScreenSubViewRegistry.hasLiveShellConsumer(ScreenSubViewRegistry.SCREEN_WORLD))
@@ -1276,24 +1286,123 @@ class SystemDialogAndCsubTest {
     ).firstOrNull { it.isDirectory }
         ?: error("Could not locate ui source directory from ${File(".").absolutePath}")
 
-    private fun hasCustomRoleTabCall(source: String): Boolean {
-        val callRegex = Regex("""\b(?:ThemedHudChip|ThemedSurface)\s*\(""")
-        return generateSequence(callRegex.find(source)) { it.next() }.any { match ->
-            var depth = 0
-            var idx = match.range.last
-            while (idx < source.length) {
-                when (source[idx]) {
-                    '(' -> depth++
-
-                    ')' -> {
-                        depth--
-                        if (depth == 0) break
-                    }
+    private fun stripKotlinComments(source: String): String {
+        val out = StringBuilder(source.length)
+        var i = 0
+        var inString = false
+        while (i < source.length) {
+            val c = source[i]
+            if (inString) {
+                out.append(c)
+                if (c == '\\' && i + 1 < source.length) {
+                    out.append(source[i + 1])
+                    i += 2
+                    continue
                 }
-                idx++
+                if (c == '"') inString = false
+                i++
+                continue
             }
-            val end = idx.coerceAtMost(source.length - 1)
-            "Role.Tab" in source.slice(match.range.first..end)
+            if (c == '"') {
+                inString = true
+                out.append(c)
+                i++
+            } else if (c == '/' && i + 1 < source.length && source[i + 1] == '/') {
+                i += 2
+                while (i < source.length && source[i] != '\n') i++
+            } else if (c == '/' && i + 1 < source.length && source[i + 1] == '*') {
+                i += 2
+                while (i + 1 < source.length && !(source[i] == '*' && source[i + 1] == '/')) i++
+                i = (i + 2).coerceAtMost(source.length)
+            } else {
+                out.append(c)
+                i++
+            }
+        }
+        return out.toString()
+    }
+
+    private fun findBalancedDelimiterEnd(
+        source: String,
+        openIdx: Int,
+        openChar: Char,
+        closeChar: Char,
+    ): Int {
+        var depth = 0
+        var idx = openIdx
+        var inString = false
+        while (idx < source.length) {
+            val c = source[idx]
+            if (inString) {
+                if (c == '\\' && idx + 1 < source.length) {
+                    idx += 2
+                    continue
+                }
+                if (c == '"') inString = false
+                idx++
+                continue
+            }
+            when (c) {
+                '"' -> inString = true
+
+                openChar -> depth++
+
+                closeChar -> {
+                    depth--
+                    if (depth == 0) return idx + 1
+                }
+            }
+            idx++
+        }
+        return source.length
+    }
+
+    private fun stripApprovedSegmentedCalls(source: String): String {
+        val approvedCallRegex = Regex("""\b(?:ThemedSegmentedSelector|ThemedSegmentedSubViewBar)\s*\(""")
+        val sb = StringBuilder(source.length)
+        var cursor = 0
+        for (match in generateSequence(approvedCallRegex.find(source)) { it.next() }) {
+            if (match.range.first < cursor) continue
+            sb.append(source, cursor, match.range.first)
+            cursor = findBalancedDelimiterEnd(source, match.range.last, '(', ')')
+        }
+        if (cursor < source.length) {
+            sb.append(source, cursor, source.length)
+        }
+        return sb.toString()
+    }
+
+    private fun hasThemedSegmentedSelectorCall(source: String): Boolean = THEMED_SEGMENTED_SELECTOR_REGEX.find(stripKotlinComments(source)) != null
+
+    private fun hasCustomRoleTabCall(source: String): Boolean {
+        val stripped = stripApprovedSegmentedCalls(stripKotlinComments(source))
+        return ROLE_TAB_REGEX.find(stripped) != null
+    }
+
+    private fun hasBorderedRoleRadioButtonCall(source: String): Boolean {
+        val code = stripKotlinComments(source)
+        if (ROLE_RADIO_REGEX.find(code) == null) return false
+        return generateSequence(CONTAINER_CALL_REGEX.find(code)) { it.next() }.any { match ->
+            val paramsEnd = findBalancedDelimiterEnd(code, match.range.last, '(', ')')
+            val params = code.slice(match.range.first until paramsEnd)
+            val hasRadioInParams = ROLE_RADIO_REGEX.find(params) != null
+            val hasBorderInParams = BORDER_TOKEN_REGEX.find(params) != null
+            if (hasRadioInParams && hasBorderInParams) {
+                return@any true
+            }
+            var bodyStart = paramsEnd
+            while (bodyStart < code.length && code[bodyStart].isWhitespace()) {
+                bodyStart++
+            }
+            if (bodyStart < code.length && code[bodyStart] == '{') {
+                val bodyEnd = findBalancedDelimiterEnd(code, bodyStart, '{', '}')
+                val body = code.slice(bodyStart until bodyEnd)
+                if (body.length <= BORDERED_RADIO_WRAPPER_MAX_CHARS && "ThemedSegmentedSelector(" !in body) {
+                    if (hasBorderInParams && ROLE_RADIO_REGEX.find(body) != null) return@any true
+                    if (hasRadioInParams && BORDER_TOKEN_REGEX.find(body) != null) return@any true
+                }
+            }
+            false
         }
     }
 
@@ -1309,17 +1418,47 @@ class SystemDialogAndCsubTest {
         }
         .map { it.key }
 
+    private fun findUnapprovedBorderedRadioButtonFiles(
+        uiSources: Map<String, String>,
+        allowlist: Set<String> = BORDERED_ROLE_RADIO_ALLOWLIST,
+    ): List<String> = uiSources.entries
+        .sortedBy { it.key }
+        .filter { (relPath, source) ->
+            relPath !in CUSTOM_ROLE_TAB_COMPONENT_FILES &&
+                relPath !in allowlist &&
+                hasBorderedRoleRadioButtonCall(source)
+        }
+        .map { it.key }
+
+    private fun findStaleAllowlistEntries(
+        uiSources: Map<String, String>,
+        allowlist: Set<String>,
+        detector: (String) -> Boolean,
+    ): List<String> = allowlist
+        .sorted()
+        .filter { relPath ->
+            val source = uiSources[relPath]
+            source == null || !detector(source)
+        }
+
     @Test
     fun `migrated dialogs and sheets use ThemedSegmentedSelector and reject unapproved custom Role Tab strips`() {
-        val migratedFiles = listOf(
+        val migratedTabFiles = listOf(
             "DefaultCreationPermissionsDialog.kt",
             "InventoryLinkManagerSheet.kt",
             "BuildStudioAlignUi.kt",
             "WorldTouchCockpit.kt",
             "GridSplashPanel.kt",
             "ProfileExtrasDialog.kt",
+            "TerrainSculptStudio.kt",
+            "BuildStudioControlRows.kt",
+            "ChatEmojiPickerSheet.kt",
+            "AppearancePicker.kt",
+            "ScriptDebugConsoleSheet.kt",
+            "WorldCameraPassthroughOverlay.kt",
+            "CommandPaletteSheet.kt",
         )
-        for (file in migratedFiles) {
+        for (file in migratedTabFiles) {
             assertFalse(
                 "$file was migrated to ThemedSegmentedSelector and must not be on the custom Role.Tab allowlist",
                 file in CUSTOM_ROLE_TAB_ALLOWLIST,
@@ -1327,82 +1466,271 @@ class SystemDialogAndCsubTest {
             val src = readAppSource("app/linkpoint/viewer/ui/$file")
             assertTrue(
                 "$file must use ThemedSegmentedSelector",
-                "ThemedSegmentedSelector(" in src,
+                hasThemedSegmentedSelectorCall(src),
             )
             assertFalse(
-                "$file must not declare Role.Tab on ThemedHudChip or custom ThemedSurface",
+                "$file must not declare custom Role.Tab outside ThemedSegmentedSelector",
                 hasCustomRoleTabCall(src),
             )
         }
-        val linkManagerSrc = readAppSource("app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt")
-        assertFalse(
-            "InventoryLinkManagerSheet must remove custom SegmentedTabButton composable",
-            "fun SegmentedTabButton(" in linkManagerSrc,
+
+        val migratedRadioFiles = listOf(
+            "SellLandModal.kt",
+            "AvatarRenderSettingsScreen.kt",
+            "BuildStudioAlignUi.kt",
         )
-        val alignSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioAlignUi.kt")
+        for (file in migratedRadioFiles) {
+            assertFalse(
+                "$file was migrated to ThemedSegmentedSelector and must not be on the bordered Role.RadioButton allowlist",
+                file in BORDERED_ROLE_RADIO_ALLOWLIST,
+            )
+            val src = readAppSource("app/linkpoint/viewer/ui/$file")
+            assertTrue(
+                "$file must use ThemedSegmentedSelector",
+                hasThemedSegmentedSelectorCall(src),
+            )
+            assertFalse(
+                "$file must not declare bordered custom Role.RadioButton strips",
+                hasBorderedRoleRadioButtonCall(src),
+            )
+        }
+
+        val profileSocialSrc = readAppSource("app/linkpoint/viewer/ui/ProfileSocialSheets.kt")
         assertFalse(
-            "BuildStudioAlignUi must remove custom AlignModeChip composable",
-            "fun AlignModeChip(" in alignSrc,
+            "ProfileSocialSheets.kt group picker rows must not use explicit bordered Role.RadioButton chrome",
+            hasBorderedRoleRadioButtonCall(profileSocialSrc),
         )
 
+        val removedHelpers = listOf(
+            "InventoryLinkManagerSheet.kt" to "fun SegmentedTabButton(",
+            "BuildStudioAlignUi.kt" to "fun AlignModeChip(",
+            "BuildStudioAlignUi.kt" to "fun AlignAxisButton(",
+            "TerrainSculptStudio.kt" to "fun TerrainSegmentButton(",
+            "ScriptDebugConsoleSheet.kt" to "fun ScriptDebugTabItem(",
+            "WorldCameraPassthroughOverlay.kt" to "fun ArCaptureModeSegment(",
+            "SellLandModal.kt" to "fun BuyerScopeChip(",
+            "AvatarRenderSettingsScreen.kt" to "fun AvatarRenderSegmentButton(",
+        )
+        for ((file, signature) in removedHelpers) {
+            val src = readAppSource("app/linkpoint/viewer/ui/$file")
+            assertFalse(
+                "$file must remove custom helper `$signature`",
+                signature in src,
+            )
+        }
+
+        val uiSources = loadUiSources()
+
+        val violations = findUnapprovedCustomTabStripFiles(uiSources)
+        assertTrue(
+            "Unapproved custom Role.Tab strips found (use ThemedSegmentedSelector or ThemedSegmentedSubViewBar): $violations",
+            violations.isEmpty(),
+        )
+
+        val staleTabAllowlist = findStaleAllowlistEntries(
+            uiSources = uiSources,
+            allowlist = CUSTOM_ROLE_TAB_ALLOWLIST,
+            detector = ::hasCustomRoleTabCall,
+        )
+        assertTrue(
+            "Stale CUSTOM_ROLE_TAB_ALLOWLIST entries no longer trigger the scanner (remove them): $staleTabAllowlist",
+            staleTabAllowlist.isEmpty(),
+        )
+
+        val radioViolations = findUnapprovedBorderedRadioButtonFiles(uiSources)
+        assertTrue(
+            "Unapproved bordered Role.RadioButton controls found (use ThemedSegmentedSelector(role = Role.RadioButton) or remove explicit borderStroke): $radioViolations",
+            radioViolations.isEmpty(),
+        )
+
+        val staleRadioAllowlist = findStaleAllowlistEntries(
+            uiSources = uiSources,
+            allowlist = BORDERED_ROLE_RADIO_ALLOWLIST,
+            detector = ::hasBorderedRoleRadioButtonCall,
+        )
+        assertTrue(
+            "Stale BORDERED_ROLE_RADIO_ALLOWLIST entries no longer trigger the scanner (remove them): $staleRadioAllowlist",
+            staleRadioAllowlist.isEmpty(),
+        )
+    }
+
+    private fun loadUiSources(): Map<String, String> {
         val uiRoot = uiSourceRootDir()
-        val uiSources = uiRoot.walkTopDown()
+        return uiRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .associate { file ->
                 val relPath = file.relativeTo(uiRoot).invariantSeparatorsPath
                 relPath to readAppSource("app/linkpoint/viewer/ui/$relPath")
             }
-
-        val violations = findUnapprovedCustomTabStripFiles(uiSources)
-        assertTrue(
-            "Unapproved custom Role.Tab strips on ThemedHudChip/ThemedSurface found (use ThemedSegmentedSelector or ThemedSegmentedSubViewBar): $violations",
-            violations.isEmpty(),
-        )
     }
 
     @Test
-    fun `custom Role Tab scanner flags unallowlisted ThemedHudChip and ThemedSurface fixtures`() {
+    fun `custom Role Tab scanner flags trailing lambdas, raw containers, and unallowlisted fixtures`() {
         val fixtureSources = mapOf(
             "AltMonitorSheet.kt" to "ThemedSurface(modifier = Modifier.audioClickable(role = Role.Tab)) {}",
             "OfflineInventoryTab.kt" to "ThemedHudChip(label = \"All\", role = Role.Tab, onClick = {})",
             "CommandPaletteSheet.kt" to "ThemedSegmentedSelector(options = emptyList(), selectedValue = 0, onSelect = {}, role = Role.Tab)",
             "NewExampleDialog.kt" to "ThemedHudChip(label = \"Tab\", selected = true, role = Role.Tab, onClick = {})",
             "AnotherCustomSheet.kt" to "ThemedSurface(modifier = Modifier.audioSelectable(selected = true, role = Role.Tab, onClick = {})) {}",
+            "TrailingLambdaTabSheet.kt" to "ThemedSurface(role = ThemedSurfaceRole.BADGE) { Box(Modifier.audioClickable(role = Role.Tab) {}) {} }",
+            "RawBoxTabSheet.kt" to "Box(modifier = Modifier.audioClickable(role = Role.Tab) {}) { Text(\"Tab\") }",
+            "RawColumnTabSheet.kt" to "Column(modifier = Modifier.audioSelectable(selected = true, role = Role.Tab, onClick = {})) { Text(\"Tab\") }",
+            "CommentOnlySheet.kt" to "/* Role.Tab in doc comment */ ThemedSegmentedSelector(options = emptyList(), selectedValue = 0, onSelect = {}, role = Role.Tab)",
         )
         val violations = findUnapprovedCustomTabStripFiles(fixtureSources)
         assertEquals(
-            listOf("AnotherCustomSheet.kt", "NewExampleDialog.kt"),
+            listOf(
+                "AnotherCustomSheet.kt",
+                "NewExampleDialog.kt",
+                "RawBoxTabSheet.kt",
+                "RawColumnTabSheet.kt",
+                "TrailingLambdaTabSheet.kt",
+            ),
+            violations,
+        )
+    }
+
+    @Test
+    fun `bordered Role RadioButton scanner flags unallowlisted bordered strips and detects stale allowlist entries`() {
+        val fixtureSources = mapOf(
+            "CleanSegmentedRadioSheet.kt" to "ThemedSegmentedSelector(options = emptyList(), selectedValue = 0, onSelect = {}, role = Role.RadioButton)",
+            "BorderedBoxRadioSheet.kt" to "Box(modifier = Modifier.themedBorder(color = cs.primary, shape = shape).audioSelectable(selected = true, role = Role.RadioButton, onClick = {})) {}",
+            "BorderedSurfaceRadioSheet.kt" to "ThemedSurface(border = look.borderStroke(color = cs.primary), modifier = Modifier.audioSelectable(selected = true, role = Role.RadioButton, onClick = {})) {}",
+            "BorderedWrapperRadioSheet.kt" to "ThemedSurface(borderColor = cs.primary) { Box(Modifier.audioClickable(role = Role.RadioButton) {}) {} }",
+            "GroupsScreen.kt" to "ThemedSurface(borderColor = cs.outlineVariant, modifier = Modifier.audioSelectable(selected = false, role = Role.RadioButton, onClick = {})) {}",
+        )
+        val violations = findUnapprovedBorderedRadioButtonFiles(fixtureSources)
+        assertEquals(
+            listOf(
+                "BorderedBoxRadioSheet.kt",
+                "BorderedSurfaceRadioSheet.kt",
+                "BorderedWrapperRadioSheet.kt",
+            ),
+            violations,
+        )
+
+        val staleTabEntries = findStaleAllowlistEntries(
+            uiSources = mapOf(
+                "MigratedTabSheet.kt" to "ThemedSegmentedSelector(options = emptyList(), selectedValue = 0, onSelect = {}, role = Role.Tab)",
+                "StillLegacyTabSheet.kt" to "ThemedHudChip(label = \"Tab\", role = Role.Tab, onClick = {})",
+            ),
+            allowlist = setOf("MigratedTabSheet.kt", "StillLegacyTabSheet.kt", "DeletedTabSheet.kt"),
+            detector = ::hasCustomRoleTabCall,
+        )
+        assertEquals(
+            listOf("DeletedTabSheet.kt", "MigratedTabSheet.kt"),
+            staleTabEntries,
+        )
+
+        val staleRadioEntries = findStaleAllowlistEntries(
+            uiSources = mapOf(
+                "MigratedRadioSheet.kt" to "ThemedSegmentedSelector(options = emptyList(), selectedValue = 0, onSelect = {}, role = Role.RadioButton)",
+                "StillBorderedRadioSheet.kt" to "Box(modifier = Modifier.themedBorder(color = cs.primary, shape = shape).audioSelectable(selected = true, role = Role.RadioButton, onClick = {})) {}",
+            ),
+            allowlist = setOf("MigratedRadioSheet.kt", "StillBorderedRadioSheet.kt"),
+            detector = ::hasBorderedRoleRadioButtonCall,
+        )
+        assertEquals(
+            listOf("MigratedRadioSheet.kt"),
+            staleRadioEntries,
+        )
+    }
+
+    private fun findNonHudThemedHudChipFiles(
+        uiSources: Map<String, String>,
+        approvedHudFiles: Set<String> = APPROVED_FLOATING_HUD_CHIP_FILES,
+    ): List<String> {
+        val callRegex = Regex("""(?<![A-Za-z0-9_.])ThemedHudChip\s*\(""")
+        return uiSources.entries
+            .sortedBy { it.key }
+            .filter { (relPath, source) ->
+                relPath !in approvedHudFiles && callRegex.find(source) != null
+            }
+            .map { it.key }
+    }
+
+    @Test
+    fun `non-HUD UI files must not call ThemedHudChip outside approved floating 3D HUD overlays`() {
+        val violations = findNonHudThemedHudChipFiles(loadUiSources())
+        assertTrue(
+            "Non-HUD UI files must use ThemedChip or ThemedSegmentedSelector instead of ThemedHudChip: $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `non-HUD ThemedHudChip scanner rejects synthetic non-HUD fixture and allows approved HUD files`() {
+        val fixtureSources = mapOf(
+            "WorldHudTopOverlay.kt" to "ThemedHudChip(label = \"Stats\", checked = true, onClick = {})",
+            "WorldCamFlyActionCluster.kt" to "ThemedHudChip(label = \"Fly\", selected = false, onClick = {})",
+            "GridSearchScreen.kt" to "ThemedChip(label = \"G\", checked = true, onClick = {})",
+            "SyntheticSettingsScreen.kt" to "ThemedHudChip(label = \"VSync\", selected = true, role = Role.RadioButton, onClick = {})",
+        )
+        val violations = findNonHudThemedHudChipFiles(fixtureSources)
+        assertEquals(
+            listOf("SyntheticSettingsScreen.kt"),
             violations,
         )
     }
 
     companion object {
+        private val THEMED_SEGMENTED_SELECTOR_REGEX = Regex("""\bThemedSegmentedSelector\s*\(""")
+        private val ROLE_TAB_REGEX = Regex("""\bRole\.Tab\b""")
+        private val ROLE_RADIO_REGEX = Regex("""\bRole\.RadioButton\b""")
+        private val CONTAINER_CALL_REGEX = Regex("""\b(?:ThemedSurface|Box|Row|Column)\s*\(""")
+        private val BORDER_TOKEN_REGEX = Regex("""(?:\b(?:border|borderColor)\s*=|\.\s*(?:themedBorder|border)\s*\(|\bborderStroke\s*\()""")
+        private const val BORDERED_RADIO_WRAPPER_MAX_CHARS = 1800
+
+        private val APPROVED_FLOATING_HUD_CHIP_FILES = setOf(
+            "components/ThemedToolChrome.kt",
+            "DesktopCameraHud.kt",
+            "DesktopFloatersHost.kt",
+            "LookCompareOverlay.kt",
+            "McpHudOverlays.kt",
+            "ViewportGizmoOverlay.kt",
+            "WorldCamFlyActionCluster.kt",
+            "WorldHudTopOverlay.kt",
+            "WorldInlineSubViewOverlay.kt",
+            "WorldMinimapOverlay.kt",
+            "WorldScriptDebugAndGyro.kt",
+            "WorldStatusBanners.kt",
+            "WorldTouchCockpit.kt",
+            "WorldZenToggleAndRenderReasons.kt",
+            "lens/VisualLensCropOverlay.kt",
+            "poser/LiveFaceHudChip.kt",
+        )
+
         private val CUSTOM_ROLE_TAB_COMPONENT_FILES = setOf(
+            "ShellChromePrimitives.kt",
+            "components/ThemedControls.kt",
             "components/ThemedSegmentedSubViewBar.kt",
             "components/ThemedToolChrome.kt",
         )
 
         /**
          * Explicit documented allowlist for UI files declaring [androidx.compose.ui.semantics.Role.Tab]
-         * on `ThemedHudChip` or custom `ThemedSurface` blocks:
+         * outside approved shared components:
+         * - Vertical split-pane tabs & axis keypad buttons: `AdaptiveSplitCockpit.kt`, `components/BlockKeypad.kt`
          * - Rich multi-line cards: `AltMonitorSheet.kt`
-         * - Single-list filters: `OfflineInventoryTab.kt`, `CommandPaletteSheet.kt`
+         * - Single-list filters: `OfflineInventoryTab.kt`
          * - Pre-existing legacy call sites frozen for future migration (do not add new files here;
          *   new multi-tab strips must use `ThemedSegmentedSelector` or `ThemedSegmentedSubViewBar`).
          */
         private val CUSTOM_ROLE_TAB_ALLOWLIST = setOf(
+            // Non-horizontal structural tab/keypad layouts
+            "AdaptiveSplitCockpit.kt",
+            "components/BlockKeypad.kt",
             // Rich multi-line status cards
             "AltMonitorSheet.kt",
             // Single-list filters
             "OfflineInventoryTab.kt",
-            "CommandPaletteSheet.kt",
             // Frozen legacy call sites tracked for future migration
             "ChatScreen.kt",
             "EepEditorDialog.kt",
-            "GraphicsSettingsSection.kt",
             "GroupChatPanels.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginFormSections.kt",
             "LoginModeAndProfileSections.kt",
-            "LoginScreen.kt",
             "MeshUploadDialog.kt",
             "OfflineBuildStudioScreen.kt",
             "OfflineCompanionHubScreen.kt",
@@ -1412,6 +1740,22 @@ class SystemDialogAndCsubTest {
             "VoiceUi.kt",
             "WorldInlineSubViewOverlay.kt",
             "WorldMapPhotoMemorySheet.kt",
+        )
+
+        /**
+         * Explicit shrinking allowlist for UI files declaring bordered [androidx.compose.ui.semantics.Role.RadioButton]
+         * controls (vertical list rows, layout-pack preview cards, color swatches, or legacy wrappers).
+         * New horizontal option strips must use `ThemedSegmentedSelector(role = Role.RadioButton)`.
+         */
+        private val BORDERED_ROLE_RADIO_ALLOWLIST = setOf(
+            "AppearancePicker.kt",
+            "CommandPaletteSheet.kt",
+            "GraphicsSettingsSection.kt",
+            "GroupsScreen.kt",
+            "LocalTextureSketchpadDialog.kt",
+            "OutfitColorMatcherUi.kt",
+            "SpatialPinSheets.kt",
+            "components/PoseStandControlCard.kt",
         )
     }
 }

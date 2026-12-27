@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -119,6 +121,7 @@ import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -131,6 +134,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
@@ -2239,6 +2243,16 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals("dock button fontFamily", PackFontRegistry.JETBRAINS_MONO, dockStyle.fontFamily)
         assertTrue("dock button fontSize must be >= 12.sp, got ${dockStyle.fontSize}", dockStyle.fontSize.value >= 12f)
 
+        // Menu bar trigger labels clamp 11.sp up to Terminal's 12.sp metadata floor
+        for (menu in DesktopMenuId.entries) {
+            val headerTag = "desktop_menu_header_${menu.testTagKey}"
+            val headerStyle = readTextStyle(composeRule.onNodeWithTag(headerTag), headerTag)
+            assertTrue(
+                "$headerTag fontSize must be >= 12.sp, got ${headerStyle.fontSize}",
+                headerStyle.fontSize.value >= 12f,
+            )
+        }
+
         // Open View menu and verify shortcut label uses JETBRAINS_MONO and clamps 10.sp up to 12.sp
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
         composeRule.waitForIdle()
@@ -2278,6 +2292,13 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals("default dock fontFamily", LayoutPacks.DEFAULT.monoFontFamily, dockStyle.fontFamily)
         assertEquals("default dock fontSize", 10f, dockStyle.fontSize.value, 1e-3f)
 
+        // Menu bar trigger labels keep their configured 11.sp token size on Default pack
+        for (menu in DesktopMenuId.entries) {
+            val headerTag = "desktop_menu_header_${menu.testTagKey}"
+            val headerStyle = readTextStyle(composeRule.onNodeWithTag(headerTag), headerTag)
+            assertEquals("$headerTag fontSize", 11f, headerStyle.fontSize.value, 1e-3f)
+        }
+
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
         composeRule.waitForIdle()
         val shortcutStyle = readTextStyle(
@@ -2286,6 +2307,49 @@ class DesktopChromeComposeRobolectricTest {
         )
         assertEquals("default shortcut fontFamily", LayoutPacks.DEFAULT.monoFontFamily, shortcutStyle.fontFamily)
         assertEquals("default shortcut fontSize", 10f, shortcutStyle.fontSize.value, 1e-3f)
+    }
+
+    @Test
+    fun desktopMenuBarTrigger_defaultLabelStyleClampsToTerminal12SpMetadataFloor() {
+        var useTerminal by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = if (useTerminal) LayoutPacks.TERMINAL else LayoutPacks.DEFAULT,
+            ) {
+                DesktopMenuBarTrigger(
+                    label = "File",
+                    expanded = false,
+                    onClick = {},
+                    modifier = Modifier.testTag("desktop_menu_trigger_default_style"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val terminalStyle = readTextStyle(
+            composeRule.onNodeWithTag("desktop_menu_trigger_default_style"),
+            "Terminal default DesktopMenuBarTrigger",
+        )
+        assertTrue(
+            "Terminal default DesktopMenuBarTrigger fontSize must be >= 12.sp, got ${terminalStyle.fontSize}",
+            terminalStyle.fontSize.value >= 12f,
+        )
+
+        composeRule.runOnIdle { useTerminal = false }
+        composeRule.waitForIdle()
+
+        val defaultStyle = readTextStyle(
+            composeRule.onNodeWithTag("desktop_menu_trigger_default_style"),
+            "Default pack default DesktopMenuBarTrigger",
+        )
+        assertEquals(
+            "Default pack default DesktopMenuBarTrigger fontSize",
+            11f,
+            defaultStyle.fontSize.value,
+            1e-3f,
+        )
     }
 
     @Test
@@ -6585,6 +6649,11 @@ class DesktopChromeComposeRobolectricTest {
 
                 val label = "${layout.key}/${palette.key} glass=$glass"
                 composeRule.onNodeWithTag("desktop_workspace_frosted_shell").assertDoesNotExist()
+                if (layout == LayoutPacks.PSP_XMB) {
+                    val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
+                } else {
+                    composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertDoesNotExist()
+                }
                 val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
                 val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
                 val contentBounds = composeRule.onNodeWithTag("desktop_non_capsule_frosted_content").getUnclippedBoundsInRoot()
@@ -6612,6 +6681,87 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
         composeRule.waitForIdle()
         assertEquals(1, camHudClicks)
+    }
+
+    @Test
+    fun pspXmbDesktopShellExposesSilkWaveBackdropAndFallsBackToSolidFillInHighContrast() {
+        var highContrast by mutableStateOf(false)
+        var capturedView: View? = null
+        var capturedBackgroundArgb = 0
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("xmb_wave"),
+                    layout = LayoutPacks.PSP_XMB,
+                ) {
+                    CompositionLocalProvider(LocalHighContrastEnabled provides highContrast) {
+                        capturedBackgroundArgb = MaterialTheme.colorScheme.background.toArgb()
+                        Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.PSP_XMB,
+                                state = makeDesktopState(
+                                    selectedDestination = NavDestination.WORLD,
+                                    desktopChrome = DesktopChromeState(
+                                        enabled = true,
+                                        clockText = "14:25",
+                                        floaters = defaultDesktopFloaters(),
+                                    ),
+                                ),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("desktop_psp_xmb_wave_content"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
+        val rootView = requireNotNull(capturedView)
+        val normalBitmap = captureNodeBitmap(rootView, "desktop_psp_xmb_wave_content")
+        try {
+            val normalColors = mutableSetOf<Int>()
+            for (y in 0 until normalBitmap.height step 16) {
+                for (x in 0 until normalBitmap.width step 16) {
+                    normalColors += normalBitmap.getPixel(x, y)
+                }
+            }
+            assertTrue(
+                "PSP XMB desktop shell must expose XmbSilkWaveBackdrop ribbons through transparent ShellScaffoldFrame",
+                normalColors.size > 1 && normalColors.any { it != capturedBackgroundArgb },
+            )
+        } finally {
+            normalBitmap.recycle()
+        }
+
+        composeRule.runOnIdle {
+            highContrast = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
+        val highContrastBitmap = captureNodeBitmap(rootView, "desktop_psp_xmb_wave_content")
+        try {
+            val highContrastColors = mutableSetOf<Int>()
+            for (y in 0 until highContrastBitmap.height step 16) {
+                for (x in 0 until highContrastBitmap.width step 16) {
+                    highContrastColors += highContrastBitmap.getPixel(x, y)
+                }
+            }
+            assertEquals(
+                "PSP XMB desktop wave backdrop must render a solid background fill under LocalHighContrastEnabled",
+                setOf(capturedBackgroundArgb),
+                highContrastColors,
+            )
+        } finally {
+            highContrastBitmap.recycle()
+        }
     }
 
     @Test

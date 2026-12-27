@@ -176,6 +176,29 @@ data class WearableTextureSlotSpec(
     val label: String,
 )
 
+/**
+ * Canonical RGB color tint descriptor for a tintable clothing or Bakes on Mesh wearable.
+ *
+ * [redParamId], [greenParamId], and [blueParamId] are the `avatar_lad.xml` / `LLWearable`
+ * parameter IDs (normalized `0f..1f`, defaulting to `1f` untinted white). [redWireIndex],
+ * [greenWireIndex], and [blueWireIndex] are the corresponding `group="0"` wire byte indices
+ * in `shape_params.json`, or `-1` for wearable-only tint types ([WearableType.TATTOO],
+ * [WearableType.UNIVERSAL]).
+ */
+data class WearableTintSpec(
+    val wearableType: WearableType,
+    val redParamId: Int,
+    val greenParamId: Int,
+    val blueParamId: Int,
+    val redWireIndex: Int = -1,
+    val greenWireIndex: Int = -1,
+    val blueWireIndex: Int = -1,
+) {
+    /** True when all three RGB tint channels have canonical `group="0"` wire indices. */
+    val hasWireParams: Boolean
+        get() = redWireIndex >= 0 && greenWireIndex >= 0 && blueWireIndex >= 0
+}
+
 @Serializable
 private data class ShapeParamsTableJson(
     val schemaVersion: Int = 1,
@@ -453,6 +476,98 @@ object VisualParams {
         )
     }
 
+    private fun tintSpec(
+        wearableType: WearableType,
+        redParamId: Int,
+        greenParamId: Int,
+        blueParamId: Int,
+        expectWireParams: Boolean,
+    ): WearableTintSpec {
+        fun resolveWireIndex(paramId: Int, channelName: String): Int {
+            val wp = table.wireParamById[paramId]
+            if (expectWireParams) {
+                requireNotNull(wp) {
+                    "Wearable tint $channelName (id=$paramId, wearable=$wearableType) is missing from shape_params.json wireParams"
+                }
+                require(wp.wearable == wearableType.rlvaName) {
+                    "Wearable tint $channelName (id=$paramId) declares wearable=$wearableType, " +
+                        "but shape_params.json owns it under wearable=${wp.wearable}"
+                }
+                return wp.wireIndex
+            }
+            require(wp == null) {
+                "Wearable-only tint $channelName (id=$paramId, wearable=$wearableType) must not have a synthetic wireParams entry"
+            }
+            return -1
+        }
+        return WearableTintSpec(
+            wearableType = wearableType,
+            redParamId = redParamId,
+            greenParamId = greenParamId,
+            blueParamId = blueParamId,
+            redWireIndex = resolveWireIndex(redParamId, "Red"),
+            greenWireIndex = resolveWireIndex(greenParamId, "Green"),
+            blueWireIndex = resolveWireIndex(blueParamId, "Blue"),
+        )
+    }
+
+    /**
+     * Canonical RGB tint parameter descriptors for all 11 tintable clothing and Bakes on Mesh
+     * wearable types, shared between the Appearance Editor and [app.linkpoint.core.appearance.AvatarLayerCompositor].
+     */
+    val WEARABLE_TINT_SPECS: List<WearableTintSpec> by lazy {
+        listOf(
+            tintSpec(WearableType.SHIRT, 803, 804, 805, expectWireParams = true),
+            tintSpec(WearableType.PANTS, 806, 807, 808, expectWireParams = true),
+            tintSpec(WearableType.SHOES, 812, 813, 817, expectWireParams = true),
+            tintSpec(WearableType.SOCKS, 818, 819, 820, expectWireParams = true),
+            tintSpec(WearableType.JACKET, 834, 835, 836, expectWireParams = true),
+            tintSpec(WearableType.GLOVES, 827, 829, 830, expectWireParams = true),
+            tintSpec(WearableType.UNDERSHIRT, 821, 822, 823, expectWireParams = true),
+            tintSpec(WearableType.UNDERPANTS, 824, 825, 826, expectWireParams = true),
+            tintSpec(WearableType.SKIRT, 921, 922, 923, expectWireParams = true),
+            tintSpec(WearableType.TATTOO, 1071, 1072, 1073, expectWireParams = false),
+            tintSpec(WearableType.UNIVERSAL, 1200, 1201, 1202, expectWireParams = false),
+        )
+    }
+
+    private val TINT_SPECS_BY_WEARABLE: Map<WearableType, WearableTintSpec> by lazy {
+        WEARABLE_TINT_SPECS.associateBy { it.wearableType }
+    }
+
+    /** Return the canonical [WearableTintSpec] for [wearableType], or null if non-tintable. */
+    fun tintSpecFor(wearableType: WearableType): WearableTintSpec? = TINT_SPECS_BY_WEARABLE[wearableType]
+
+    /**
+     * Atomically write normalized RGB tint channels (`0f..1f`) into a copy of [visualParams]
+     * when [spec] has canonical `group="0"` wire indices. Returns a copy of [visualParams]
+     * unchanged for wearable-only tint types (`TATTOO`, `UNIVERSAL`).
+     */
+    fun writeTint(
+        visualParams: ByteArray,
+        spec: WearableTintSpec,
+        red: Float,
+        green: Float,
+        blue: Float,
+    ): ByteArray {
+        val out = if (visualParams.size >= STANDARD_PARAM_COUNT) {
+            visualParams.copyOf()
+        } else {
+            defaultParams().also {
+                visualParams.copyInto(it, endIndex = minOf(visualParams.size, it.size))
+            }
+        }
+        if (!spec.hasWireParams) return out
+        fun toByte(value: Float): Byte {
+            val clamped = if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
+            return (clamped * 255f).roundToInt().coerceIn(0, 255).toByte()
+        }
+        if (spec.redWireIndex in out.indices) out[spec.redWireIndex] = toByte(red)
+        if (spec.greenWireIndex in out.indices) out[spec.greenWireIndex] = toByte(green)
+        if (spec.blueWireIndex in out.indices) out[spec.blueWireIndex] = toByte(blue)
+        return out
+    }
+
     /** Curated Clothing & Physics sliders grouped by wearable type (all verified `group="0"` wire params). */
     val CLOTHING_SLIDERS: List<ShapeSliderSpec> by lazy {
         listOf(
@@ -462,16 +577,10 @@ object VisualParams {
             nonShapeSlider(802, "Collar Front", "Shirt Fit", 0.78f, WearableType.SHIRT),
             nonShapeSlider(781, "Collar Back", "Shirt Fit", 0.78f, WearableType.SHIRT),
             nonShapeSlider(828, "Shirt Fit", "Shirt Fit", 0.00f, WearableType.SHIRT),
-            nonShapeSlider(803, "Tint Red", "Color Tint", 1.00f, WearableType.SHIRT),
-            nonShapeSlider(804, "Tint Green", "Color Tint", 1.00f, WearableType.SHIRT),
-            nonShapeSlider(805, "Tint Blue", "Color Tint", 1.00f, WearableType.SHIRT),
             // Pants
             nonShapeSlider(815, "Pants Length", "Pants Fit", 0.80f, WearableType.PANTS),
             nonShapeSlider(814, "Waist Height", "Pants Fit", 1.00f, WearableType.PANTS),
             nonShapeSlider(816, "Pants Fit", "Pants Fit", 0.00f, WearableType.PANTS),
-            nonShapeSlider(806, "Tint Red", "Color Tint", 1.00f, WearableType.PANTS),
-            nonShapeSlider(807, "Tint Green", "Color Tint", 1.00f, WearableType.PANTS),
-            nonShapeSlider(808, "Tint Blue", "Color Tint", 1.00f, WearableType.PANTS),
             // Shoes
             nonShapeSlider(654, "Toe Thickness", "Shoes Fit", 0.00f, WearableType.SHOES),
             nonShapeSlider(616, "Shoe Height", "Shoes Fit", 0.10f, WearableType.SHOES),
@@ -479,9 +588,6 @@ object VisualParams {
             nonShapeSlider(503, "Platform Height", "Shoes Fit", 0.00f, WearableType.SHOES),
             // Socks
             nonShapeSlider(617, "Socks Length", "Socks Fit", 0.35f, WearableType.SOCKS),
-            nonShapeSlider(818, "Tint Red", "Color Tint", 1.00f, WearableType.SOCKS),
-            nonShapeSlider(819, "Tint Green", "Color Tint", 1.00f, WearableType.SOCKS),
-            nonShapeSlider(820, "Tint Blue", "Color Tint", 1.00f, WearableType.SOCKS),
             // Jacket
             nonShapeSlider(606, "Sleeve Length", "Jacket Fit", 0.80f, WearableType.JACKET),
             nonShapeSlider(607, "Collar Front", "Jacket Fit", 0.80f, WearableType.JACKET),
@@ -504,9 +610,6 @@ object VisualParams {
             nonShapeSlider(859, "Slit Front", "Skirt Fit", 1.00f, WearableType.SKIRT),
             nonShapeSlider(860, "Slit Back", "Skirt Fit", 1.00f, WearableType.SKIRT),
             nonShapeSlider(848, "Poofiness", "Skirt Fit", 0.10f, WearableType.SKIRT),
-            nonShapeSlider(921, "Tint Red", "Skirt Tint", 1.00f, WearableType.SKIRT),
-            nonShapeSlider(922, "Tint Green", "Skirt Tint", 1.00f, WearableType.SKIRT),
-            nonShapeSlider(923, "Tint Blue", "Skirt Tint", 1.00f, WearableType.SKIRT),
             // Physics — all 33 WearableType.PHYSICS parameters (ids 10000..10032, wire indices 214..246)
             // Group 1: Breast Bounce (7 sliders, female-only)
             nonShapeSlider(10000, "Breast Mass", PHYSICS_CAT_BREAST_BOUNCE, 0.00f, WearableType.PHYSICS),

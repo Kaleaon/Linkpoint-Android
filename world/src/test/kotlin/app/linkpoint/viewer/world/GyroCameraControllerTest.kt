@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.view.Surface
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.Quat
@@ -8,7 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -239,13 +239,13 @@ class GyroCameraControllerTest {
 
     @Test
     fun prefsDefaultAndWorldScreenStereoGatingGuardrailsHold() {
-        val prefsSrc = appSource("app/linkpoint/viewer/data/Prefs.kt")
+        val prefsSrc = loadPackage("viewer-data", "app.linkpoint.viewer.data")
         assertTrue(
             "handheldGyroEnabled must default to false in Prefs",
             prefsSrc.contains("getBoolean(\"handheld_gyro_enabled\", false)"),
         )
 
-        val worldSrc = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "WorldScreen must gate GyroCameraController behind isActive && handheldGyroEnabled && !stereoEnabled",
             worldSrc.contains("isActive && handheldGyroEnabled && !stereoEnabled"),
@@ -255,7 +255,7 @@ class GyroCameraControllerTest {
             worldSrc.contains("world_gyro_recenter_chip"),
         )
 
-        val quickPrefsSrc = appSource("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
+        val quickPrefsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "QuickPrefsDrawer must expose quick_prefs_gyro_look switch",
             quickPrefsSrc.contains("quick_prefs_gyro_look"),
@@ -268,7 +268,8 @@ class GyroCameraControllerTest {
 
     @Test
     fun worldScreenSuspendsHandheldGyroDuringViewfinderLockPipAnd360Capture() {
-        val worldSrc = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui", "collectWorldEngineHostState") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui", "WorldEngineLifecycleEffects")
         val gateStart = worldSrc.indexOf("val phototoolsGyroViewfinderActive")
         assertTrue("WorldScreen must compute phototoolsGyroViewfinderActive", gateStart >= 0)
         val effectEnd = worldSrc.indexOf("LaunchedEffect(isInPip, syncWorldRenderState)", startIndex = gateStart)
@@ -405,42 +406,5 @@ class GyroCameraControllerTest {
         )
     }
 
-    private fun appSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-            File("../app/src/main/kotlin/$relativePath"),
-            File("viewer-data/src/main/kotlin/$relativePath"),
-            File("../viewer-data/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.first { it.exists() }
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                file,
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 }

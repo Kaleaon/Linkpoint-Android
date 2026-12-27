@@ -3,11 +3,13 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -19,7 +21,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -153,14 +157,31 @@ class MoreHubNavigationComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         }
 
-        // Section headers remain toggleable: collapsing System and Account hides its items and re-tapping restores them.
+        // Section headers expose localized expandable state and remain toggleable.
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        MoreSection.entries.forEach { section ->
+            val toggleTag = "more_section_toggle_${section.name.lowercase()}"
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(toggleTag))
+            val _ = composeRule
+                .onNodeWithTag(toggleTag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
+        }
         val sysToggle = "more_section_toggle_system_and_account"
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
         val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag(sysToggle)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
         composeRule.onNodeWithTag("more_item_mcp_agent").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag(sysToggle).performClick()
         composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag(sysToggle)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_mcp_agent"))
         val _ = composeRule.onNodeWithTag("more_item_mcp_agent").assertIsDisplayed()
 
@@ -262,7 +283,7 @@ class MoreHubNavigationComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
                     MoreScreen(host = host)
-                    val drawerOpen by host.placesDrawerOpen.collectAsState()
+                    val drawerOpen by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (drawerOpen) {
                         PlacesDrawer(
                             host = host,
@@ -461,7 +482,7 @@ class MoreHubNavigationComposeRobolectricTest {
             ) {
                 Box(Modifier.fillMaxSize()) {
                     MoreScreen(host = host)
-                    val drawerOpen by host.placesDrawerOpen.collectAsState()
+                    val drawerOpen by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (drawerOpen) {
                         PlacesDrawer(
                             host = host,

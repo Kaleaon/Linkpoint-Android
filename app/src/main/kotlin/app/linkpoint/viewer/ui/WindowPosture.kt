@@ -128,6 +128,15 @@ enum class HingeSafeOverlayVerticalAnchor {
     BOTTOM,
 }
 
+/** Horizontal anchor for non-blocking hinge-safe overlays in `BOOK` posture. */
+enum class HingeSafeOverlayHorizontalAnchor {
+    /** Start-aligned overlays: physical left pane in LTR, physical right pane in RTL. */
+    LEADING,
+
+    /** End-aligned or centered overlays: physical right pane in LTR, physical left pane in RTL. */
+    TRAILING,
+}
+
 /**
  * Pixel rectangle inside the host container representing the hinge-safe placement pane for modal
  * overlays (dialogs, bottom/side sheets, and system dialog sheets).
@@ -279,13 +288,14 @@ data class WindowLayoutClass(
      * Evaluates whether a hosted screen may open an internal horizontal two-pane split for
      * [containerWidthDp].
      *
-     * Returns `false` in [WindowPostureState.isBook] posture so non-hinge-aware internal rows
-     * never span the vertical hinge, whenever [inSplitCockpitPane] is `true` so screens docked
-     * inside an [AdaptiveSplitCockpitPane] or secondary split pane stay single-column, and
-     * whenever [splitSelection] reports an active [NonWorldSplitHost] secondary pane so hosted
-     * screens fill the 56% primary pane cleanly instead of nesting a three-pane split. When the
-     * host split pane is collapsed or absent (`false` or `null`) outside `BOOK` posture and not
-     * inside a split cockpit pane, delegates to [supportsTwoPaneForContainer].
+     * Returns `false` in [WindowPostureState.isBook] and [WindowPostureState.isTabletop] postures
+     * so non-hinge-aware internal rows never span a vertical or horizontal hinge, whenever
+     * [inSplitCockpitPane] is `true` so screens docked inside an [AdaptiveSplitCockpitPane] or
+     * secondary split pane stay single-column, and whenever [splitSelection] reports an active
+     * [NonWorldSplitHost] secondary pane so hosted screens fill the 56% primary pane cleanly
+     * instead of nesting a three-pane split. When the host split pane is collapsed or absent
+     * (`false` or `null`) outside `BOOK`/`TABLETOP` postures and not inside a split cockpit pane,
+     * delegates to [supportsTwoPaneForContainer].
      */
     fun canUseInternalTwoPaneSplit(
         containerWidthDp: Dp,
@@ -293,6 +303,7 @@ data class WindowLayoutClass(
         inSplitCockpitPane: Boolean = false,
     ): Boolean = if (
         posture.isBook ||
+        posture.isTabletop ||
         inSplitCockpitPane ||
         splitSelection?.isSplitSecondaryPaneVisible == true ||
         splitSelection?.isSplitDetailPaneActive == true
@@ -892,13 +903,16 @@ internal fun resolveHingeSafeModalPane(
 }
 
 /**
- * Pure, JVM-testable resolver mapping [posture], container dimensions, [verticalAnchor], and
- * [layoutDirection] to the hinge-safe placement pane in container-local pixels for non-blocking
- * overlays (toasts, banners, floating chips, and snackbars).
+ * Pure, JVM-testable resolver mapping [posture], container dimensions, [verticalAnchor],
+ * [horizontalAnchor], and [layoutDirection] to the hinge-safe placement pane in container-local
+ * pixels for non-blocking overlays (toasts, banners, floating chips, HUD clusters, and snackbars).
  *
- * - In [DevicePostureKind.BOOK] posture, selects the trailing half-pane (physical right in
- *   [LayoutDirection.Ltr], physical left in [LayoutDirection.Rtl]) clear of the vertical hinge
- *   and [minHingeGapPx] (defaulting to `resolveMinHingeGapDp(posture) * density`).
+ * - In [DevicePostureKind.BOOK] posture, maps [HingeSafeOverlayHorizontalAnchor.LEADING] to the
+ *   leading half-pane (physical left in [LayoutDirection.Ltr], physical right in
+ *   [LayoutDirection.Rtl]) and [HingeSafeOverlayHorizontalAnchor.TRAILING] to the trailing
+ *   half-pane (physical right in [LayoutDirection.Ltr], physical left in [LayoutDirection.Rtl]),
+ *   clear of the vertical hinge and [minHingeGapPx] (defaulting to
+ *   `resolveMinHingeGapDp(posture) * density`).
  * - In [DevicePostureKind.TABLETOP] posture, selects the upper pane above the horizontal hinge
  *   for [HingeSafeOverlayVerticalAnchor.TOP] overlays and the lower pane below the horizontal
  *   hinge for [HingeSafeOverlayVerticalAnchor.BOTTOM] overlays unless [imeBottomPx] reduces the
@@ -915,6 +929,7 @@ internal fun resolveHingeSafeOverlayPane(
     containerWidthPx: Float,
     containerHeightPx: Float,
     verticalAnchor: HingeSafeOverlayVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     density: Float = 1f,
     minHingeGapPx: Float = resolveMinHingeGapDp(posture) * density.coerceAtLeast(0f),
@@ -949,7 +964,11 @@ internal fun resolveHingeSafeOverlayPane(
                 minHingeGapPx = minHingeGapPx,
                 minPaneSizePx = minPaneSizePx,
             ) ?: return unconstrained
-            if (layoutDirection == LayoutDirection.Rtl) {
+            val targetPhysicalLeft = when (horizontalAnchor) {
+                HingeSafeOverlayHorizontalAnchor.LEADING -> layoutDirection == LayoutDirection.Ltr
+                HingeSafeOverlayHorizontalAnchor.TRAILING -> layoutDirection == LayoutDirection.Rtl
+            }
+            if (targetPhysicalLeft) {
                 ModalSafePanePx(
                     leftPx = 0f,
                     topPx = 0f,
@@ -1243,6 +1262,43 @@ internal fun resolveAdaptiveColumnCount(
 }
 
 /**
+ * Resolves the column count (1..[maxColumns]) for a width-driven adaptive tile grid.
+ *
+ * Collapses to `1` when [maxColumns] <= `1`, [effectiveFontScale] reaches [collapseFontScale]
+ * (default `1.5f`), or [containerWidth] is below [minColumnWidth] (or non-positive/non-finite).
+ * Otherwise computes the maximum number of [minColumnWidth] columns separated by
+ * [horizontalSpacing] that fit within [containerWidth], clamped to `1..maxColumns`.
+ */
+internal fun resolveAdaptiveTileColumnCount(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minColumnWidth: Dp,
+    horizontalSpacing: Dp = 0.dp,
+    maxColumns: Int = 4,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Int {
+    if (maxColumns <= 1) return 1
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    val safeCollapseScale = if (collapseFontScale.isFinite()) {
+        collapseFontScale.coerceAtLeast(0f)
+    } else {
+        LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+    }
+    if (safeScale >= safeCollapseScale) return 1
+
+    val widthDp = containerWidth.value
+    val minColDp = minColumnWidth.value
+    if (!widthDp.isFinite() || widthDp <= 0f || !minColDp.isFinite() || minColDp <= 0f) {
+        return 1
+    }
+    if (widthDp < minColDp) return 1
+
+    val spacingDp = if (horizontalSpacing.value.isFinite()) horizontalSpacing.value.coerceAtLeast(0f) else 0f
+    val fittingColumns = ((widthDp + spacingDp) / (minColDp + spacingDp)).toInt()
+    return fittingColumns.coerceIn(1, maxColumns)
+}
+
+/**
  * Returns `true` when an inline numeric/control row (such as Build Studio axis rows) has enough
  * horizontal room ([containerWidth] >= [minInlineWidth]) and text scale is below
  * [collapseFontScale] (default `1.5f`) to stay on a single horizontal line rather than stacking.
@@ -1272,24 +1328,6 @@ internal fun shouldUseCompactHeaderLayout(
     val safeWidth = containerWidth.coerceAtLeast(0.dp)
     val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
     return safeWidth < minExpandedWidth.coerceAtLeast(0.dp) || safeScale > collapseFontScale
-}
-
-/**
- * Composable wrapper around [shouldUseSingleColumnLayout] that reads [currentEffectiveFontScale].
- */
-@Composable
-internal fun rememberShouldUseSingleColumnLayout(
-    containerWidth: Dp,
-    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
-    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
-): Boolean {
-    val effectiveScale = currentEffectiveFontScale()
-    return shouldUseSingleColumnLayout(
-        containerWidth = containerWidth,
-        effectiveFontScale = effectiveScale,
-        minTwoColumnWidth = minTwoColumnWidth,
-        collapseFontScale = collapseFontScale,
-    )
 }
 
 /**
