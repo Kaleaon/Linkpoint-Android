@@ -33,7 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -1512,9 +1511,7 @@ internal fun PanelChromeHeader(
                 }
             }
             if (includeInlineActions && headerActions != null) {
-                CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
-                    headerActions()
-                }
+                ProvidePanelHeaderActionContrast(style) { headerActions() }
             }
             if (isCollapsible) {
                 Icon(
@@ -1571,9 +1568,7 @@ internal fun PanelChromeHeader(
                     },
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
-                        headerActions()
-                    }
+                    ProvidePanelHeaderActionContrast(style) { headerActions() }
                 }
             }
         } else {
