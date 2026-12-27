@@ -936,18 +936,8 @@ class ViewerSession(
     )
     internal var regionTransitionAttachmentGraceMs: Long = AttachmentStateReconciler.DEFAULT_REGION_TRANSITION_GRACE_MS
     internal val regionTransitionReconcileJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
-    internal val attachmentRlvaGate by lazy {
-        AttachmentRlvaGate(
-            rlva = rlva,
-            wornAttachmentTracker = wornAttachmentTracker,
-            scene = scene,
-            selfIdProvider = { selfId },
-            inventoryProvider = { _inventory.value },
-            attachedItemIdsProvider = { attachmentStateReconciler.snapshotAttachedItemIds() },
-            objectNameProvider = { fullId -> _objectProperties.value[fullId]?.name },
-            expandAttachmentItemIds = ::expandAttachmentItemIds,
-        )
-    }
+    internal val attachmentRlvaGate by lazy { AttachmentRlvaGate(rlva, wornAttachmentTracker, scene, { selfId }, { _inventory.value }, { attachmentStateReconciler.snapshotAttachedItemIds() }, { _objectProperties.value[it]?.name }, ::expandAttachmentItemIds) }
+    internal val worldInteractionRlvaGate by lazy { WorldInteractionRlvaGate(rlva, scene, ::resolveSelfAvatarAndPosition) { val _ = _notices.tryEmit(it) } }
     internal val outfitFolderResolver = OutfitFolderResolver(
         inventoryProvider = { _inventory.value },
         fetchFoldersBatch = { folderIds ->
@@ -3632,22 +3622,27 @@ class ViewerSession(
     internal fun recordPreSitOriginLocked(self: SimObject?) = inventoryRlvaHandler.recordPreSitOriginLocked(self)
     internal fun confirmSit(response: Incoming.AvatarSitResponse) = inventoryRlvaHandler.confirmSit(response)
 
-    /**
-     * Side-effect-free result of evaluating RLVa touch reachability (`@fartouch`).
-     */
+    /** Side-effect-free result of evaluating RLVa touch eligibility and reachability. */
     data class RlvaTouchReach(
         val allowed: Boolean,
         val maxDistanceMeters: Float? = null,
         val avatarDistanceMeters: Float? = null,
         val exemptAsHudOrSelfAttachment: Boolean = false,
+        val blockReason: RlvaTouchBlockReason = if (allowed) {
+            RlvaTouchBlockReason.NONE
+        } else if (maxDistanceMeters != null) {
+            RlvaTouchBlockReason.DISTANCE_EXCEEDED
+        } else {
+            RlvaTouchBlockReason.TOUCH_RESTRICTED
+        },
     ) {
         val blockedByRlva: Boolean get() = !allowed
     }
 
-    /**
-     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`,
-     * and `@unsit=n` while seated).
-     */
+    /** Side-effect-free check for whether RLVa permits editing the target object. */
+    fun canEditObjectByRlva(localId: Long? = null, objectId: UUID? = null, rlvaEnabled: Boolean = rlva.enabled): Boolean = worldInteractionRlvaGate.canEditObject(localId = localId, objectId = objectId, rlvaEnabled = rlvaEnabled).isAllowed
+
+    /** Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`, `@unsit=n`). */
     data class RlvaSitReach(
         val allowed: Boolean,
         val blockedBySitRestriction: Boolean = false,
@@ -4746,9 +4741,9 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int? = null,
     ): UUID = notificationMuteHandler.uploadWearableAsset(name, wearable, description, targetFolderId, nextOwnerMask)
+
     /** Whether a one-time quote still belongs to this connected session/circuit. */
-    fun isAssetUploadQuoteCurrent(quote: AssetUploadQuote): Boolean =
-        notificationMuteHandler.isAssetUploadQuoteCurrent(quote)
+    fun isAssetUploadQuoteCurrent(quote: AssetUploadQuote): Boolean = notificationMuteHandler.isAssetUploadQuoteCurrent(quote)
 
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
@@ -6551,6 +6546,5 @@ class ViewerSession(
     ): BudgetEviction? = messageSyncHandler.enforceGlobalGroupAndConferenceChatBudget(protectedGroupId, protectedConferenceId)
     internal fun addChat(e: ChatEntry, trackUnread: Boolean = true) = messageSyncHandler.addChat(e, trackUnread)
 
-    internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
-        messageSyncHandler.appendLiveChat(trackUnread, create)
+    internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long = messageSyncHandler.appendLiveChat(trackUnread, create)
 }

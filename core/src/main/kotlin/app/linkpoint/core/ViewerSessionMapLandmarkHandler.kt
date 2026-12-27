@@ -5,7 +5,6 @@ import app.linkpoint.core.ViewerSession.Companion.MAX_INCOMING_OFFER_IDS
 import app.linkpoint.core.ViewerSession.Companion.MAX_LOCAL_INVENTORY_TX_IDS
 import app.linkpoint.core.ViewerSession.Companion.MAX_PENDING_DECLINED_OFFER_IDS
 import app.linkpoint.core.ViewerSession.Companion.PENDING_DECLINED_OFFER_TTL_MS
-import app.linkpoint.core.ViewerSession.Companion.RLVA_REACH_TOLERANCE_METERS
 import app.linkpoint.core.ViewerSession.Companion.TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS
 import app.linkpoint.core.ViewerSession.GroupSessionTransport
 import app.linkpoint.core.ViewerSession.InventoryBatchFetchResult
@@ -21,7 +20,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.put
 import java.util.UUID
-import kotlin.math.sqrt
 
 internal class ViewerSessionMapLandmarkHandler(
     private val session: ViewerSession,
@@ -1571,69 +1569,16 @@ internal class ViewerSessionMapLandmarkHandler(
     }
 
     /**
-     * Side-effect-free RLVa touch reachability query (`@fartouch`).
-     *
-     * Reuses the exact avatar position resolution, target position resolution, HUD and
-     * self-attachment exemptions, and [RLVA_REACH_TOLERANCE_METERS] tolerance enforced by
-     * [touchObject] and [beginTouchObject] without emitting error notices.
+     * Side-effect-free RLVa touch eligibility and reachability query (`@touchall`, `@touchworld`,
+     * `@touchattach*`, `@touchthis`, `@touchhud`, and `@fartouch`).
      */
     fun queryRlvaTouchReach(
         localId: Long,
         position: Vec3 = Vec3.ZERO,
         rlvaEnabled: Boolean = session.rlva.enabled,
-    ): RlvaTouchReach {
-        with(session) {
-            if (!rlvaEnabled || !rlva.enabled) return RlvaTouchReach(allowed = true)
-            val maxTouch = rlva.maxTouchDistanceMeters() ?: return RlvaTouchReach(allowed = true)
-            val sceneObj = scene.get(localId)
-            val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
-            val (selfAvatar, ownPos) = resolveSelfAvatarAndPosition()
-            val isHudOrSelfAttached = sceneObj != null && (
-                AttachmentPoints.isHud(sceneObj.attachmentPoint) ||
-                    (attachRoot != null && AttachmentPoints.isHud(attachRoot.attachmentPoint)) ||
-                    (selfAvatar != null && (sceneObj.parentId == selfAvatar.localId || attachRoot?.parentId == selfAvatar.localId))
-                )
-            if (isHudOrSelfAttached) {
-                return RlvaTouchReach(
-                    allowed = true,
-                    maxDistanceMeters = maxTouch,
-                    exemptAsHudOrSelfAttachment = true,
-                )
-            }
-            val targetPos = if (position != Vec3.ZERO) position else sceneObj?.let { scene.worldTransform(it)?.first }
-            if (targetPos != null && ownPos != null) {
-                val dx = targetPos.x - ownPos.x
-                val dy = targetPos.y - ownPos.y
-                val dz = targetPos.z - ownPos.z
-                val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-                if (dist > maxTouch + RLVA_REACH_TOLERANCE_METERS) {
-                    return RlvaTouchReach(
-                        allowed = false,
-                        maxDistanceMeters = maxTouch,
-                        avatarDistanceMeters = dist,
-                    )
-                }
-                return RlvaTouchReach(
-                    allowed = true,
-                    maxDistanceMeters = maxTouch,
-                    avatarDistanceMeters = dist,
-                )
-            }
-            return RlvaTouchReach(allowed = true, maxDistanceMeters = maxTouch)
-        }
-    }
+    ): RlvaTouchReach = session.worldInteractionRlvaGate.queryTouchReach(localId, position, rlvaEnabled)
 
-    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean {
-        with(session) {
-            val reach = queryRlvaTouchReach(localId, position)
-            if (!reach.allowed) {
-                val maxTouch = reach.maxDistanceMeters ?: 0f
-                _notices.tryEmit(ViewerNotice.Error("Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch), typedReason = SessionNoticeReason.RlvaTouchDistanceExceeded(maxTouch)))
-                return false
-            }
-            return true
-        }
-    }
+    private fun checkTouchAllowed(localId: Long, position: Vec3): Boolean = session.worldInteractionRlvaGate.checkTouchAllowed(localId, position)
 
     /**
      * Begin a sustained touch grab on an object face (`ObjectGrab`, Low 117). Pair with

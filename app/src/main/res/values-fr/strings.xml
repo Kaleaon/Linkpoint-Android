@@ -406,6 +406,7 @@
     <string name="core_notice_rlva_detach_point_restricted">Le détachement depuis %1$s est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_detach_restricted">Le détachement d\'objets est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_detach_shared_folder_restricted">Le détachement du dossier partagé %1$s est bloqué par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_edit_restricted">La modification d\'objets est bloquée par les restrictions RLVa.</string>
     <string name="core_notice_rlva_environment_restricted">Restriction RLVa active : impossible de modifier les paramètres d\'environnement</string>
     <string name="core_notice_rlva_flying_restricted">Restriction RLVa active : le vol est désactivé</string>
     <string name="core_notice_rlva_ground_sitting_restricted">S\'asseoir au sol est bloqué par les restrictions RLVa.</string>
@@ -429,6 +430,7 @@
     <string name="core_notice_rlva_teleport_lure_restricted">Restriction RLVa active : les invitations de téléportation sont bloquées</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Restriction RLVa active : impossible de se téléporter en étant assis</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restriction RLVa active : l\'objet est au-delà de la portée de toucher de %1$s</string>
+    <string name="core_notice_rlva_touch_restricted">Toucher cet objet est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Impossible d\'enregistrer la nouvelle silhouette.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Impossible d\'enregistrer la tenue %1$s : le %2$d lien a échoué.</item>

@@ -382,6 +382,7 @@
     <string name="core_notice_rlva_detach_point_restricted">%1$s에서 해제하는 것이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_detach_restricted">오브젝트 해제가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_detach_shared_folder_restricted">공유 폴더 %1$s 해제가 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_edit_restricted">오브젝트 편집이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_environment_restricted">RLVa 제한 활성화됨: 환경 설정을 변경할 수 없습니다</string>
     <string name="core_notice_rlva_flying_restricted">RLVa 제한 활성화됨: 비행이 비활성화되었습니다</string>
     <string name="core_notice_rlva_ground_sitting_restricted">바닥에 앉기가 RLVa 제한으로 차단되었습니다.</string>
@@ -405,6 +406,7 @@
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 제한 활성화됨: 텔레포트 초대가 차단되었습니다</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 제한 활성화됨: 앉아 있는 동안 텔레포트할 수 없습니다</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 제한 활성화됨: 오브젝트가 터치 가능 거리(%1$s) 밖에 있습니다</string>
+    <string name="core_notice_rlva_touch_restricted">이 오브젝트 터치가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_save_new_shape_failed">새 체형을 저장할 수 없습니다.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="other">의상 %1$s을(를) 저장할 수 없습니다: %2$d개 링크가 모두 실패했습니다.</item>
