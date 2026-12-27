@@ -628,8 +628,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         }
     }
     scope.launch {
-        session.isAgentPaused.collect { paused ->
-            syncPowerWifiLock(agentPaused = paused)
+        session.isAgentPaused.collect {
+            syncPowerWifiLock()
         }
     }
     scope.launch {
