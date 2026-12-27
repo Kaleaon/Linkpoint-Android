@@ -49,10 +49,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
@@ -1440,6 +1442,80 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 )
             }
             LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
+        }
+    }
+}
+
+@Composable
+internal fun WorldComplexityXRayHudChip(
+    checked: Boolean,
+    minHeight: Dp,
+    onToggle: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
+    ThemedHudChip(
+        label = stringResource(R.string.world_hud_complexity_xray_chip),
+        icon = LinkpointIcons.System.PerformanceFps,
+        checked = checked,
+        accent = cs.tertiary,
+        playInteractionSound = false,
+        onClick = onToggle,
+        modifier = Modifier
+            .defaultMinSize(
+                minWidth = HUD_MIN_TOUCH_TARGET,
+                minHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET),
+            )
+            .semantics { contentDescription = xrayCd }
+            .testTag("world_complexity_xray_chip"),
+    )
+}
+
+@Composable
+internal fun WorldObjectBudgetXRayHudChip(
+    metric: ParcelBudgetMetric,
+    minHeight: Dp,
+    onCycleMetric: () -> Unit,
+    onDisable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val metricLabel = parcelBudgetMetricLabel(metric)
+    val chipCd = stringResource(R.string.world_parcel_budget_xray_chip_cd, metricLabel)
+    val offCd = stringResource(R.string.world_parcel_budget_xray_off_cd)
+    val effectiveMinHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+    ) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_parcel_budget_xray_chip_label, metricLabel),
+            icon = LinkpointIcons.System.PerformanceFps,
+            checked = true,
+            accent = cs.tertiary,
+            playInteractionSound = false,
+            onClick = onCycleMetric,
+            modifier = Modifier
+                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
+                .semantics { contentDescription = chipCd }
+                .testTag("world_object_budget_xray_chip"),
+        )
+        ThemedHudIconButton(
+            onClick = onDisable,
+            active = true,
+            accent = cs.tertiary,
+            modifier = Modifier
+                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
+                .semantics { contentDescription = offCd }
+                .testTag("world_object_budget_xray_off_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Close,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
