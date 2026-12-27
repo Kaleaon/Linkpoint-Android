@@ -18,6 +18,7 @@ import java.time.Duration
 plugins {
     id("linkpoint.build-logic")
     id("linkpoint.git-hooks")
+    id("linkpoint.spotless")
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
 }

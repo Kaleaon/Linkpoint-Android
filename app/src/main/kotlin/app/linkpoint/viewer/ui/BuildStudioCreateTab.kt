@@ -26,8 +26,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 
@@ -72,7 +72,7 @@ internal fun BuildStudioCreateTab(
     ) {
         for (preset in PrimPreset.entries) {
             val presetLabel = stringResource(preset.labelRes())
-            ThemedHudChip(
+            ThemedChip(
                 label = presetLabel,
                 icon = Icons.Filled.AddBox,
                 enabled = canRez,
@@ -94,7 +94,7 @@ internal fun BuildStudioCreateTab(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_rez_studio_plan_here),
                 icon = Icons.Filled.AddBox,
                 enabled = !isConnected || rlvaAllowsRez,
@@ -104,7 +104,7 @@ internal fun BuildStudioCreateTab(
                     .testTag("build_rez_studio_plan_here"),
             )
             if (isConnected) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.world_build_import_oxp_linkset),
                     icon = LinkpointIcons.Inventory.Archive,
                     enabled = rlvaAllowsRez,
@@ -120,7 +120,7 @@ internal fun BuildStudioCreateTab(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_rez_studio_plan_queue_offline_button),
                 icon = LinkpointIcons.Action.UploadFile,
                 enabled = canQueueOfflineBuild,
@@ -137,7 +137,7 @@ internal fun BuildStudioCreateTab(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_build_studio_multi_select),
             icon = Icons.Filled.SelectAll,
             checked = multiSelectEnabled,
@@ -158,7 +158,7 @@ internal fun BuildStudioCreateTab(
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
         )
         if (gridSettings != null && onUpdateGridSettings != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_filter_my_objects_chip),
                 icon = LinkpointIcons.Avatar.Profile,
                 checked = gridSettings.selectOwnedOnly,
@@ -169,7 +169,7 @@ internal fun BuildStudioCreateTab(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_filter_owned_only_chip"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_filter_movable_chip),
                 icon = LinkpointIcons.Action.MoveObject,
                 checked = gridSettings.selectMovableOnly,
@@ -184,7 +184,7 @@ internal fun BuildStudioCreateTab(
                 value = BuildGridSettings.sanitizeMaxSelectDistance(gridSettings.maxSelectDistanceMeters).toDouble(),
                 maxDecimals = 0,
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = if (gridSettings.limitSelectDistance) {
                     stringResource(R.string.world_build_studio_filter_limit_distance_on_chip, maxDistFormatted)
                 } else {
@@ -201,7 +201,7 @@ internal fun BuildStudioCreateTab(
             )
         }
         if (defaultCreationPermissions != null && onUpdateDefaultCreationPermissions != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_default_perms_chip),
                 icon = LinkpointIcons.System.PermissionsShield,
                 onClick = { showDefaultPermissionsDialog = true },
@@ -211,7 +211,7 @@ internal fun BuildStudioCreateTab(
             )
         }
         if (canLink) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_link),
                 icon = LinkpointIcons.Action.LinkSlurl,
                 active = true,
@@ -234,7 +234,7 @@ internal fun BuildStudioCreateTab(
             )
         }
         if (effectiveSelectedIds.size > 1) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_clear_selection),
                 icon = LinkpointIcons.Action.Refresh,
                 onClick = {
@@ -268,7 +268,7 @@ internal fun BuildStudioCreateTab(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.automation_duplicate_button),
                 icon = LinkpointIcons.Action.Copy,
                 enabled = canRez,
@@ -279,7 +279,7 @@ internal fun BuildStudioCreateTab(
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_delink),
                 icon = LinkpointIcons.Action.Unlink,
                 enabled = isConnected,
@@ -290,7 +290,7 @@ internal fun BuildStudioCreateTab(
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_places_action_delete),
                 icon = LinkpointIcons.Action.Trash,
                 accent = cs.error,

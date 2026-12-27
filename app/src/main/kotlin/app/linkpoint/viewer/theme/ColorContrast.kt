@@ -510,6 +510,26 @@ object ColorContrast {
     }
 
     /**
+     * High-contrast-aware overload helper for [resolveLiquidGlassTint] that propagates
+     * [textFloor] (`7.0:1` when [highContrast] is `true`, `4.5:1` otherwise).
+     */
+    fun resolveLiquidGlassTintForContrast(
+        baseTint: Color,
+        alpha: Float,
+        highlight: Color,
+        isLight: Boolean,
+        highContrast: Boolean,
+        refractionStrength: Float = 1.0f,
+    ): Color = resolveLiquidGlassTint(
+        baseTint = baseTint,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+        minTextContrast = textFloor(highContrast),
+    )
+
+    /**
      * Composites a palette-level [OverlayEffect] tint onto [tint] (preserving [tint]'s alpha)
      * using the declared [overlayBlendMode] (`"screen"`, `"multiply"`, or linear alpha blend).
      * Returns [tint] unchanged when no overlay is active.
@@ -590,6 +610,32 @@ object ColorContrast {
             refractionStrength = refractionStrength,
         )
     }
+
+    /**
+     * High-contrast-aware helper for [frostedControlCompositeEnvelope] that propagates
+     * [textFloor] (`7.0:1` when [highContrast] is `true`, `4.5:1` otherwise).
+     */
+    fun frostedControlCompositeEnvelopeForContrast(
+        baseSurface: Color,
+        alpha: Float,
+        highlight: Color,
+        isLight: Boolean,
+        highContrast: Boolean,
+        refractionStrength: Float = LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor: Color = Color.Unspecified,
+        overlayOpacity: Float = 0f,
+        overlayBlendMode: String? = null,
+    ): List<Color> = frostedControlCompositeEnvelope(
+        baseSurface = baseSurface,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = textFloor(highContrast),
+    )
 
     /**
      * Adjusts [fg] in lightness (blending toward white or black to preserve hue)

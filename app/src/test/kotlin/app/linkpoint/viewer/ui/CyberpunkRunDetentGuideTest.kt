@@ -1,14 +1,17 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawContext
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawTransform
 import androidx.compose.ui.graphics.drawscope.Stroke
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.lang.reflect.Proxy
 import kotlin.math.abs
 
@@ -63,16 +66,92 @@ class CyberpunkRunDetentGuideTest {
 
     @Test
     fun cyberpunkCanvasWiresTrueDetentGuideWhileKeepingOctagonalBaseAndKnob() {
-        val relativePath = "app/src/main/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystick.kt"
-        val joystick = listOf(File(relativePath), File(relativePath.removePrefix("app/")))
-            .firstOrNull { it.isFile }?.readText() ?: error("Missing joystick source")
-        val start = joystick.indexOf("drawCyberpunkOctagonWireframe(")
-        val end = joystick.indexOf("return@Canvas", start)
-        assertTrue(start in 0 until end)
-        val branch = joystick.substring(start, end)
-        assertTrue(branch.contains("drawCyberpunkOctagonWireframe(\n                    center = center,\n                    radius = outerRadius,"))
-        assertTrue(branch.contains("drawCyberpunkOctagonWireframe(\n                    center = knobCenter,\n                    radius = knobRadius,"))
-        assertTrue(branch.contains("drawCyberpunkCircularRunDetentGuide(\n                    center = center,\n                    radius = runRingRadius,"))
-        assertFalse(branch.contains("drawCyberpunkOctagonWireframe(\n                    center = center,\n                    radius = runRingRadius,"))
+        val center = Offset(100f, 100f)
+        val outerRadius = 92f
+        val runRingRadius = 70f
+        val knobCenter = Offset(112f, 94f)
+        val knobRadius = 36f
+        val circles = mutableListOf<List<Any?>>()
+        val lines = mutableListOf<List<Any?>>()
+        val paths = mutableListOf<Long>()
+        var rects = 0
+        val canvasProxy = Proxy.newProxyInstance(Canvas::class.java.classLoader, arrayOf(Canvas::class.java)) { _, _, _ -> null } as Canvas
+        val transformProxy = Proxy.newProxyInstance(DrawTransform::class.java.classLoader, arrayOf(DrawTransform::class.java)) { _, _, _ -> null } as DrawTransform
+        val drawContextProxy = Proxy.newProxyInstance(DrawContext::class.java.classLoader, arrayOf(DrawContext::class.java)) { _, method, _ ->
+            when {
+                method.name == "getCanvas" -> canvasProxy
+                method.name == "getTransform" -> transformProxy
+                method.name.startsWith("getSize") -> Size(200f, 200f).packedValue
+                else -> null
+            }
+        } as DrawContext
+        val scope = Proxy.newProxyInstance(DrawScope::class.java.classLoader, arrayOf(DrawScope::class.java)) { _, method, args ->
+            when {
+                method.name.startsWith("drawCircle") -> {
+                    circles += requireNotNull(args).toList()
+                    null
+                }
+
+                method.name.startsWith("drawLine") -> {
+                    lines += requireNotNull(args).toList()
+                    null
+                }
+
+                method.name.startsWith("drawPath") -> {
+                    paths += requireNotNull(args)[1] as Long
+                    null
+                }
+
+                method.name.startsWith("drawRect") -> {
+                    rects += 1
+                    null
+                }
+
+                method.name == "getDrawContext" -> drawContextProxy
+
+                else -> error("Unexpected draw call ${method.name}")
+            }
+        } as DrawScope
+        val pathProxy = Proxy.newProxyInstance(Path::class.java.classLoader, arrayOf(Path::class.java)) { _, _, _ -> null } as Path
+        val colors = JoystickContrastColors(
+            baseFill = Color.DarkGray,
+            frostedBaseTint = Color.DarkGray,
+            outerBorder = Color.Cyan,
+            outerHalo = Color.Black,
+            frostedOuterBorder = Color.Cyan,
+            frostedOuterHalo = Color.Black,
+            runGuideRing = Color.Yellow,
+            guideHalo = Color.Black,
+            directionTick = Color.Magenta,
+            tickHalo = Color.Black,
+            knobCenterDot = Color.White,
+        )
+
+        scope.drawCyberpunkJoystickReticle(
+            center = center,
+            outerRadius = outerRadius,
+            runRingRadius = runRingRadius,
+            knobCenter = knobCenter,
+            knobRadius = knobRadius,
+            strokePx = 2f,
+            outerStrokeWidth = 3.2f,
+            colors = colors,
+            knobBaseColor = Color.Gray,
+            knobBorderColor = Color.Green,
+            knobHaloColor = Color.Black,
+            octagonPath = pathProxy,
+        )
+
+        // Two circular strokes (halo + ring) at the exact physical runRingRadius.
+        assertEquals(2, circles.size)
+        for (call in circles) {
+            assertEquals(runRingRadius, call[1] as Float, 0f)
+            assertEquals(center.packedValue, call[2] as Long)
+        }
+        // Octagonal outer wireframe (8 edges * 2 strokes) + 4 cardinal ticks * 2 + octagonal knob (8 * 2) = 40 lines;
+        // no extra 16-line octagonal wireframe is drawn for runRingRadius.
+        assertEquals(40, lines.size)
+        assertTrue(paths.size >= 2)
+        assertEquals(1, rects)
     }
 }

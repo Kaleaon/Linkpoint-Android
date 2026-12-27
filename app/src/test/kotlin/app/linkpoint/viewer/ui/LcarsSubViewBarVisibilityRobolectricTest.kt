@@ -44,8 +44,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -83,6 +85,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
         isWide: Boolean,
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
+        navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
     ): ShellChromeState = ShellChromeState(
         title = "LCARS",
         subtitle = "Welcome Island · 128,128",
@@ -96,6 +99,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
         onLogout = {},
         selectedDestination = selected,
         onSelectDestination = onSelect,
+        navLayout = navLayout,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
     )
@@ -796,5 +800,194 @@ class LcarsSubViewBarVisibilityRobolectricTest {
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, originalChatSelection)
             host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, originalInvSelection)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideLcarsFallsBackToSegmentedBarWhenActiveDestinationIsHiddenFromWideItems() {
+        val host = testHost()
+        val hideableDestinations = listOf(
+            NavDestination.CHAT to ScreenSubViewRegistry.SCREEN_CHAT,
+            NavDestination.RADAR to ScreenSubViewRegistry.SCREEN_RADAR,
+            NavDestination.MAP to ScreenSubViewRegistry.SCREEN_MAP,
+            NavDestination.INVENTORY to ScreenSubViewRegistry.SCREEN_INVENTORY,
+            NavDestination.OUTFITS to ScreenSubViewRegistry.SCREEN_OUTFITS,
+            NavDestination.OBJECTS to ScreenSubViewRegistry.SCREEN_OBJECTS,
+            NavDestination.PARCEL to ScreenSubViewRegistry.SCREEN_PARCEL,
+            NavDestination.TRANSACTIONS to ScreenSubViewRegistry.SCREEN_TRANSACTIONS,
+            NavDestination.MUTE_LIST to ScreenSubViewRegistry.SCREEN_MUTE_LIST,
+        )
+        val originalSelections = hideableDestinations.associate { (_, screenKey) ->
+            screenKey to host.subViews.activeSubViews.value[screenKey]
+        }
+        val originalMoreSubscreen = host.activeMoreSubscreen.value
+
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+        var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.SCREEN_CHAT)
+        var navLayout by mutableStateOf(
+            NavigationLayoutProjection(
+                wideItems = listOf(NavDestination.WORLD, NavDestination.MORE),
+            ),
+        )
+        var observedHostedKey: String? = "uninitialized"
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeLcarsState(
+                                isWide = true,
+                                selected = selectedDestination,
+                                onSelect = { selectedDestination = it },
+                                navLayout = navLayout,
+                            ),
+                        ) {
+                            observedHostedKey = LocalLcarsRailHostedSubViewKey.current
+                            Column(Modifier.fillMaxSize()) {
+                                SubViewBarHost(
+                                    host = host,
+                                    screenKey = activeScreenKey,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // All 9 hideable destinations fall back to ThemedSegmentedSubViewBar when hidden from wideItems.
+            for ((destination, screenKey) in hideableDestinations) {
+                composeRule.runOnUiThread {
+                    selectedDestination = destination
+                    activeScreenKey = screenKey
+                    navLayout = NavigationLayoutProjection(
+                        wideItems = NavDestination.ALL_ITEMS.filterNot { it == destination },
+                    )
+                }
+                composeRule.waitForIdle()
+
+                assertNull(
+                    "Expected LocalLcarsRailHostedSubViewKey to be null when $destination is hidden",
+                    observedHostedKey,
+                )
+                val _ = composeRule.onNodeWithTag("shell_lcars_rail").assertExists()
+                composeRule.onNodeWithTag("nav_tab_${destination.testTagKey}").assertDoesNotExist()
+                composeRule.onNodeWithTag("lcars_subview_group_${screenKey.lowercase()}").assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("themed_segmented_subview_bar").assertIsDisplayed()
+
+                val entries = host.subViews.entriesFor(screenKey)
+                assertTrue("Expected non-empty sub-views for $screenKey", entries.isNotEmpty())
+                if (entries.size > 1) {
+                    val targetEntry = entries.firstOrNull {
+                        it.id != host.subViews.activeSubViews.value[screenKey]
+                    } ?: entries[1]
+                    val targetTag = tabTagFor(screenKey, targetEntry.id)
+                    val _ = composeRule.onNodeWithTag(targetTag).performClick()
+                    composeRule.waitForIdle()
+                    assertEquals(
+                        "Expected tapping $targetTag to select ${targetEntry.id} for $screenKey",
+                        targetEntry.id,
+                        host.subViews.activeSubViews.value[screenKey],
+                    )
+                }
+            }
+
+            // Switching to a visible destination in wideItems restores inline rail hosting and bar suppression.
+            composeRule.runOnUiThread {
+                selectedDestination = NavDestination.MAP
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_MAP
+                navLayout = NavigationLayoutProjection(
+                    wideItems = listOf(NavDestination.WORLD, NavDestination.MAP, NavDestination.MORE),
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(ScreenSubViewRegistry.SCREEN_MAP, observedHostedKey)
+            val _ = composeRule.onNodeWithTag("lcars_subview_group_map").assertExists()
+            composeRule.onNodeWithTag("themed_segmented_subview_bar").assertDoesNotExist()
+
+            // Protected MORE destination keeps hosting its active subscreen in the rail.
+            composeRule.runOnUiThread {
+                host.activeMoreSubscreen.value = "INVENTORY"
+                selectedDestination = NavDestination.MORE
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_INVENTORY
+                navLayout = NavigationLayoutProjection(
+                    wideItems = listOf(NavDestination.WORLD, NavDestination.MORE),
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(ScreenSubViewRegistry.SCREEN_INVENTORY, observedHostedKey)
+            val _ = composeRule.onNodeWithTag("lcars_subview_group_inventory").assertExists()
+            composeRule.onNodeWithTag("themed_segmented_subview_bar").assertDoesNotExist()
+        } finally {
+            host.activeMoreSubscreen.value = originalMoreSubscreen
+            for ((screenKey, selection) in originalSelections) {
+                if (selection != null) {
+                    host.subViews.select(screenKey, selection)
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideLcarsRailReservesNoSubViewHeightWhenActiveDestinationIsHiddenFromWideItems() {
+        val visibleWithoutChat = NavDestination.ALL_ITEMS.filterNot { it == NavDestination.CHAT }
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeLcarsState(
+                            isWide = true,
+                            selected = selectedDestination,
+                            onSelect = { selectedDestination = it },
+                            navLayout = NavigationLayoutProjection(wideItems = visibleWithoutChat),
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val baselineWorldHeight = composeRule.onNodeWithTag("nav_tab_world")
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+            .height
+        val baselineMoreHeight = composeRule.onNodeWithTag("nav_tab_more")
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+            .height
+
+        // Selecting hidden CHAT must budget subItemCount = 0 and extraFixedHeight = 0.dp (no item compression).
+        composeRule.runOnUiThread {
+            selectedDestination = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("lcars_subview_group_chat").assertDoesNotExist()
+        val hiddenChatWorldHeight = composeRule.onNodeWithTag("nav_tab_world")
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+            .height
+        val hiddenChatMoreHeight = composeRule.onNodeWithTag("nav_tab_more")
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+            .height
+
+        assertEquals(
+            "Expected rail item height for WORLD to remain unchanged when hidden CHAT is active",
+            baselineWorldHeight,
+            hiddenChatWorldHeight,
+        )
+        assertEquals(
+            "Expected rail item height for MORE to remain unchanged when hidden CHAT is active",
+            baselineMoreHeight,
+            hiddenChatMoreHeight,
+        )
     }
 }

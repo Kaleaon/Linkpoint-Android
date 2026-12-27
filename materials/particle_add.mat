@@ -65,7 +65,7 @@ fragment {
             c.rgb *= (1.0 - fogFactor);
         } else {
 //!include pbr_water_fog.glsl
-            c.rgb *= D;
+            c.rgb *= beerTrans;
         }
         material.baseColor = vec4(c.rgb * getExposure() * c.a, c.a);
     }

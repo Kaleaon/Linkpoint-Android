@@ -77,7 +77,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -1067,12 +1066,13 @@ internal fun WorldRadialPieMenuContent(
             if (isCyberpunk) resolveCyberpunkRadialColors(cs, lp, look, highContrast) else null
         }
         val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
-        val pipBoyTokens = remember(isPipBoy, cs, lp) {
+        val pipBoyTokens = remember(isPipBoy, cs, lp, highContrast) {
             if (isPipBoy) {
                 resolvePipBoyRuntimeContrastTokens(
                     colorScheme = cs,
                     isLight = lp.isLight,
-                    trackOutline = lp.trackFill,
+                    trackOutline = lp.trackOutline,
+                    highContrast = highContrast,
                 )
             } else {
                 null
@@ -1850,7 +1850,15 @@ internal fun resolveRadialPieSliceColors(
         )
     }
     if (isPipBoyRadialPieLook(look)) {
-        return resolvePipBoyRadialPieSliceColors(colorScheme, extra, look, textFloor, chromeFloor, stateTokens)
+        return resolvePipBoyRadialPieSliceColors(
+            colorScheme = colorScheme,
+            extra = extra,
+            look = look,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
+            stateTokens = stateTokens,
+            highContrast = effectiveHighContrast,
+        )
     }
     if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
         return resolveCyberpunkRadialPieSliceColors(colorScheme, extra, look, effectiveHighContrast, stateTokens)

@@ -74,7 +74,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -448,7 +447,7 @@ fun WorldAoDrawer(
                 ThemedFlowActionRow(
                     horizontalSpacing = 6.dp,
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.world_ao_new_set_chip),
                         icon = LinkpointIcons.Action.Add,
                         onClick = {
@@ -457,7 +456,7 @@ fun WorldAoDrawer(
                         },
                         modifier = Modifier.testTag("ao_new_set_button"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.world_world_ao_import_notecard),
                         icon = LinkpointIcons.Inventory.Notecard,
                         onClick = {
@@ -1267,7 +1266,7 @@ private fun AoSelectedSlotPane(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_ao_add_animation_chip),
             icon = LinkpointIcons.Action.Add,
             onClick = onAddAnimation,
