@@ -818,6 +818,7 @@ class WorldInputController(
 ) {
     companion object {
         const val HARDWARE_ACTIVE_TIMEOUT_MS: Long = 10_000L
+        private const val FALLBACK_GAMEPAD_DEVICE_KEY: Int = 0
 
         /** Camera zoom distance change in meters per vertical mouse scroll tick (`AXIS_VSCROLL = 1.0`). */
         const val MOUSE_SCROLL_ZOOM_METERS_PER_TICK: Float = 0.8f
@@ -1067,7 +1068,7 @@ class WorldInputController(
     private val heldSources = HashMap<WorldAction, MutableSet<HeldInputSource>>()
     private val activeGestureHotkeyCodes = HashSet<Int>()
     private val digitalHeldPadButtons = HashSet<Int>()
-    private val digitalPadButtonsSeen = HashSet<Int>()
+    private val digitalPadButtonsSeen = HashMap<Int, MutableSet<Int>>()
     private val virtualHeldPadButtons = HashSet<Int>()
     private var hatUpHeld = false
     private var hatDownHeld = false
@@ -1531,22 +1532,12 @@ class WorldInputController(
 
         // Convert D-Pad HAT axes & analog L2/R2 triggers cleanly into virtual gamepad button events.
         val canDispatchVirtual = canControlWorld || canCapture || canPreview
-        hatLeftHeld = updateVirtualPadButton(hatLeftHeld, hatX < -0.5f, KeyEvent.KEYCODE_DPAD_LEFT, canDispatchVirtual)
-        hatRightHeld = updateVirtualPadButton(hatRightHeld, hatX > 0.5f, KeyEvent.KEYCODE_DPAD_RIGHT, canDispatchVirtual)
-        hatUpHeld = updateVirtualPadButton(hatUpHeld, hatY < -0.5f, KeyEvent.KEYCODE_DPAD_UP, canDispatchVirtual)
-        hatDownHeld = updateVirtualPadButton(hatDownHeld, hatY > 0.5f, KeyEvent.KEYCODE_DPAD_DOWN, canDispatchVirtual)
-        l2AxisHeld = updateVirtualPadButton(
-            wasHeld = l2AxisHeld,
-            nowHeld = if (l2AxisHeld) rawLeftTrigger >= 0.40f else rawLeftTrigger >= 0.55f,
-            buttonCode = KeyEvent.KEYCODE_BUTTON_L2,
-            dispatch = canDispatchVirtual,
-        )
-        r2AxisHeld = updateVirtualPadButton(
-            wasHeld = r2AxisHeld,
-            nowHeld = if (r2AxisHeld) rawRightTrigger >= 0.40f else rawRightTrigger >= 0.55f,
-            buttonCode = KeyEvent.KEYCODE_BUTTON_R2,
-            dispatch = canDispatchVirtual,
-        )
+        hatLeftHeld = updateVirtualPadButton(hatLeftHeld, hatX < -0.5f, KeyEvent.KEYCODE_DPAD_LEFT, canDispatchVirtual, gamepadDeviceId)
+        hatRightHeld = updateVirtualPadButton(hatRightHeld, hatX > 0.5f, KeyEvent.KEYCODE_DPAD_RIGHT, canDispatchVirtual, gamepadDeviceId)
+        hatUpHeld = updateVirtualPadButton(hatUpHeld, hatY < -0.5f, KeyEvent.KEYCODE_DPAD_UP, canDispatchVirtual, gamepadDeviceId)
+        hatDownHeld = updateVirtualPadButton(hatDownHeld, hatY > 0.5f, KeyEvent.KEYCODE_DPAD_DOWN, canDispatchVirtual, gamepadDeviceId)
+        l2AxisHeld = updateVirtualPadButton(l2AxisHeld, if (l2AxisHeld) rawLeftTrigger >= 0.40f else rawLeftTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_L2, canDispatchVirtual, gamepadDeviceId)
+        r2AxisHeld = updateVirtualPadButton(r2AxisHeld, if (r2AxisHeld) rawRightTrigger >= 0.40f else rawRightTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_R2, canDispatchVirtual, gamepadDeviceId)
 
         if (!canControlWorld) {
             return canCapture
@@ -1606,15 +1597,18 @@ class WorldInputController(
         scheduleHardwareExpiry()
     }
 
+    private fun digitalPadDeviceKey(gamepadDeviceId: Int?): Int = gamepadDeviceId?.takeIf { it > 0 } ?: FALLBACK_GAMEPAD_DEVICE_KEY
+
     private fun updateVirtualPadButton(
         wasHeld: Boolean,
         nowHeld: Boolean,
         buttonCode: Int,
         dispatch: Boolean,
+        gamepadDeviceId: Int?,
     ): Boolean {
-        // Once hardware emits digital KeyEvents for this button code, suppress virtual dispatch
+        // Once this controller emits digital KeyEvents for this button code, suppress virtual dispatch
         // and synchronize release state so lingering analog values never trigger phantom repeats.
-        if (buttonCode in digitalHeldPadButtons || buttonCode in digitalPadButtonsSeen) {
+        if (buttonCode in digitalHeldPadButtons || digitalPadButtonsSeen[digitalPadDeviceKey(gamepadDeviceId)]?.contains(buttonCode) == true) {
             virtualHeldPadButtons.remove(buttonCode)
             return false
         }
@@ -1633,6 +1627,7 @@ class WorldInputController(
             alt = false,
             isGamepad = true,
             fromVirtualHatOrTrigger = true,
+            gamepadDeviceId = gamepadDeviceId,
         )
         return nowHeld
     }
@@ -1669,9 +1664,9 @@ class WorldInputController(
         gamepadDeviceId = gamepadDeviceId,
     )
 
-    private fun updateLiveButtonState(keyCode: Int, action: Int, fromVirtualHatOrTrigger: Boolean) {
+    private fun updateLiveButtonState(keyCode: Int, action: Int, fromVirtualHatOrTrigger: Boolean, gamepadDeviceId: Int?) {
         if (!fromVirtualHatOrTrigger) {
-            digitalPadButtonsSeen.add(keyCode)
+            digitalPadButtonsSeen.getOrPut(digitalPadDeviceKey(gamepadDeviceId)) { HashSet() }.add(keyCode)
             if (action == KeyEvent.ACTION_DOWN) {
                 digitalHeldPadButtons.add(keyCode)
             } else if (action == KeyEvent.ACTION_UP) {
@@ -1709,7 +1704,7 @@ class WorldInputController(
             if (gamepadDeviceId != null && gamepadDeviceId > 0) {
                 _activeGamepadDeviceId.value = gamepadDeviceId
             }
-            updateLiveButtonState(keyCode, action, fromVirtualHatOrTrigger)
+            updateLiveButtonState(keyCode, action, fromVirtualHatOrTrigger, gamepadDeviceId)
             // If an analog/HAT virtual press already fired for this button, adopt it into digital
             // ownership on the matching hardware ACTION_DOWN without double-firing actions or capture.
             if (!fromVirtualHatOrTrigger && action == KeyEvent.ACTION_DOWN && virtualHeldPadButtons.remove(keyCode)) {
