@@ -115,7 +115,7 @@ class DockedStudioDismissGuardRobolectricTest {
         LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
             CompositionLocalProvider(
                 LocalOnBackPressedDispatcherOwner provides harness.backOwner,
-                LocalSoftKeyHost provides harness.softKeyHost,
+                LocalSoftKeyRegistry provides harness.softKeyHost,
             ) {
                 PredictiveBackHandler(enabled = harness.activeTool != ActiveWorldTool.NONE) { progressFlow ->
                     try {
@@ -276,7 +276,7 @@ class DockedStudioDismissGuardRobolectricTest {
         composeRule.waitForIdle()
         val baselineAzimuth = app.host.session.environment.value.sample(0.0).sky.sunRotation.copyOf()
         val _ = composeRule.onNodeWithTag("eep_sun_az")
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(123f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(123f) }
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("eep_unsaved_indicator")
@@ -336,7 +336,7 @@ class DockedStudioDismissGuardRobolectricTest {
             scale = Vec3(1f, 1f, 1f),
             rotation = Quat.IDENTITY,
         )
-        app.host.session.scene.upsert(testObj)
+        app.host.session.scene.putObject(testObj)
         val harness = DockedStudioHarness(ActiveWorldTool.BUILD_STUDIO, DockedViewportDetent.PEEK)
 
         composeRule.setContent {
@@ -366,9 +366,10 @@ class DockedStudioDismissGuardRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText("Name").performTextReplacement("Renamed Crate")
+        composeRule.onNodeWithText("Name").performTextReplacement("Renamed Crate")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_studio_unsaved_indicator")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextEquals("Unsaved edits")
 
@@ -407,7 +408,7 @@ class DockedStudioDismissGuardRobolectricTest {
             harness.activeTool = ActiveWorldTool.BUILD_STUDIO
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().performTextReplacement("135.500")
+        composeRule.onNodeWithTag("build_pos_x").performScrollTo().performTextReplacement("135.500")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_studio_unsaved_indicator").assertIsDisplayed()
         pressBack(harness)
@@ -557,7 +558,7 @@ class DockedStudioDismissGuardRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("eep_sun_az")
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(145f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(145f) }
         composeRule.waitForIdle()
 
         harness.appliedDetents.clear()

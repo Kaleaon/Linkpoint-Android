@@ -21,6 +21,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,7 +95,7 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         assertTrue("Chat name gate must stay true under @shownametags=n alone", host.session.rlva.canShowNames())
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 GroupsChat(host = host, groupTarget = groupId to "Builders Guild", isConnected = true)
             }
         }
@@ -135,7 +136,7 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         applyRlvaCommand(app, lockObjectId, "@shownames=n")
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 GroupsChat(host = host, groupTarget = groupId to "Design Crew", isConnected = true)
             }
         }
@@ -183,7 +184,7 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         applyRlvaCommand(app, lockObjectId, "@shownames=n")
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 ConferenceConversationView(
                     host = host,
                     conference = conference,
@@ -244,7 +245,7 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         applyRlvaCommand(app, lockObjectId, "@shownames=n")
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 ChatScreen(host = host)
             }
         }
@@ -280,7 +281,7 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         applyRlvaCommand(app, lockObjectId, "@shownames=n")
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 SystemDialogSheetHost(host = host)
             }
         }
@@ -317,7 +318,7 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         applyRlvaCommand(app, lockObjectId, "@shownames=n")
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 SystemDialogSheetHost(host = host)
             }
         }
@@ -378,7 +379,7 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         applyRlvaCommand(app, lockObjectId, "@shownames=n")
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 NotificationCenterDrawer(
                     host = host,
                     onDismiss = {},

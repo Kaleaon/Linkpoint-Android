@@ -78,7 +78,7 @@ class SettingsThemeStyleTest {
 
     @Test
     fun `color preset groups default to minimized and labelled with expand controls in settings`() {
-        private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+        fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
         val pickerSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val styleSrc = loadPackage("app", "app.linkpoint.viewer.ui")

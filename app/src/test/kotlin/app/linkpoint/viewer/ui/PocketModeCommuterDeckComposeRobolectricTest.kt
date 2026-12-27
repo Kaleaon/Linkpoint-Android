@@ -553,14 +553,16 @@ class PocketModeCommuterDeckComposeRobolectricTest {
         try {
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
-                    HeaderActionIcons(
-                        balance = "L$ 1,000",
-                        onOpenBalance = {},
-                        onOpenMyProfile = {},
-                        onOpenAppearance = {},
-                        onLogout = {},
-                        host = host,
-                    )
+                    androidx.compose.foundation.layout.Row {
+                        HeaderActionIcons(
+                            balance = "L$ 1,000",
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            host = host,
+                        )
+                    }
                 }
             }
             composeRule.waitForIdle()
@@ -595,14 +597,16 @@ class PocketModeCommuterDeckComposeRobolectricTest {
                     ),
                 ) {
                     LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
-                        HeaderActionIcons(
-                            balance = "L$ 1,000",
-                            onOpenBalance = {},
-                            onOpenMyProfile = {},
-                            onOpenAppearance = {},
-                            onLogout = {},
-                            host = host,
-                        )
+                        androidx.compose.foundation.layout.Row {
+                            HeaderActionIcons(
+                                balance = "L$ 1,000",
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                host = host,
+                            )
+                        }
                     }
                 }
             }

@@ -116,8 +116,8 @@ class RlvaOutfitsScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.SL_NIGHT,
-                    layoutPack = LayoutPacks.MODERN,
+                    palette = Palettes.byKey("material_design_dark"),
+                    layout = LayoutPacks.DEFAULT,
                 ) {
                     OutfitsAppearanceScreen(host = host)
                 }
@@ -153,8 +153,8 @@ class RlvaOutfitsScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.SL_NIGHT,
-                    layoutPack = LayoutPacks.MODERN,
+                    palette = Palettes.byKey("material_design_dark"),
+                    layout = LayoutPacks.DEFAULT,
                 ) {
                     OutfitLookbookSheet(host = host, onClose = {})
                 }
@@ -184,8 +184,8 @@ class RlvaOutfitsScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.SL_NIGHT,
-                    layoutPack = LayoutPacks.MODERN,
+                    palette = Palettes.byKey("material_design_dark"),
+                    layout = LayoutPacks.DEFAULT,
                 ) {
                     BomLayerManagerTab(host = host)
                 }

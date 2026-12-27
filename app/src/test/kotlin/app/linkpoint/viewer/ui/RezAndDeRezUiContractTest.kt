@@ -72,12 +72,7 @@ class RezAndDeRezUiContractTest {
 
     @Test
     fun inventoryActionBottomSheetExposesRezInWorldForObjectsAndLinks() {
-        val infoSrc = listOf(
-            "app/linkpoint/viewer/ui/InfoScreens.kt",
-            "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
-            "app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
-            "app/linkpoint/viewer/ui/InventoryItemActionController.kt",
-        ).joinToString("\n", transform = ::readAppSource)
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "InventoryActionBottomSheet must unwrap AT_LINK via inv.effectiveAssetType(item)",
