@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +47,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -314,11 +316,13 @@ internal fun SelfAvatarComplexityMetricsContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     val hasLimit = maxAvatarComplexity > 0
     val isAboveLimit = hasLimit && report.score > maxAvatarComplexity
-    val formattedScore = formatArcInteger(report.score)
-    val formattedTris = formatArcInteger(report.triangleEstimate)
-    val formattedLimit = if (hasLimit) formatArcInteger(maxAvatarComplexity) else null
+    val formattedScore = formatArcInteger(report.score, locale = activeLocale)
+    val formattedTris = formatArcInteger(report.triangleEstimate, locale = activeLocale)
+    val formattedLimit = if (hasLimit) formatArcInteger(maxAvatarComplexity, locale = activeLocale) else null
 
     val badgeLabel = when {
         !hasLimit -> stringResource(R.string.outfits_arc_unlimited)
@@ -336,7 +340,7 @@ internal fun SelfAvatarComplexityMetricsContent(
 
         isAboveLimit -> stringResource(
             R.string.outfits_arc_over_ceiling_tris,
-            formatArcInteger(report.score - maxAvatarComplexity),
+            formatArcInteger(report.score - maxAvatarComplexity, locale = activeLocale),
             formattedTris,
         )
 
@@ -445,7 +449,9 @@ internal fun RadarAvatarArcBadge(
         severity = severity,
         containerSurface = containerSurface,
     )
-    val compactScore = formatCompactArcScore(report.score)
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val compactScore = formatCompactArcScore(report.score, locale = activeLocale)
     val label = if (report.isJellyDoll) {
         stringResource(R.string.radar_arc_badge_jellydoll_label, compactScore)
     } else {

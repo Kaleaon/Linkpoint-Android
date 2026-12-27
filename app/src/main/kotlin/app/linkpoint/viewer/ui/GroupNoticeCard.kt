@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -32,6 +33,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -48,7 +50,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 private val groupNoticeTimeFmt: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
@@ -71,10 +72,12 @@ internal fun GroupNoticeCard(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
     var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
-    val formattedTime = remember(notice.timestampMs) {
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val formattedTime = remember(notice.timestampMs, activeLocale) {
         Instant.ofEpochMilli(notice.timestampMs)
             .atZone(ZoneId.systemDefault())
-            .format(groupNoticeTimeFmt.withLocale(Locale.getDefault()))
+            .format(groupNoticeTimeFmt.withLocale(activeLocale))
     }
     val isEventLike = remember(notice.subject, notice.body) {
         Ics.looksLikeEventNotice(notice.subject, notice.body)

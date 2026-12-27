@@ -280,6 +280,7 @@ internal fun LcarsSplitFrameShell(
             tabVerticalPadding = LocalLinkpointDensity.current.microSpacing,
             effectiveFontScale = effectiveFontScale,
             labelSmallLineHeightSp = labelSmallLineHeightSp,
+            activeIndicatorHeight = lcars.activeTabIndicatorHeight,
         )
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
@@ -419,7 +420,7 @@ internal fun LcarsSplitFrameShell(
                                                 Box(
                                                     modifier = Modifier
                                                         .width(24.dp)
-                                                        .height(3.dp)
+                                                        .height(lcars.activeTabIndicatorHeight)
                                                         .clip(look.badgeShape)
                                                         .background(pillFg)
                                                         .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),
@@ -509,7 +510,7 @@ internal fun LcarsSplitFrameShell(
                         .testTag("shell_lcars_frame"),
                 ) {
                     if (!omitTopBar) {
-                        val bookTopHeaderMaxWidthDp = if (bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail) {
+                        val bookTopHeaderMaxWidthDp = if (bookLeadingPaneWidthDp != null) {
                             (bookLeadingPaneWidthDp - lcarsStartInsetDp).coerceAtLeast(0.dp)
                         } else {
                             null
@@ -522,11 +523,15 @@ internal fun LcarsSplitFrameShell(
                         val lcarsTopBarFrame: @Composable () -> Unit = {
                             ShellTopBarFrame(
                                 host = state.host,
-                                modifier = if (bookTopHeaderMaxWidthDp != null) {
-                                    Modifier.widthIn(max = bookTopHeaderMaxWidthDp)
-                                } else {
-                                    Modifier
-                                },
+                                modifier = Modifier
+                                    .then(
+                                        if (bookTopHeaderMaxWidthDp != null) {
+                                            Modifier.widthIn(max = bookTopHeaderMaxWidthDp)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .testTag("shell_lcars_top_bar_frame"),
                                 applyStatusBarsPadding = false,
                             ) {
                                 if (compactPolicy.collapseHeaderToSingleLine) {
@@ -549,11 +554,12 @@ internal fun LcarsSplitFrameShell(
                                     )
                                 } else if (useWideLcarsFrame) {
                                     // Top LCARS authentic swept concave-inner-radius elbow bar
+                                    val wideElbowInnerRadius = if (isWorldMode) lcars.worldElbowInnerRadius else lcars.elbowInnerRadius
                                     LcarsElbowHeader(
                                         spineWidth = spineWidth,
                                         barHeight = if (isWorldMode) lcars.worldSweepBarHeight else lcars.sweepBarHeight,
                                         outerRadius = if (isWorldMode) lcars.worldElbowOuterRadius else lcars.elbowOuterRadius,
-                                        innerRadius = if (isWorldMode) lcars.worldElbowInnerRadius else lcars.elbowInnerRadius,
+                                        innerRadius = wideElbowInnerRadius,
                                         gap = panelGap,
                                         elbowOverhang = if (isWorldMode) 0.dp else lcars.elbowOverhang,
                                         minHeight = if (isWorldMode) packGeometry.toolbarHeightDp.dp else lcars.wideHeaderMinHeight,
@@ -579,6 +585,17 @@ internal fun LcarsSplitFrameShell(
                                             titleFontWeight = FontWeight.Bold,
                                             titleLetterSpacing = lcars.headerTitleLetterSpacing,
                                             subtitleColor = cs.secondary,
+                                            trailingActions = {
+                                                if (bookTopHeaderMaxWidthDp != null) {
+                                                    val wideElbowReservedWidth = spineWidth + wideElbowInnerRadius + panelGap
+                                                    HeaderActionIcons(
+                                                        state = state,
+                                                        reservedLeadingWidthDp = wideElbowReservedWidth + bookTopHeaderClampedWidthDp,
+                                                    )
+                                                } else {
+                                                    HeaderActionIcons(state)
+                                                }
+                                            },
                                         )
                                     }
                                 } else {
