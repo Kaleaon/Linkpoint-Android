@@ -2250,10 +2250,11 @@ internal fun resolveM3ExpressiveBodySheetShape(
 internal fun resolveM3ExpressiveSelectedNavLabelColor(
     onSurface: Color,
     containerColor: Color,
+    highContrast: Boolean = false,
 ): Color = ColorContrast.ensureMinContrast(
     fg = onSurface,
     bg = containerColor,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
+    minRatio = ColorContrast.textFloor(highContrast),
 )
 
 internal fun resolveM3ExpressiveScrolledTopBarColor(
@@ -2288,12 +2289,21 @@ internal fun M3ExpressiveShell(
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val chromeTonalElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardTonalElevation)
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
-    val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+    val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+        cs.onSurface,
+        cs.surfaceContainer,
+        highContrast = look.highContrast,
+    )
     val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
         cs.onPrimaryContainer,
         cs.primaryContainer,
+        highContrast = look.highContrast,
     )
-    val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
+    val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+        cs.onSurface,
+        cs.surfaceContainerHigh,
+        highContrast = look.highContrast,
+    )
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(
         rememberTopAppBarState(initialHeightOffsetLimit = -1f),
@@ -2429,6 +2439,7 @@ internal fun M3ExpressiveShell(
                     viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                 )
                 if (rememberShouldScrollCompactNavBar() || bookLeadingPaneWidthDp != null) {
+                    val tabContainerShape = look.cardShape
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
@@ -2453,10 +2464,10 @@ internal fun M3ExpressiveShell(
                             Column(
                                 modifier = itemModifier
                                     .defaultMinSize(minWidth = 64.dp, minHeight = 52.dp)
-                                    .clip(navShape)
+                                    .clip(tabContainerShape)
                                     .shellTabSelectable(
                                         selected = active,
-                                        shape = navShape,
+                                        shape = tabContainerShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
                                     .semantics { selected = active }

@@ -101,7 +101,7 @@ internal fun ContextualFireButton(
         shape = look.buttonShape,
         containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(look),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
-        border = if (look.look.card == CardStyle.TONAL) {
+        border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             null
         } else {
             look.borderStroke(cs.primary, width = look.emphasisBorderWidth())

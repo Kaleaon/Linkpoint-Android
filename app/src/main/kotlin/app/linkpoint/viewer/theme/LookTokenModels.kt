@@ -1185,12 +1185,17 @@ data class ResolvedLook(
     ): ResolvedFloaterChrome = floaterChromeStates?.get(isActive = isActive, isShaded = isShaded)
         ?: LookResolver.resolveFloaterChrome(
             layout = LayoutPacks.byKey(layoutKey),
-            colorScheme = buildLinkpointColorScheme(Palettes.ALL.first(), LayoutPacks.byKey(layoutKey)),
+            colorScheme = buildLinkpointColorScheme(
+                Palettes.ALL.first(),
+                LayoutPacks.byKey(layoutKey),
+                highContrast = highContrast,
+            ),
             isActive = isActive,
             isShaded = isShaded,
             desktopAdaptation = desktopAdaptation,
             paletteOverlayColor = if (paletteOverlayEnabled) paletteOverlayColor else Color.Unspecified,
             paletteOverlayOpacity = if (paletteOverlayEnabled) paletteOverlayOpacity else 0f,
             paletteOverlayBlendMode = if (paletteOverlayEnabled) paletteOverlayBlendMode else null,
+            highContrast = highContrast,
         )
 }
