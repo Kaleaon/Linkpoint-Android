@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -966,6 +967,7 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                     border = sampleBorder,
                     showChevronNotches = showTopTicks,
                     showTopEdgeTicks = showTopTicks,
+                    highContrast = cyberLook.highContrast,
                 )
                 assertTrue("Expected isTacticalFrame=true for CYBERPUNK ${palette.key}/$label", spec.isTacticalFrame)
                 assertEquals(SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS, spec.surfaceCornerFrame)
@@ -1020,6 +1022,7 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                 colorScheme = stargateCs,
                 containerColor = stargateCs.surfaceContainerLow,
                 border = sampleBorder,
+                highContrast = false,
             )
             assertTrue("Expected isTacticalFrame=true for STARGATE ${palette.key}", stargateSpec.isTacticalFrame)
             assertNull(
@@ -1061,6 +1064,7 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
                 border = sampleBorder,
+                highContrast = false,
             )
             assertFalse("Expected isTacticalFrame=false for ${pack.key}", spec.isTacticalFrame)
             assertNull("Expected null dividerColor for ${pack.key}", spec.dividerColor)
@@ -1199,5 +1203,88 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("command_palette_row_$firstRoutineEntryId")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(56.dp)
+    }
+
+    @Test
+    fun cyberpunkSnackbarAndChromeFramingEnforceHighContrastFloorsAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val highContrastModes = listOf(
+            "HIGH_CONTRAST" to LayoutPacks.CYBERPUNK,
+            "OLED_VOID_HIGH_CONTRAST" to LayoutPacks.CYBERPUNK.copy(useVoidBackground = true),
+        )
+        val sampleBorder = BorderStroke(2.dp, Color(0xFF00F0FF))
+
+        for ((modeName, cyberPack) in highContrastModes) {
+            for (palette in Palettes.ALL) {
+                val id = "$modeName/${palette.key}"
+                val cs = buildLinkpointColorScheme(palette, cyberPack, highContrast = true)
+                val lp = buildLinkpointExtraColors(
+                    palette = palette,
+                    layout = cyberPack,
+                    scheme = cs,
+                    highContrast = true,
+                )
+                val look = LookResolver.resolve(cyberPack, cs, lp, highContrast = true)
+
+                assertTrue("$id must enable highContrast on ResolvedLook", look.highContrast)
+                assertEquals("$id textFloor must be 7.0:1", ColorContrast.WCAG_HIGH_CONTRAST_TEXT, look.textFloor, 0.0)
+                assertEquals("$id chromeFloor must be 4.5:1", ColorContrast.WCAG_HIGH_CONTRAST_CHROME, look.chromeFloor, 0.0)
+
+                val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs, cyberPack)
+                val snackbarBg = snackbarStyle.containerColor.copy(alpha = 1f)
+                assertTrue(
+                    "$id snackbar contentColor contrast < ${look.textFloor}:1",
+                    ColorContrast.contrastRatio(snackbarStyle.contentColor, snackbarBg) >= look.textFloor,
+                )
+                assertTrue(
+                    "$id snackbar actionContentColor contrast < ${look.textFloor}:1",
+                    ColorContrast.contrastRatio(snackbarStyle.actionContentColor, snackbarBg) >= look.textFloor,
+                )
+                val snackbarBorder = requireNotNull(snackbarStyle.border) {
+                    "$id snackbar border must be non-null in High Contrast"
+                }
+                val snackbarBorderColor = (snackbarBorder.brush as SolidColor).value
+                assertTrue(
+                    "$id snackbar border contrast < ${look.chromeFloor}:1",
+                    ColorContrast.contrastRatio(snackbarBorderColor, snackbarBg) >= look.chromeFloor,
+                )
+
+                val containers = listOf(
+                    "chatComposer(surfaceContainerLow)" to cs.surfaceContainerLow,
+                    "snackbar(inverseSurface)" to cs.inverseSurface,
+                )
+                for ((label, bg) in containers) {
+                    val opaqueBg = bg.copy(alpha = 1f)
+                    val showTopTicks = label != "snackbar(inverseSurface)"
+                    val spec = resolveChromeSurfaceFramingSpec(
+                        pack = cyberPack,
+                        colorScheme = cs,
+                        containerColor = bg,
+                        border = sampleBorder,
+                        showChevronNotches = showTopTicks,
+                        showTopEdgeTicks = showTopTicks,
+                        highContrast = look.highContrast,
+                    )
+                    val dividerColor = requireNotNull(spec.dividerColor) {
+                        "$id/$label dividerColor must be non-null"
+                    }
+                    assertTrue(
+                        "$id/$label divider contrast < ${look.chromeFloor}:1",
+                        ColorContrast.contrastRatio(dividerColor, opaqueBg) >= look.chromeFloor,
+                    )
+                    val cyberColors = requireNotNull(spec.cyberpunkTacticalColors) {
+                        "$id/$label cyberpunkTacticalColors must be non-null"
+                    }
+                    assertTrue(
+                        "$id/$label tactical border contrast < ${look.chromeFloor}:1",
+                        ColorContrast.contrastRatio(cyberColors.border, opaqueBg) >= look.chromeFloor,
+                    )
+                    assertTrue(
+                        "$id/$label tactical tick contrast < ${look.chromeFloor}:1",
+                        ColorContrast.contrastRatio(cyberColors.tick, opaqueBg) >= look.chromeFloor,
+                    )
+                }
+            }
+        }
     }
 }

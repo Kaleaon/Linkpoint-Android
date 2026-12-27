@@ -194,7 +194,7 @@ private fun SpatialAndRadarControlsSection(
         onCheckedChange = { on -> host.setAudio { it.copy(environmentAcousticsEnabled = on) } },
         modifier = Modifier.testTag("sound_environment_acoustics_switch"),
     )
-    SoundScreenBeatHapticsControls(host)
+    SoundScreenBeatHapticsControls(host.haptics)
     SoundRadarModeSelector(
         selectedMode = cfg.soundRadarMode,
         onSelectMode = { mode -> host.setAudio { it.copy(soundRadarMode = mode) } },

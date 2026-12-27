@@ -616,7 +616,7 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun collectActiveGpuFaces(): Set<GpuFace> {
+    internal fun collectActiveGpuFaces(): Set<GpuFace> {
         with(host) {
             val active: MutableSet<GpuFace> = Collections.newSetFromMap(IdentityHashMap())
             for (d in drawn.values) {
@@ -632,7 +632,7 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun collectActiveMorphTargetBuffers(): Set<MorphTargetBuffer> {
+    internal fun collectActiveMorphTargetBuffers(): Set<MorphTargetBuffer> {
         with(host) {
             val active: MutableSet<MorphTargetBuffer> = Collections.newSetFromMap(IdentityHashMap())
             for (d in drawn.values) {
