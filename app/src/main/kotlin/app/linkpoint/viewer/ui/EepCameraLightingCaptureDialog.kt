@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -483,7 +482,7 @@ internal fun PhototoolsEepActionsSection(
                     R.string.world_eep_match_from_photo
                 },
             ),
-            icon = Icons.Filled.PhotoLibrary,
+            icon = LinkpointIcons.Media.PhotoLibrary,
             enabled = !envLockedByRlva && !matchingLighting,
             onClick = {
                 if (envLockedByRlva || matchingLighting) return@ThemedChip

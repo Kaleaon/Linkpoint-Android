@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.poser.PoseCaptureCameraSessionBinder
 import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
 import app.linkpoint.viewer.ui.poser.PoseCaptureFrameAnalyzer
 import app.linkpoint.viewer.ui.poser.PoseCaptureMode
+import app.linkpoint.viewer.ui.poser.PoseModelUnavailableException
 import app.linkpoint.viewer.ui.poser.PoserPublishActions
 import app.linkpoint.viewer.ui.poser.createLiveCaptureImageAnalysis
 import app.linkpoint.viewer.ui.poser.defaultPoseCaptureCameraSessionBinder
@@ -1696,5 +1697,43 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(
             app.getString(R.string.world_poser_capture_paused_low_memory),
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun defaultPoseCaptureCameraSessionBinderReportsMissingPoseModelAndShutsDownExecutorCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        owner.registry.currentState = Lifecycle.State.RESUMED
+        val previewView = PreviewView(app)
+        val executor = Executors.newSingleThreadExecutor()
+        var reportedError: Throwable? = null
+
+        val dispose = defaultPoseCaptureCameraSessionBinder(
+            previewView = previewView,
+            captureMode = PoseCaptureMode.BODY,
+            useFrontCamera = false,
+            lifecycleOwner = owner,
+            onLandmarksDetected = {},
+            onFaceDetected = {},
+            onDetectionError = {},
+            onCameraError = { reportedError = it },
+            mainExecutorProvider = { Executor { it.run() } },
+            analysisExecutorFactory = { executor },
+        )
+        try {
+            assertTrue(
+                "Expected PoseModelUnavailableException when pose_landmarker.task is absent, got $reportedError",
+                reportedError is PoseModelUnavailableException,
+            )
+            assertTrue(
+                "Analysis executor must shut down when PoseLandmarker creation fails",
+                executor.isShutdown,
+            )
+        } finally {
+            dispose()
+        }
     }
 }

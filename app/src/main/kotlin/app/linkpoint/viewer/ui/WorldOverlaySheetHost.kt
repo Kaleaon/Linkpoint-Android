@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,11 +62,11 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -183,46 +181,28 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     }
                 } else {
                     if (reserveMovementPadCluster) {
-                        Hud2dClusterSlotBox(
+                        WorldHud2dClusterSlot(
+                            boxScope = boxScope,
+                            metrics = metrics,
                             clusterId = Hud2dClusterId.MOVEMENT_PAD,
-                            editMode = hud2dEditLayoutMode,
-                            viewportWidthDp = maxWidth,
-                            viewportHeightDp = maxHeight,
-                            layoutSettings = hudOverlayLayout,
-                            thumbstickPlacement = thumbstickPlacement,
-                            protectedTopEndBounds = protectedTopEndBounds,
                             defaultAlignment = bottomSlots.movementPadAlignment,
-                            defaultModeModifier = Modifier.padding(
-                                start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
-                                end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                                    maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
+                            defaultModeModifierProvider = { overlayMetrics ->
+                                val baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
+                                val isBookConstrained = overlayMetrics.isConstrained &&
+                                    overlayMetrics.postureKind == DevicePostureKind.BOOK
+                                val endPad = if (!isBookConstrained && bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
+                                    maxOf(baseHorizontalPad, trailingDrawerClearance)
                                 } else {
-                                    LocalLinkpointDensity.current.screenPadding + extraHudPadH
-                                },
-                                top = LocalLinkpointDensity.current.cardPadding,
-                                bottom = hudBottomClearance,
-                            ),
-                            trailingDrawerClearanceDp = trailingDrawerClearance,
-                            imeBottomInsetDp = metrics.imeBottomInsetDp,
-                            resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
-                            resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.snappedPosition,
-                            dragPreviewContext = metrics.hud2dDragPreviewContext,
-                            onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
-                            onCommitPosition = { id, pos ->
-                                host.setHud2dClusterPosition(
-                                    clusterId = id,
-                                    position = pos,
-                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                    baseHorizontalPad
+                                }
+                                Modifier.padding(
+                                    start = baseHorizontalPad,
+                                    end = endPad,
+                                    top = LocalLinkpointDensity.current.cardPadding,
+                                    bottom = hudBottomClearance,
                                 )
                             },
-                            onResetClusterPosition = { id ->
-                                host.clearHud2dClusterPosition(
-                                    clusterId = id,
-                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
-                                )
-                            },
-                            onDragGuideChange = { active2dDragGuide = it },
-                        ) {
+                        ) { _ ->
                             if (showMovementPadForMode) {
                                 WorldHudMovementPadContent(metrics)
                             } else {
@@ -233,46 +213,28 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
 
                     // Opposing bottom-corner clean cluster: Fly + Cam bottom-sheet trigger (+ Up/Down only while flying, HUD only when worn)
                     if (hudVisibility.showActionCluster || hud2dEditLayoutMode) {
-                        Hud2dClusterSlotBox(
+                        WorldHud2dClusterSlot(
+                            boxScope = boxScope,
+                            metrics = metrics,
                             clusterId = Hud2dClusterId.ACTION_CLUSTER,
-                            editMode = hud2dEditLayoutMode,
-                            viewportWidthDp = maxWidth,
-                            viewportHeightDp = maxHeight,
-                            layoutSettings = hudOverlayLayout,
-                            thumbstickPlacement = thumbstickPlacement,
-                            protectedTopEndBounds = protectedTopEndBounds,
                             defaultAlignment = bottomSlots.camFlyAlignment,
-                            defaultModeModifier = Modifier.padding(
-                                start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
-                                end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
-                                    maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
+                            defaultModeModifierProvider = { overlayMetrics ->
+                                val baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
+                                val isBookConstrained = overlayMetrics.isConstrained &&
+                                    overlayMetrics.postureKind == DevicePostureKind.BOOK
+                                val endPad = if (!isBookConstrained && bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
+                                    maxOf(baseHorizontalPad, trailingDrawerClearance)
                                 } else {
-                                    LocalLinkpointDensity.current.screenPadding + extraHudPadH
-                                },
-                                top = LocalLinkpointDensity.current.cardPadding,
-                                bottom = hudBottomClearance,
-                            ),
-                            trailingDrawerClearanceDp = trailingDrawerClearance,
-                            imeBottomInsetDp = metrics.imeBottomInsetDp,
-                            resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
-                            resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.snappedPosition,
-                            dragPreviewContext = metrics.hud2dDragPreviewContext,
-                            onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
-                            onCommitPosition = { id, pos ->
-                                host.setHud2dClusterPosition(
-                                    clusterId = id,
-                                    position = pos,
-                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                    baseHorizontalPad
+                                }
+                                Modifier.padding(
+                                    start = baseHorizontalPad,
+                                    end = endPad,
+                                    top = LocalLinkpointDensity.current.cardPadding,
+                                    bottom = hudBottomClearance,
                                 )
                             },
-                            onResetClusterPosition = { id ->
-                                host.clearHud2dClusterPosition(
-                                    clusterId = id,
-                                    orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
-                                )
-                            },
-                            onDragGuideChange = { active2dDragGuide = it },
-                        ) {
+                        ) { _ ->
                             if (hudVisibility.showActionCluster) {
                                 WorldHudActionClusterContent(metrics)
                             } else {
@@ -470,15 +432,10 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     ArSpatialInspectorSheet(
                         subject = arSubject,
                         onDismiss = { arSpatialInspectorSubject = null },
+                        host = host,
                         deviceTier = deviceTier,
                         memoryBudgetProfile = host.memoryBudgetProfile,
-                        assetCacheManager = host.caches,
                         filamentApiPreference = filamentGraphicsApi,
-                        trimEventFlow = host.buildStudioTrimEvent,
-                        registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
-                        unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
-                        hasRequestedCameraPermission = { host.hasRequestedCameraPermission() },
-                        markCameraPermissionRequested = { host.markCameraPermissionRequested() },
                     )
                 }
                 val inspectedPin = inspectedSpatialPinId?.let { id ->
@@ -723,7 +680,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     hingePaneTestTag = "world_chat_bar_hinge_pane",
                     modifierProvider = { overlayMetrics ->
                         val effectiveChatBarMaxWidth = if (
-                            overlayMetrics?.isConstrained == true &&
+                            overlayMetrics.isConstrained &&
                             overlayMetrics.postureKind == DevicePostureKind.BOOK
                         ) {
                             minOf(
@@ -745,7 +702,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     },
                 ) { overlayMetrics ->
                     val effectiveChatBarMaxWidth = if (
-                        overlayMetrics?.isConstrained == true &&
+                        overlayMetrics.isConstrained &&
                         overlayMetrics.postureKind == DevicePostureKind.BOOK
                     ) {
                         minOf(
@@ -1090,7 +1047,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                                 .testTag("world_cam_reset_default"),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.RestartAlt,
+                                                imageVector = LinkpointIcons.Action.Restart,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp),
                                             )

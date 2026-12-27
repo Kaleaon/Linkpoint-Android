@@ -26,10 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -209,7 +206,7 @@ private fun SpatialAndRadarControlsSection(
     ) {
         ThemedChip(
             label = stringResource(R.string.world_sound_stereo_test),
-            icon = Icons.Filled.GraphicEq,
+            icon = LinkpointIcons.Media.AudioEqualizer,
             enabled = cfg.effectiveSoundOn,
             playInteractionSound = false,
             onClick = { host.soundController.playStereoPanTest() },
@@ -2213,7 +2210,7 @@ internal fun SoundExplorerSection(
                 onClick = { onTogglePauseLog(!logPaused) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Pause,
+                        imageVector = LinkpointIcons.Media.Pause,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -2371,7 +2368,7 @@ internal fun SoundExplorerSection(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.GraphicEq,
+                                imageVector = LinkpointIcons.Media.AudioEqualizer,
                                 contentDescription = null,
                                 tint = if (entry.active) {
                                     MaterialTheme.colorScheme.primary
@@ -2489,7 +2486,7 @@ internal fun SoundExplorerSection(
                                         .testTag("sound_explorer_look_at_${entry.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.CenterFocusStrong,
+                                        imageVector = LinkpointIcons.World.FocusCamera,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )

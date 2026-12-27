@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -1024,7 +1023,7 @@ private fun ProfileActionBar(
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.social_people_pay_l)) },
                         leadingIcon = {
-                            Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.World.PayLinden, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
                         enabled = canShareProfile,
                         onClick = onPayResident,

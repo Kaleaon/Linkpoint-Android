@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -186,7 +185,7 @@ internal fun PhototoolsLookCompareBar(
             )
             ThemedHudChip(
                 label = stringResource(R.string.world_phototools_reset_look),
-                icon = Icons.Filled.RestartAlt,
+                icon = LinkpointIcons.Action.Restart,
                 onClick = onResetLook,
                 modifier = Modifier.testTag("phototools_reset_cinematic"),
             )

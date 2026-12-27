@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -518,13 +515,13 @@ fun PoserDrawer(
             ) {
                 ThemedChip(
                     label = stringResource(R.string.world_poser_reset_joint_chip),
-                    icon = Icons.Filled.RestartAlt,
+                    icon = LinkpointIcons.Action.Restart,
                     onClick = { host.avatarPoser.resetAvatarPoseBone(activeJoint.boneName) },
                     modifier = Modifier.testTag("poser_reset_joint_button"),
                 )
                 ThemedChip(
                     label = stringResource(R.string.world_build_studio_scripts_reset_all),
-                    icon = Icons.Filled.RestartAlt,
+                    icon = LinkpointIcons.Action.Restart,
                     onClick = {
                         val previousPose = poseState
                         host.avatarPoser.resetAvatarPose()
@@ -1233,7 +1230,7 @@ private fun PoserTimelineSection(
                     .testTag("poser_timeline_play_button"),
             ) {
                 Icon(
-                    imageVector = if (timelineState.isPlaying) Icons.Filled.Pause else LinkpointIcons.Media.Play,
+                    imageVector = if (timelineState.isPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Play,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
