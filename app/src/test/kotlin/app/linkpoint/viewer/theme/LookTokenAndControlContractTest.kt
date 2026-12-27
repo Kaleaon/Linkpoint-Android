@@ -1333,6 +1333,9 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavChromeShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootLcarsShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt",
         )
         val legacyOrStaticNavPattern =
             Regex("""\b(Tab\.entries|NavDestination\.(ALL_ITEMS|COMPACT_ITEMS|COMPACT_PIVOT_ITEMS))\b""")

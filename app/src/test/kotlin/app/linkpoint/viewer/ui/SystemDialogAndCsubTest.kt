@@ -857,7 +857,11 @@ class SystemDialogAndCsubTest {
 
     @Test
     fun `root, notification center, and migrated screens wire unified shell csub bar and parity views`() {
-        val root = readAppSource("app/linkpoint/viewer/ui/Root.kt")
+        val root = listOf(
+            "app/linkpoint/viewer/ui/Root.kt",
+            "app/linkpoint/viewer/ui/RootHeaderActions.kt",
+            "app/linkpoint/viewer/ui/RootLcarsShell.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue("Root must mount SystemDialogSheetHost", root.contains("SystemDialogSheetHost("))
         assertTrue("Root must mount AutoPilotFloatingChip overlay", root.contains("AutoPilotFloatingChip("))
         assertTrue("Root must keep movableContentOf for viewport", root.contains("movableContentOf"))
@@ -1031,7 +1035,7 @@ class SystemDialogAndCsubTest {
         assertFalse("GridSearchScreen must not render duplicate local GridSearchTab chips", gridSearchScreen.contains("grid_search_tab_"))
 
         // Verify Root hosts the live Inventory Inbox badge and gates shell bar on hasLiveShellConsumer (excluding WORLD/BUILD)
-        val root = readAppSource("app/linkpoint/viewer/ui/Root.kt")
+        val root = readAppSource("app/linkpoint/viewer/ui/RootHeaderActions.kt")
         assertTrue("Root must wire live inbox unread badge tag", root.contains("inventory_tab_inbox_badge"))
         assertTrue("Root must gate shell sub-view bar on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
         assertFalse("SCREEN_WORLD must be excluded from top shell bar", ScreenSubViewRegistry.hasLiveShellConsumer(ScreenSubViewRegistry.SCREEN_WORLD))
