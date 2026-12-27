@@ -23,7 +23,6 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.scene.toGltfMaterial
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.LocaleFormatters
