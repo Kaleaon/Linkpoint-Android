@@ -1235,6 +1235,7 @@ fun <T> ThemedSegmentedSelector(
                         CompositionLocalProvider(LocalFocusRingShape provides segShape) {
                             Box(
                                 modifier = itemBaseModifier
+                                    .semantics(mergeDescendants = true) {}
                                     .clip(segShape)
                                     .then(segmentFillModifier)
                                     .retroBevelChrome(
