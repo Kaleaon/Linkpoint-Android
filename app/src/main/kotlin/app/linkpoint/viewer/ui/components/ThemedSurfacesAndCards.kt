@@ -817,6 +817,7 @@ fun ThemedSurface(
                 cornerRadii = asymmetricCornerRadii,
                 doubleBevel = look.retroControlBevel.doubleBevel,
                 bevelRaised = bevelRaised,
+                enabled = enabled,
             )
         } else {
             Modifier

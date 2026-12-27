@@ -1617,6 +1617,7 @@ internal fun DesktopTaskbarToggleButton(
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
         bevelRaised = !active,
+        enabled = enabled,
     ) {
         Row(
             modifier = Modifier.padding(contentPadding),
