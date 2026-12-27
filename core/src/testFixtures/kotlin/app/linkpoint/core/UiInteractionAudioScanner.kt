@@ -94,6 +94,15 @@ object UiInteractionAudioScanner {
                 "$filePath:$lineNumber: clickable Wear TitleCard(onClick = ...) bypasses Wear UI interaction audio. " +
                     "Use WearAudioTitleCard or set enabled = false for display-only cards -> ${line.trim()}"
 
+            modifierName == RAW_CUSTOM_ACCESSIBILITY_ACTION_VIOLATION ->
+                if (isWear) {
+                    "$filePath:$lineNumber: raw CustomAccessibilityAction(...) bypasses Wear UI interaction audio. " +
+                        "Dispatch LocalWearUiAudioFeedback or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
+                } else {
+                    "$filePath:$lineNumber: raw CustomAccessibilityAction(...) bypasses Linkpoint UI interaction audio. " +
+                        "Use audioCustomAccessibilityAction(...) or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
+                }
+
             isWear && modifierName in WEAR_CONTROL_GUIDANCE ->
                 "$filePath:$lineNumber: raw Wear $modifierName(...) bypasses Wear UI interaction audio. " +
                     "Use ${WEAR_CONTROL_GUIDANCE.getValue(modifierName)} -> ${line.trim()}"
@@ -122,6 +131,7 @@ object UiInteractionAudioScanner {
     const val SILENT_KEY_EVENT_VIOLATION = "onKeyEvent"
     const val DOUBLE_FIRING_GESTURE_VIOLATION = "detectTapGestures+audioClickable"
     const val CLICKABLE_WEAR_TITLE_CARD_VIOLATION = "TitleCard(onClick)"
+    const val RAW_CUSTOM_ACCESSIBILITY_ACTION_VIOLATION = "CustomAccessibilityAction"
 
     val RAW_CONTROL_GUIDANCE: Map<String, String> = mapOf(
         "Button" to "ThemedButton",
@@ -207,6 +217,7 @@ object UiInteractionAudioScanner {
     private val DETECT_TAP_GESTURES_REGEX = Regex("""(?<![A-Za-z0-9_])detectTapGestures\s*[\(\{]""")
     private val ON_KEY_EVENT_MODIFIER_REGEX = Regex("""\.onKeyEvent\s*[\(\{]""")
     private val POINTER_INPUT_MODIFIER_REGEX = Regex("""\.pointerInput\s*[\(\{]""")
+    private val RAW_CUSTOM_ACCESSIBILITY_ACTION_REGEX = Regex("""(?<![A-Za-z0-9_])CustomAccessibilityAction\s*\(""")
 
     fun resolveViewerRoot(): File {
         val candidates = listOf(
@@ -356,6 +367,7 @@ object UiInteractionAudioScanner {
             rawLines = rawLines,
             markers = markers,
             isPrimitiveFile = isPrimitiveFile,
+            isWear = false,
             indexedViolations = indexedViolations,
         )
 
@@ -426,6 +438,7 @@ object UiInteractionAudioScanner {
             rawLines = rawLines,
             markers = markers,
             isPrimitiveFile = isPrimitiveFile,
+            isWear = true,
             indexedViolations = indexedViolations,
         )
 
@@ -439,6 +452,7 @@ object UiInteractionAudioScanner {
         rawLines: List<String>,
         markers: Map<Int, SourceMarker>,
         isPrimitiveFile: Boolean,
+        isWear: Boolean,
         indexedViolations: MutableList<Pair<Int, Violation>>,
     ) {
         for (match in DETECT_TAP_GESTURES_REGEX.findAll(sanitized)) {
@@ -482,8 +496,23 @@ object UiInteractionAudioScanner {
                     lineNumber = lineNumber,
                     modifierName = DOUBLE_FIRING_GESTURE_VIOLATION,
                     line = rawLines.getOrElse(lineNumber - 1) { "" },
+                    isWear = isWear,
                 )
             }
+        }
+
+        for (match in RAW_CUSTOM_ACCESSIBILITY_ACTION_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (hasQuietMarker(markers, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
+            indexedViolations += match.range.first to Violation(
+                filePath = normalizedPath,
+                lineNumber = lineNumber,
+                modifierName = RAW_CUSTOM_ACCESSIBILITY_ACTION_VIOLATION,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+                isWear = isWear,
+            )
         }
     }
 

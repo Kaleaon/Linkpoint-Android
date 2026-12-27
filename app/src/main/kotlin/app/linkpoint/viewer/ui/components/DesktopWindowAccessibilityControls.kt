@@ -103,8 +103,9 @@ internal fun buildFloaterMoveCustomActions(
     currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit = {},
 ): List<CustomAccessibilityAction> = listOf(
-    CustomAccessibilityAction(moveLeftLabel) {
+    audioCustomAccessibilityAction(moveLeftLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -116,7 +117,7 @@ internal fun buildFloaterMoveCustomActions(
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(moveRightLabel) {
+    audioCustomAccessibilityAction(moveRightLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -128,7 +129,7 @@ internal fun buildFloaterMoveCustomActions(
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(moveUpLabel) {
+    audioCustomAccessibilityAction(moveUpLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -140,7 +141,7 @@ internal fun buildFloaterMoveCustomActions(
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(moveDownLabel) {
+    audioCustomAccessibilityAction(moveDownLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -171,8 +172,9 @@ internal fun buildFloaterResizeCustomActions(
     currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit = {},
 ): List<CustomAccessibilityAction> = listOf(
-    CustomAccessibilityAction(widerLabel) {
+    audioCustomAccessibilityAction(widerLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -184,7 +186,7 @@ internal fun buildFloaterResizeCustomActions(
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(narrowerLabel) {
+    audioCustomAccessibilityAction(narrowerLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -196,7 +198,7 @@ internal fun buildFloaterResizeCustomActions(
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(tallerLabel) {
+    audioCustomAccessibilityAction(tallerLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -208,7 +210,7 @@ internal fun buildFloaterResizeCustomActions(
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(shorterLabel) {
+    audioCustomAccessibilityAction(shorterLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),

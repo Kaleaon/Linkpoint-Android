@@ -1882,6 +1882,7 @@ private fun WorldMapCanvasPanel(
                 )
                 selectedTarget = null
             },
+            performUiAudio = { latestPerformUiAudio(it) },
         )
         val mapLook = LocalLinkpointLook.current
         val isPipBoyMap = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY

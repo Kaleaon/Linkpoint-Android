@@ -100,7 +100,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.AccessibilityAction
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -3167,7 +3166,12 @@ fun ThemedLabeledSlider(
                                     stateDescription = formattedValue
                                     if (defaultValue != null && enabled) {
                                         customActions = listOf(
-                                            CustomAccessibilityAction(resetActionLabel) {
+                                            // applyDiscreteValue already emits BUTTON_TAP
+                                            audioCustomAccessibilityAction(
+                                                label = resetActionLabel,
+                                                performUiAudio = performUiAudio,
+                                                sound = null,
+                                            ) {
                                                 applyDiscreteValue(defaultValue, HapticEffect.CONFIRM)
                                                 true
                                             },
@@ -3747,7 +3751,12 @@ private fun SliderNumericValueChip(
                         stateDescription = formattedValue
                         if (enabled) {
                             customActions = listOf(
-                                CustomAccessibilityAction(resetActionLabel) {
+                                // onResetToDefault already emits BUTTON_TAP
+                                audioCustomAccessibilityAction(
+                                    label = resetActionLabel,
+                                    performUiAudio = performUiAudio,
+                                    sound = null,
+                                ) {
                                     onResetToDefault()
                                     true
                                 },

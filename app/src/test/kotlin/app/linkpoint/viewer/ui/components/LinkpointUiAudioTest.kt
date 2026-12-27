@@ -193,4 +193,58 @@ class LinkpointUiAudioTest {
         LinkpointUiAudio.performToggle({ captured += it }, checked = false)
         assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), captured)
     }
+
+    @Test
+    fun audioCustomAccessibilityActionDispatchesAudioAndHapticsBeforeCallback() {
+        val events = mutableListOf<String>()
+        val action = audioCustomAccessibilityAction(
+            label = "Move up",
+            performUiAudio = { events += "audio:$it" },
+            performHaptic = { events += "haptic:$it" },
+            hapticEffect = HapticEffect.CHIP_TAP,
+        ) {
+            events += "callback"
+            true
+        }
+
+        assertEquals("Move up", action.label)
+        assertTrue(action.action())
+        assertEquals(
+            listOf(
+                "audio:${UiInteractionSound.BUTTON_TAP}",
+                "haptic:${HapticEffect.CHIP_TAP}",
+                "callback",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun audioCustomAccessibilityActionSupportsCustomCueNullSilenceAndReturnValue() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        val haptics = mutableListOf<HapticEffect>()
+
+        val customCueAction = audioCustomAccessibilityAction(
+            label = "Select item",
+            performUiAudio = { sounds += it },
+            sound = UiInteractionSound.SELECTION_TICK,
+        ) {
+            false
+        }
+        assertFalse(customCueAction.action())
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), sounds)
+
+        val quietAction = audioCustomAccessibilityAction(
+            label = "Quiet reset",
+            performUiAudio = { sounds += it },
+            sound = null,
+            performHaptic = { haptics += it },
+            hapticEffect = HapticEffect.CONFIRM,
+        ) {
+            true
+        }
+        assertTrue(quietAction.action())
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), sounds)
+        assertEquals(listOf(HapticEffect.CONFIRM), haptics)
+    }
 }

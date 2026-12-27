@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +52,7 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import java.util.Locale
@@ -495,6 +495,10 @@ internal fun TranscriptList(
                                 )
                             }
                         }
+                        val messageCustomAction = audioCustomAccessibilityAction(label = messageActionLabel) {
+                            openActions()
+                            true
+                        }
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = rowSurfaceStyle.containerColor,
@@ -509,12 +513,7 @@ internal fun TranscriptList(
                                     if (isKeywordMatch) {
                                         stateDescription = keywordAlertStateA11y
                                     }
-                                    customActions = listOf(
-                                        CustomAccessibilityAction(label = messageActionLabel) {
-                                            openActions()
-                                            true
-                                        },
-                                    )
+                                    customActions = listOf(messageCustomAction)
                                 }
                                 .testTag("$rowTestTagPrefix${msg.id}"),
                         ) {
