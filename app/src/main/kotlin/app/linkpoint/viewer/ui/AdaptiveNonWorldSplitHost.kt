@@ -41,8 +41,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -324,25 +322,6 @@ internal fun resolveNonWorldSplitMode(
         posture = posture,
     ),
 )
-
-/**
- * Guards the `Ctrl+K` shortcut that cycles [PersistentSidePaneMode] so it never fires while
- * typing in a text field, while a modal dialog/sheet is open, or when the persistent Radar/Map
- * pane is not visible.
- */
-internal fun shouldCyclePersistentPaneOnKeyEvent(
-    key: Key,
-    type: KeyEventType,
-    isCtrlPressed: Boolean,
-    textInputFocused: Boolean,
-    hasOpenModal: Boolean,
-    isPersistentRadarMapVisible: Boolean,
-): Boolean = type == KeyEventType.KeyDown &&
-    isCtrlPressed &&
-    key == Key.K &&
-    !textInputFocused &&
-    !hasOpenModal &&
-    isPersistentRadarMapVisible
 
 /**
  * Persistent 56/44 (or tabletop/book-posture hinge-aligned) two-pane split host for non-world

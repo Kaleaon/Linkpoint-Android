@@ -66,6 +66,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "viewer-data/src/main/",
                 "media-audio/src/main/",
                 "viewer-host/src/main/",
+                "viewer-theme/src/main/",
+                "viewer-ui-state/src/main/",
                 "gradle/",
                 "materials/",
             ),
@@ -91,6 +93,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         self.assertIn("viewer-data/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("media-audio/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("viewer-host/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("viewer-theme/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("viewer-ui-state/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("compose_stability.conf", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/compile_materials.sh", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/ci/filament_matc.sha256", manifest.IMPORT_BUILD_EXACT_FILES)

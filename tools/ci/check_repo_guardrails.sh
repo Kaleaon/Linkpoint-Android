@@ -2489,7 +2489,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :app:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :app:lintDebug].each do |task|
         unless lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): must run #{task}"
         end
@@ -2511,6 +2511,8 @@ else
         upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
         upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-host/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-theme/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-ui-state/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
     end
     unless has_lint_report_upload
@@ -2636,6 +2638,8 @@ required_ci_baseline_tasks = %w[
   :viewer-data:testDebugUnitTest
   :media-audio:testDebugUnitTest
   :viewer-host:testDebugUnitTest
+  :viewer-theme:testDebugUnitTest
+  :viewer-ui-state:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
   :app:checkDebugAarMetadata
@@ -2644,12 +2648,16 @@ required_ci_baseline_tasks = %w[
   :viewer-data:lintDebug
   :media-audio:lintDebug
   :viewer-host:lintDebug
+  :viewer-theme:lintDebug
+  :viewer-ui-state:lintDebug
   :app:lintDebug
   :viewer-contracts:lintRelease
   :world:lintRelease
   :viewer-data:lintRelease
   :media-audio:lintRelease
   :viewer-host:lintRelease
+  :viewer-theme:lintRelease
+  :viewer-ui-state:lintRelease
   :app:lintRelease
 ]
 required_ci_baseline_tasks.each do |task|
@@ -2932,6 +2940,10 @@ required_common_verification_tasks = %w[
   :media-audio:compileReleaseKotlin
   :viewer-host:compileDebugUnitTestKotlin
   :viewer-host:compileReleaseKotlin
+  :viewer-theme:compileDebugUnitTestKotlin
+  :viewer-theme:compileReleaseKotlin
+  :viewer-ui-state:compileDebugUnitTestKotlin
+  :viewer-ui-state:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
