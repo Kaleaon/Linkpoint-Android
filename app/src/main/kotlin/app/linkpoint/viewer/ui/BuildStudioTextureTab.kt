@@ -523,7 +523,7 @@ internal fun BuildStudioTextureTab(
                                         R.string.world_build_studio_swatch_object_uuid_unavailable,
                                     )
 
-                                    !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage
+                                    !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage.orEmpty()
 
                                     else -> resources.getString(R.string.world_build_studio_swatch_apply_failed)
                                 }

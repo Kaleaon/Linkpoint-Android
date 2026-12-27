@@ -170,9 +170,9 @@ internal fun resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp 
 }
 
 internal const val LCARS_RAIL_TWO_ROW_MIN_HEIGHT_DP = 44f
-private const val LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP = 16f
+internal const val LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP = 16f
 private const val LCARS_RAIL_TWO_ROW_MIN_VERTICAL_PADDING_DP = 4f
-private val LCARS_SLIM_RAIL_MAX_WIDTH: Dp = 88.dp
+internal val LCARS_SLIM_RAIL_MAX_WIDTH: Dp = 88.dp
 
 /**
  * Returns `true` when an LCARS rail item should collapse from its two-row stacked layout

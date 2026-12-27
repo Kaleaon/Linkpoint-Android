@@ -105,14 +105,6 @@ internal fun resolveThemedContainerContrastColor(
     else -> null
 }
 
-/** Semantic visual emphasis variants for [ThemedButton]. */
-enum class ThemedButtonVariant {
-    PRIMARY,
-    TONAL,
-    OUTLINED,
-    TEXT,
-}
-
 @Immutable
 internal data class MacAquaButtonGelStyle(
     val base: Color,
@@ -855,14 +847,14 @@ fun ThemedIconButton(
                     look = look,
                     polarity = bevelPolarity,
                 )
-            } else if (containerStyle.borderColor != null) {
-                Modifier.border(
-                    1.dp,
-                    containerStyle.borderColor,
-                    buttonShape,
-                )
             } else {
-                Modifier
+                containerStyle.borderColor?.let { borderColor ->
+                    Modifier.border(
+                        1.dp,
+                        borderColor,
+                        buttonShape,
+                    )
+                } ?: Modifier
             },
         )
         .then(

@@ -66,6 +66,8 @@ NON_COMPOSE_LIBRARY_MODULES: tuple[tuple[str, Path], ...] = (
     (":viewer-data", Path("viewer-data/src/main/kotlin")),
     (":media-audio", Path("media-audio/src/main/kotlin")),
     (":viewer-host", Path("viewer-host/src/main/kotlin")),
+    (":viewer-theme", Path("viewer-theme/src/main/kotlin")),
+    (":viewer-ui-state", Path("viewer-ui-state/src/main/kotlin")),
 )
 
 COMPOSE_CONSUMER_MODULES: tuple[tuple[str, Path], ...] = (
@@ -91,6 +93,7 @@ INTENTIONAL_EXCLUSIONS: dict[str, str] = {
     "app.linkpoint.viewer.data.SnapshotAttachment": "ByteArray textureEntryBytes payload",
     "app.linkpoint.viewer.data.SafDocumentReadResult": "ByteArray SAF payload",
     "app.linkpoint.viewer.data.DecodedMapTile": "Bitmap-backed map tile",
+    "app.linkpoint.viewer.ui.MaterialSwatch": "CopiedFaceParameters FloatArray color payload",
 }
 
 _IMPORT_DECL_RE = re.compile(

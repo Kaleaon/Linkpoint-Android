@@ -792,10 +792,11 @@ internal data class SharedMediaVideoOverlayColors(
 /** Resolves the shared media video overlay scrim and ink tokens from [extra]. */
 internal fun resolveSharedMediaVideoOverlayColors(
     extra: LinkpointColors,
+    useFlatWireframeChrome: Boolean = false,
 ): SharedMediaVideoOverlayColors = SharedMediaVideoOverlayColors(
-    featherTop = extra.overlayScrim.copy(alpha = 0f),
-    scrimTop = extra.overlayScrim.copy(alpha = SHARED_MEDIA_VIDEO_SCRIM_TOP_ALPHA),
-    scrimBottom = extra.overlayScrim.copy(alpha = SHARED_MEDIA_VIDEO_SCRIM_BOTTOM_ALPHA),
+    featherTop = extra.overlayScrim.copy(alpha = if (useFlatWireframeChrome) 1f else 0f),
+    scrimTop = extra.overlayScrim.copy(alpha = if (useFlatWireframeChrome) 1f else SHARED_MEDIA_VIDEO_SCRIM_TOP_ALPHA),
+    scrimBottom = extra.overlayScrim.copy(alpha = if (useFlatWireframeChrome) 1f else SHARED_MEDIA_VIDEO_SCRIM_BOTTOM_ALPHA),
     titleColor = extra.onOverlayScrim,
     timestampColor = extra.onOverlayScrim,
 )
@@ -1446,40 +1447,43 @@ fun SharedMediaSheet(
                         )
 
                         // Bottom dark neutral overlayScrim + title & seek scrubber overlay
-                        val videoOverlayColors = resolveSharedMediaVideoOverlayColors(lp)
+                        val look = LocalLinkpointLook.current
+                        val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
+                        val videoOverlayColors = resolveSharedMediaVideoOverlayColors(lp, useFlatWireframeChrome)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .align(Alignment.BottomCenter)
                                 .testTag("shared_media_video_overlay"),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(12.dp)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                videoOverlayColors.featherTop,
-                                                videoOverlayColors.scrimTop,
-                                            ),
-                                        ),
-                                    ),
-                            )
+                            if (useFlatWireframeChrome) {
+                                ThemedHorizontalDivider(
+                                    modifier = Modifier.testTag("shared_media_video_overlay_rule"),
+                                    thickness = look.controlBorderWidth,
+                                    color = look.resolveInteractiveBorderColor(color = cs.outline, containerColor = videoOverlayColors.scrimTop),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(12.dp)
+                                        .testTag("shared_media_video_overlay_feather")
+                                        .background(Brush.verticalGradient(listOf(videoOverlayColors.featherTop, videoOverlayColors.scrimTop))),
+                                )
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("shared_media_video_overlay_content")
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                videoOverlayColors.scrimTop,
-                                                videoOverlayColors.scrimBottom,
-                                            ),
-                                        ),
+                                    .then(
+                                        if (useFlatWireframeChrome) {
+                                            Modifier.background(videoOverlayColors.scrimTop)
+                                        } else {
+                                            Modifier.background(Brush.verticalGradient(listOf(videoOverlayColors.scrimTop, videoOverlayColors.scrimBottom)))
+                                        },
                                     )
                                     .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                             ) {
                                 Text(
                                     text = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,

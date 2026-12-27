@@ -183,12 +183,16 @@ VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
 VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
 MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH = Path("media-audio/src/main/kotlin")
 VIEWER_HOST_MAIN_KOTLIN_REL_PATH = Path("viewer-host/src/main/kotlin")
+VIEWER_THEME_MAIN_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin")
+VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin")
 NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     WORLD_MAIN_KOTLIN_REL_PATH,
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
     VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
+    VIEWER_THEME_MAIN_KOTLIN_REL_PATH,
+    VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH,
 )
 MAIN_KOTLIN_REL_PATHS = (
     MAIN_KOTLIN_REL_PATH,
@@ -200,6 +204,8 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
     (":viewer-data", VIEWER_DATA_MAIN_KOTLIN_REL_PATH),
     (":media-audio", MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH),
     (":viewer-host", VIEWER_HOST_MAIN_KOTLIN_REL_PATH),
+    (":viewer-theme", VIEWER_THEME_MAIN_KOTLIN_REL_PATH),
+    (":viewer-ui-state", VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH),
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
