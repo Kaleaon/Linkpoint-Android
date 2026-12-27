@@ -1924,11 +1924,25 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events",
             ),
             (
+                "opensim_caller_label_guard",
+                ".github/workflows/opensim-live.yml",
+                " && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr' || github.event.label.name == 'run-opensim-benchmarks')",
+                "",
+                "opensim-live.yml (job opensim-live): if guard must skip unrelated pull_request labeled/unlabeled events while preserving duplicate-pr and run-opensim-benchmarks",
+            ),
+            (
                 "sensitive_noop_concurrency",
                 ".github/workflows/sensitive-path-gate.yml",
                 "format('sensitive-path-gate-noop-{0}', github.run_id)",
                 "format('sensitive-path-gate-shared-{0}', github.event.pull_request.number)",
                 "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+            (
+                "sensitive_caller_label_guard",
+                ".github/workflows/sensitive-path-gate.yml",
+                " && (github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr')",
+                "",
+                "sensitive-path-gate.yml (job sensitive-path-gate): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events",
             ),
         )
         for case_name, rel_path, target, replacement, expected_msg in cases:
@@ -2031,7 +2045,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = ruleset_path.read_text(encoding="utf-8")
         target = (
             '          {\n'
-            '            "context": "Sensitive Path Gate",\n'
+            '            "context": "sensitive-path-gate / Sensitive Path Gate",\n'
             '            "integration_id": 15368\n'
             '          },\n'
         )
@@ -2040,7 +2054,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Sensitive Path Gate", result.stderr)
+        self.assertIn("sensitive-path-gate / Sensitive Path Gate", result.stderr)
 
     def test_fails_when_codeowners_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -2240,7 +2254,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_sensitive_path_gate_workflow_or_preflight_drifts(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_path = fixture / ".github/workflows/sensitive-path-gate.yml"
+        workflow_path = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
         content = workflow_path.read_text(encoding="utf-8")
         target = "    name: Sensitive Path Gate\n"
         self.assertIn(target, content)
@@ -2248,10 +2262,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('sensitive-path-gate.yml (job sensitive-path-gate): display name must be "Sensitive Path Gate"', result.stderr)
+        self.assertIn('reusable-sensitive-path-gate.yml (job sensitive-path-gate): display name must be "Sensitive Path Gate"', result.stderr)
 
         fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_path2 = fixture2 / ".github/workflows/sensitive-path-gate.yml"
+        workflow_path2 = fixture2 / ".github/workflows/reusable-sensitive-path-gate.yml"
         content2 = workflow_path2.read_text(encoding="utf-8")
         gate_cmd = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${{ github.event_name }}"'
         self.assertIn(gate_cmd, content2)
@@ -2648,7 +2662,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_opensim_live_merge_group_timeout_exceeds_merge_queue_timeout(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_path = fixture / ".github/workflows/opensim-live.yml"
+        workflow_path = fixture / ".github/workflows/reusable-opensim-live.yml"
         content = workflow_path.read_text(encoding="utf-8")
         target = "timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}"
         self.assertIn(target, content)
@@ -4807,10 +4821,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_workflow_invokes_bare_apt_get(self) -> None:
         cases = (
             (
-                ".github/workflows/opensim-live.yml",
+                ".github/workflows/reusable-opensim-live.yml",
                 "        run: ./tools/opensim/install_libgdiplus.sh\n",
                 "        run: |\n          sudo apt-get update\n          sudo apt-get install -y libgdiplus\n",
-                "opensim-live.yml",
+                "reusable-opensim-live.yml",
             ),
             (
                 ".github/workflows/reusable-verify.yml",
@@ -4834,7 +4848,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_passes_when_workflow_comment_mentions_apt_get(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        wf_path = fixture / ".github/workflows/opensim-live.yml"
+        wf_path = fixture / ".github/workflows/reusable-opensim-live.yml"
         content = wf_path.read_text(encoding="utf-8")
         target = "        run: ./tools/opensim/install_libgdiplus.sh\n"
         replacement = (
@@ -6021,7 +6035,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
         def break_status_check_job_name(root: Path) -> None:
-            path = root / ".github/workflows/sensitive-path-gate.yml"
+            path = root / ".github/workflows/reusable-sensitive-path-gate.yml"
             text = path.read_text(encoding="utf-8")
             self.assertIn("Sensitive Path Gate", text)
             path.write_text(text.replace("Sensitive Path Gate", "Renamed Path Gate"), encoding="utf-8")
@@ -6059,7 +6073,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         cases = (
             ("main-protection.json enforcement", (".github",), break_main_enforcement, "main-protection.json: enforcement must be active"),
-            ("required status check job match", (".github",), break_status_check_job_name, 'required status check "Sensitive Path Gate" does not match'),
+            ("required status check job match", (".github",), break_status_check_job_name, 'required status check "sensitive-path-gate / Sensitive Path Gate" does not match'),
             ("shared-branches-protection.json forbidden rule", (".github",), break_shared_ruleset, 'shared-branches-protection.json: must exclude rule "deletion"'),
             ("sync-branches-protection.json missing deletion", (".github",), break_sync_ruleset, 'sync-branches-protection.json: missing required rule "deletion"'),
             ("prune_merged_branches.py parity", ("tools/ci",), break_prune_parity, 'BASE_PROTECTED_BRANCHES missing "import-build"'),
