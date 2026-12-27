@@ -34,24 +34,19 @@ import app.linkpoint.core.diagnostics.TextureConsoleEntry
 import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.diagnostics.TextureConsoleStreamState
 import app.linkpoint.core.model.AvatarProfile
-import app.linkpoint.core.model.ProfileFlagBits
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
-import app.linkpoint.viewer.input.DecoupledYawAccumulator
-import app.linkpoint.viewer.input.GyroCameraController
-import app.linkpoint.viewer.input.HandheldGyroViewfinderController
-import app.linkpoint.viewer.media.VideoAudioMode
-import app.linkpoint.viewer.media.VideoRecordingPolicy
-import app.linkpoint.viewer.media.VideoResolution
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -61,10 +56,17 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
+import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.VideoAudioMode
+import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -411,10 +413,11 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
                     selfIdOverride = testAvatarId,
                     loadProfile = {
                         AvatarProfile(
-                            agentId = testAvatarId,
-                            aboutText = "Brutalist wireframe profile",
-                            firstLifeText = "",
-                            bornOn = "2020-01-01",
+                            id = testAvatarId,
+                            about = "Brutalist wireframe profile",
+                            bornOn = "01/01/2020",
+                            partnerId = null,
+                            profileUrl = "https://example.org/brutalist",
                             flags = ProfileFlagBits.ONLINE or ProfileFlagBits.ALLOW_PUBLISH,
                         )
                     },
@@ -484,14 +487,17 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
         val snapshot = TextureConsoleSnapshot(
             entries = listOf(
                 TextureConsoleEntry(
-                    textureId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
-                    state = TextureConsoleStreamState.POOLED_FULL,
+                    id = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
                     width = 512,
                     height = 512,
-                    vramBytes = 512L * 512L * 4L,
+                    targetMaxDimension = 512,
+                    streamState = TextureConsoleStreamState.POOLED_FULL,
+                    priorityTier = TextureConsoleEntry.TIER_SELF_AVATAR,
+                    distanceMeters = 1.5f,
+                    isPreviewMip = false,
+                    residentGpuBytes = 512L * 512L * 4L,
                 ),
             ),
-            totalGpuBytes = 184L * 1024L * 1024L,
         )
 
         composeRule.setContent {
@@ -756,7 +762,7 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
                 maxWidthDp = 320.dp,
                 endPaddingDp = 12.dp,
             ),
-            minimapRightClearanceDp = 160.dp,
         ),
+        resolved2dClusterPlacements = emptyMap(),
     )
 }
