@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.FrostedSurfaceContentTheme
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -71,8 +72,12 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.calibrateNestedFrostedForeground
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
+import app.linkpoint.viewer.ui.components.resolveFrostedTextFieldCompositeEnvelope
+import app.linkpoint.viewer.ui.components.resolveFrostedTextFieldRimColor
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -1822,6 +1827,135 @@ class FrostedHostScopeAndInkContrastTest {
         assertTrue("Text node must expose GetTextLayoutResult", action?.invoke(results) == true)
         assertTrue("GetTextLayoutResult must return at least one layout", results.isNotEmpty())
         return results.first().layoutInput.style.color
+    }
+
+    @Test
+    fun all64PalettesAcrossAllFourFrostedPacksPassWcagAaForNestedFrostedControlInsets() {
+        assertEquals(64, Palettes.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra, palette.effects)
+                val stateTokens = ThemedControlStateTokens.resolve(look, scheme)
+                val tag = "${palette.key}/${pack.key}"
+
+                val insetFill = resolveFrostedInsetContainerColor(
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                )
+                val insetEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+
+                val outlinedButtonFg = calibrateNestedFrostedForeground(
+                    rawForeground = look.outlinedButtonContent,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                assertEnvelopeContrast("$tag nested outlined button fg", outlinedButtonFg, insetEnvelope)
+
+                val inputTextFg = calibrateNestedFrostedForeground(
+                    rawForeground = look.inputTextColor,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                val inputPlaceholderFg = calibrateNestedFrostedForeground(
+                    rawForeground = look.inputPlaceholderColor,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                assertEnvelopeContrast("$tag nested text field text", inputTextFg, insetEnvelope)
+                assertEnvelopeContrast("$tag nested text field placeholder", inputPlaceholderFg, insetEnvelope)
+
+                val textFieldEnvelope = resolveFrostedTextFieldCompositeEnvelope(
+                    baseSurface = look.inputContainer,
+                    look = look,
+                    includeHostCardEnvelope = true,
+                )
+                val unfocusedBorder = resolveFrostedTextFieldRimColor(
+                    look = look,
+                    stateTokens = stateTokens,
+                    enabled = true,
+                    isError = false,
+                    isFocused = false,
+                )
+                val focusedBorder = resolveFrostedTextFieldRimColor(
+                    look = look,
+                    stateTokens = stateTokens,
+                    enabled = true,
+                    isError = false,
+                    isFocused = true,
+                )
+                val errorBorder = resolveFrostedTextFieldRimColor(
+                    look = look,
+                    stateTokens = stateTokens,
+                    enabled = true,
+                    isError = true,
+                    isFocused = false,
+                )
+                val errorFieldEnvelope = resolveFrostedTextFieldCompositeEnvelope(
+                    baseSurface = stateTokens.errorContainerColor,
+                    look = look,
+                    includeHostCardEnvelope = true,
+                )
+                assertTrue(
+                    "$tag nested text field unfocused border must meet 3.0:1 chrome contrast",
+                    textFieldEnvelope.minOf { ColorContrast.contrastRatio(unfocusedBorder, it) } >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$tag nested text field focused border must meet 3.0:1 chrome contrast",
+                    textFieldEnvelope.minOf { ColorContrast.contrastRatio(focusedBorder, it) } >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$tag nested text field error border must meet 3.0:1 chrome contrast",
+                    errorFieldEnvelope.minOf { ColorContrast.contrastRatio(errorBorder, it) } >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val chipInactiveFg = calibrateNestedFrostedForeground(
+                    rawForeground = look.chipInactiveContent,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                assertEnvelopeContrast("$tag nested chip inactive fg", chipInactiveFg, insetEnvelope)
+
+                val selectedChipFill = look.chipActiveContainer.copy(alpha = 0.88f)
+                val selectedChipEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = selectedChipFill,
+                )
+                val chipSelectedFg = calibrateNestedFrostedForeground(
+                    rawForeground = look.chipActiveContent,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = selectedChipFill,
+                )
+                assertEnvelopeContrast("$tag nested chip selected fg", chipSelectedFg, selectedChipEnvelope)
+
+                val tonalIconFg = calibrateNestedFrostedForeground(
+                    rawForeground = scheme.onSecondaryContainer,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                assertEnvelopeContrast("$tag nested tonal icon button fg", tonalIconFg, insetEnvelope)
+            }
+        }
     }
 
     private fun assertEnvelopeContrast(
