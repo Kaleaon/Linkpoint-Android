@@ -90,6 +90,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
@@ -690,10 +691,12 @@ class DesktopFloatersHostTest {
         }
 
         // LCARS displays elbow badges ("LCARS" on active radar, "SYS" on inactive friends) and 24dp pill buttons.
-        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertIsDisplayed()
-        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertTextEquals("LCARS")
-        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertIsDisplayed()
-        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertTextEquals("SYS")
+        val radarBadgeNode = composeRule.onNodeWithTag("floater_elbow_badge_radar").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("LCARS", radarBadgeNode.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(radarBadgeNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        val friendsBadgeNode = composeRule.onNodeWithTag("floater_elbow_badge_friends").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("SYS", friendsBadgeNode.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(friendsBadgeNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         val lcarsBtnBounds = composeRule
             .onNodeWithTag("floater_close_chrome_radar", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
@@ -703,8 +706,14 @@ class DesktopFloatersHostTest {
         // Clicking friends swaps elbow badge active/inactive labels.
         composeRule.onNodeWithTag("floater_titlebar_friends").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertTextEquals("LCARS")
-        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertTextEquals("SYS")
+        assertEquals(
+            "LCARS",
+            composeRule.onNodeWithTag("floater_elbow_badge_friends").fetchSemanticsNode().config.getOrNull(LcarsDecorativeLabelKey),
+        )
+        assertEquals(
+            "SYS",
+            composeRule.onNodeWithTag("floater_elbow_badge_radar").fetchSemanticsNode().config.getOrNull(LcarsDecorativeLabelKey),
+        )
 
         // Switching to Win95 + retro_os live removes elbow badges and updates caption buttons to 28dp.
         composeRule.runOnIdle {
