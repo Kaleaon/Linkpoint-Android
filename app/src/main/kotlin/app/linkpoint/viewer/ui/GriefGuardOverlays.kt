@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -291,12 +292,22 @@ internal fun GriefGuardQuarantineTraySheet(
             .testTag("grief_guard_quarantine_tray"),
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
+        val panicContainerColor = when {
+            panicShield.active -> cs.errorContainer
+            look.look.card == CardStyle.QUIET -> look.cardSurface
+            else -> cs.surfaceContainerHigh
+        }
+        val isTransparentPanicCard = panicContainerColor == Color.Transparent || panicContainerColor.alpha == 0f
         ThemedCard(
-            containerColor = if (panicShield.active) cs.errorContainer else cs.surfaceContainerHigh,
+            containerColor = panicContainerColor,
             contentColor = if (panicShield.active) cs.onErrorContainer else cs.onSurface,
             accentBarColor = if (panicShield.active) cs.error else cs.primary,
             contentPadding = PaddingValues(
-                horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
+                horizontal = when (look.look.card) {
+                    CardStyle.RULE -> 2.dp
+                    CardStyle.QUIET -> if (isTransparentPanicCard) 0.dp else density.cardPadding
+                    else -> density.cardPadding
+                },
                 vertical = density.controlVerticalPadding,
             ),
             modifier = Modifier.fillMaxWidth(),

@@ -735,6 +735,45 @@ class CompanionSessionManagerTest {
     }
 
     @Test
+    fun trimMemoryTrimsLocalMeshesOnRetainedCompanionSessions() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            maxCompanionSessionsProvider = { 2 },
+            deviceTierProvider = { DeviceTier.CONSTRAINED },
+            isAltActivelyViewed = { true },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val companionSession = requireNotNull(sessions[ariaScope])
+        val _ = companionSession.localMeshes.updateBudget(
+            maxEntries = app.linkpoint.core.scene.LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES,
+            maxTotalBytes = app.linkpoint.core.scene.LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+        )
+        val decoded = mapOf("high_lod" to app.linkpoint.core.scene.LlMesh.Decoded("high_lod", emptyList(), false))
+        val tris = mapOf(app.linkpoint.core.scene.MeshLodTier.HIGH to 1)
+        for (i in 1..4) {
+            val _ = companionSession.localMeshes.register(
+                displayName = "AltMesh$i",
+                sourceFileName = "alt$i.dae",
+                sourceBytes = ByteArray(32),
+                decodedLods = decoded,
+                lodTriangleCounts = tris,
+            )
+        }
+        assertEquals(4, companionSession.localMeshes.size)
+
+        manager.trimMemory(MemoryTrimTier.NORMAL)
+        assertEquals(2, companionSession.localMeshes.size)
+
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(0, companionSession.localMeshes.size)
+
+        manager.disconnectAll()
+    }
+
+    @Test
     fun enforceSessionLimitDisconnectsExcessNonViewedCompanionsAndDisablesAutoReconnect() = runTest(UnconfinedTestDispatcher()) {
         val listener = RecordingListener()
         var dynamicCap = 2
@@ -1453,5 +1492,60 @@ class CompanionSessionManagerTest {
                 listOf(earlierDeadlineLargerDelay, sameDeadlineSmallerDelay),
             ),
         )
+    }
+
+    @Test
+    fun connectedCompanionPauseTransitionsNotifyStateChanged() = runTest(UnconfinedTestDispatcher()) {
+        val listener = RecordingListener()
+        val createdSessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            createdSessions = createdSessions,
+            // Defer pause so we can observe an explicit post-connect pause transition.
+            completePendingPauseAction = { },
+            loginAction = { _, _, _, _, _ -> fakeLoginResult() },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+        )
+
+        val result = manager.startCompanion(
+            profile = profileAria,
+            grid = Grid.AGNI,
+            password = "secret",
+            mfaHash = "",
+            tosAccepted = true,
+        )
+        assertTrue(result is CompanionStartResult.Started)
+        runCurrent()
+
+        val scopeKey = (result as CompanionStartResult.Started).accountScope
+        val session = createdSessions.getValue(scopeKey)
+        assertTrue(manager.areAllConnectedSessionsPaused())
+
+        val countAfterConnect = listener.activeCounts.size
+        setSessionFlow(session, "_agentPaused", false)
+        runCurrent()
+
+        assertFalse(manager.areAllConnectedSessionsPaused())
+        assertEquals(countAfterConnect + 1, listener.activeCounts.size)
+        assertEquals(1, listener.activeCounts.last())
+
+        setSessionFlow(session, "_agentPaused", true)
+        runCurrent()
+
+        assertTrue(manager.areAllConnectedSessionsPaused())
+        assertEquals(countAfterConnect + 2, listener.activeCounts.size)
+        assertEquals(1, listener.activeCounts.last())
+
+        // Disconnect and verify subsequent pause resets while disconnected do not emit spurious updates.
+        setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        val countAfterDisconnect = listener.activeCounts.size
+
+        setSessionFlow(session, "_agentPaused", false)
+        runCurrent()
+        assertEquals(countAfterDisconnect, listener.activeCounts.size)
     }
 }

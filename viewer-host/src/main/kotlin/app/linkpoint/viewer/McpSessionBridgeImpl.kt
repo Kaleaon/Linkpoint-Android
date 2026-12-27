@@ -2,13 +2,7 @@ package app.linkpoint.viewer
 
 import android.util.Log
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.diagnostics.BugReportSeverity
-import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
-import app.linkpoint.core.diagnostics.RenderDebugFilter
-import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
-import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
-import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
-import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.Grid
@@ -29,6 +23,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.MobileMaterialCompiler
