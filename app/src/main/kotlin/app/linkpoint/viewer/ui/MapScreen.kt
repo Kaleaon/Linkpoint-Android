@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.ClipData
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -47,7 +46,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -96,6 +94,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -1864,7 +1863,11 @@ private fun WorldMapCanvasPanel(
         val mapLook = LocalLinkpointLook.current
         val isPipBoyMap = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
         val pipBoyMapAccent = if (isPipBoyMap) {
-            resolvePipBoyTacticalAccentColor(accentColor = cs.primary, surfaceBackground = cs.background)
+            resolvePipBoyTacticalAccentColor(
+                accentColor = cs.primary,
+                surfaceBackground = cs.background,
+                highContrast = mapLook.highContrast,
+            )
         } else {
             cs.primary
         }
@@ -3588,12 +3591,14 @@ private fun WorldMapLiveOverlayContent(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val highContrast = LocalHighContrastEnabled.current
     val mapPalette = remember(lp) { lp.mapCartographicPalette() }
-    val pipBoyTokens = remember(cs, lp) {
+    val pipBoyTokens = remember(cs, lp, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val pinPalette = rememberWorldMapPinPalette()
@@ -3913,7 +3918,11 @@ internal fun MiniMapView(
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(accentColor = cs.primary, surfaceBackground = cs.background)
+        resolvePipBoyTacticalAccentColor(
+            accentColor = cs.primary,
+            surfaceBackground = cs.background,
+            highContrast = look.highContrast,
+        )
     } else {
         cs.primary
     }
@@ -4143,11 +4152,13 @@ internal fun MiniMapRadarCanvas(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
-    val pipBoyTokens = remember(cs, lp) {
+    val highContrast = LocalHighContrastEnabled.current
+    val pipBoyTokens = remember(cs, lp, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val okColor = lp.ok
@@ -4377,22 +4388,5 @@ internal fun dispatchPhotoMemoryTeleport(
                 snack.showSnackbar(rejectedMessage)
             }
         }
-    }
-}
-
-internal fun copyPhotoMemorySlurl(
-    slurl: String,
-    clipLabel: String,
-    copiedMessage: String,
-    clipboard: Clipboard,
-    scope: CoroutineScope,
-    snack: SnackbarHostState,
-) {
-    scope.launch {
-        clipboard.setClipEntry(
-            ClipData.newPlainText(clipLabel, slurl).toClipEntry(),
-        )
-        snack.currentSnackbarData?.dismiss()
-        snack.showSnackbar(copiedMessage)
     }
 }
