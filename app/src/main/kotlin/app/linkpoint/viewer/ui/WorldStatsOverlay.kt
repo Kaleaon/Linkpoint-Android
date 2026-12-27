@@ -289,6 +289,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
+    onOpenTextureConsole: (() -> Unit)? = null,
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
@@ -382,6 +383,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                 telemetryVerbosity = telemetryVerbosity,
                 expanded = effectivePerfExpanded,
                 onToggleExpanded = onTogglePerfExpanded,
+                onOpenTextureConsole = onOpenTextureConsole,
             )
         } else if (showRenderStats) {
             val cs = MaterialTheme.colorScheme
@@ -596,6 +598,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
+    onOpenTextureConsole: (() -> Unit)? = null,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -621,6 +624,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
         telemetryVerbosity = telemetryVerbosity,
         expanded = expanded,
         onToggleExpanded = onToggleExpanded,
+        onOpenTextureConsole = onOpenTextureConsole,
     )
 }
 
