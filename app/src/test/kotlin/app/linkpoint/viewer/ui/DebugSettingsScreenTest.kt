@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +15,8 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.inspectDebugSetting
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -144,5 +147,35 @@ class DebugSettingsScreenTest {
         composeRule.waitForIdle()
 
         assertTrue("Expected tapping Debug Settings button to invoke onOpenDebugSettings", opened)
+    }
+
+    @Test
+    fun debugSettingRowTapDispatchesButtonTapAudio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val recordedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { recordedSounds += it }) {
+                LinkpointTheme {
+                    DebugSettingsScreen(host = app.host)
+                }
+            }
+        }
+
+        val searchInput = composeRule.onNodeWithTag("debug_settings_search_input")
+        searchInput.performTextInput("draw_distance_meters")
+        composeRule.waitForIdle()
+        recordedSounds.clear()
+
+        val row = composeRule.onNodeWithTag("debug_setting_row_draw_distance_meters")
+        val _ = row.assertIsDisplayed()
+        val _ = row.performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected tapping DebugSettingRow to dispatch BUTTON_TAP, got $recordedSounds",
+            recordedSounds.contains(UiInteractionSound.BUTTON_TAP),
+        )
+        val _ = composeRule.onNodeWithTag("debug_settings_editor_sheet").assertIsDisplayed()
     }
 }
