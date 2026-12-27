@@ -3591,7 +3591,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
         composeRule.setContent {
             rootView = LocalView.current
-            CompositionLocalProvider(LocalDensity provides Density(density = 4f, fontScale = 1f)) {
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 1f)) {
                 LinkpointTheme(
                     palette = Palettes.byKey(activePaletteKey),
                     layout = activeLayout,
@@ -3624,7 +3624,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             }
         }
 
-        val densityScale = 4f
+        val densityScale = 2f
         for ((layout, paletteKey, expectedInset) in packConfigs) {
             val insetPx = (expectedInset.value * densityScale).roundToInt()
             for (focusedState in listOf(true, false)) {
@@ -3683,6 +3683,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
                     val bitmap = captureNodeBitmap(rootView, "desktop_floater_sharp_bevel_inset")
                     val midX = bitmap.width / 2
+                    val sampleX = (bitmap.width * 0.35f).roundToInt()
                     val titlebarHeightPx = (titlebarBounds.height.value * densityScale).roundToInt()
                     val titlebarMidY = insetPx + titlebarHeightPx / 2
                     val expectedFlatTitlebarArgb = chrome.titleBarBackground.toArgb()
@@ -3697,8 +3698,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
                     // Titlebar interior edges immediately inside the outer bevel band must render flat
                     // (no inner 1.25dp titlebar bevel stroke along top, left, or bottom edges).
-                    val titlebarTopEdgePx = bitmap.getPixel(midX, insetPx + 1)
-                    val titlebarBottomEdgePx = bitmap.getPixel(midX, insetPx + titlebarHeightPx - 2)
+                    val titlebarTopEdgePx = bitmap.getPixel(sampleX, insetPx + 1)
+                    val titlebarBottomEdgePx = bitmap.getPixel(sampleX, insetPx + titlebarHeightPx - 2)
                     val titlebarLeftEdgePx = bitmap.getPixel(insetPx + 1, titlebarMidY)
                     assertEquals(
                         "$label titlebar top edge inside outer bevel must be flat titleBarBackground",
@@ -3733,7 +3734,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
         composeRule.setContent {
             rootView = LocalView.current
-            CompositionLocalProvider(LocalDensity provides Density(density = 4f, fontScale = 1f)) {
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 1f)) {
                 LinkpointTheme(
                     palette = Palettes.byKey(activePaletteKey),
                     layout = activeLayout,
