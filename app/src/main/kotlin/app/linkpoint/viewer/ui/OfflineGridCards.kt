@@ -78,6 +78,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -269,7 +270,10 @@ internal fun applyLocalGridServiceToggle(
 
 internal val OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT: Dp = 300.dp
 
-internal fun shouldStackOfflineGridHeroActions(maxWidth: Dp): Boolean = maxWidth < OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT
+internal fun shouldStackOfflineGridHeroActions(
+    maxWidth: Dp,
+    fontScale: Float = 1f,
+): Boolean = maxWidth < OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT || fontScale >= 1.5f
 
 /**
  * Dedicated Local Server Hero Card for `OfflineGridScreen`'s `status` sub-view.
@@ -375,7 +379,10 @@ internal fun OfflineGridServerHeroCard(
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val stackActionsVertically = shouldStackOfflineGridHeroActions(maxWidth)
+            val stackActionsVertically = shouldStackOfflineGridHeroActions(
+                maxWidth = maxWidth,
+                fontScale = currentEffectiveFontScale(),
+            )
             val renderToggleButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 ThemedButton(
                     onClick = {

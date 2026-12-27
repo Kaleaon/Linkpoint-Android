@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -31,6 +33,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,6 +56,72 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
     @After
     fun resetFontScale() {
         RuntimeEnvironment.setFontScale(1.0f)
+    }
+
+    private fun assertPhoneStressInvariants(
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        fontScale: Float,
+    ) {
+        RuntimeEnvironment.setFontScale(fontScale)
+        val swatchA = testSwatch("Brushed Brass", pinned = false, pbr = true)
+        val swatchB = testSwatch("Oak Plank", pinned = true, pbr = false)
+        val swatches = listOf(swatchA, swatchB)
+        val channels = MaterialSwatchApplyChannels()
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalDensity provides Density(baseDensity.density, fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BuildStudioFaceDropperBar(onCancel = {})
+                            BuildStudioMaterialSwatchTray(
+                                swatches = swatches,
+                                selectedSwatchId = swatchA.id,
+                                channels = channels,
+                                canPickFace = true,
+                                applyEnabled = true,
+                                onPickFace = {},
+                                onSaveCurrentFace = {},
+                                onApplySwatch = {},
+                                onTogglePin = {},
+                                onRemoveSwatch = {},
+                                onClearUnpinned = {},
+                                onChannelsChange = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "build_studio_material_swatch",
+            surfaceDisplayName = "Build Studio Material Swatch",
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            fontScale = fontScale,
+        )
+        assertTrue(
+            "Expected zero layout invariant violations for $configName, got:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
     }
 
     private fun testSwatch(
@@ -338,6 +407,39 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
             fontScales = listOf(1.0f, 1.5f, 2.0f),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun materialSwatchTrayPassesPhone320dpInvariants() {
+        assertPhoneStressInvariants(
+            configName = "build_material_swatch_phone_320dp",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            fontScale = 1.0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun materialSwatchTrayPassesPhone360dpFontScale1_5xInvariants() {
+        assertPhoneStressInvariants(
+            configName = "build_material_swatch_phone_360dp_1.5x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun materialSwatchTrayPassesPhone360dpFontScale2_0xInvariants() {
+        assertPhoneStressInvariants(
+            configName = "build_material_swatch_phone_360dp_2.0x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 2.0f,
         )
     }
 

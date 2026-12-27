@@ -32,6 +32,7 @@ from baseline_common import (
     HARDWARE_SOAK_CLASSIFICATION,
     SCHEMA_VERSION,
     build_baseline_provenance,
+    build_baseline_workload_contract,
     extract_provenance_kwargs,
     load_baseline as _load_baseline_common,
     require_finite_number as _require_finite_number,
@@ -39,7 +40,9 @@ from baseline_common import (
     resolve_threshold_defaults,
     run_validate_baseline_cli,
     validate_baseline_header,
+    validate_baseline_workload_contract,
     validate_hardware_soak_fidelity_errors,
+    validate_report_workload_contract,
     validate_utc_timestamp as _validate_utc_timestamp,
     write_baseline_file,
 )
@@ -55,6 +58,7 @@ from strict_json import (
 
 DEFAULT_SOFT_THRESHOLD_PCT = 20.0
 DEFAULT_HARD_THRESHOLD_PCT = 50.0
+EXPECTED_WORKLOAD_TIER_ID = "teleport-churn"
 REPORT_GLOB_PATTERNS: tuple[str, ...] = (
     "multi-teleport-pss-soak-report-*.json",
 )
@@ -212,10 +216,21 @@ def _normalize_memory_soak_report(payload: dict[str, Any], path: str, backend: s
                 f"{backend}: required trim stage {required_stage} is missing from trimEvaluations"
             )
 
+    contract_errors = validate_report_workload_contract(
+        payload,
+        f"{path} ({backend})",
+        expected_tier_id=EXPECTED_WORKLOAD_TIER_ID,
+    )
+    failure_reasons.extend(contract_errors)
+
     suite_name = str(payload.get("suiteName") or "MultiTeleportPssSoakInstrumentationTest")
-    overall_passed = plateau_passed and all(
-        stage in trim_stages and trim_stages[stage]["passed"]
-        for stage in REQUIRED_TRIM_STAGES
+    overall_passed = (
+        plateau_passed
+        and all(
+            stage in trim_stages and trim_stages[stage]["passed"]
+            for stage in REQUIRED_TRIM_STAGES
+        )
+        and not contract_errors
     )
 
     soak_classification_raw = payload.get("soakClassification")
@@ -319,6 +334,11 @@ def validate_baseline_document(
         source=source,
         expected_schema_version=SCHEMA_VERSION,
         require_run_provenance=require_run_provenance,
+    )
+    validate_baseline_workload_contract(
+        data,
+        source,
+        required_tiers=(EXPECTED_WORKLOAD_TIER_ID,),
     )
 
     metric_thresholds = defaults.get("metricThresholds")
@@ -799,6 +819,7 @@ def build_baseline_document(
     return {
         "schemaVersion": SCHEMA_VERSION,
         "provenance": provenance_doc,
+        "workloadContract": build_baseline_workload_contract((EXPECTED_WORKLOAD_TIER_ID,)),
         "defaults": defaults_doc,
         "backends": {k: backends[k] for k in sorted(backends.keys())},
     }
