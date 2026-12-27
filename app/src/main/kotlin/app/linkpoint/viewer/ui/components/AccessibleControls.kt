@@ -48,6 +48,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -1674,7 +1675,11 @@ fun LinkpointInlineTextField(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val resolvedShape = shape ?: look.inputShape
-    val resolvedContainerColor = containerColor ?: cs.surfaceContainerLow
+    val resolvedContainerColor = resolveLinkpointInlineTextFieldContainerColor(
+        look = look,
+        colorScheme = cs,
+        explicitContainerColor = containerColor,
+    )
     val resolvedBorder = resolveLinkpointInlineTextFieldBorder(
         look = look,
         outlineColor = cs.outlineVariant,
@@ -3470,6 +3475,10 @@ fun ThemedLabeledSlider(
         if (onResetToBaseline != null) {
             val look = LocalLinkpointLook.current
             val resetButtonShape = look.buttonShape
+            val resetButtonContainerColor = resolveSliderControlContainerColor(
+                look = look,
+                colorScheme = cs,
+            )
             val resetButtonBorder = resolveSliderResetButtonBorder(
                 look = look,
                 outlineColor = cs.outlineVariant,
@@ -3495,7 +3504,7 @@ fun ThemedLabeledSlider(
                             base
                         }
                     }
-                    .background(cs.surfaceContainerHigh, resetButtonShape)
+                    .background(resetButtonContainerColor, resetButtonShape)
                     .then(resetButtonTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             )
         } else if (numericInputConfig != null) {
@@ -3665,6 +3674,16 @@ internal fun stepPrecisionSliderValue(
     return scaled.coerceIn(valueRange.start, valueRange.endInclusive)
 }
 
+internal fun resolveLinkpointInlineTextFieldContainerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    explicitContainerColor: Color? = null,
+): Color = explicitContainerColor ?: if (look.look.card == CardStyle.TONAL) {
+    look.inputContainer
+} else {
+    colorScheme.surfaceContainerLow
+}
+
 internal fun resolveLinkpointInlineTextFieldBorder(
     look: ResolvedLook,
     outlineColor: Color,
@@ -3674,6 +3693,19 @@ internal fun resolveLinkpointInlineTextFieldBorder(
 } else {
     look.borderStroke(outlineColor)
 }
+
+internal fun resolveSliderControlContainerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): Color = if (look.look.card == CardStyle.TONAL) {
+    look.inputContainer
+} else {
+    colorScheme.surfaceContainerHigh
+}
+
+internal fun resolveSliderNumericValueChipShape(
+    look: ResolvedLook,
+): Shape = look.chipShape
 
 internal fun resolveSliderResetButtonBorder(
     look: ResolvedLook,
@@ -3706,17 +3738,27 @@ private fun SliderNumericValueChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
     val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
+    val chipShape = resolveSliderNumericValueChipShape(look)
+    val chipContainerColor = resolveSliderControlContainerColor(
+        look = look,
+        colorScheme = cs,
+    )
     val chipBorder = resolveSliderNumericValueChipBorder(
-        look = LocalLinkpointLook.current,
+        look = look,
         outlineColor = cs.outlineVariant,
     )
     if (hasDefaultValue) {
         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
-        val chipShape = MaterialTheme.shapes.medium
         val chipInteractionSource = remember { MutableInteractionSource() }
-        val resolvedChipColors = rememberSliderNumericValueChipColors(enabled, cs, chipBorder)
+        val resolvedChipColors = rememberSliderNumericValueChipColors(
+            enabled = enabled,
+            colorScheme = cs,
+            border = chipBorder,
+            containerColor = chipContainerColor,
+        )
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = chipShape,
@@ -3792,8 +3834,8 @@ private fun SliderNumericValueChip(
                 }
             },
             enabled = enabled,
-            shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerHigh,
+            shape = chipShape,
+            color = chipContainerColor,
             border = chipBorder,
             modifier = modifier
                 .defaultMinSize(

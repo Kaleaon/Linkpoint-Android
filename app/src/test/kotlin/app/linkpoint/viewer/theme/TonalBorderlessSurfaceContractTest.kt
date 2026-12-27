@@ -17,10 +17,13 @@ import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveFloaterGeometryPopoverBorder
 import app.linkpoint.viewer.ui.components.resolveLinkpointInlineTextFieldBorder
+import app.linkpoint.viewer.ui.components.resolveLinkpointInlineTextFieldContainerColor
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarContainerBorder
+import app.linkpoint.viewer.ui.components.resolveSliderControlContainerColor
 import app.linkpoint.viewer.ui.components.resolveSliderNumericValueChipBorder
+import app.linkpoint.viewer.ui.components.resolveSliderNumericValueChipShape
 import app.linkpoint.viewer.ui.components.resolveSliderResetButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
@@ -47,6 +50,7 @@ import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import app.linkpoint.viewer.ui.resolveWorldChatBarTonalElevation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -805,17 +809,22 @@ class TonalBorderlessSurfaceContractTest {
                 look = resolved,
                 outlineColor = cs.outlineVariant,
             )
+            val chipContainer = resolveSliderControlContainerColor(
+                look = resolved,
+                colorScheme = cs,
+            )
             val enabledChipColors = resolveThemedClickableSurfaceColors(
                 enabled = true,
-                color = cs.surfaceContainerHigh,
+                color = chipContainer,
                 contentColor = cs.onSurface,
                 border = chipBorder,
             )
             val disabledChipColors = resolveThemedClickableSurfaceColors(
                 enabled = false,
-                color = cs.surfaceContainerHigh,
+                color = chipContainer,
                 contentColor = cs.onSurface,
                 border = chipBorder,
+                surfaceColor = cs.surface,
             )
 
             assertEquals(
@@ -855,6 +864,163 @@ class TonalBorderlessSurfaceContractTest {
                 assertNotNull(
                     "${pack.key} disabled SliderNumericValueChip surface border must remain non-null",
                     disabledChipColors.border,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun tonalControlsAndInactiveFloaterTitlebarsStepContainerTiersAndPreserveNonTonalDefaults() {
+        val explicitCallerContainer = Color.Cyan
+        for (pack in LayoutPacks.ALL) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, cs, extra)
+
+                val sliderContainer = resolveSliderControlContainerColor(
+                    look = resolved,
+                    colorScheme = cs,
+                )
+                val chipShape = resolveSliderNumericValueChipShape(resolved)
+                val inlineDefaultContainer = resolveLinkpointInlineTextFieldContainerColor(
+                    look = resolved,
+                    colorScheme = cs,
+                )
+                val inlineExplicitContainer = resolveLinkpointInlineTextFieldContainerColor(
+                    look = resolved,
+                    colorScheme = cs,
+                    explicitContainerColor = explicitCallerContainer,
+                )
+
+                assertEquals(
+                    "${pack.key}/${palette.key} SliderNumericValueChip shape must route through look.chipShape",
+                    resolved.chipShape,
+                    chipShape,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} LinkpointInlineTextField must preserve explicit caller containerColor",
+                    explicitCallerContainer,
+                    inlineExplicitContainer,
+                )
+
+                if (pack.look.card == CardStyle.TONAL) {
+                    assertEquals(
+                        "${pack.key}/${palette.key} tonal slider controls must step onto look.inputContainer",
+                        resolved.inputContainer,
+                        sliderContainer,
+                    )
+                    assertEquals(
+                        "${pack.key}/${palette.key} tonal LinkpointInlineTextField must default to look.inputContainer",
+                        resolved.inputContainer,
+                        inlineDefaultContainer,
+                    )
+                    assertNotEquals(
+                        "${pack.key}/${palette.key} tonal slider controls must separate from cardSurface",
+                        resolved.cardSurface,
+                        sliderContainer,
+                    )
+                    assertNotEquals(
+                        "${pack.key}/${palette.key} tonal LinkpointInlineTextField must separate from cardSurface",
+                        resolved.cardSurface,
+                        inlineDefaultContainer,
+                    )
+
+                    val chipBorder = resolveSliderNumericValueChipBorder(resolved, cs.outlineVariant)
+                    val enabledChip = resolveThemedClickableSurfaceColors(
+                        enabled = true,
+                        color = sliderContainer,
+                        contentColor = cs.onSurface,
+                        border = chipBorder,
+                        surfaceColor = cs.surface,
+                    )
+                    val disabledChip = resolveThemedClickableSurfaceColors(
+                        enabled = false,
+                        color = sliderContainer,
+                        contentColor = cs.onSurface,
+                        border = chipBorder,
+                        surfaceColor = cs.surface,
+                    )
+                    assertEquals(
+                        "${pack.key}/${palette.key} enabled tonal SliderNumericValueChip must use stepped container",
+                        sliderContainer,
+                        enabledChip.containerColor,
+                    )
+                    assertNotEquals(
+                        "${pack.key}/${palette.key} disabled tonal SliderNumericValueChip must preserve container dimming",
+                        enabledChip.containerColor,
+                        disabledChip.containerColor,
+                    )
+                } else {
+                    assertEquals(
+                        "${pack.key}/${palette.key} non-tonal slider controls must keep surfaceContainerHigh",
+                        cs.surfaceContainerHigh,
+                        sliderContainer,
+                    )
+                    assertEquals(
+                        "${pack.key}/${palette.key} non-tonal LinkpointInlineTextField must keep surfaceContainerLow",
+                        cs.surfaceContainerLow,
+                        inlineDefaultContainer,
+                    )
+                }
+            }
+        }
+
+        // Verify M3_EXPRESSIVE specifically for pill chip shape and inactive STANDARD floater titlebar separation
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, m3Pack)
+            val extra = buildLinkpointExtraColors(palette, m3Pack)
+            val resolved = LookResolver.resolve(m3Pack, cs, extra)
+
+            assertEquals(
+                "M3_EXPRESSIVE/${palette.key} SliderNumericValueChip must resolve to pill chipShape",
+                LookResolver.badgeShapeFor(m3Pack),
+                resolveSliderNumericValueChipShape(resolved),
+            )
+
+            for (highContrast in listOf(false, true)) {
+                val inactiveChrome = LookResolver.resolveFloaterChrome(
+                    layout = m3Pack,
+                    colorScheme = cs,
+                    isActive = false,
+                    isShaded = false,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    "M3_EXPRESSIVE/${palette.key} (hc=$highContrast) inactive floater windowSurface must stay surfaceContainerHigh",
+                    cs.surfaceContainerHigh,
+                    inactiveChrome.windowSurface,
+                )
+                assertEquals(
+                    "M3_EXPRESSIVE/${palette.key} (hc=$highContrast) inactive STANDARD titlebar must step to surfaceContainerHighest",
+                    cs.surfaceContainerHighest,
+                    inactiveChrome.titleBarBackground,
+                )
+                assertNotEquals(
+                    "M3_EXPRESSIVE/${palette.key} (hc=$highContrast) inactive titlebar must separate from windowSurface",
+                    inactiveChrome.windowSurface,
+                    inactiveChrome.titleBarBackground,
+                )
+                assertNotEquals(
+                    "M3_EXPRESSIVE/${palette.key} (hc=$highContrast) slider controls must separate from floater windowSurface",
+                    inactiveChrome.windowSurface,
+                    resolveSliderControlContainerColor(resolved, cs),
+                )
+                assertNotEquals(
+                    "M3_EXPRESSIVE/${palette.key} (hc=$highContrast) LinkpointInlineTextField must separate from floater windowSurface",
+                    inactiveChrome.windowSurface,
+                    resolveLinkpointInlineTextFieldContainerColor(resolved, cs),
+                )
+                val minTextFloor = ColorContrast.textFloor(highContrast)
+                val opaqueTitleBar = ColorContrast.compositeOver(
+                    foreground = inactiveChrome.titleBarBackground,
+                    background = inactiveChrome.windowSurface,
+                )
+                val titleContrast = ColorContrast.contrastRatio(inactiveChrome.titleBarForeground, opaqueTitleBar)
+                assertTrue(
+                    "M3_EXPRESSIVE/${palette.key} (hc=$highContrast) inactive titlebar foreground contrast ($titleContrast) must meet $minTextFloor",
+                    titleContrast >= minTextFloor,
                 )
             }
         }
