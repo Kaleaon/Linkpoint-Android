@@ -227,7 +227,7 @@ internal fun BoxScope.WorldMapTileBadges(
                         fontWeight = FontWeight.SemiBold,
                         color = statusAccent,
                         maxLines = 1,
-                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
