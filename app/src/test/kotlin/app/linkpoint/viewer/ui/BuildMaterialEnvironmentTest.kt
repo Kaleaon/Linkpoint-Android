@@ -139,14 +139,14 @@ class BuildMaterialEnvironmentTest {
             width = 2,
             height = 2,
         )
-        val (localEntry, _) = host.studioLocalAssetStore.register(
+        val localEntry = host.studioLocalAssetStore.register(
             displayName = "offline_swatch.png",
             width = 2,
             height = 2,
             rgbaBottomUp = ByteArray(2 * 2 * 4) { 255.toByte() },
             hasAlpha = true,
             pngBytes = pngBytes,
-        )
+        ).first
         val _ = state.updateFaceAppearance(prim.localId, 0) { it.copy(textureId = localEntry.id) }
 
         try {
@@ -196,16 +196,14 @@ class BuildMaterialEnvironmentTest {
         val backend = OfflineSceneBuildBackend(state)
         val pfsMatId = UUID.fromString("22222222-3333-4444-5555-666666666666")
         val pfsMaterial = GltfMaterial(metallicFactor = 0.85f, roughnessFactor = 0.25f)
-        val projectBaseMaterials = mapOf(pfsMatId to pfsMaterial)
-
         val prim = state.createPrim()
-        state.scene.putForTest(prim.copy(materialIds = listOf(pfsMatId)))
+        state.scene.updateObjectLocal(prim.localId) { it.copy(materialIds = listOf(pfsMatId)) }
         val liveObj = requireNotNull(state.scene.get(prim.localId))
 
         val swatchSession = BuildStudioMaterialSwatchSession()
         val recordedPrevPbr = mutableListOf<BuildPbrMaterialSnapshot>()
         val offlineEnv = BuildMaterialEnvironment.Offline(
-            projectBaseMaterialProvider = projectBaseMaterials::get,
+            projectBaseMaterialProvider = { id -> if (id == pfsMatId) pfsMaterial else null },
         )
 
         composeRule.setContent {
@@ -250,6 +248,7 @@ class BuildMaterialEnvironmentTest {
         assertNotNull("Expected swatch to be saved from offline face", saved)
         assertEquals(pfsMatId, saved?.pbrBaseMaterialId)
         assertTrue("Expected swatch to retain PBR base material", saved?.hasPbr == true)
+        assertEquals(pfsMaterial, saved?.pbrBaseMaterialId?.let(offlineEnv::peekBaseMaterial))
 
         // Switch to PBR mode and apply base material edit; verify undo snapshot retained .pfs material
         val _ = composeRule.onNodeWithTag("build_texture_mode_pbr").performScrollTo().performClick()
@@ -257,7 +256,8 @@ class BuildMaterialEnvironmentTest {
         val _ = composeRule.onNodeWithTag("build_pbr_double_sided").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue("Expected PBR edit to record undo snapshot", recordedPrevPbr.isNotEmpty())
-        assertEquals(pfsMatId, recordedPrevPbr.first().baseMaterialIds[0])
+        assertEquals(mapOf(0 to pfsMatId), recordedPrevPbr.first().baseMaterialIds)
+        assertEquals(pfsMaterial, recordedPrevPbr.first().baseMaterialIds[0]?.let(offlineEnv::peekBaseMaterial))
 
         // Host live fetchers were never populated or mutated
         assertNull(host.materials.peek(pfsMatId))
@@ -280,7 +280,7 @@ class BuildMaterialEnvironmentTest {
             sculpt = SculptInfo(assetId = meshAssetId, type = 5),
             textures = TextureEntry(OfflineBuildStudioState.defaultFaceAppearance(), emptyMap()),
         )
-        state.scene.putForTest(meshObj)
+        state.scene.putObject(meshObj)
 
         assertNull("Host mesh fetcher should not have the offline mesh", host.meshes.peek(meshAssetId))
 
@@ -331,14 +331,14 @@ class BuildMaterialEnvironmentTest {
         val backend = OfflineSceneBuildBackend(state)
         val rgba = ByteArray(2 * 2 * 4) { 255.toByte() }
         val pngBytes = MinimalRgbaPngCodec.encodePng(rgbaBottomUp = rgba, width = 2, height = 2)
-        val (liveEntry, _) = host.session.localTextures.register(
+        val liveEntry = host.session.localTextures.register(
             displayName = "live_preview.png",
             width = 2,
             height = 2,
             rgbaBottomUp = rgba,
             hasAlpha = true,
             pngBytes = pngBytes,
-        )
+        ).first
         val liveFace = OfflineBuildStudioState.defaultFaceAppearance().copy(textureId = liveEntry.id)
         val liveObj = SimObject(
             localId = 99L,
@@ -352,7 +352,7 @@ class BuildMaterialEnvironmentTest {
                 faces = mapOf(0 to liveFace),
             ),
         )
-        state.scene.putForTest(liveObj)
+        state.scene.putObject(liveObj)
 
         try {
             composeRule.setContent {

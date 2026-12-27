@@ -16,6 +16,7 @@ import app.linkpoint.viewer.ui.resolveMacAquaTabGelStyle
 import app.linkpoint.viewer.ui.resolveMacAquaTrafficLightRimColor
 import app.linkpoint.viewer.ui.resolveMinimapResidentCalloutChrome
 import app.linkpoint.viewer.ui.resolveNearbyChatToastAquaGelEnvelope
+import app.linkpoint.viewer.ui.resolveNearbyChatToastAquaGelStyle
 import app.linkpoint.viewer.ui.resolveNearbyChatToastColors
 import app.linkpoint.viewer.ui.resolveSoundRadarCaptionPillContrastColors
 import app.linkpoint.viewer.ui.resolveViewportHoverTooltipFrameStyle
@@ -53,32 +54,32 @@ class MacAquaAccessibilityPolicyTest {
         val translucent = Color(red = 0.90f, green = 0.92f, blue = 0.96f, alpha = 0.82f)
 
         val standard = resolveChromeSurfaceContainerColor(
-            pack = LayoutPacks.MAC_AQUA,
             fallbackContainerColor = translucent,
+            pack = LayoutPacks.MAC_AQUA,
             glassEnabled = true,
             highContrast = false,
         )
         assertEquals(translucent, standard)
 
         val reducedEffects = resolveChromeSurfaceContainerColor(
-            pack = LayoutPacks.MAC_AQUA,
             fallbackContainerColor = translucent,
+            pack = LayoutPacks.MAC_AQUA,
             glassEnabled = false,
             highContrast = false,
         )
         assertEquals(1f, reducedEffects.alpha, 1e-6f)
 
         val highContrast = resolveChromeSurfaceContainerColor(
-            pack = LayoutPacks.MAC_AQUA,
             fallbackContainerColor = translucent,
+            pack = LayoutPacks.MAC_AQUA,
             glassEnabled = true,
             highContrast = true,
         )
         assertEquals(1f, highContrast.alpha, 1e-6f)
 
         val transparentPreserved = resolveChromeSurfaceContainerColor(
-            pack = LayoutPacks.MAC_AQUA,
             fallbackContainerColor = Color.Transparent,
+            pack = LayoutPacks.MAC_AQUA,
             glassEnabled = false,
             highContrast = true,
         )
@@ -182,7 +183,7 @@ class MacAquaAccessibilityPolicyTest {
                 check(
                     "$tag controlGel peak",
                     controlGel.contentColor,
-                    macAquaGelSpecularPeak(controlGel.base, controlGel.highlight),
+                    macAquaGelSpecularPeak(controlGel.base, controlGel.highlight, glassEnabled = policy.allowGelSpecular),
                     policy.textFloor,
                 )
 
@@ -294,6 +295,12 @@ class MacAquaAccessibilityPolicyTest {
                 if (policy.forceOpaqueContainer) {
                     assertEquals("$tag callout must be opaque", 1f, callout.containerColor.alpha, 1e-6f)
                 }
+                if (highContrast) {
+                    assertFalse(
+                        "$tag callout must disable Aqua porcelain in high contrast",
+                        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN,
+                    )
+                }
 
                 val radarPill = resolveSoundRadarCaptionPillContrastColors(
                     colorScheme = cs,
@@ -318,10 +325,18 @@ class MacAquaAccessibilityPolicyTest {
                     look = look,
                 )
                 check("$tag joystick outerBorder", joystick.outerBorder, joystick.baseFill.copy(alpha = 1f), policy.chromeFloor)
+                check("$tag joystick outerHalo", joystick.outerHalo, joystick.baseFill.copy(alpha = 1f), policy.chromeFloor)
 
                 val toastEnvelope = resolveNearbyChatToastAquaGelEnvelope(cs, look, lp, policy = policy)
-                val toastColors = resolveNearbyChatToastColors(cs, look, lp, glassEnabled = glassEnabled)
+                val toastColors = resolveNearbyChatToastColors(cs, look, lp, glassEnabled = glassEnabled, highContrast = highContrast)
                 if (policy.forceOpaqueContainer) {
+                    val toastGel = resolveNearbyChatToastAquaGelStyle(
+                        containerColor = look.panelSurface,
+                        colorScheme = cs,
+                        extra = lp,
+                        policy = policy,
+                    )
+                    assertEquals("$tag toast container must be opaque", 1f, toastGel.base.alpha, 1e-6f)
                     for (bg in toastEnvelope) {
                         assertEquals("$tag toast envelope must be opaque", 1f, bg.alpha, 1e-6f)
                     }
