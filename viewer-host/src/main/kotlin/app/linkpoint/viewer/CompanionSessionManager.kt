@@ -25,6 +25,7 @@ import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
+import app.linkpoint.core.net.Socks5ProxyEndpoint
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1446,6 +1447,7 @@ class CompanionSessionManager(
             monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
             clock: () -> Long = System::currentTimeMillis,
             isGroupMuted: (UUID) -> Boolean = { false },
+            socks5ProxyProvider: () -> Socks5ProxyEndpoint? = { null },
         ): ViewerSession {
             val resolvedNetworkMonitor = networkMonitor ?: BasicNetworkMonitor()
             val isolatedErrorRecovery = ErrorRecoveryManager(
@@ -1455,6 +1457,7 @@ class CompanionSessionManager(
             return ViewerSession(
                 http = http,
                 scope = scope,
+                socks5ProxyProvider = socks5ProxyProvider,
                 clock = clock,
                 watchdogIntervalMs = BackgroundPowerProfile.BACKGROUND_WATCHDOG_INTERVAL_MS,
                 parcelMediaAutoPlayEnabled = { false },

@@ -4555,7 +4555,7 @@ class ViewerHost(
     /** Currently selected companion alt account scope inside the Alt Monitor bottom sheet. */
     val selectedCompanionAccountScope = MutableStateFlow<String?>(null)
 
-    private fun companionHttpClientsFor(
+    internal fun companionHttpClientsFor(
         grid: Grid,
         gridPolicy: EndpointPolicy,
     ): Pair<Http, Http> {
@@ -4567,12 +4567,14 @@ class ViewerHost(
             maxRequestsPerHost = CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED,
             maxRequests = CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED,
             connectionPool = sharedHttpConnectionPool,
+            proxyConfigProvider = { _proxyConfig.value },
         )
         val companionEventQueueHttp = OkHttpViewerHttp(
             endpointPolicy = gridPolicy,
             maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
             maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
             connectionPool = sharedHttpConnectionPool,
+            proxyConfigProvider = { _proxyConfig.value },
         )
         return companionCapabilityHttp to companionEventQueueHttp
     }
@@ -4597,6 +4599,7 @@ class ViewerHost(
                         groupId = groupId,
                     )
                 },
+                socks5ProxyProvider = { _proxyConfig.value.activeSocks5UdpProxy() },
             )
         },
         loginAction = { grid, profile, password, mfaHash, gridPolicy ->
