@@ -11994,7 +11994,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="texture_console_state_stream">STREAM</string>
     <string name="texture_console_subtitle_format">%1$s resident · %2$s queued</string>
     <string name="texture_console_title">Texture Console</string>
-    <string name="texture_console_truncated_notice">Showing top %1$d of %2$d textures</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Showing top %1$d of %2$d texture</item>
+        <item quantity="other">Showing top %1$d of %2$d textures</item>
+    </plurals>
     <string name="texture_console_vram_summary">VRAM %1$s / %2$s MB (%3$s)</string>
     <string name="theme_studio_action_export_json">Export JSON</string>
     <string name="theme_studio_action_import">Import</string>
@@ -13502,7 +13505,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Invalid or unreadable .pfs studio project archive.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Invalid .pfs studio plan JSON.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A local texture entry is missing a valid localTextureId UUID.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Studio plan contains %1$d prims, exceeding the maximum allowed limit of %2$d prims.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">Studio plan contains %1$d prim, exceeding the maximum allowed limit of %2$d prims.</item>
+        <item quantity="other">Studio plan contains %1$d prims, exceeding the maximum allowed limit of %2$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">Root prim index %1$d is out of range for %2$d prim.</item>
         <item quantity="other">Root prim index %1$d is out of range for %2$d prims.</item>
@@ -13632,7 +13638,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d modifiable prims</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Permissions</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Updating %1$d of %2$d matching items · %3$d skipped</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Updating %1$d of %2$d matching item · %3$d skipped</item>
+        <item quantity="other">Updating %1$d of %2$d matching items · %3$d skipped</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Scope</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Entire Linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Selected Prim</string>

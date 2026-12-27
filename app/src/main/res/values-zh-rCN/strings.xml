@@ -11595,7 +11595,9 @@
     <string name="texture_console_state_stream">流式</string>
     <string name="texture_console_subtitle_format">%1$s 项常驻 · %2$s 项排队</string>
     <string name="texture_console_title">纹理控制台</string>
-    <string name="texture_console_truncated_notice">显示前 %1$d 项纹理（共 %2$d 项）</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="other">显示前 %1$d 项纹理（共 %2$d 项）</item>
+    </plurals>
     <string name="texture_console_vram_summary">显存 %1$s / %2$s MB (%3$s)</string>
     <string name="theme_studio_action_export_json">导出 JSON</string>
     <string name="theme_studio_action_import">导入</string>
@@ -13009,7 +13011,9 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">无效的 .pfs 工作室方案 JSON。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">本地纹理条目缺少有效的 localTextureId UUID。</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">工作室方案包含 %1$d 个图元，超出了允许的最大上限（%2$d 个图元）。</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="other">工作室方案包含 %1$d 个图元，超出了允许的最大上限（%2$d 个图元）。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">根图元索引 %1$d 超出了 %2$d 个图元的范围。</item>
     </plurals>
@@ -13126,7 +13130,9 @@
         <item quantity="other">%1$d 个可修改元件</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">权限</string>
-    <string name="world_build_studio_bulk_content_perms_progress">正在更新 %1$d/%2$d 个匹配项 · 已跳过 %3$d 个</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="other">正在更新 %1$d/%2$d 个匹配项 · 已跳过 %3$d 个</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">范围</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">整个链接组</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">所选元件</string>

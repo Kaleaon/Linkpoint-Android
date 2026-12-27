@@ -11595,7 +11595,9 @@
     <string name="texture_console_state_stream">読み込み</string>
     <string name="texture_console_subtitle_format">%1$s 件常駐 · %2$s 件待機</string>
     <string name="texture_console_title">テクスチャコンソール</string>
-    <string name="texture_console_truncated_notice">%2$d 件中上位 %1$d 件のテクスチャを表示中</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="other">%2$d 件中上位 %1$d 件のテクスチャを表示中</item>
+    </plurals>
     <string name="texture_console_vram_summary">ビデオメモリ %1$s / %2$s MB (%3$s)</string>
     <string name="theme_studio_action_export_json">JSON 出力</string>
     <string name="theme_studio_action_import">インポート</string>
@@ -13009,7 +13011,9 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs スタジオプロジェクトアーカイブが無効または読み取り不可です。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">.pfs スタジオプランの JSON が無効です。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">ローカルテクスチャ項目に有効な localTextureId UUID がありません。</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">スタジオプランには%1$d個のプリムが含まれており、許可された上限（%2$d個）を超えています。</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="other">スタジオプランには%1$d個のプリムが含まれており、許可された上限（%2$d個）を超えています。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">ルートプリムインデックス %1$d は %2$d 個のプリムに対して範囲外です。</item>
     </plurals>
@@ -13126,7 +13130,9 @@
         <item quantity="other">編集可能なプリム %1$d 個</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">権限</string>
-    <string name="world_build_studio_bulk_content_perms_progress">%1$d / %2$d 件の一致アイテムを更新中 · %3$d 件スキップ</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="other">%1$d / %2$d 件の一致アイテムを更新中 · %3$d 件スキップ</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">対象範囲</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">リンクセット全体</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">選択中のプリム</string>

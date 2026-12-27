@@ -12281,7 +12281,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="texture_console_state_stream">FLUSSO</string>
     <string name="texture_console_subtitle_format">%1$s residenti · %2$s in coda</string>
     <string name="texture_console_title">Console texture</string>
-    <string name="texture_console_truncated_notice">Visualizzazione delle prime %1$d di %2$d texture</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Visualizzazione delle prime %1$d di %2$d texture</item>
+        <item quantity="many">Visualizzazione delle prime %1$d di %2$d texture</item>
+        <item quantity="other">Visualizzazione delle prime %1$d di %2$d texture</item>
+    </plurals>
     <string name="texture_console_vram_summary">Memoria video %1$s / %2$s MB (%3$s)</string>
     <string name="theme_studio_action_export_json">Esporta JSON</string>
     <string name="theme_studio_action_import">Importa</string>
@@ -13883,7 +13887,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archivio di progetto studio .pfs non valido o illeggibile.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON del piano di studio .pfs non valido.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Una voce di texture locale non dispone di un UUID localTextureId valido.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Il piano studio contiene %1$d prim, superando il limite massimo consentito di %2$d prim.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">Il piano studio contiene %1$d prim, superando il limite massimo consentito di %2$d prim.</item>
+        <item quantity="many">Il piano studio contiene %1$d prim, superando il limite massimo consentito di %2$d prim.</item>
+        <item quantity="other">Il piano studio contiene %1$d prim, superando il limite massimo consentito di %2$d prim.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">L\'indice del prim radice %1$d è fuori intervallo per %2$d prim.</item>
         <item quantity="many">L\'indice del prim radice %1$d è fuori intervallo per %2$d prim.</item>
@@ -14024,7 +14032,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d prim modificabili</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Permessi</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Aggiornamento di %1$d di %2$d elementi corrispondenti · %3$d saltati</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Aggiornamento di %1$d di %2$d elemento corrispondente · %3$d saltati</item>
+        <item quantity="many">Aggiornamento di %1$d di %2$d elementi corrispondenti · %3$d saltati</item>
+        <item quantity="other">Aggiornamento di %1$d di %2$d elementi corrispondenti · %3$d saltati</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Ambito</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Intero linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Prim selezionato</string>
