@@ -42,12 +42,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
@@ -3019,7 +3014,7 @@ internal fun HeaderActionIcons(
         }
 
         var voiceStatusLabel: String? = null
-        var voiceIcon = Icons.Filled.RecordVoiceOver
+        var voiceIcon = LinkpointIcons.Comms.VoiceSpeaking
         if (host != null) {
             val voice = host.session.voice
             val voiceState by voice.state.collectAsStateWithLifecycle()
@@ -3057,17 +3052,17 @@ internal fun HeaderActionIcons(
             voiceStatusLabel = resolvedLabel
             voiceIcon = when (voiceState) {
                 VoiceSessionState.CONNECTED -> when {
-                    !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
+                    !activeCallLabel.isNullOrBlank() -> LinkpointIcons.Comms.VoiceCall
 
                     voiceMicMuted || voiceListenOnly || voiceModeratorMuted ||
-                        (voicePttEnabled && !voicePttActive) -> Icons.Filled.MicOff
+                        (voicePttEnabled && !voicePttActive) -> LinkpointIcons.Media.VoiceMicOff
 
                     else -> LinkpointIcons.Media.VoiceMic
                 }
 
-                VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
+                VoiceSessionState.CONNECTING -> LinkpointIcons.Media.AudioEqualizer
 
-                else -> Icons.Filled.RecordVoiceOver
+                else -> LinkpointIcons.Comms.VoiceSpeaking
             }
             if (!collapseSecondary) {
                 val voiceIsLive = voiceState == VoiceSessionState.CONNECTED &&
@@ -3330,7 +3325,7 @@ internal fun HeaderActionIcons(
                         add(
                             OverflowMenuAction(
                                 label = stringResource(R.string.shell_topbar_teleport_forward),
-                                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                icon = LinkpointIcons.Nav.Forward,
                                 enabled = isConnected,
                                 onClick = {
                                     val _ = runConnectedSessionAction(
@@ -3600,7 +3595,7 @@ internal fun HeaderActionIcons(
                                 Text(stringResource(R.string.shell_root_tp_forward))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowForward,
+                                    LinkpointIcons.Nav.Forward,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )

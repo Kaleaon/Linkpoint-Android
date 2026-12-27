@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
@@ -202,7 +201,7 @@ fun RlvaAuditSheet(
             {
                 ThemedChip(
                     label = stringResource(R.string.social_rlva_emergency_clear_all),
-                    icon = Icons.Filled.LockOpen,
+                    icon = LinkpointIcons.System.Unlocked,
                     active = true,
                     accent = cs.error,
                     onClick = { host.clearAllRlvaRestrictions() },
@@ -779,7 +778,7 @@ fun RlvaLockedModalPlaceholder(
         }
         ThemedChip(
             label = stringResource(R.string.social_rlva_emergency_clear_all),
-            icon = Icons.Filled.LockOpen,
+            icon = LinkpointIcons.System.Unlocked,
             active = true,
             accent = cs.error,
             onClick = onEmergencyClear,
