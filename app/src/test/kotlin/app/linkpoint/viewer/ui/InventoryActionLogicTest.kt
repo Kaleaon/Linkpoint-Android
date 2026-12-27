@@ -6901,9 +6901,9 @@ class InventoryActionLogicTest {
         assertEquals(setOf(itemA.id), afterPartialCopy.selectedIds)
 
         // Partial link failure: 3 items, first fails, 2 succeed.
-        val reqA = InventoryLinkBatchRequest(itemA.id, itemA.invType, itemA.name, itemA.description, itemA.assetType)
-        val reqB = InventoryLinkBatchRequest(itemB.id, itemB.invType, itemB.name, itemB.description, itemB.assetType)
-        val reqC = InventoryLinkBatchRequest(itemC.id, itemC.invType, itemC.name, itemC.description, itemC.assetType)
+        val reqA = InventoryLinkBatchRequest(itemA.id, itemA.invType, itemA.name, itemA.description, InventoryActionLogic.ASSET_LINK)
+        val reqB = InventoryLinkBatchRequest(itemB.id, itemB.invType, itemB.name, itemB.description, InventoryActionLogic.ASSET_LINK)
+        val reqC = InventoryLinkBatchRequest(itemC.id, itemC.invType, itemC.name, itemC.description, InventoryActionLogic.ASSET_LINK)
         val linkBatch = InventoryLinkBatchResult(
             outcomes = listOf(
                 InventoryLinkBatchOutcome(reqA, linkId = null, error = IllegalStateException("Link rejected")),
@@ -6927,6 +6927,48 @@ class InventoryActionLogicTest {
         )
         assertFalse(fullSuccessSelection.isMultiSelectMode)
         assertTrue(fullSuccessSelection.selectedIds.isEmpty())
+    }
+
+    @Test
+    fun buildLinkBatchRequestsSetsAssetLinkForNonLinkItems() {
+        val note = notecardItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000940"),
+            name = "Field Notes",
+            description = "Region notes",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+        )
+        val jacket = notecardItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000941"),
+            name = "Leather Jacket",
+            description = "Mesh outerwear",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+        )
+
+        val requests = InventoryActionLogic.buildLinkBatchRequests(listOf(note, jacket))
+
+        assertEquals(
+            listOf(
+                InventoryLinkBatchRequest(
+                    targetId = note.id,
+                    invType = note.invType,
+                    name = note.name,
+                    description = note.description,
+                    assetType = InventoryActionLogic.ASSET_LINK,
+                ),
+                InventoryLinkBatchRequest(
+                    targetId = jacket.id,
+                    invType = jacket.invType,
+                    name = jacket.name,
+                    description = jacket.description,
+                    assetType = InventoryActionLogic.ASSET_LINK,
+                ),
+            ),
+            requests,
+        )
+        assertTrue(requests.all { it.assetType == 24 })
+        assertTrue(InventoryActionLogic.buildLinkBatchRequests(emptyList()).isEmpty())
     }
 
     @Test
