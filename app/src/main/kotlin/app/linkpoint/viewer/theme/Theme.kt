@@ -107,7 +107,57 @@ class LinkpointColors(
     val mutedTabOnBackground: Color = Color(0xFF9EA8B3),
     val mutedOnSurface: Color = Color(0xFFB5BFC9),
     val metallic: MetallicEffect? = null,
-)
+) {
+    fun copy(
+        ok: Color = this.ok,
+        warn: Color = this.warn,
+        info: Color = this.info,
+        sky1: Color = this.sky1,
+        sky2: Color = this.sky2,
+        ground: Color = this.ground,
+        ground2: Color = this.ground2,
+        badge: Color = this.badge,
+        onBadge: Color = this.onBadge,
+        onOk: Color = this.onOk,
+        onWarn: Color = this.onWarn,
+        onInfo: Color = this.onInfo,
+        isLight: Boolean = this.isLight,
+        overlayScrim: Color = this.overlayScrim,
+        onOverlayScrim: Color = this.onOverlayScrim,
+        specularHighlight: Color = this.specularHighlight,
+        trackFill: Color = this.trackFill,
+        trackOutline: Color = this.trackOutline,
+        hudScrim: Color = this.hudScrim,
+        reticleHalo: Color = this.reticleHalo,
+        mutedTabOnBackground: Color = this.mutedTabOnBackground,
+        mutedOnSurface: Color = this.mutedOnSurface,
+        metallic: MetallicEffect? = this.metallic,
+    ): LinkpointColors = LinkpointColors(
+        ok = ok,
+        warn = warn,
+        info = info,
+        sky1 = sky1,
+        sky2 = sky2,
+        ground = ground,
+        ground2 = ground2,
+        badge = badge,
+        onBadge = onBadge,
+        onOk = onOk,
+        onWarn = onWarn,
+        onInfo = onInfo,
+        isLight = isLight,
+        overlayScrim = overlayScrim,
+        onOverlayScrim = onOverlayScrim,
+        specularHighlight = specularHighlight,
+        trackFill = trackFill,
+        trackOutline = trackOutline,
+        hudScrim = hudScrim,
+        reticleHalo = reticleHalo,
+        mutedTabOnBackground = mutedTabOnBackground,
+        mutedOnSurface = mutedOnSurface,
+        metallic = metallic,
+    )
+}
 
 val LocalLinkpoint = staticCompositionLocalOf {
     LinkpointColors(
@@ -164,6 +214,13 @@ val LocalHighContrastEnabled = staticCompositionLocalOf { false }
  * applies a frosted glass backdrop.
  */
 val LocalFrostedBackdropHost = staticCompositionLocalOf { false }
+
+/**
+ * Worst-case opaque composited background envelope (opaque fallback tint + plain & AGSL frosted
+ * composites over `#FFFFFF` and `#000000`) for the active frosted glass host, or an empty list
+ * when outside a frosted host.
+ */
+val LocalFrostedCompositeEnvelope = staticCompositionLocalOf<List<Color>> { emptyList() }
 
 /**
  * Resolves the primary foreground ink color for text/icons rendered inside a frosted glass host,

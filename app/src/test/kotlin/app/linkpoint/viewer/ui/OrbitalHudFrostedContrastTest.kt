@@ -15,6 +15,8 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.calibrateFrostedControlLook
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
@@ -31,6 +33,7 @@ import app.linkpoint.viewer.ui.components.resolveOrbitalSliderThumbColors
 import app.linkpoint.viewer.ui.components.resolveOrbitalSwitchColors
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1661,5 +1664,287 @@ class OrbitalHudFrostedContrastTest {
         }
 
         assertEquals(regressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun resolveFrostedSurfaceTreatment_calibratesLinkpointAndOutlineTokensAcrossAll64PalettesInAaAndHighContrast() {
+        assertEquals(64, Palettes.ALL.size)
+
+        for (highContrast in listOf(false, true)) {
+            val modeLabel = if (highContrast) "highContrast" else "aa"
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+                val look = LookResolver.resolve(
+                    LayoutPacks.ORBITAL,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    highContrast = highContrast,
+                )
+                val spec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = scheme.hudOverlaySurface(look),
+                    isLight = extra.isLight,
+                    colorScheme = scheme,
+                    frostedRimBorderColor = scheme.hudOverlayBorderColor(look),
+                    rawContentColor = scheme.onSurface,
+                    overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                    highContrast = highContrast,
+                    linkpointColors = extra,
+                )
+                val calibratedLp = spec.linkpointColors
+                assertNotNull("${palette.key} [$modeLabel] calibrated LinkpointColors must be present", calibratedLp)
+                requireNotNull(calibratedLp)
+
+                assertEquals(5, spec.compositeEnvelope.size)
+                spec.compositeEnvelope.forEachIndexed { idx, bg ->
+                    val surfaceLabel = if (idx == 0) "opaque" else "frosted[$idx]"
+                    assertMinContrast("${palette.key} [$modeLabel] outline vs $surfaceLabel", spec.outline, bg, chromeFloor)
+                    assertMinContrast(
+                        "${palette.key} [$modeLabel] outlineVariant vs $surfaceLabel",
+                        spec.outlineVariant,
+                        bg,
+                        chromeFloor,
+                    )
+                    assertMinContrast(
+                        "${palette.key} [$modeLabel] rimBorderColor vs $surfaceLabel",
+                        spec.rimBorderColor,
+                        bg,
+                        chromeFloor,
+                    )
+                    assertMinContrast("${palette.key} [$modeLabel] lp.ok vs $surfaceLabel", calibratedLp.ok, bg, textFloor)
+                    assertMinContrast("${palette.key} [$modeLabel] lp.warn vs $surfaceLabel", calibratedLp.warn, bg, textFloor)
+                    assertMinContrast("${palette.key} [$modeLabel] lp.info vs $surfaceLabel", calibratedLp.info, bg, textFloor)
+                    assertMinContrast(
+                        "${palette.key} [$modeLabel] lp.mutedOnSurface vs $surfaceLabel",
+                        calibratedLp.mutedOnSurface,
+                        bg,
+                        textFloor,
+                    )
+                    assertMinContrast(
+                        "${palette.key} [$modeLabel] lp.mutedTabOnBackground vs $surfaceLabel",
+                        calibratedLp.mutedTabOnBackground,
+                        bg,
+                        textFloor,
+                    )
+                    assertMinContrast("${palette.key} [$modeLabel] onSurface vs $surfaceLabel", spec.onSurface, bg, textFloor)
+                    assertMinContrast(
+                        "${palette.key} [$modeLabel] onSurfaceVariant vs $surfaceLabel",
+                        spec.onSurfaceVariant,
+                        bg,
+                        textFloor,
+                    )
+                    assertMinContrast("${palette.key} [$modeLabel] primary vs $surfaceLabel", spec.primary, bg, textFloor)
+                    assertMinContrast("${palette.key} [$modeLabel] secondary vs $surfaceLabel", spec.secondary, bg, textFloor)
+                    assertMinContrast("${palette.key} [$modeLabel] tertiary vs $surfaceLabel", spec.tertiary, bg, textFloor)
+                    assertMinContrast("${palette.key} [$modeLabel] error vs $surfaceLabel", spec.error, bg, textFloor)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun frostedStatusBadgesCardsAndMilestones_meetAaAndHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+
+        for (highContrast in listOf(false, true)) {
+            val modeLabel = if (highContrast) "highContrast" else "aa"
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+                val look = LookResolver.resolve(
+                    LayoutPacks.ORBITAL,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    highContrast = highContrast,
+                )
+                val spec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = scheme.surfaceContainerHigh,
+                    isLight = extra.isLight,
+                    colorScheme = scheme,
+                    overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                    highContrast = highContrast,
+                    linkpointColors = extra,
+                )
+                val calibratedLp = requireNotNull(spec.linkpointColors)
+                val envelope = spec.compositeEnvelope
+
+                for (tone in StatusBadgeTone.entries) {
+                    val expectedAlpha = if (tone == StatusBadgeTone.NEUTRAL) 0.35f else 0.16f
+                    val badge = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                        tone = tone,
+                        surface = scheme.surface,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = spec.onSurface,
+                        onSurfaceVariant = spec.onSurfaceVariant,
+                        primary = spec.primary,
+                        error = spec.error,
+                        ok = calibratedLp.ok,
+                        warn = calibratedLp.warn,
+                        outlineVariant = spec.outlineVariant,
+                        backgroundEnvelope = envelope,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(
+                        "${palette.key} [$modeLabel] badge($tone) must preserve translucent fill alpha",
+                        expectedAlpha,
+                        badge.containerColor.alpha,
+                        0.001f,
+                    )
+
+                    val card = AccessibleControlsDefaults.resolveStatusCardColors(
+                        tone = tone,
+                        parentSurface = scheme.surfaceContainerHigh,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = spec.onSurface,
+                        onSurfaceVariant = spec.onSurfaceVariant,
+                        primary = spec.primary,
+                        error = spec.error,
+                        ok = calibratedLp.ok,
+                        warn = calibratedLp.warn,
+                        outlineVariant = spec.outlineVariant,
+                        backgroundEnvelope = envelope,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(
+                        "${palette.key} [$modeLabel] card($tone) must preserve translucent fill alpha",
+                        expectedAlpha,
+                        card.containerColor.alpha,
+                        0.001f,
+                    )
+
+                    envelope.forEachIndexed { idx, bg ->
+                        val surfaceLabel = if (idx == 0) "opaque" else "frosted[$idx]"
+                        val badgeComposited = ColorContrast.compositeOver(badge.containerColor, bg)
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] badge($tone) text vs $surfaceLabel",
+                            badge.textTint,
+                            badgeComposited,
+                            textFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] badge($tone) icon vs $surfaceLabel",
+                            badge.iconTint,
+                            badgeComposited,
+                            chromeFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] badge($tone) border vs $surfaceLabel",
+                            badge.borderColor,
+                            bg,
+                            chromeFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] badge($tone) border vs composited $surfaceLabel",
+                            badge.borderColor,
+                            badgeComposited,
+                            chromeFloor,
+                        )
+
+                        val cardComposited = ColorContrast.compositeOver(card.containerColor, bg)
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] card($tone) primaryText vs $surfaceLabel",
+                            card.primaryTextColor,
+                            cardComposited,
+                            textFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] card($tone) titleAccent vs $surfaceLabel",
+                            card.titleAccentColor,
+                            cardComposited,
+                            textFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] card($tone) secondaryText vs $surfaceLabel",
+                            card.secondaryTextColor,
+                            cardComposited,
+                            textFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] card($tone) icon vs $surfaceLabel",
+                            card.iconTint,
+                            cardComposited,
+                            chromeFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] card($tone) border vs $surfaceLabel",
+                            card.borderColor,
+                            bg,
+                            chromeFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] card($tone) border vs composited $surfaceLabel",
+                            card.borderColor,
+                            cardComposited,
+                            chromeFloor,
+                        )
+                    }
+                }
+
+                val milestoneStates = listOf(
+                    Triple("pending", false, false),
+                    Triple("reached", true, false),
+                    Triple("failed", true, true),
+                )
+                for ((stateName, reached, isFailed) in milestoneStates) {
+                    val milestone = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                        reached = reached,
+                        isFailed = isFailed,
+                        surface = scheme.surface,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = spec.onSurface,
+                        onSurfaceVariant = spec.onSurfaceVariant,
+                        primary = spec.primary,
+                        error = spec.error,
+                        outlineVariant = spec.outlineVariant,
+                        backgroundEnvelope = envelope,
+                        highContrast = highContrast,
+                    )
+                    envelope.forEachIndexed { idx, bg ->
+                        val surfaceLabel = if (idx == 0) "opaque" else "frosted[$idx]"
+                        val composited = if (reached) {
+                            ColorContrast.compositeOver(milestone.itemBackground, bg)
+                        } else {
+                            bg
+                        }
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] milestone($stateName) text vs $surfaceLabel",
+                            milestone.textTint,
+                            composited,
+                            textFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] milestone($stateName) icon vs $surfaceLabel",
+                            milestone.iconTint,
+                            composited,
+                            chromeFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] milestone($stateName) border vs $surfaceLabel",
+                            milestone.borderColor,
+                            bg,
+                            chromeFloor,
+                        )
+                        assertMinContrast(
+                            "${palette.key} [$modeLabel] milestone($stateName) border vs composited $surfaceLabel",
+                            milestone.borderColor,
+                            composited,
+                            chromeFloor,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

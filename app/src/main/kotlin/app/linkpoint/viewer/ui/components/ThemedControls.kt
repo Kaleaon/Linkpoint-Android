@@ -151,7 +151,6 @@ import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -3813,149 +3812,6 @@ internal fun resolveThemedCardContentPadding(
     }
 }
 
-internal fun calibrateFrostedControlLook(
-    look: ResolvedLook,
-    frostedSpec: FrostedSurfaceTreatmentSpec,
-    colorScheme: ColorScheme,
-): ResolvedLook {
-    val calibratedControlTrackOn = frostedSpec.primary
-    val calibratedControlThumbOn = ColorContrast.bestOnColor(
-        container = calibratedControlTrackOn,
-        preferred = colorScheme.onPrimary,
-        alternate = colorScheme.background,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    val calibratedControlBorder = ColorContrast.ensureMinContrastAgainstAll(
-        fg = colorScheme.outline,
-        backgrounds = frostedSpec.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    return if (
-        calibratedControlTrackOn != look.controlTrackOn ||
-        calibratedControlThumbOn != look.controlThumbOn ||
-        calibratedControlBorder != look.controlBorder
-    ) {
-        look.copy(
-            controlTrackOn = calibratedControlTrackOn,
-            controlThumbOn = calibratedControlThumbOn,
-            controlBorder = calibratedControlBorder,
-        )
-    } else {
-        look
-    }
-}
-
-@Composable
-internal fun FrostedSurfaceContentTheme(
-    frostedSpec: FrostedSurfaceTreatmentSpec?,
-    colorScheme: ColorScheme,
-    content: @Composable () -> Unit,
-) {
-    if (frostedSpec == null) {
-        content()
-        return
-    }
-    val look = LocalLinkpointLook.current
-    val calibratedLook = calibrateFrostedControlLook(
-        look = look,
-        frostedSpec = frostedSpec,
-        colorScheme = colorScheme,
-    )
-    val needsColorSchemeOverride =
-        frostedSpec.onSurface != colorScheme.onSurface ||
-            frostedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant ||
-            frostedSpec.primary != colorScheme.primary ||
-            frostedSpec.secondary != colorScheme.secondary ||
-            frostedSpec.tertiary != colorScheme.tertiary ||
-            frostedSpec.error != colorScheme.error
-    val needsLookOverride = calibratedLook != look
-
-    if (needsColorSchemeOverride) {
-        val calibratedColorScheme = colorScheme.copy(
-            primary = frostedSpec.primary,
-            secondary = frostedSpec.secondary,
-            tertiary = frostedSpec.tertiary,
-            error = frostedSpec.error,
-            onSurface = frostedSpec.onSurface,
-            onSurfaceVariant = frostedSpec.onSurfaceVariant,
-        )
-        MaterialTheme(colorScheme = calibratedColorScheme) {
-            CompositionLocalProvider(
-                LocalLinkpointColorScheme provides calibratedColorScheme,
-                LocalLinkpointLook provides calibratedLook,
-            ) {
-                content()
-            }
-        }
-    } else if (needsLookOverride) {
-        CompositionLocalProvider(LocalLinkpointLook provides calibratedLook) {
-            content()
-        }
-    } else {
-        content()
-    }
-}
-
-/**
- * Shared frosted backdrop host scope for chrome containers (navigation bars, dialogs, HUD
- * overlays, standalone tool panels, dropdown menus, and login cards) that paint a frosted glass
- * shader outside [ThemedSurface]/[ThemedCard].
- *
- * When [active] is `true`, [LocalGlassEffectsEnabled] is enabled, and the active look uses
- * [SurfaceTreatment.FROSTED], resolves a [FrostedSurfaceTreatmentSpec] via
- * [resolveFrostedSurfaceTreatment] and provides [LocalFrostedBackdropHost], calibrated
- * [LocalContentColor], and calibrated [MaterialTheme.colorScheme] / [LocalLinkpointColorScheme]
- * tokens so nested cards render inset containers instead of double-stacking frosted glass and all
- * 64 canonical palettes satisfy WCAG 2.2 AA (>= 4.5:1) foreground contrast.
- *
- * Acts as a pure pass-through when [active] is `false`, glass effects are disabled, or the active
- * layout pack does not use frosted backdrops.
- */
-@Composable
-internal fun FrostedBackdropScope(
-    active: Boolean,
-    containerTint: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    rawContentColor: Color = LocalContentColor.current,
-    glassAlpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-    refractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-    content: @Composable () -> Unit,
-) {
-    val glassEnabled = LocalGlassEffectsEnabled.current
-    val look = LocalLinkpointLook.current
-    if (!active || !glassEnabled || look.surfaceTreatment != SurfaceTreatment.FROSTED) {
-        content()
-        return
-    }
-    val lp = LocalLinkpoint.current
-    val cs = MaterialTheme.colorScheme
-    val resolvedTint = if (containerTint == Color.Unspecified || containerTint == Color.Transparent) {
-        cs.surfaceContainerHigh
-    } else {
-        containerTint
-    }
-    val frostedSpec = resolveFrostedSurfaceTreatment(
-        resolvedContainer = resolvedTint,
-        isLight = lp.isLight,
-        colorScheme = cs,
-        rawContentColor = rawContentColor,
-        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
-        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
-        overlayBlendMode = look.paletteOverlayBlendMode,
-        alpha = glassAlpha,
-        refractionStrength = refractionStrength,
-        minTextContrast = look.textFloor,
-        minChromeContrast = look.chromeFloor,
-    )
-    FrostedSurfaceContentTheme(frostedSpec = frostedSpec, colorScheme = cs) {
-        CompositionLocalProvider(
-            LocalFrostedBackdropHost provides true,
-            LocalContentColor provides frostedSpec.contentColor,
-        ) {
-            content()
-        }
-    }
-}
-
 internal data class ResolvedSurfaceCornerGeometry(
     val effectiveCornerRadius: Dp,
     val effectiveBottomCornerRadius: Dp,
@@ -4121,8 +3977,10 @@ fun ThemedSurface(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            highContrast = highContrast,
             minTextContrast = look.textFloor,
             minChromeContrast = look.chromeFloor,
+            linkpointColors = lp,
         )
     } else {
         null
@@ -4171,6 +4029,8 @@ fun ThemedSurface(
                 cornerRadii = asymmetricCornerRadii,
                 doubleBevel = look.retroControlBevel.doubleBevel,
                 bevelRaised = bevelRaised,
+                minTextContrast = look.textFloor,
+                minChromeContrast = look.chromeFloor,
             )
         } else {
             Modifier
@@ -4624,8 +4484,10 @@ fun ThemedCard(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            highContrast = LocalHighContrastEnabled.current,
             minTextContrast = look.textFloor,
             minChromeContrast = look.chromeFloor,
+            linkpointColors = lp,
         )
     } else {
         null
@@ -4651,6 +4513,8 @@ fun ThemedCard(
             drawRim = surfacePolicy.surfaceBorder == null,
             doubleBevel = look.retroControlBevel.doubleBevel,
             cornerRadii = asymmetricCornerRadii,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         Modifier
@@ -5904,8 +5768,10 @@ fun ThemedClickableSurface(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            highContrast = highContrast,
             minTextContrast = look.textFloor,
             minChromeContrast = look.chromeFloor,
+            linkpointColors = lp,
         )
     } else {
         null
@@ -5973,6 +5839,8 @@ fun ThemedClickableSurface(
                         doubleBevel = look.retroControlBevel.doubleBevel,
                         bevelRaised = !isPressed,
                         enabled = enabled,
+                        minTextContrast = look.textFloor,
+                        minChromeContrast = look.chromeFloor,
                     )
                 } else {
                     Modifier

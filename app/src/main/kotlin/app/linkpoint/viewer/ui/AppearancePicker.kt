@@ -1403,6 +1403,7 @@ internal fun LiveDesignPreviewCard(
             LocalLinkpointLook provides previewLook,
             LocalLinkpointLayout provides activeLayout,
             LocalFrostedBackdropHost provides false,
+            LocalFrostedCompositeEnvelope provides emptyList(),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                 ThemedSurface(

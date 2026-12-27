@@ -146,6 +146,8 @@ import app.linkpoint.viewer.theme.FocusRingStyle
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -584,10 +586,48 @@ object AccessibleControlsDefaults {
         stateDescription = state.trim()
     }
 
+    private fun calibrateFrostedTintSourceForEnvelope(
+        tintSource: Color,
+        blendFraction: Float,
+        opaqueStops: List<Color>,
+        minTextContrast: Double,
+    ): Color {
+        val opaqueTint = tintSource.copy(alpha = 1f)
+        fun isFeasible(candidate: Color): Boolean {
+            val composited = opaqueStops.map { ColorContrast.blend(it, candidate, blendFraction) }
+            val whitePasses = composited.all { ColorContrast.contrastRatio(ColorContrast.WHITE, it) >= minTextContrast }
+            val blackPasses = composited.all { ColorContrast.contrastRatio(ColorContrast.BLACK, it) >= minTextContrast }
+            return whitePasses || blackPasses
+        }
+        if (isFeasible(opaqueTint)) return opaqueTint
+
+        val anchorTarget = if (ColorContrast.isLightSurface(opaqueStops.first())) {
+            ColorContrast.WHITE
+        } else {
+            ColorContrast.BLACK
+        }
+        val target = when {
+            isFeasible(anchorTarget) -> anchorTarget
+
+            else -> {
+                val alternate = if (anchorTarget == ColorContrast.WHITE) ColorContrast.BLACK else ColorContrast.WHITE
+                if (isFeasible(alternate)) alternate else return opaqueTint
+            }
+        }
+        var lo = 0f
+        var hi = 1f
+        repeat(16) {
+            val mid = (lo + hi) * 0.5f
+            if (isFeasible(ColorContrast.blend(opaqueTint, target, mid))) hi = mid else lo = mid
+        }
+        return ColorContrast.blend(opaqueTint, target, hi)
+    }
+
     /**
-     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for a
-     * self-tinted status pill or multi-line/key-value telemetry tile rendered over
-     * [parentSurface] with a translucent [tintSource] fill at [blendFraction].
+     * Computes contrast-safe colors (`>= 4.5:1` AA / `>= 7.0:1` High-Contrast text; `>= 3.0:1` AA /
+     * `>= 4.5:1` High-Contrast icon and border) for a self-tinted status pill or multi-line/key-value
+     * telemetry tile rendered over [parentSurface] (or every stop in [backgroundEnvelope] when
+     * hosted inside a frosted glass surface) with a translucent [tintSource] fill at [blendFraction].
      */
     fun resolveTintedSurfaceColors(
         parentSurface: Color,
@@ -596,31 +636,70 @@ object AccessibleControlsDefaults {
         rawText: Color = tintSource,
         rawIcon: Color = tintSource,
         rawBorder: Color = tintSource,
+        backgroundEnvelope: List<Color> = emptyList(),
+        highContrast: Boolean = false,
     ): StatusBadgeColors {
         val opaqueParent = parentSurface.copy(alpha = 1f)
         val clampedFraction = blendFraction.coerceIn(0f, 1f)
-        val containerColor = tintSource.copy(alpha = clampedFraction)
-        val effectiveBg = ColorContrast.blend(opaqueParent, tintSource, clampedFraction)
+        val textMinRatio = ColorContrast.textFloor(highContrast)
+        val chromeMinRatio = ColorContrast.chromeFloor(highContrast)
 
-        val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        if (backgroundEnvelope.isEmpty()) {
+            val containerColor = tintSource.copy(alpha = clampedFraction)
+            val effectiveBg = ColorContrast.blend(opaqueParent, tintSource, clampedFraction)
+            val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorder,
+                bg1 = opaqueParent,
+                bg2 = effectiveBg,
+                minRatio = chromeMinRatio,
+            )
+            val safeIcon = ColorContrast.ensureMinContrast(
+                fg = rawIcon,
+                bg = effectiveBg,
+                minRatio = chromeMinRatio,
+            )
+            val safeText = ColorContrast.ensureMinContrast(
+                fg = rawText,
+                bg = effectiveBg,
+                minRatio = textMinRatio,
+            )
+
+            return StatusBadgeColors(
+                effectiveBackground = effectiveBg,
+                containerColor = containerColor,
+                borderColor = safeBorder,
+                iconTint = safeIcon,
+                textTint = safeText,
+            )
+        }
+
+        val opaqueStops = backgroundEnvelope.map { it.copy(alpha = 1f) }
+        val effectiveTint = calibrateFrostedTintSourceForEnvelope(
+            tintSource = tintSource,
+            blendFraction = clampedFraction,
+            opaqueStops = opaqueStops,
+            minTextContrast = textMinRatio,
+        )
+        val containerColor = effectiveTint.copy(alpha = clampedFraction)
+        val compositedStops = opaqueStops.map { stop -> ColorContrast.blend(stop, effectiveTint, clampedFraction) }
+        val safeBorder = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawBorder,
-            bg1 = opaqueParent,
-            bg2 = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            backgrounds = opaqueStops + compositedStops,
+            minRatio = chromeMinRatio,
         )
-        val safeIcon = ColorContrast.ensureMinContrast(
+        val safeIcon = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawIcon,
-            bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            backgrounds = compositedStops,
+            minRatio = chromeMinRatio,
         )
-        val safeText = ColorContrast.ensureMinContrast(
+        val safeText = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawText,
-            bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            backgrounds = compositedStops,
+            minRatio = textMinRatio,
         )
 
         return StatusBadgeColors(
-            effectiveBackground = effectiveBg,
+            effectiveBackground = compositedStops.first(),
             containerColor = containerColor,
             borderColor = safeBorder,
             iconTint = safeIcon,
@@ -629,8 +708,9 @@ object AccessibleControlsDefaults {
     }
 
     /**
-     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for
-     * [ThemedStatusBadge] across all palettes and layout packs (WCAG 2.2 G207).
+     * Computes contrast-safe colors (`>= 4.5:1` AA / `>= 7.0:1` High-Contrast text; `>= 3.0:1` AA /
+     * `>= 4.5:1` High-Contrast icon and border) for [ThemedStatusBadge] across all palettes and
+     * layout packs (WCAG 2.2 G207).
      */
     fun resolveStatusBadgeColors(
         tone: StatusBadgeTone,
@@ -644,6 +724,8 @@ object AccessibleControlsDefaults {
         warn: Color,
         outlineVariant: Color,
         blendFraction: Float? = null,
+        backgroundEnvelope: List<Color> = emptyList(),
+        highContrast: Boolean = false,
     ): StatusBadgeColors {
         val accent = when (tone) {
             StatusBadgeTone.NEUTRAL -> onSurfaceVariant
@@ -664,13 +746,16 @@ object AccessibleControlsDefaults {
             rawText = rawText,
             rawIcon = accent,
             rawBorder = rawBorder,
+            backgroundEnvelope = backgroundEnvelope,
+            highContrast = highContrast,
         )
     }
 
     /**
-     * Computes contrast-safe multi-role colors (`>= 4.5:1` primary, title accent, and secondary
-     * metadata text; `>= 3.0:1` icon and border against both [parentSurface] and the composited
-     * fill) for [ThemedStatusCard] across all palettes and layout packs.
+     * Computes contrast-safe multi-role colors (`>= 4.5:1` AA / `>= 7.0:1` High-Contrast primary,
+     * title accent, and secondary metadata text; `>= 3.0:1` AA / `>= 4.5:1` High-Contrast icon and
+     * border against both [parentSurface]/[backgroundEnvelope] and the composited fill) for
+     * [ThemedStatusCard] across all palettes and layout packs.
      */
     fun resolveStatusCardColors(
         tone: StatusBadgeTone,
@@ -685,6 +770,8 @@ object AccessibleControlsDefaults {
         outlineVariant: Color,
         blendFraction: Float? = null,
         rawTitleAccent: Color? = null,
+        backgroundEnvelope: List<Color> = emptyList(),
+        highContrast: Boolean = false,
     ): StatusCardColors {
         val badgeColors = resolveStatusBadgeColors(
             tone = tone,
@@ -698,27 +785,58 @@ object AccessibleControlsDefaults {
             warn = warn,
             outlineVariant = outlineVariant,
             blendFraction = blendFraction,
+            backgroundEnvelope = backgroundEnvelope,
+            highContrast = highContrast,
         )
         val effectiveBg = badgeColors.effectiveBackground
-        val safePrimaryText = ColorContrast.ensureMinContrast(
-            fg = onSurface,
-            bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-        val safeTitleAccent = if (rawTitleAccent != null) {
-            ColorContrast.ensureMinContrast(
-                fg = rawTitleAccent,
+        val textMinRatio = ColorContrast.textFloor(highContrast)
+        val safePrimaryText: Color
+        val safeTitleAccent: Color
+        val safeSecondaryText: Color
+        if (backgroundEnvelope.isEmpty()) {
+            safePrimaryText = ColorContrast.ensureMinContrast(
+                fg = onSurface,
                 bg = effectiveBg,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textMinRatio,
+            )
+            safeTitleAccent = if (rawTitleAccent != null) {
+                ColorContrast.ensureMinContrast(
+                    fg = rawTitleAccent,
+                    bg = effectiveBg,
+                    minRatio = textMinRatio,
+                )
+            } else {
+                badgeColors.textTint
+            }
+            safeSecondaryText = ColorContrast.ensureMinContrast(
+                fg = onSurfaceVariant,
+                bg = effectiveBg,
+                minRatio = textMinRatio,
             )
         } else {
-            badgeColors.textTint
+            val compositedStops = backgroundEnvelope.map { stop ->
+                ColorContrast.compositeOver(badgeColors.containerColor, stop.copy(alpha = 1f))
+            }
+            safePrimaryText = ColorContrast.ensureMinContrastAgainstAll(
+                fg = onSurface,
+                backgrounds = compositedStops,
+                minRatio = textMinRatio,
+            )
+            safeTitleAccent = if (rawTitleAccent != null) {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = rawTitleAccent,
+                    backgrounds = compositedStops,
+                    minRatio = textMinRatio,
+                )
+            } else {
+                badgeColors.textTint
+            }
+            safeSecondaryText = ColorContrast.ensureMinContrastAgainstAll(
+                fg = onSurfaceVariant,
+                backgrounds = compositedStops,
+                minRatio = textMinRatio,
+            )
         }
-        val safeSecondaryText = ColorContrast.ensureMinContrast(
-            fg = onSurfaceVariant,
-            bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
 
         return StatusCardColors(
             effectiveBackground = effectiveBg,
@@ -771,8 +889,9 @@ object AccessibleControlsDefaults {
     }
 
     /**
-     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` border and icon) for a teleport
-     * milestone tile against the modal surface across all 41 palettes × 8 layout packs.
+     * Computes contrast-safe colors (`>= 4.5:1` AA / `>= 7.0:1` High-Contrast text; `>= 3.0:1` AA /
+     * `>= 4.5:1` High-Contrast border and icon) for a teleport milestone tile against the modal
+     * surface (or every stop in [backgroundEnvelope] when hosted inside a frosted sheet).
      */
     fun resolveTeleportMilestoneColors(
         reached: Boolean,
@@ -784,37 +903,85 @@ object AccessibleControlsDefaults {
         primary: Color,
         error: Color,
         outlineVariant: Color,
+        backgroundEnvelope: List<Color> = emptyList(),
+        highContrast: Boolean = false,
     ): MilestoneAccessibleColors {
-        val itemBg = if (reached) surfaceVariant.copy(alpha = 0.5f) else Color.Transparent
-        val effectiveBg = if (reached) {
-            ColorContrast.blend(surface, surfaceVariant, 0.5f)
-        } else {
-            surface.copy(alpha = 1f)
-        }
+        val textMinRatio = ColorContrast.textFloor(highContrast)
+        val chromeMinRatio = ColorContrast.chromeFloor(highContrast)
         val rawAccent = if (isFailed) error else primary
         val rawBorder = if (reached) rawAccent else outlineVariant
         val rawIcon = if (reached) rawAccent else onSurfaceVariant
         val rawText = if (reached) onSurface else onSurfaceVariant
 
-        val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        if (backgroundEnvelope.isEmpty()) {
+            val itemBg = if (reached) surfaceVariant.copy(alpha = 0.5f) else Color.Transparent
+            val effectiveBg = if (reached) {
+                ColorContrast.blend(surface, surfaceVariant, 0.5f)
+            } else {
+                surface.copy(alpha = 1f)
+            }
+
+            val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorder,
+                bg1 = surface,
+                bg2 = effectiveBg,
+                minRatio = chromeMinRatio,
+            )
+            val safeIcon = ColorContrast.ensureMinContrast(
+                fg = rawIcon,
+                bg = effectiveBg,
+                minRatio = chromeMinRatio,
+            )
+            val safeText = ColorContrast.ensureMinContrast(
+                fg = rawText,
+                bg = effectiveBg,
+                minRatio = textMinRatio,
+            )
+
+            return MilestoneAccessibleColors(
+                effectiveBackground = effectiveBg,
+                itemBackground = itemBg,
+                borderColor = safeBorder,
+                iconTint = safeIcon,
+                textTint = safeText,
+            )
+        }
+
+        val opaqueStops = backgroundEnvelope.map { it.copy(alpha = 1f) }
+        val itemBg: Color
+        val compositedStops: List<Color>
+        if (reached) {
+            val effectiveTint = calibrateFrostedTintSourceForEnvelope(
+                tintSource = surfaceVariant,
+                blendFraction = 0.5f,
+                opaqueStops = opaqueStops,
+                minTextContrast = textMinRatio,
+            )
+            itemBg = effectiveTint.copy(alpha = 0.5f)
+            compositedStops = opaqueStops.map { stop -> ColorContrast.blend(stop, effectiveTint, 0.5f) }
+        } else {
+            itemBg = Color.Transparent
+            compositedStops = opaqueStops
+        }
+        val borderBackgrounds = if (reached) opaqueStops + compositedStops else opaqueStops
+        val safeBorder = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawBorder,
-            bg1 = surface,
-            bg2 = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            backgrounds = borderBackgrounds,
+            minRatio = chromeMinRatio,
         )
-        val safeIcon = ColorContrast.ensureMinContrast(
+        val safeIcon = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawIcon,
-            bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            backgrounds = compositedStops,
+            minRatio = chromeMinRatio,
         )
-        val safeText = ColorContrast.ensureMinContrast(
+        val safeText = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawText,
-            bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            backgrounds = compositedStops,
+            minRatio = textMinRatio,
         )
 
         return MilestoneAccessibleColors(
-            effectiveBackground = effectiveBg,
+            effectiveBackground = compositedStops.first(),
             itemBackground = itemBg,
             borderColor = safeBorder,
             iconTint = safeIcon,
@@ -4119,6 +4286,8 @@ fun ThemedStatusBadge(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val frostedEnvelope = LocalFrostedCompositeEnvelope.current
+    val highContrast = LocalHighContrastEnabled.current
     val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
         tone = tone,
         surface = surface,
@@ -4131,6 +4300,8 @@ fun ThemedStatusBadge(
         warn = lp.warn,
         outlineVariant = cs.outlineVariant,
         blendFraction = blendFraction,
+        backgroundEnvelope = frostedEnvelope,
+        highContrast = highContrast,
     )
     ThemedSurface(
         modifier = modifier.semantics(
@@ -4192,6 +4363,8 @@ fun ThemedStatusCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val frostedEnvelope = LocalFrostedCompositeEnvelope.current
+    val highContrast = LocalHighContrastEnabled.current
     val colors = AccessibleControlsDefaults.resolveStatusCardColors(
         tone = tone,
         parentSurface = parentSurface,
@@ -4205,6 +4378,8 @@ fun ThemedStatusCard(
         outlineVariant = cs.outlineVariant,
         blendFraction = blendFraction,
         rawTitleAccent = rawTitleAccent,
+        backgroundEnvelope = frostedEnvelope,
+        highContrast = highContrast,
     )
     val borderStroke = borderWidth?.let { width ->
         look.borderStroke(color = colors.borderColor, width = width)

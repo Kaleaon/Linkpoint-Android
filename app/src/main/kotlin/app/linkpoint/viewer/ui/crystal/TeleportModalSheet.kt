@@ -47,6 +47,8 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -558,6 +560,8 @@ fun TeleportModalSheetContent(
                                 primary = cs.primary,
                                 error = errColor,
                                 outlineVariant = cs.outlineVariant,
+                                backgroundEnvelope = LocalFrostedCompositeEnvelope.current,
+                                highContrast = LocalHighContrastEnabled.current,
                             )
                             Row(
                                 modifier = Modifier
