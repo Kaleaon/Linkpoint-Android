@@ -494,8 +494,223 @@ class PerGridCacheIsolationTest {
                 osgridSentinel.size.toLong(),
                 telemetry.bytesWrittenInBackground,
             )
+            assertEquals(0L, engine.pendingWriteBytesSnapshot())
         } finally {
             allowWriterResume.countDown()
+            engine.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun concurrentResetsTrimRemovalsAndWritesPreservePendingWriteBytesInvariant() = runBlocking {
+        val baseDir = File(tempRoot, "bg-pending-bytes-stress")
+        val maxPendingBytes = 64L * 1024L
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepIntervalMs = 60_000L,
+            maxPendingWriteBytes = maxPendingBytes,
+        )
+        val writerPaused = CountDownLatch(1)
+        val allowWriterResume = CountDownLatch(1)
+        try {
+            engine.start()
+            val minObserved = AtomicLong(Long.MAX_VALUE)
+            val maxObserved = AtomicLong(Long.MIN_VALUE)
+            val done = java.util.concurrent.atomic.AtomicBoolean(false)
+
+            val observer = async(Dispatchers.Default) {
+                while (!done.get()) {
+                    val snapshot = engine.pendingWriteBytesSnapshot()
+                    minObserved.accumulateAndGet(snapshot, ::minOf)
+                    maxObserved.accumulateAndGet(snapshot, ::maxOf)
+                }
+            }
+
+            val workers = listOf(
+                async(Dispatchers.Default) {
+                    repeat(300) { i ->
+                        val payload = ByteArray(1024 + (i % 7) * 1024) { (i and 0xFF).toByte() }
+                        manager.textures.put("stress_key_${i % 16}", payload)
+                    }
+                },
+                async(Dispatchers.Default) {
+                    repeat(300) { i ->
+                        val payload = ByteArray(2048 + (i % 5) * 1024) { ((i + 17) and 0xFF).toByte() }
+                        manager.textures.put("stress_key_${i % 16}", payload)
+                    }
+                },
+                async(Dispatchers.Default) {
+                    repeat(150) {
+                        engine.resetPendingWrites()
+                    }
+                },
+                async(Dispatchers.Default) {
+                    repeat(150) {
+                        engine.trimMemory(aggressive = true)
+                    }
+                },
+                async(Dispatchers.Default) {
+                    repeat(200) { i ->
+                        val _ = manager.textures.remove("stress_key_${i % 16}")
+                    }
+                },
+            )
+
+            workers.joinAll()
+            done.set(true)
+            observer.await()
+
+            withTimeout(10_000L) {
+                engine.flushPendingWrites()
+            }
+
+            assertTrue(
+                "pendingWriteBytes must never underflow below 0 (observed min=${minObserved.get()})",
+                minObserved.get() >= 0L,
+            )
+            assertTrue(
+                "pendingWriteBytes must never exceed maxPendingWriteBytes (observed max=${maxObserved.get()})",
+                maxObserved.get() <= maxPendingBytes,
+            )
+            assertEquals(
+                "pendingWriteBytes must return to 0 after concurrent resets, trims, removals, and flushes",
+                0L,
+                engine.pendingWriteBytesSnapshot(),
+            )
+            assertEquals(0, engine.telemetry.value.pendingWrites)
+
+            // Verify async enqueueing still works up to the full maxPendingWriteBytes cap after resets.
+            val completedBefore = engine.telemetry.value.completedWrites
+            engine.beforeDiskWrite = { bucket, key ->
+                if (bucket == CacheBucket.TEXTURES && key == "cap_probe_1") {
+                    writerPaused.countDown()
+                    val _ = allowWriterResume.await(5, TimeUnit.SECONDS)
+                }
+            }
+            val halfCap = ByteArray(32 * 1024) { 0x33 }
+            val otherHalfCap = ByteArray(32 * 1024) { 0x44 }
+            val overflowPayload = ByteArray(1024) { 0x55 }
+
+            manager.textures.put("cap_probe_1", halfCap)
+            assertTrue("Expected writerJob to pause on cap_probe_1", writerPaused.await(5, TimeUnit.SECONDS))
+            manager.textures.put("cap_probe_2", otherHalfCap)
+            assertEquals(
+                "Two 32 KiB writes must fill the 64 KiB pending byte budget exactly",
+                maxPendingBytes,
+                engine.pendingWriteBytesSnapshot(),
+            )
+
+            // A third write while at the cap must fall back to synchronous putImmediate without inflating pendingWriteBytes.
+            manager.textures.put("cap_probe_overflow", overflowPayload)
+            assertEquals(maxPendingBytes, engine.pendingWriteBytesSnapshot())
+            assertArrayEquals(overflowPayload, manager.textures.get("cap_probe_overflow"))
+
+            allowWriterResume.countDown()
+            withTimeout(10_000L) {
+                engine.flushPendingWrites()
+            }
+            assertEquals(0L, engine.pendingWriteBytesSnapshot())
+            assertEquals(completedBefore + 2L, engine.telemetry.value.completedWrites)
+            assertArrayEquals(halfCap, manager.textures.get("cap_probe_1"))
+            assertArrayEquals(otherHalfCap, manager.textures.get("cap_probe_2"))
+        } finally {
+            allowWriterResume.countDown()
+            engine.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun enqueueWriteOverwriteAndQueueFullRollbackPreservePendingWriteBytes() = runBlocking {
+        val baseDir = File(tempRoot, "bg-pending-overwrite-rollback")
+        val maxPendingBytes = 16L * 1024L
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepIntervalMs = 60_000L,
+            maxPendingWriteBytes = maxPendingBytes,
+        )
+        val blockerPaused = CountDownLatch(1)
+        val allowBlockerResume = CountDownLatch(1)
+        val queueBlockerPaused = CountDownLatch(1)
+        val allowQueueBlockerResume = CountDownLatch(1)
+        try {
+            engine.beforeDiskWrite = { bucket, key ->
+                if (bucket == CacheBucket.TEXTURES && key == "overwrite_blocker") {
+                    blockerPaused.countDown()
+                    val _ = allowBlockerResume.await(5, TimeUnit.SECONDS)
+                } else if (bucket == CacheBucket.TEXTURES && key == "queue_blocker") {
+                    queueBlockerPaused.countDown()
+                    val _ = allowQueueBlockerResume.await(5, TimeUnit.SECONDS)
+                }
+            }
+            engine.start()
+
+            // 1. Overwriting an existing pending key in the same generation accounts for the replaced size.
+            val blocker = ByteArray(4 * 1024) { 0x11 }
+            val initial = ByteArray(10 * 1024) { 0x22 }
+            val replacement = ByteArray(12 * 1024) { 0x33 }
+
+            manager.textures.put("overwrite_blocker", blocker)
+            assertTrue(blockerPaused.await(5, TimeUnit.SECONDS))
+            manager.textures.put("overwrite_key", initial)
+            assertEquals(14L * 1024L, engine.pendingWriteBytesSnapshot())
+
+            // Replacing 10 KiB with 12 KiB yields 4 + 12 = 16 KiB <= maxPendingBytes and must enqueue asynchronously.
+            val completedBeforeOverwrite = engine.telemetry.value.completedWrites
+            manager.textures.put("overwrite_key", replacement)
+            assertEquals(maxPendingBytes, engine.pendingWriteBytesSnapshot())
+
+            allowBlockerResume.countDown()
+            withTimeout(10_000L) {
+                engine.flushPendingWrites()
+            }
+            assertEquals(0L, engine.pendingWriteBytesSnapshot())
+            assertEquals(completedBeforeOverwrite + 2L, engine.telemetry.value.completedWrites)
+            assertArrayEquals(replacement, manager.textures.get("overwrite_key"))
+
+            // 2. Queue-full trySend rollback and resetPendingWrites preserve exact pendingWriteBytes without underflow.
+            val smallPayload = ByteArray(64) { 0x44 }
+            manager.textures.put("queue_blocker", smallPayload)
+            assertTrue(queueBlockerPaused.await(5, TimeUnit.SECONDS))
+
+            repeat(BackgroundAssetCacheEngine.MAX_PENDING_WRITE_QUEUE) { idx ->
+                manager.textures.put("queued_$idx", smallPayload)
+            }
+            val expectedFullQueueBytes = (BackgroundAssetCacheEngine.MAX_PENDING_WRITE_QUEUE + 1L) * smallPayload.size
+            assertEquals(expectedFullQueueBytes, engine.pendingWriteBytesSnapshot())
+
+            // Next write overflows the channel capacity, rolls back its pending marker, and writes synchronously.
+            val overflow = ByteArray(128) { 0x55 }
+            manager.textures.put("queue_overflow", overflow)
+            assertEquals(expectedFullQueueBytes, engine.pendingWriteBytesSnapshot())
+            assertArrayEquals(overflow, manager.textures.get("queue_overflow"))
+
+            engine.resetPendingWrites()
+            assertEquals(0L, engine.pendingWriteBytesSnapshot())
+
+            allowQueueBlockerResume.countDown()
+            withTimeout(10_000L) {
+                engine.flushPendingWrites()
+            }
+            assertEquals(0L, engine.pendingWriteBytesSnapshot())
+        } finally {
+            allowBlockerResume.countDown()
+            allowQueueBlockerResume.countDown()
             engine.stop()
             scope.cancel()
         }
