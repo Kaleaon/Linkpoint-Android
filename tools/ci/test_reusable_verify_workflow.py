@@ -3966,15 +3966,24 @@ fi
         self.assertEqual(gen_step["env"]["HARD_THRESHOLD_PCT"], "${{ inputs.hard_threshold_pct || '75' }}")
         self.assertEqual(gen_step["env"]["P95_HARD_THRESHOLD_PCT"], "${{ inputs.p95_hard_threshold_pct || '120' }}")
 
+        self.assertIn("tee build/reports/macrobenchmark-gradle.log", runs)
+        self.assertIn("python3 tools/ci/report_junit.py", runs)
+        self.assertIn("--log-on-failure-only", runs)
+
         upload_steps = [
             s for s in steps
             if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
         ]
-        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(len(upload_steps), 2)
         self.assertEqual(
-            upload_steps[0]["with"]["name"],
-            "macrobenchmark-baseline-candidate-${{ github.run_attempt }}",
+            [u["with"]["name"] for u in upload_steps],
+            [
+                "macrobenchmark-diagnostics-${{ github.run_attempt }}",
+                "macrobenchmark-baseline-candidate-${{ github.run_attempt }}",
+            ],
         )
+        self.assertEqual(upload_steps[0].get("if"), "always() && !cancelled()")
+        self.assertIn("build/reports/macrobenchmark-gradle.log", str(upload_steps[0]["with"].get("path") or ""))
 
         save_paths = {
             tuple(
@@ -4031,15 +4040,24 @@ fi
         self.assertIn("startup-prof.txt", runs)
         self.assertIn("GITHUB_STEP_SUMMARY", runs)
 
+        self.assertIn("tee build/reports/baseline-profile-gradle.log", runs)
+        self.assertIn("python3 tools/ci/report_junit.py", runs)
+        self.assertIn("--log-on-failure-only", runs)
+
         upload_steps = [
             s for s in steps
             if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
         ]
-        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(len(upload_steps), 2)
         self.assertEqual(
-            upload_steps[0]["with"]["name"],
-            "baseline-profile-candidate-${{ github.run_attempt }}",
+            [u["with"]["name"] for u in upload_steps],
+            [
+                "baseline-profile-diagnostics-${{ github.run_attempt }}",
+                "baseline-profile-candidate-${{ github.run_attempt }}",
+            ],
         )
+        self.assertEqual(upload_steps[0].get("if"), "always() && !cancelled()")
+        self.assertIn("build/reports/baseline-profile-gradle.log", str(upload_steps[0]["with"].get("path") or ""))
 
         save_steps = [
             s for s in steps

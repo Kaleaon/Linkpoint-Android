@@ -79,6 +79,8 @@ jobs:
         timeout-minutes: 80
         run: |
           set -euo pipefail
+          mkdir -p build/reports
+          rm -f build/reports/baseline-profile-gradle.log
           ./gradlew \
             :macrobenchmark:assembleBenchmark \
             :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest \
@@ -91,11 +93,34 @@ jobs:
             --build-cache \
             --no-configuration-cache \
             --no-daemon \
-            --stacktrace
+            --stacktrace 2>&1 | tee build/reports/baseline-profile-gradle.log
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
         run: ccache -s
+
+      - name: Publish baseline profile JUnit test report
+        if: always() && !cancelled() && steps.baseline-profile-generate.outcome != 'skipped'
+        env:
+          STEP_OUTCOME: ${{ steps.baseline-profile-generate.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Baseline Profile Refresh Tests" \
+            --results-dir macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd \
+            --step-outcome "$STEP_OUTCOME" \
+            --log-file build/reports/baseline-profile-gradle.log \
+            --log-title "Baseline Profile Gradle Console Log (tail)" \
+            --log-on-failure-only
+
+      - name: Upload baseline profile JUnit XML, Gradle logs, and diagnostic reports
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: baseline-profile-diagnostics-${{ github.run_attempt }}
+          path: |
+            build/reports/baseline-profile-gradle.log
+            macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
+          if-no-files-found: ignore
 
       - name: Collect trace-captured baseline-prof.txt and startup-prof.txt candidates
         run: |
