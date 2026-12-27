@@ -8,7 +8,7 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.viewer.audio.SpokenAlertEvent
 import app.linkpoint.viewer.audio.UiSoundEffect
-import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.ChatLogStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -293,60 +294,102 @@ class ReconnectWatermarkAlertAndNoticeTest {
         val conflatedFreshNoticeId = UUID.randomUUID()
         val subsequentFreshNoticeId = UUID.randomUUID()
 
-        val groupNoticesFlow = MutableStateFlow<List<GroupNotice>>(emptyList())
-        val watermarkFlow = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
-        val loggedRecords = mutableListOf<ChatLogRecord>()
-        val backgroundForwarded = mutableListOf<UUID>()
-
-        val _ = backgroundScope.launch {
-            collectGroupNoticeChatLogging(
-                groupNotices = groupNoticesFlow,
-                reconnectRestoreWatermark = watermarkFlow,
-                chatLogsEnabled = { true },
-                activeAccountKey = { "agni:alice" },
-                legacyActiveAccountKey = { null },
-                appendChatLog = { _, record, _ -> val _ = loggedRecords.add(record) },
-                onIncomingGroupNotice = { notice -> val _ = backgroundForwarded.add(notice.id) },
+        val tempDir = Files.createTempDirectory("reconnect_notice_log_test").toFile()
+        try {
+            val chatLogStore = ChatLogStore(tempDir)
+            val tracker = SessionPersistenceScopeTracker()
+            val scope = tracker.beginSession(
+                gridKey = "agni",
+                residentName = "Alice",
+                accountKey = "agni:alice",
+                legacyAccountKey = "agni_Alice",
+                selfId = UUID.randomUUID(),
             )
+            val groupNoticesFlow = MutableStateFlow<List<GroupNotice>>(emptyList())
+            val watermarkFlow = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
+            val backgroundForwarded = mutableListOf<UUID>()
+
+            val _ = backgroundScope.launch {
+                val seenNoticeIds = HashSet<UUID>()
+                var firstEmission = true
+                groupNoticesFlow.collect { notices ->
+                    firstEmission = persistGroupNoticesBatch(
+                        notices = notices,
+                        seenNoticeIds = seenNoticeIds,
+                        firstEmission = firstEmission,
+                        chatLogsEnabled = true,
+                        resolveConnectedScope = { tracker.currentOrNull() },
+                        isScopeActive = tracker::isActive,
+                        chatLogStore = chatLogStore,
+                        onIncomingGroupNotice = { notice -> val _ = backgroundForwarded.add(notice.id) },
+                        restoredNoticeIds = watermarkFlow.value.restoredNoticeIds,
+                    )
+                }
+            }
+            runCurrent()
+
+            fun loggedMessages(): List<String> = chatLogStore
+                .loadRecentByChannel(scope.accountKey)["group_$groupId"]
+                .orEmpty()
+                .map { it.message }
+
+            // 1. Pre-disconnect notice is logged and forwarded once.
+            val restoredNotice = groupNotice(restoredNoticeId, groupId, "Restored subject", "Restored body")
+            groupNoticesFlow.value = listOf(restoredNotice)
+            runCurrent()
+            assertEquals(listOf("[Notice] Restored subject — Restored body"), loggedMessages())
+            assertEquals(listOf(restoredNoticeId), backgroundForwarded)
+
+            // 2. Disconnect clears flow and resets watermark.
+            backgroundForwarded.clear()
+            watermarkFlow.value = ReconnectRestoreWatermark.EMPTY
+            groupNoticesFlow.value = emptyList()
+            runCurrent()
+
+            // 3. Reconnect restores snapshot notice with watermark -> zero duplicate logs or notifications.
+            watermarkFlow.value = ReconnectRestoreWatermark(restoredNoticeIds = setOf(restoredNoticeId))
+            groupNoticesFlow.value = listOf(restoredNotice)
+            runCurrent()
+            assertEquals(
+                "Restored notice must not append duplicate chat logs",
+                listOf("[Notice] Restored subject — Restored body"),
+                loggedMessages(),
+            )
+            assertTrue(
+                "Restored notice must not trigger duplicate background notifications",
+                backgroundForwarded.isEmpty(),
+            )
+
+            // 4. Conflated reconnect emission containing both restored and live notice only logs/forwards live notice.
+            groupNoticesFlow.value = emptyList()
+            runCurrent()
+            val conflatedFreshNotice = groupNotice(conflatedFreshNoticeId, groupId, "Live during restore", "Fresh body")
+            groupNoticesFlow.value = listOf(conflatedFreshNotice, restoredNotice)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    "[Notice] Restored subject — Restored body",
+                    "[Notice] Live during restore — Fresh body",
+                ),
+                loggedMessages(),
+            )
+            assertEquals(listOf(conflatedFreshNoticeId), backgroundForwarded)
+
+            // 5. Subsequent post-reconnect notice logs and forwards normally.
+            val subsequentNotice = groupNotice(subsequentFreshNoticeId, groupId, "After reconnect", "Later body")
+            groupNoticesFlow.value = listOf(subsequentNotice, conflatedFreshNotice, restoredNotice)
+            runCurrent()
+            assertEquals(
+                listOf(
+                    "[Notice] Restored subject — Restored body",
+                    "[Notice] Live during restore — Fresh body",
+                    "[Notice] After reconnect — Later body",
+                ),
+                loggedMessages(),
+            )
+            assertEquals(listOf(conflatedFreshNoticeId, subsequentFreshNoticeId), backgroundForwarded)
+        } finally {
+            val _ = tempDir.deleteRecursively()
         }
-        runCurrent()
-
-        // 1. Pre-disconnect notice is logged and forwarded once.
-        val restoredNotice = groupNotice(restoredNoticeId, groupId, "Restored subject", "Restored body")
-        groupNoticesFlow.value = listOf(restoredNotice)
-        runCurrent()
-        assertEquals(1, loggedRecords.size)
-        assertEquals(listOf(restoredNoticeId), backgroundForwarded)
-
-        // 2. Disconnect clears flow and resets watermark.
-        loggedRecords.clear()
-        backgroundForwarded.clear()
-        watermarkFlow.value = ReconnectRestoreWatermark.EMPTY
-        groupNoticesFlow.value = emptyList()
-        runCurrent()
-
-        // 3. Reconnect restores snapshot notice with watermark -> zero duplicate logs or notifications.
-        watermarkFlow.value = ReconnectRestoreWatermark(restoredNoticeIds = setOf(restoredNoticeId))
-        groupNoticesFlow.value = listOf(restoredNotice)
-        runCurrent()
-        assertTrue("Restored notice must not append duplicate chat logs", loggedRecords.isEmpty())
-        assertTrue("Restored notice must not trigger duplicate background notifications", backgroundForwarded.isEmpty())
-
-        // 4. Conflated reconnect emission containing both restored and live notice only logs/forwards live notice.
-        groupNoticesFlow.value = emptyList()
-        runCurrent()
-        val conflatedFreshNotice = groupNotice(conflatedFreshNoticeId, groupId, "Live during restore", "Fresh body")
-        groupNoticesFlow.value = listOf(conflatedFreshNotice, restoredNotice)
-        runCurrent()
-        assertEquals(1, loggedRecords.size)
-        assertEquals("[Notice] Live during restore — Fresh body", loggedRecords.single().message)
-        assertEquals(listOf(conflatedFreshNoticeId), backgroundForwarded)
-
-        // 5. Subsequent post-reconnect notice logs and forwards normally.
-        val subsequentNotice = groupNotice(subsequentFreshNoticeId, groupId, "After reconnect", "Later body")
-        groupNoticesFlow.value = listOf(subsequentNotice, conflatedFreshNotice, restoredNotice)
-        runCurrent()
-        assertEquals(2, loggedRecords.size)
-        assertEquals(listOf(conflatedFreshNoticeId, subsequentFreshNoticeId), backgroundForwarded)
     }
 }

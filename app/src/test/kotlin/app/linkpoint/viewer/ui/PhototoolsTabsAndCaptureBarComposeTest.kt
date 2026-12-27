@@ -323,7 +323,7 @@ class PhototoolsTabsAndCaptureBarComposeTest {
             detectedGlesMajor = 3,
             detectedGlesMinor = 2,
         )
-        host.resetCinematicLook()
+        host.auroraWeather.resetCinematicLook()
         val studioHeading = app.getString(R.string.world_phototools_studio_portrait_backdrop)
 
         composeRule.setContent {

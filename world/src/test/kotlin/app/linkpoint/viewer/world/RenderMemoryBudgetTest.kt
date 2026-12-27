@@ -350,6 +350,8 @@ class RenderMemoryBudgetTest {
             assertTrue(budget.meshRawCacheBytes >= MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
             assertTrue(budget.meshDecodedCacheEntries >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
             assertTrue(budget.meshDecodedCacheBytes >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+            assertTrue(budget.meshPhysicsCacheEntries >= MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES)
+            assertTrue(budget.meshPhysicsCacheBytes >= MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES)
             assertTrue(budget.materialCacheBytes >= MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
             assertTrue(budget.sculptCacheBytes >= SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
         }
@@ -380,7 +382,15 @@ class RenderMemoryBudgetTest {
 
                 assertEquals(expectedEffVramMb, effectiveMb)
                 assertTrue(
-                    "Cumulative 15 JVM heap caches (${profile.totalJvmHeapCacheBytes / mib} MiB) must stay <= 55% " +
+                    "meshPhysicsCacheBytes must scale below default on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap",
+                    profile.meshPhysicsCacheBytes in (512L * 1024L) until MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES,
+                )
+                assertTrue(
+                    "meshPhysicsCacheEntries must scale below default on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap",
+                    profile.meshPhysicsCacheEntries in 8 until MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES,
+                )
+                assertTrue(
+                    "Cumulative JVM heap caches (${profile.totalJvmHeapCacheBytes / mib} MiB) must stay <= 55% " +
                         "(${maxAllowedJvmBytes / mib} MiB) on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap (requested $requestedMb MiB)",
                     profile.totalJvmHeapCacheBytes <= maxAllowedJvmBytes,
                 )

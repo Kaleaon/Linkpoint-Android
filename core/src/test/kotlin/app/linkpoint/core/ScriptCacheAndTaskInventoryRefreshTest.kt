@@ -123,7 +123,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     sim.packets.count { it.first == Msg.RequestTaskInventory },
                 )
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must still be pending before the 250 ms delay elapses",
@@ -162,7 +162,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 }
 
                 session.logout()
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must not be sent after disconnect",
@@ -196,7 +196,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
 
                 val originalCircuit = session.circuit
                 session.circuit = replacementCircuit
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must not be sent after circuit switches",
@@ -278,7 +278,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 assertNull("Masked BoM sentinel must be normalized to null", res.newAssetId)
                 assertNull(
                     "Masked BoM sentinel must never be written to assetDiskCache",
-                    diskCache.get("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}${AvatarTextureSlots.BOM_HEAD}"),
+                    diskCache.get("${LSL_SCRIPT_CACHE_KEY_PREFIX}${AvatarTextureSlots.BOM_HEAD}"),
                 )
                 assertEquals(
                     "Refresh should be delayed, not immediate",
@@ -286,7 +286,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     sim.packets.count { it.first == Msg.RequestTaskInventory },
                 )
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS)
                 scheduler.runCurrent()
 
                 val reqPkt = sim.awaitState(what = "fallback RequestTaskInventory") { f ->
@@ -295,7 +295,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 assertEquals(localId, parseRequestTaskInventoryLocalId(reqPkt.second))
                 assertNull(
                     "Old assetId should not be cached under new key",
-                    diskCache.get("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}$oldAssetId"),
+                    diskCache.get("${LSL_SCRIPT_CACHE_KEY_PREFIX}$oldAssetId"),
                 )
             } finally {
                 session.logout()
@@ -362,7 +362,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 assertFalse(res.compiled)
                 assertNull(res.newAssetId)
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
                 assertEquals(
                     "Failed save must not schedule RequestTaskInventory",
@@ -679,7 +679,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     sim.packets.count { it.first == Msg.RequestTaskInventory },
                 )
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must still be pending 1 ms before final debounce window ends",
@@ -693,7 +693,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     f.packets.firstOrNull { it.first == Msg.RequestTaskInventory }
                 }
                 assertEquals(localId, parseRequestTaskInventoryLocalId(reqPkt.second))
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
                 scheduler.runCurrent()
                 assertEquals(
                     "Rapid batch copies for the same localId must coalesce into exactly one RequestTaskInventory",
@@ -729,7 +729,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 }
 
                 session.logout()
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must not be sent after disconnect",
@@ -767,7 +767,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
 
                 val originalCircuit = session.circuit
                 session.circuit = replacementCircuit
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must not be sent after circuit switches",
@@ -832,7 +832,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     sim.packets.count { it.first == Msg.RequestTaskInventory },
                 )
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must still be pending 1 ms before debounce delay ends",
@@ -847,7 +847,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 }
                 assertEquals(localId, parseRequestTaskInventoryLocalId(reqPkt.second))
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
                 scheduler.runCurrent()
                 assertEquals(
                     "10 rapid copyInventoryToTask calls for the same prim must send exactly one RequestTaskInventory",
@@ -955,7 +955,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     )
                 }
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
                 scheduler.runCurrent()
                 assertEquals(
                     "Folder refresh must not fire before debounce delay elapses",
@@ -965,7 +965,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
 
                 scheduler.advanceTimeBy(1L)
                 scheduler.runCurrent()
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
                 scheduler.runCurrent()
 
                 assertEquals(
@@ -1050,7 +1050,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 }
 
                 session.logout()
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
 
                 assertEquals(
@@ -1132,7 +1132,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
 
                 val originalCircuit = session.circuit
                 session.circuit = replacementCircuit
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
 
                 assertEquals(

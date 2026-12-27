@@ -44,8 +44,8 @@ android {
 }
 
 dependencies {
-    api(project(":core"))
-    api(project(":viewer-contracts"))
+    implementation(project(":core"))
+    implementation(project(":viewer-contracts"))
     implementation(project(":viewer-data"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)

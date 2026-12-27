@@ -236,9 +236,9 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                     poserSelectedBone = boneName
                 },
                 onPoserBoneDrag = { boneName, rotation, isFinal ->
-                    host.setAvatarPoseBone(boneName, rotation.clamped())
+                    host.avatarPoser.setAvatarPoseBone(boneName, rotation.clamped())
                     if (isFinal) {
-                        host.commitAvatarPoseEdit()
+                        host.avatarPoser.commitAvatarPoseEdit()
                     }
                 },
                 onMeasurePinDrag = { pin, worldPoint, _ ->
@@ -638,7 +638,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         renderer.onHudVisibilityPolicyChanged()
     }
     LaunchedEffect(pendingOpenEepEditor, rlvaEnabled, rlvaRestrictions) {
-        if (pendingOpenEepEditor && host.consumePendingOpenEepEditor()) {
+        if (pendingOpenEepEditor && host.auroraWeather.consumePendingOpenEepEditor()) {
             if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
                 activeTool = ActiveWorldTool.EEP_EDITOR
             }

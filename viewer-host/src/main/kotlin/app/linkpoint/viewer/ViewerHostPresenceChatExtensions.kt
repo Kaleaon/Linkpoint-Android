@@ -652,18 +652,25 @@ internal fun ViewerHost.setChatLogsEnabledImpl(enabled: Boolean) {
 }
 
 internal fun ViewerHost.launchLocalChatHistoryHydration(
-    accountKey: String,
-    legacyAccount: String?,
+    persistenceScope: SessionPersistenceScope,
     selfId: UUID,
     includeGroupChat: Boolean = true,
 ) {
+    val accountKey = persistenceScope.accountKey
+    val legacyAccount = persistenceScope.legacyAccountKey
     chatHydrationJob?.cancel()
-    chatHydrationJob = scope.launch(Dispatchers.IO) {
+    chatHydrationJob = scope.launch(persistenceIoDispatcher) {
+        if (session.state.value != ConnectionState.CONNECTED ||
+            session.selfId != selfId ||
+            !isPersistenceScopeActive(persistenceScope)
+        ) {
+            return@launch
+        }
         chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
         val recent = chatLogStore.loadRecentByChannel(accountKey)
         if (session.state.value != ConnectionState.CONNECTED ||
             session.selfId != selfId ||
-            activeAccountKey() != accountKey
+            !isPersistenceScopeActive(persistenceScope)
         ) {
             return@launch
         }
@@ -687,7 +694,7 @@ internal fun ViewerHost.launchLocalChatHistoryHydration(
         if (coroutineContext[Job]?.isActive != true ||
             session.state.value != ConnectionState.CONNECTED ||
             session.selfId != selfId ||
-            activeAccountKey() != accountKey
+            !isPersistenceScopeActive(persistenceScope)
         ) {
             return@launch
         }
@@ -708,10 +715,10 @@ internal fun ViewerHost.setServerDmHistorySyncEnabledImpl(enabled: Boolean) {
     session.setServerDmSyncEnabled(enabled)
     if (!enabled && chatLogsEnabled.value && session.state.value == ConnectionState.CONNECTED) {
         val selfId = session.selfId
-        if (selfId != null) {
+        val persistenceScope = connectedPersistenceScope()
+        if (selfId != null && persistenceScope != null) {
             launchLocalChatHistoryHydration(
-                accountKey = activeAccountKey(),
-                legacyAccount = legacyActiveAccountKey(),
+                persistenceScope = persistenceScope,
                 selfId = selfId,
                 includeGroupChat = !groupChatHydratedForSession.get(),
             )
