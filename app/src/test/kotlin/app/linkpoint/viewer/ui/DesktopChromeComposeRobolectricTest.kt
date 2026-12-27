@@ -6003,7 +6003,8 @@ class DesktopChromeComposeRobolectricTest {
 
         // All taskbar controls (chat, focused/minimized/unfocused pills, CAM HUD) are displayed and interactive
         val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active")
+            .performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_floater_pill_map_unfocused").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()

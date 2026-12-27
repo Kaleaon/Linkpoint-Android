@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -444,10 +445,11 @@ private fun NavigationLayoutDestinationRow(
                 }
             }
 
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = density.compactSpacing,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing, Alignment.End),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedIconButton(
                     onClick = onMoveUp,

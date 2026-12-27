@@ -188,7 +188,9 @@ class WorldActionSheetModerationRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("world_action_mute").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_action_mute")
+            .performScrollTo()
+            .assertIsDisplayed()
         composeRule.onNodeWithTag("world_action_block_particle_owner").assertDoesNotExist()
     }
 

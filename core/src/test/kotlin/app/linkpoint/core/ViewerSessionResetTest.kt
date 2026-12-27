@@ -262,6 +262,7 @@ class ViewerSessionResetTest {
                 }
         }
 
+    @Suppress("UNCHECKED_CAST")
     private fun <T> getPrivateField(target: Any, name: String): T {
         val owner = resolveFieldOwner(target, name)
         val field = owner.javaClass.getDeclaredField(name)
