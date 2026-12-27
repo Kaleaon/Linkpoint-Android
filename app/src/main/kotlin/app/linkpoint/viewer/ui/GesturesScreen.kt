@@ -986,7 +986,9 @@ private fun GesturesBulkActionBar(
         ),
         horizontalSpacing = densityTokens.listSpacing,
         verticalSpacing = densityTokens.listSpacing,
-        modifier = Modifier.testTag("gestures_bulk_action_bar"),
+        modifier = Modifier
+            .shellOverlayBottomPadding()
+            .testTag("gestures_bulk_action_bar"),
         summary = {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
