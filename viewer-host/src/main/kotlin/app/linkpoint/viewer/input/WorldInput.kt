@@ -781,6 +781,7 @@ data class InputAxesState(
     val lookYaw: Float = 0f,
     val lookPitch: Float = 0f,
     val zoomDelta: Float = 0f,
+    /** Same as [zoomDelta], suppressing `KEYCODE_BUTTON_R2` only when it holds the default [WorldAction.ZOOM_IN] binding. */
     val zoomDeltaWithoutRightTrigger: Float = 0f,
     val primaryFire: Boolean = false,
     /**
@@ -2067,13 +2068,11 @@ class WorldInputController(
 
         val l2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_L2)
         val r2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_R2)
-        var zoom = 0f
-        var zoomWithoutRightTrigger = 0f
-        if (r2Action == WorldAction.ZOOM_IN) zoom += rightTrigger
-        if (l2Action == WorldAction.ZOOM_OUT) {
-            zoom -= leftTrigger
-            zoomWithoutRightTrigger -= leftTrigger
-        }
+        val suppressRightTrigger = r2Action == WorldAction.ZOOM_IN
+        val leftTriggerZoom = analogTriggerZoomDelta(l2Action, leftTrigger)
+        val rightTriggerZoom = analogTriggerZoomDelta(r2Action, rightTrigger)
+        var zoom = leftTriggerZoom + rightTriggerZoom
+        var zoomWithoutRightTrigger = leftTriggerZoom + if (suppressRightTrigger) 0f else rightTriggerZoom
 
         if (isActionHeld(WorldAction.STRAFE_LEFT)) strafe += 1f
         if (isActionHeld(WorldAction.STRAFE_RIGHT)) strafe -= 1f
@@ -2085,28 +2084,10 @@ class WorldInputController(
         if (isActionHeld(WorldAction.ORBIT_RIGHT)) lookYaw += 1f * lookXSign * cfg.lookSensitivity
         if (isActionHeld(WorldAction.ORBIT_UP)) lookPitch += 1f * lookYSign * cfg.lookSensitivity
         if (isActionHeld(WorldAction.ORBIT_DOWN)) lookPitch -= 1f * lookYSign * cfg.lookSensitivity
-        val nonRightTriggerZoomInHeld = heldSources[WorldAction.ZOOM_IN]
-            ?.any { it != HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_R2) } == true
-        val digitalRightTriggerHeld = KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons
-        if (
-            isActionHeld(WorldAction.ZOOM_IN) &&
-            (r2Action != WorldAction.ZOOM_IN || (digitalRightTriggerHeld && rightTrigger <= 0.1f) || nonRightTriggerZoomInHeld)
-        ) {
-            zoom += 1f
-        }
-        if (nonRightTriggerZoomInHeld) {
-            zoomWithoutRightTrigger += 1f
-        }
-        val nonLeftTriggerZoomOutHeld = heldSources[WorldAction.ZOOM_OUT]
-            ?.any { it != HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_L2) } == true
-        val digitalLeftTriggerHeld = KeyEvent.KEYCODE_BUTTON_L2 in digitalHeldPadButtons
-        if (
-            isActionHeld(WorldAction.ZOOM_OUT) &&
-            (l2Action != WorldAction.ZOOM_OUT || (digitalLeftTriggerHeld && leftTrigger <= 0.1f) || nonLeftTriggerZoomOutHeld)
-        ) {
-            zoom -= 1f
-            zoomWithoutRightTrigger -= 1f
-        }
+        if (hasDigitalZoomFallback(WorldAction.ZOOM_IN, l2Action, r2Action, suppressR2 = false)) zoom += 1f
+        if (hasDigitalZoomFallback(WorldAction.ZOOM_IN, l2Action, r2Action, suppressR2 = suppressRightTrigger)) zoomWithoutRightTrigger += 1f
+        if (hasDigitalZoomFallback(WorldAction.ZOOM_OUT, l2Action, r2Action, suppressR2 = false)) zoom -= 1f
+        if (hasDigitalZoomFallback(WorldAction.ZOOM_OUT, l2Action, r2Action, suppressR2 = suppressRightTrigger)) zoomWithoutRightTrigger -= 1f
 
         val primaryFire = isActionHeld(WorldAction.PRIMARY_FIRE)
         val rightTriggerPressed = r2Action == WorldAction.ZOOM_IN &&
@@ -2129,6 +2110,24 @@ class WorldInputController(
             )
         }
     }
+
+    private fun analogTriggerZoomDelta(action: WorldAction?, trigger: Float): Float = when (action) {
+        WorldAction.ZOOM_IN -> trigger
+        WorldAction.ZOOM_OUT -> -trigger
+        else -> 0f
+    }
+
+    private fun hasDigitalZoomFallback(action: WorldAction, l2Action: WorldAction?, r2Action: WorldAction?, suppressR2: Boolean): Boolean = heldSources[action]?.any { source ->
+        when (source) {
+            HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_L2) ->
+                l2Action != action || (KeyEvent.KEYCODE_BUTTON_L2 in digitalHeldPadButtons && leftTrigger <= 0.1f)
+
+            HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_R2) ->
+                !suppressR2 && (r2Action != action || (KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons && rightTrigger <= 0.1f))
+
+            else -> true
+        }
+    } == true
 
     fun isGamepadKeyEvent(keyCode: Int, eventSource: Int, deviceSources: Int): Boolean = isGamepadButtonCode(keyCode) ||
         isGamepadSource(eventSource) ||
