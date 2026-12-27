@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -1463,6 +1464,7 @@ internal fun LiveDesignPreviewCard(
                                                     MacAquaTrafficLights()
                                                 }
                                                 val useBracketedTitle = isPipBoy || chrome == NavChrome.BOTTOM_TERMINAL
+                                                val rawPreviewTitle = "$activeLayoutName · $activePaletteName"
                                                 val titleStyle = previewCardTitleStyle(
                                                     useEditorialInkRules = useEditorialInkRules,
                                                     activeLayout = activeLayout,
@@ -1470,7 +1472,7 @@ internal fun LiveDesignPreviewCard(
                                                 )
                                                 Text(
                                                     text = SettingsThemeStyle.formatTitle(
-                                                        if (useBracketedTitle) "[ $activeLayoutName · $activePaletteName ]" else "$activeLayoutName · $activePaletteName",
+                                                        if (useBracketedTitle) "[ $rawPreviewTitle ]" else rawPreviewTitle,
                                                         activeLayout,
                                                     ),
                                                     style = titleStyle,
@@ -1484,6 +1486,13 @@ internal fun LiveDesignPreviewCard(
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier
                                                         .weight(1f)
+                                                        .then(
+                                                            if (useBracketedTitle) {
+                                                                Modifier.semantics { contentDescription = rawPreviewTitle }
+                                                            } else {
+                                                                Modifier
+                                                            },
+                                                        )
                                                         .testTag("appearance_live_preview_title"),
                                                 )
                                             }

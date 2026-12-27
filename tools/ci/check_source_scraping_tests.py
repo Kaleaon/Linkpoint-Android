@@ -36,15 +36,26 @@ ROBOLECTRIC_EXAMPLE_PATH = (
     "app/src/test/kotlin/app/linkpoint/viewer/ui/CoreScreensComposeRobolectricTest.kt"
 )
 
+_PACKAGE_LOOKUP_CALL_PATTERN = (
+    r"(?:readPackageSource|readPackageSources|readSymbolSource|readDeclarationBlock|listPackageFiles)\s*\("
+)
 _READ_CALL_PATTERN = (
     r"\b(?:"
     r"(?:readText|readLines|Files\.(?:readAllLines|readString|lines|readAllBytes))\s*\("
-    r"|(?:useLines|forEachLine)\s*[({]"
+    r"|" + _PACKAGE_LOOKUP_CALL_PATTERN
+    + r"|(?:useLines|forEachLine)\s*[({]"
     r")"
 )
 READ_CALL_RE = re.compile(_READ_CALL_PATTERN)
 KT_SOURCE_REF_RE = re.compile(
-    r'(?:"[^"\n]*\.kt"|\'[^\'\n]*\.kt\'|\bextension\s*==\s*"kt"|\bendsWith\s*\(\s*"\.kt"\s*\)|src/main/kotlin)'
+    r'(?:"[^"\n]*\.kt"|\'[^\'\n]*\.kt\'|\bextension\s*==\s*"kt"|\bendsWith\s*\(\s*"\.kt"\s*\)|src/main/kotlin|\b'
+    + _PACKAGE_LOOKUP_CALL_PATTERN
+    + r")"
+)
+FIXTURE_SELF_TEST_REL_PATHS = frozenset(
+    {
+        "core/src/test/kotlin/app/linkpoint/core/KotlinPackageSourceLookupTest.kt",
+    }
 )
 SCRAPING_CHECK_RE = re.compile(
     _READ_CALL_PATTERN
@@ -162,9 +173,11 @@ def scan_test_tree(repo_root: Path) -> dict[str, int]:
         )
     for test_root in present_roots:
         for kt_file in sorted(test_root.rglob("*.kt")):
+            rel_path = kt_file.relative_to(repo_root).as_posix()
+            if rel_path in FIXTURE_SELF_TEST_REL_PATHS:
+                continue
             is_scraper, count = analyze_test_file(kt_file)
             if is_scraper:
-                rel_path = kt_file.relative_to(repo_root).as_posix()
                 scrapers[rel_path] = count
     return scrapers
 

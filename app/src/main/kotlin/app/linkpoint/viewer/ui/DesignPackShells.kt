@@ -1779,16 +1779,15 @@ internal fun LiquidGlassShell(
         )
     }
 
-    var coveredSafeAreaSides: WindowInsetsSides? = null
-    if (topOverlayInsetDp > 0.dp) {
-        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
-    }
-    if (bottomOverlayInsetDp > 0.dp) {
-        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
-    }
-    if (startOverlayInsetDp > 0.dp) {
-        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
-    }
+    val topCoversLeadingPaneOnly = !compactPolicy.mergeHeaderIntoRail && bookLeadingPaneWidthDp != null
+    val bottomCoversLeadingPaneOnly = bookDockWidthDp != null
+    val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
+        hasTopOverlayInset = topOverlayInsetDp > 0.dp,
+        hasBottomOverlayInset = bottomOverlayInsetDp > 0.dp,
+        hasStartOverlayInset = startOverlayInsetDp > 0.dp,
+        topCoversLeadingPaneOnly = topCoversLeadingPaneOnly,
+        bottomCoversLeadingPaneOnly = bottomCoversLeadingPaneOnly,
+    )
     val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
 
     var uncoveredSafeAreaSides: WindowInsetsSides = WindowInsetsSides.End
