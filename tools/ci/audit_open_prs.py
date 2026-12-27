@@ -4802,6 +4802,84 @@ def _format_token_source_label(
     return "BRANCH_UPDATE_TOKEN"
 
 
+def _normalize_credential_slot_status(
+    raw_status: str | None,
+    *,
+    is_active: bool,
+) -> str:
+    if is_active:
+        return "active"
+    cleaned = str(raw_status or "").strip().lower()
+    if cleaned in ("active", "configured", "verification-failed", "unset"):
+        return cleaned
+    return "unset"
+
+
+def format_refresh_credential_readiness(
+    *,
+    branch_update_token_configured: bool,
+    branch_update_token_source: str | None = None,
+    stale_skipped_missing_token: int | None = None,
+    require_branch_update_token: bool = False,
+    app_credential_status: str | None = None,
+    branch_update_token_status: str | None = None,
+    pr_automation_token_status: str | None = None,
+) -> list[str]:
+    """Render a non-destructive refresh-credential readiness checklist for GITHUB_STEP_SUMMARY."""
+    cleaned_source = str(branch_update_token_source or "").strip().lower()
+    app_active = branch_update_token_configured and cleaned_source in (
+        "github-app",
+        "app",
+        "app-token",
+        "github app",
+        "github app installation token",
+    )
+    pat_active = branch_update_token_configured and (
+        cleaned_source == "branch_update_token" or (not app_active and cleaned_source != "pr_automation_token")
+    )
+    automation_active = branch_update_token_configured and cleaned_source == "pr_automation_token"
+
+    app_status = _normalize_credential_slot_status(app_credential_status, is_active=app_active)
+    pat_status = _normalize_credential_slot_status(branch_update_token_status, is_active=pat_active)
+    automation_status = _normalize_credential_slot_status(
+        pr_automation_token_status,
+        is_active=automation_active,
+    )
+    strict_mode_label = (
+        "enabled (`PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=true`)"
+        if require_branch_update_token
+        else "disabled (non-blocking; `PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false`)"
+    )
+
+    lines = [
+        "### Refresh Credential Readiness",
+        "",
+        "| Credential Slot | Priority | Status |",
+        "| --- | --- | --- |",
+        f"| `PR_AUDIT_APP_ID` / `PR_AUDIT_APP_PRIVATE_KEY` | 1 (Recommended — GitHub App) | `{app_status}` |",
+        f"| `BRANCH_UPDATE_TOKEN` | 2 (Fine-grained PAT fallback) | `{pat_status}` |",
+        f"| `PR_AUTOMATION_TOKEN` | 3 (Legacy PAT fallback) | `{automation_status}` |",
+        "",
+        f"- **Strict token enforcement**: {strict_mode_label}",
+    ]
+    if stale_skipped_missing_token is not None:
+        lines.append(
+            f"- **Eligible stale PRs skipped (`stale_skipped_missing_token`)**: **{stale_skipped_missing_token}**"
+        )
+    if not branch_update_token_configured:
+        lines.extend(
+            [
+                "- **Onboarding checklist (`docs/AUTO-PUBLISH.md`)**:",
+                "  1. Create or install a repository-scoped GitHub App with **Contents: Read and write** and **Pull requests: Read and write**.",
+                "  2. Configure repository variable/secret `PR_AUDIT_APP_ID` and repository secret `PR_AUDIT_APP_PRIVATE_KEY` (or PAT fallback `BRANCH_UPDATE_TOKEN` / `PR_AUTOMATION_TOKEN`).",
+                "  3. Run **Actions → PR Conflict & Merge Queue Audit → Run workflow** on `main` with `dry_run: true` to verify `--verify-refresh-token`.",
+                "  4. Optionally set repository variable `PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=true` once verified.",
+            ]
+        )
+    lines.append("")
+    return lines
+
+
 def format_step_summary(
     results: Sequence[dict[str, Any]],
     dry_run: bool,
@@ -4812,6 +4890,10 @@ def format_step_summary(
     stale_skipped_missing_token: int | None = None,
     stale_skipped_cap: int | None = None,
     unknown_mergeable_rechecked: int | None = None,
+    require_branch_update_token: bool = False,
+    app_credential_status: str | None = None,
+    branch_update_token_status: str | None = None,
+    pr_automation_token_status: str | None = None,
 ) -> str:
     """Format a deterministic Markdown table for GITHUB_STEP_SUMMARY."""
     mode = "Dry-Run" if dry_run else "Live"
@@ -4862,6 +4944,17 @@ def format_step_summary(
             "(recommended), `BRANCH_UPDATE_TOKEN`, or `PR_AUTOMATION_TOKEN` (see `docs/AUTO-PUBLISH.md`)."
         )
         lines.append("")
+    lines.extend(
+        format_refresh_credential_readiness(
+            branch_update_token_configured=branch_update_token_configured,
+            branch_update_token_source=branch_update_token_source,
+            stale_skipped_missing_token=stale_skipped_missing_token,
+            require_branch_update_token=require_branch_update_token,
+            app_credential_status=app_credential_status,
+            branch_update_token_status=branch_update_token_status,
+            pr_automation_token_status=pr_automation_token_status,
+        )
+    )
     if error_count:
         lines.append(
             f"Encountered errors on **{error_count}** pull request(s); remaining pull requests were still audited."
@@ -5075,6 +5168,21 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--branch-update-token-source",
         default=None,
         help="Optional label describing the active branch-update credential source for step summary reporting.",
+    )
+    parser.add_argument(
+        "--app-credential-status",
+        default=None,
+        help="Optional non-secret readiness status for PR_AUDIT_APP_ID/PR_AUDIT_APP_PRIVATE_KEY (configured|verification-failed|unset).",
+    )
+    parser.add_argument(
+        "--branch-update-token-status",
+        default=None,
+        help="Optional non-secret readiness status for BRANCH_UPDATE_TOKEN (configured|verification-failed|unset).",
+    )
+    parser.add_argument(
+        "--pr-automation-token-status",
+        default=None,
+        help="Optional non-secret readiness status for PR_AUTOMATION_TOKEN (configured|verification-failed|unset).",
     )
     parser.add_argument(
         "--require-branch-update-token",
@@ -5315,6 +5423,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                     stale_skipped_missing_token=audit_stats.get("stale_skipped_missing_token"),
                     stale_skipped_cap=audit_stats.get("stale_skipped_cap"),
                     unknown_mergeable_rechecked=audit_stats.get("unknown_mergeable_rechecked"),
+                    require_branch_update_token=args.require_branch_update_token,
+                    app_credential_status=args.app_credential_status,
+                    branch_update_token_status=args.branch_update_token_status,
+                    pr_automation_token_status=args.pr_automation_token_status,
                 )
             )
 
