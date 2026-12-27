@@ -53,7 +53,9 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost must drain outboundChatQueue when AutoReconnectState.Exhausted settles disconnected",
-            hostSrc.contains("is AutoReconnectState.Exhausted -> {\n                        refreshActiveGrid()\n                        if (session.state.value == ConnectionState.DISCONNECTED) {\n                            val drainedIds = outboundChatQueue.drainAll().map { it.clientId }"),
+            Regex(
+                """is\s+AutoReconnectState\.Exhausted\s*->\s*\{\s*refreshActiveGrid\(\)\s*if\s*\(session\.state\.value\s*==\s*ConnectionState\.DISCONNECTED\)\s*\{\s*val\s+drainedIds\s*=\s*outboundChatQueue\.drainAll\(\)\.map\s*\{\s*it\.clientId\s*\}""",
+            ).containsMatchIn(hostSrc),
         )
     }
 
@@ -69,7 +71,9 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost.cancelLogin must clear outboundChatQueue and session notifications",
-            hostSrc.contains("loginUi.value = LoginUi.Idle\n        refreshActiveGrid()\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
+            Regex(
+                """loginUi\.value\s*=\s*LoginUi\.Idle\s*refreshActiveGrid\(\)\s*outboundChatQueue\.clear\(\)\s*clearSessionNotifications\(\)""",
+            ).containsMatchIn(hostSrc),
         )
         assertTrue(
             "ViewerHost.enterWorld must clear outboundChatQueue and session notifications",
