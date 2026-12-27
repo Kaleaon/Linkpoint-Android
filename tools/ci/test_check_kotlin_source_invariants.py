@@ -2503,6 +2503,216 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             len(find_module_lcars_reference_violations("val x = \"lcars\"\n// lcars in comment\n", "core/Foo.kt")), 1
         )
 
+    def test_split_lcars_whole_file_scanning_import_isolation_and_import_line_exclusion(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
+            is_dedicated_lcars_ui_file,
+        )
+
+        # Dedicated LCARS UI file classification (case-insensitive, excluding components/LcarsPrimitives.kt)
+        self.assertTrue(is_dedicated_lcars_ui_file("LcarsChromeColors.kt"))
+        self.assertTrue(is_dedicated_lcars_ui_file("LcarsWorldChromeSizing.kt"))
+        self.assertTrue(is_dedicated_lcars_ui_file("RootLcarsShell.kt"))
+        self.assertTrue(is_dedicated_lcars_ui_file("components/SublcarsHelper.kt"))
+        self.assertFalse(is_dedicated_lcars_ui_file("components/LcarsPrimitives.kt"))
+        self.assertFalse(is_dedicated_lcars_ui_file("WorldScreen.kt"))
+
+        # Import lines containing LCARS headers must not open a false 12-line branch window
+        import_only_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "import app.linkpoint.viewer.ui.components.LcarsElbowHeader\n"
+            "val normalHelper = RoundedCornerShape(8.dp)\n"
+        )
+        self.assertEqual(collect_lcars_branch_lines(import_only_src), [])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            ui_sources = {
+                "LcarsChromeColors.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import app.linkpoint.core.Foo\n"
+                    "val badShape = RoundedCornerShape(\n"
+                    "    topStart = 12.dp,\n"
+                    "    topEnd = 999.dp,\n"
+                    ")\n"
+                    "val badWeight = FontWeight.ExtraBold\n"
+                ),
+                "LcarsWorldChromeSizing.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import app.linkpoint.viewer.world.WorldState\n"
+                    "val badGeometry = PaddingValues(12.dp)\n"
+                    "val badSpacing = TextStyle(letterSpacing = 1.5.sp)\n"
+                ),
+                "RootLcarsShell.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import app.linkpoint.core.Session\n"
+                    "fun topLevelHelper() {\n"
+                    "    val elbowPath = drawElbow()\n"
+                    "}\n"
+                ),
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                ui_sources,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            self.assertTrue(
+                any("LcarsChromeColors.kt:2:" in v and "forbidden architecture import" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsChromeColors.kt:3:" in v and "RoundedCornerShape(999.dp)" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsChromeColors.kt:3:" in v and "inline RoundedCornerShape(...)" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsChromeColors.kt:7:" in v and "fontWeight above" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsWorldChromeSizing.kt:2:" in v and "forbidden architecture import" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsWorldChromeSizing.kt:3:" in v and "hardcoded LCARS geometry dp literal" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsWorldChromeSizing.kt:4:" in v and "hardcoded LCARS letterSpacing .sp literal" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("RootLcarsShell.kt:2:" in v and "forbidden architecture import" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("RootLcarsShell.kt:4:" in v and "inline LCARS Canvas elbow path" in v for v in violations),
+                violations,
+            )
+
+    def test_look_token_models_color_black_and_multiline_lcars_shape_detection(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            extract_rounded_corner_shape_calls,
+        )
+
+        multiline_sample = (
+            "val s = RoundedCornerShape(\n"
+            "    topStart = 24.dp,\n"
+            "    topEnd = 999.dp,\n"
+            ")\n"
+        )
+        extracted = extract_rounded_corner_shape_calls(multiline_sample)
+        self.assertEqual(len(extracted), 1)
+        self.assertEqual(extracted[0][0], 1)
+        self.assertIn("24.dp", extracted[0][2])
+        self.assertIn("999.dp", extracted[0][2])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            theme_dir = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/theme"
+            theme_dir.mkdir(parents=True)
+            # LookTokenModels.kt: Color.Black must fail, LcarsChromeTokens defaults are exempt,
+            # while LCARS branch shape literals outside LcarsChromeTokens still fail.
+            (theme_dir / "LookTokenModels.kt").write_text(
+                "package app.linkpoint.viewer.theme\n"
+                "val badBlack = Color.Black\n"
+                "data class LcarsChromeTokens(\n"
+                "    val pillShape: Shape = RoundedCornerShape(999.dp),\n"
+                "    val panelShape: Shape = RoundedCornerShape(\n"
+                "        topStart = 24.dp,\n"
+                "        topEnd = 10.dp,\n"
+                "    ),\n"
+                ") {\n"
+                "    fun helper(cap: Dp) = if (isSweepDesk) RoundedCornerShape(\n"
+                "        topStart = 24.dp,\n"
+                "    ) else RectangleShape\n"
+                "}\n"
+                "fun outsideTokens(card: CardStyle) = when (card) {\n"
+                "    CardStyle.CAP -> RoundedCornerShape(\n"
+                "        topStart = 12.dp,\n"
+                "    )\n"
+                "    else -> RectangleShape\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            # Resolver file: multiline positional/named literals & 999.dp must report opening line;
+            # 0.dp + layout token corners must have zero false positives.
+            (theme_dir / "LookSurfaceAndBorderResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\n"
+                "fun resolveClean(card: CardStyle, layout: LayoutPack) = when (card) {\n"
+                "    CardStyle.CAP -> RoundedCornerShape(\n"
+                "        topStart = 0.dp,\n"
+                "        topEnd = layout.cornerMedium,\n"
+                "    )\n"
+                "    else -> RectangleShape\n"
+                "}\n"
+                "fun resolveBadNamed(card: CardStyle) = when (card) {\n"
+                "    CardStyle.CAP -> RoundedCornerShape(\n"
+                "        topStart = 6.dp,\n"
+                "        topEnd = 999.dp,\n"
+                "    )\n"
+                "    else -> RectangleShape\n"
+                "}\n"
+                "fun resolveBadPositional(card: CardStyle) = when (card) {\n"
+                "    CardStyle.CAP -> RoundedCornerShape(\n"
+                "        16.dp,\n"
+                "    )\n"
+                "    else -> RectangleShape\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {},
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            self.assertTrue(
+                any("LookTokenModels.kt:2:" in v and "raw Color.Black" in v for v in violations),
+                violations,
+            )
+            # LcarsChromeTokens declarations (lines 3-13) must be exempt
+            self.assertFalse(
+                any(
+                    "LookTokenModels.kt:" in v
+                    and any(f":{ln}:" in v for ln in range(3, 14))
+                    for v in violations
+                ),
+                violations,
+            )
+            # Outside LcarsChromeTokens (line 15) must be flagged
+            self.assertTrue(
+                any("LookTokenModels.kt:15:" in v and "inline literal RoundedCornerShape(...)" in v for v in violations),
+                violations,
+            )
+            # Clean 0.dp + layout token branch (line 3) must not be flagged
+            self.assertFalse(
+                any("LookSurfaceAndBorderResolver.kt:3:" in v for v in violations),
+                violations,
+            )
+            # Multiline named 6.dp + 999.dp (line 10) must report opening line 10
+            self.assertTrue(
+                any("LookSurfaceAndBorderResolver.kt:10:" in v and "RoundedCornerShape(999.dp)" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LookSurfaceAndBorderResolver.kt:10:" in v and "inline literal RoundedCornerShape(...)" in v for v in violations),
+                violations,
+            )
+            # Multiline positional 16.dp (line 17) must report opening line 17
+            self.assertTrue(
+                any("LookSurfaceAndBorderResolver.kt:17:" in v and "inline literal RoundedCornerShape(...)" in v for v in violations),
+                violations,
+            )
+
     def test_non_ui_module_lcars_scan_covers_viewer_data_contracts_and_wear_contract(self) -> None:
         from ui_semantic_token_invariants import (
             UiTokenExemptionManifest,
