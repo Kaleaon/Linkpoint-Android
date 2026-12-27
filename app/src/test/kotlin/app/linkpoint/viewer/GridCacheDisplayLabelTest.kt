@@ -75,10 +75,10 @@ class GridCacheDisplayLabelTest {
     @Test
     fun clearGridCacheChecksActiveGridKeyOffMainThread() {
         val viewerHost = loadPackage("viewer-host", "app.linkpoint.viewer")
-        val fnStart = viewerHost.indexOf("fun clearGridCache(gridKey: String)")
-        assertTrue("ViewerHost must define clearGridCache(gridKey: String)", fnStart >= 0)
-        val fnEnd = viewerHost.indexOf("fun resolveGridDisplayLabel", startIndex = fnStart)
-        assertTrue("Expected resolveGridDisplayLabel after clearGridCache", fnEnd > fnStart)
+        val fnStart = viewerHost.indexOf("internal fun ViewerHost.clearGridCacheImpl(gridKey: String)")
+        assertTrue("ViewerHost must define clearGridCacheImpl(gridKey: String)", fnStart >= 0)
+        val fnEnd = viewerHost.indexOf("publishCacheOverview(caches.overview())", startIndex = fnStart)
+        assertTrue("Expected clearGridCacheLocked body after clearGridCacheImpl", fnEnd > fnStart)
         val body = viewerHost.substring(fnStart, fnEnd)
         val launchIdx = body.indexOf("scope.launch(Dispatchers.IO)")
         val activeCheckIdx = body.indexOf("caches.activeGridKey()")

@@ -12,6 +12,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RlvaChatFilter
+import app.linkpoint.core.tools.RlvaIncomingChatDecision
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.put
@@ -53,7 +55,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 } else {
                     val exemptLinden = MuteListCodec.isLinden(m.fromName)
                     val senderMuted = !exemptLinden && isMuted(m.sourceId, m.fromName, MuteFlags.TEXT_CHAT)
-                    if (!senderMuted && rlva.canReceiveChat()) {
+                    if (!senderMuted && rlva.canReceiveChat(m.sourceId)) {
                         noteLocalTypingPeer(m.sourceId, m.fromName, typing = true)
                     }
                 }
@@ -187,10 +189,8 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 }
                 return
             }
-            if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
-            if (m.sourceType == 1) {
-                noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
-            }
+            if (RlvaChatFilter.evaluateIncoming(rlva, m.sourceType, m.sourceId, m.message) == RlvaIncomingChatDecision.DROP) return
+            if (m.sourceType == 1) noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
             val _ = appendLiveChat { chatEntryId ->
                 val chatTimestampMs = clock()
                 if (m.sourceType != 0 &&

@@ -287,6 +287,8 @@ internal fun resolveStartupOverlayBackTransition(
         StartupOverlayBackTransition(StartupOverlay.NONE)
     }
 
+    StartupOverlay.DEBUG_SETTINGS -> StartupOverlayBackTransition(StartupOverlay.DEVELOPER_SETTINGS)
+
     StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlayBackTransition(StartupOverlay.SETTINGS)
 
     StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> StartupOverlayBackTransition(StartupOverlay.NONE)

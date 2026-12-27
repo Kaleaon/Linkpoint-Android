@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.viewer.world.gles.GlesParticleDepthSource
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
+import app.linkpoint.viewer.world.gles.buildGlesGodRaysShader
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
+import app.linkpoint.viewer.world.gles.resolveGlesGodRaysDepthPlan
 import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
 import app.linkpoint.viewer.world.gles.shouldDrawGlesGodRays
 import app.linkpoint.viewer.world.gles.shouldRunGlesShaderWarmup
+import app.linkpoint.viewer.world.gles.shouldUseGlesGodRaysDepthOcclusion
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
@@ -125,6 +129,122 @@ class GlesRenderPassPolicyTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `GLES god rays depth occlusion policy respects ES 3, device tier, battery saver, and conserve cutoffs`() {
+        assertTrue(
+            shouldUseGlesGodRaysDepthOcclusion(
+                isEs3 = true,
+                fboBroken = false,
+                depthTexUnsupported = false,
+                allowOffscreenPostProcessing = true,
+                pictureInPictureMode = false,
+                drawGodRays = true,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+            ),
+        )
+        assertFalse(
+            "ES 2.0 must disable depth occlusion and use uUseSceneDepth = 0 fallback",
+            shouldUseGlesGodRaysDepthOcclusion(
+                isEs3 = false,
+                fboBroken = false,
+                depthTexUnsupported = false,
+                allowOffscreenPostProcessing = true,
+                pictureInPictureMode = false,
+                drawGodRays = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+            ),
+        )
+        assertFalse(
+            "CONSTRAINED tier must not allocate extra depth snapshots for god rays",
+            shouldUseGlesGodRaysDepthOcclusion(
+                isEs3 = true,
+                fboBroken = false,
+                depthTexUnsupported = false,
+                allowOffscreenPostProcessing = true,
+                pictureInPictureMode = false,
+                drawGodRays = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+            ),
+        )
+        assertFalse(
+            "Battery saver must disable god rays depth snapshot",
+            shouldUseGlesGodRaysDepthOcclusion(
+                isEs3 = true,
+                fboBroken = false,
+                depthTexUnsupported = false,
+                allowOffscreenPostProcessing = true,
+                pictureInPictureMode = false,
+                drawGodRays = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                conserveBudget = false,
+            ),
+        )
+        assertFalse(
+            "CONSERVE budget must disable god rays depth snapshot",
+            shouldUseGlesGodRaysDepthOcclusion(
+                isEs3 = true,
+                fboBroken = false,
+                depthTexUnsupported = false,
+                allowOffscreenPostProcessing = true,
+                pictureInPictureMode = false,
+                drawGodRays = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `GLES god rays depth plan reuses captured snapshot without redundant blit and shaders match ES dialect`() {
+        val reused = resolveGlesGodRaysDepthPlan(
+            isEs3 = true,
+            allowDepthOcclusion = true,
+            drawGodRays = true,
+            depthSnapshotCapturedThisFrame = true,
+            refractDepthTexReady = true,
+        )
+        assertEquals(GlesParticleDepthSource.REUSE_WATER_REFRACTION, reused.source)
+        assertFalse(reused.shouldBlitDepthOnly)
+
+        val captureOnce = resolveGlesGodRaysDepthPlan(
+            isEs3 = true,
+            allowDepthOcclusion = true,
+            drawGodRays = true,
+            depthSnapshotCapturedThisFrame = false,
+            refractDepthTexReady = true,
+        )
+        assertEquals(GlesParticleDepthSource.CAPTURE_DEPTH_ONLY, captureOnce.source)
+        assertTrue(captureOnce.shouldBlitDepthOnly)
+
+        val fallback = resolveGlesGodRaysDepthPlan(
+            isEs3 = false,
+            allowDepthOcclusion = true,
+            drawGodRays = true,
+            depthSnapshotCapturedThisFrame = false,
+            refractDepthTexReady = true,
+        )
+        assertEquals(GlesParticleDepthSource.NONE, fallback.source)
+        assertFalse(fallback.shouldBlitDepthOnly)
+
+        val es3Shader = buildGlesGodRaysShader(isEs3 = true)
+        assertTrue(es3Shader.fragmentSource.contains("uniform highp sampler2D uSceneDepthMap;"))
+        assertTrue(es3Shader.fragmentSource.contains("uniform float uUseSceneDepth;"))
+        assertTrue(es3Shader.fragmentSource.contains("linearizeSceneDepth"))
+        assertTrue(es3Shader.fragmentSource.contains("interleavedGradientNoise"))
+
+        val es2Shader = buildGlesGodRaysShader(isEs3 = false)
+        assertFalse(es2Shader.fragmentSource.contains("uSceneDepthMap"))
+        assertTrue(es2Shader.fragmentSource.contains("gl_FragColor"))
     }
 
     @Test

@@ -394,7 +394,7 @@ class LiveRegionsAndPanelFocusTest {
                 "appearance_load_error_banner",
                 "Modifier.weight(1f).linkpointAssertiveAlert()",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedTextFields.kt" to listOf(
                 "resolveThemedTextFieldSupportingText(",
                 "linkpointPoliteStatus()",
                 "ThemedInlineStatusText(",

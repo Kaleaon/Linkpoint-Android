@@ -10,6 +10,7 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.GestureEngine
+import app.linkpoint.core.tools.RlvaChatFilter
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
@@ -94,37 +95,42 @@ internal fun ViewerSession.sendChatImpl(text: String, chatType: Int = 1, channel
     val t = text.trim()
     if (t.isEmpty()) return
     recordUserActivity()
-    if (channel == 0 && !rlva.canSendChat(0)) {
-        _notices.tryEmit(ViewerNotice.Error("Public chat is restricted by RLVa", typedReason = SessionNoticeReason.RlvaPublicChatRestricted))
-        return
-    }
     val outboundOptions = chatOutboundOptionsBacking
     val transformed = ChatOutboundPipeline.transformText(t, channel = channel, options = outboundOptions)
+    val dispatch = { msg: String, type: Int, ch: Int ->
+        RlvaChatFilter.dispatchOutgoing(
+            rlva,
+            msg,
+            type,
+            ch,
+            onSend = { body, effType, effCh ->
+                for (chunk in ChatOutboundPipeline.splitForTransmission(body, outboundOptions, effCh)) {
+                    circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, effType, effCh))
+                }
+            },
+            onBlock = { reason, typedReason ->
+                val _ = _notices.tryEmit(ViewerNotice.Error(reason, typedReason = typedReason))
+            },
+        )
+    }
     if (channel == 0) {
         setLocalChatTyping(false)
-        val matched = if (gesturesEnabled()) {
+        val matched = if (gesturesEnabled() && rlva.canSendGesture()) {
             GestureEngine.matchChatTriggers(transformed, _activeGestures.value)
         } else {
             null
         }
         if (matched != null) {
-            for (gesture in matched.gestures) {
-                scope.launch { executeGestureSteps(gesture) }
-            }
+            matched.gestures.forEach { gesture -> scope.launch { executeGestureSteps(gesture) } }
             if (matched.revisedText.isNotBlank()) {
-                val parsed = LocalChatCommandParser.parse(matched.revisedText, defaultChatType = chatType)
-                if (parsed != null && rlva.canSendChat(parsed.channel)) {
-                    for (chunk in ChatOutboundPipeline.splitForTransmission(parsed.message, outboundOptions, parsed.channel)) {
-                        circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, parsed.chatType, parsed.channel))
-                    }
+                LocalChatCommandParser.parse(matched.revisedText, defaultChatType = chatType)?.let { p ->
+                    dispatch(p.message, p.chatType, p.channel)
                 }
             }
             return
         }
     }
-    for (chunk in ChatOutboundPipeline.splitForTransmission(transformed, outboundOptions, channel)) {
-        circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, chatType, channel))
-    }
+    dispatch(transformed, chatType, channel)
 }
 
 /**
