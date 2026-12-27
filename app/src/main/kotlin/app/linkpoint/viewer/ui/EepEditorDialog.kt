@@ -7,7 +7,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,9 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +51,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -65,7 +65,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -316,7 +315,11 @@ fun EepEditorDialog(
     var showCameraMatcher by remember { mutableStateOf(false) }
     val tabScrollState = rememberScrollState()
     val eepContext = LocalContext.current
-    var draft by remember { mutableStateOf(EepDraftState.fromEnvironment(host.session.environment.value)) }
+    val initialDraft = remember { EepDraftState.fromEnvironment(host.session.environment.value) }
+    var draft by remember { mutableStateOf(initialDraft) }
+    var baselineDraft by remember { mutableStateOf(initialDraft) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val isDirty = draft != baselineDraft
 
     LaunchedEffect(envLockedByRlva) {
         if (envLockedByRlva) {
@@ -342,7 +345,9 @@ fun EepEditorDialog(
             if (applied == null) {
                 errorText = eepContext.getString(R.string.social_info_notice_env_restricted_rlva)
             } else {
-                draft = EepDraftState.fromParsedSettings(applied, host.session.environment.value)
+                val loaded = EepDraftState.fromParsedSettings(applied, host.session.environment.value)
+                draft = loaded
+                baselineDraft = loaded
                 assetName = item.name.ifBlank { applied.name }.take(63)
                 saveTargetIndex = when (applied) {
                     is ParsedEnvironmentSettings.SkySettings -> 1
@@ -471,6 +476,7 @@ fun EepEditorDialog(
                     dayLength = (snapshot.dayLengthHours * 3600f).toDouble(),
                     dayCycleOverride = cycle,
                 )
+                baselineDraft = snapshot
                 statusText = if (applyScope == GridApplyScope.PARCEL) {
                     eepContext.getString(R.string.world_eep_status_applied_parcel)
                 } else {
@@ -512,6 +518,7 @@ fun EepEditorDialog(
                 }
                 val xml = EnvironmentSerializer.toSettingsAssetXml(map)
                 val result = host.session.saveSettingsAsset(targetName.ifBlank { defaultAssetName }, xml)
+                baselineDraft = snapshot
                 statusText = eepContext.getString(R.string.world_eep_status_saved, result.assetId.toString())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -523,6 +530,21 @@ fun EepEditorDialog(
         }
     }
 
+    val canDismissNow: () -> Boolean = {
+        if (draft != baselineDraft) {
+            showDiscardConfirm = true
+            false
+        } else {
+            true
+        }
+    }
+    val requestClose: () -> Unit = {
+        if (canDismissNow()) {
+            onDismiss()
+        }
+    }
+    RegisterDockedToolDismissGuard(canDismissNow)
+
     val subtitle = parcel?.name?.takeIf { it.isNotBlank() }?.let {
         stringResource(R.string.world_eep_subtitle_parcel, it)
     } ?: stringResource(R.string.world_eep_subtitle_local_region)
@@ -531,10 +553,13 @@ fun EepEditorDialog(
         title = stringResource(R.string.world_eep_editor_eep_environment_studio),
         subtitle = subtitle,
         accentColor = cs.primary,
-        onClose = onDismiss,
+        onClose = requestClose,
         closeTestTag = "eep_close_button",
         showBody = !collapsed,
         headerActions = {
+            if (isDirty) {
+                StudioUnsavedEditsBadge(testTag = "eep_unsaved_indicator")
+            }
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
                 onToggle = toggleCollapsed,
@@ -551,7 +576,7 @@ fun EepEditorDialog(
             modifier = Modifier.selectableGroup(),
         ) {
             EepTab.entries.forEach { tab ->
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(tab.labelRes),
                     icon = when (tab) {
                         EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
@@ -673,7 +698,9 @@ fun EepEditorDialog(
             },
             onRevert = {
                 host.useSharedEnvironment()
-                draft = EepDraftState.fromEnvironment(host.session.environment.value)
+                val reverted = EepDraftState.fromEnvironment(host.session.environment.value)
+                draft = reverted
+                baselineDraft = reverted
                 statusText = eepContext.getString(R.string.world_eep_status_reverted)
                 errorText = null
             },
@@ -772,6 +799,24 @@ fun EepEditorDialog(
             )
         }
     }
+
+    if (showDiscardConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_studio_discard_edits_title),
+            message = stringResource(R.string.world_eep_editor_discard_body),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            onConfirm = {
+                showDiscardConfirm = false
+                draft = baselineDraft
+                previewLocally(baselineDraft)
+                onDismiss()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "eep_discard_confirm",
+            dismissTestTag = "eep_discard_cancel",
+        )
+    }
 }
 
 @Composable
@@ -789,18 +834,18 @@ private fun EepSkyTabContent(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_from_photo),
-            icon = Icons.Filled.PhotoLibrary,
+            icon = LinkpointIcons.Media.PhotoLibrary,
             enabled = !working && !envLockedByRlva,
             onClick = onMatchFromPhoto,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_match_photo"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_from_camera),
-            icon = Icons.Filled.CameraAlt,
+            icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !working && !envLockedByRlva,
             onClick = onMatchFromCamera,
             modifier = Modifier
@@ -978,47 +1023,31 @@ private fun EepEditorPinnedFooter(
             .testTag("eep_pinned_footer"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = onRequestApplyParcel,
-                enabled = !working && canApplyParcel,
-                variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("eep_apply_parcel"),
-            ) {
-                Icon(LinkpointIcons.World.LandmarkPin, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.world_eep_editor_apply_to_parcel),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = onRequestApplyRegion,
-                enabled = !working,
-                variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("eep_apply_region"),
-            ) {
-                Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.world_eep_editor_apply_to_region),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_eep_editor_apply_to_parcel),
+                    onClick = onRequestApplyParcel,
+                    enabled = !working && canApplyParcel,
+                    variant = ThemedButtonVariant.TONAL,
+                    icon = LinkpointIcons.World.LandmarkPin,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                    testTag = "eep_apply_parcel",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_eep_editor_apply_to_region),
+                    onClick = onRequestApplyRegion,
+                    enabled = !working,
+                    variant = ThemedButtonVariant.TONAL,
+                    icon = LinkpointIcons.World.PublicGlobe,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                    testTag = "eep_apply_region",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        )
         ThemedFlowActionRow(
             horizontalSpacing = 6.dp,
         ) {

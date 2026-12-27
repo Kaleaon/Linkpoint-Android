@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Fast static preflight guardrail detecting unused imports in production Kotlin files.
 
-Scans production Kotlin source roots (app, core, world, wear, mockgrid) before
-slower Gradle/Spotless tasks run, flagging unused single-symbol imports while
-ignoring:
+Scans all discovered production Kotlin source roots (via
+`tools/ci/kotlin_source_roots.py`) before slower Gradle/Spotless tasks run,
+flagging unused single-symbol imports while ignoring:
   - wildcard imports (`import foo.*`)
   - Kotlin implicit operator/convention functions (`getValue`, `setValue`,
     `provideDelegate`, `plus`, `component1`, `iterator`, `invoke`, etc.)
@@ -21,17 +21,11 @@ import re
 import sys
 from pathlib import Path
 
-PRODUCTION_KOTLIN_ROOTS = (
-    Path("app/src/main/kotlin"),
-    Path("core/src/main/kotlin"),
-    Path("core/src/mcpSchema/kotlin"),
-    Path("viewer-contracts/src/main/kotlin"),
-    Path("world/src/main/kotlin"),
-    Path("viewer-data/src/main/kotlin"),
-    Path("media-audio/src/main/kotlin"),
-    Path("wear/src/main/kotlin"),
-    Path("mockgrid/src/main/kotlin"),
-)
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_source_roots import discover_production_kotlin_roots
 
 # Kotlin operator / convention functions that may be invoked implicitly by syntax
 # without spelling out the identifier name (matches ktlint NoUnusedImportsRule).
@@ -392,7 +386,7 @@ def check_repo(repo_root: Path) -> tuple[list[str], int]:
     violations: list[str] = []
     files_scanned = 0
 
-    for rel_root in PRODUCTION_KOTLIN_ROOTS:
+    for rel_root in discover_production_kotlin_roots(repo_root):
         root_dir = repo_root / rel_root
         if not root_dir.is_dir():
             continue

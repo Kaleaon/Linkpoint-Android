@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -26,9 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,11 +41,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.ScriptDialogMacroEngine
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperiencePermissionDecision
@@ -69,29 +71,42 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionRestartAlertParser
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.ScriptDialog
+import app.linkpoint.core.model.ScriptDialogHistoryEntry
+import app.linkpoint.core.model.ScriptDialogHistoryOutcome
+import app.linkpoint.core.model.ScriptDialogMacroReplayState
+import app.linkpoint.core.model.ScriptDialogRecordingState
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ScriptDialogMacro
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -290,7 +305,7 @@ fun AutoPilotFloatingChip(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
             ) {
-                Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Media.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.social_people_stop))
             }
@@ -329,6 +344,7 @@ fun SystemDialogSheetHost(
     val notifications by session.notifications.collectAsStateWithLifecycle()
     val offers by session.offers.collectAsStateWithLifecycle()
     val dialogs by session.dialogs.collectAsStateWithLifecycle()
+    val scriptDialogMacroReplay by session.scriptDialogMacroReplay.collectAsStateWithLifecycle()
     val doNotDisturb by session.doNotDisturb.collectAsStateWithLifecycle()
     val paymentTarget by host.paymentTarget.collectAsStateWithLifecycle()
     val regionRestartState by session.regionRestartState.collectAsStateWithLifecycle()
@@ -358,7 +374,43 @@ fun SystemDialogSheetHost(
         )
     }
 
-    val active = queue.firstOrNull() ?: return
+    val active = queue.firstOrNull()
+    if (active == null) {
+        if (scriptDialogMacroReplay is ScriptDialogMacroReplayState.Running) {
+            val horizontalPad = LocalLinkpointDensity.current.screenPadding
+            val verticalPad = LocalLinkpointDensity.current.menuItemVerticalPadding
+            HingeSafeOverlayFrame(
+                modifier = modifier,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                paneContentAlignment = Alignment.BottomCenter,
+                paneTestTag = "system_dialog_macro_replay_hinge_pane",
+            ) { overlayMetrics ->
+                val effectiveMaxWidth = if (overlayMetrics.isConstrained) {
+                    minOf(
+                        560.dp,
+                        (overlayMetrics.paneWidthDp - horizontalPad * 2).coerceAtLeast(0.dp),
+                    )
+                } else {
+                    560.dp
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = verticalPad),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    ScriptDialogMacroReplayBanner(
+                        replayState = scriptDialogMacroReplay,
+                        onCancel = { session.cancelScriptDialogMacroReplay() },
+                        onDismissStatus = { session.clearScriptDialogMacroReplayStatus() },
+                        modifier = Modifier.widthIn(max = effectiveMaxWidth),
+                    )
+                }
+            }
+        }
+        return
+    }
     val queueSize = queue.size
 
     when (active) {
@@ -703,7 +755,9 @@ private fun SystemDialogSheetContainer(
                                 color = accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.linkpointHeading(),
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .linkpointHeading(),
                             )
                             if (queueSize > 1) {
                                 ThemedSurface(
@@ -894,44 +948,39 @@ internal fun RegionRestartEvacuationSheet(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = onTeleportHome,
-                        enabled = isConnected,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_teleport_home"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_teleport_home),
-                            color = cs.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = onStay,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_stay"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_stay),
-                            color = cs.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
+                AdaptiveCompactActionRow(
+                    primaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onTeleportHome,
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+                            modifier = actionModifier.testTag("region_restart_teleport_home"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_teleport_home),
+                                color = cs.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    secondaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onStay,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                            modifier = actionModifier.testTag("region_restart_stay"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_stay),
+                                color = cs.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    },
+                )
             } else {
                 ThemedButton(
                     onClick = onTeleportHome,
@@ -946,40 +995,35 @@ internal fun RegionRestartEvacuationSheet(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = onStay,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_stay"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_stay),
-                            color = cs.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = onDismiss,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_dismiss"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_dismiss),
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
+                AdaptiveCompactActionRow(
+                    primaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onStay,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+                            modifier = actionModifier.testTag("region_restart_stay"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_stay),
+                                color = cs.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    },
+                    secondaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onDismiss,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                            modifier = actionModifier.testTag("region_restart_dismiss"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_dismiss),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    },
+                )
             }
         }
     }
@@ -1065,9 +1109,9 @@ private fun OfferSheetContent(
     }
 
     val (categoryLabel, icon) = when (offer) {
-        is PendingOffer.Lure -> stringResource(R.string.system_dialog_category_teleport_lure) to Icons.Filled.Place
+        is PendingOffer.Lure -> stringResource(R.string.system_dialog_category_teleport_lure) to LinkpointIcons.World.LocationPlace
 
-        is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_category_teleport_request) to Icons.Filled.Place
+        is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_category_teleport_request) to LinkpointIcons.World.LocationPlace
 
         is PendingOffer.Friend -> stringResource(R.string.system_dialog_category_friendship_offer) to LinkpointIcons.Avatar.NearbyGroup
 
@@ -1352,7 +1396,7 @@ internal fun ScriptPermissionSheetContent(
 
     SystemDialogSheetContainer(
         categoryLabel = stringResource(R.string.system_dialog_category_script_permission),
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         queueSize = queueSize,
         onClose = { host.session.ignoreScriptPermission(prompt) },
         modifier = modifier,
@@ -1513,7 +1557,7 @@ internal fun ExperiencePermissionSheetContent(
 
     SystemDialogSheetContainer(
         categoryLabel = stringResource(R.string.system_dialog_category_experience_permission),
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         queueSize = queueSize,
         onClose = { submitDecision(ExperiencePermissionDecision.IGNORE) },
         modifier = modifier,
@@ -1653,8 +1697,39 @@ private fun ScriptDialogSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
     val muteList by session.muteList.collectAsStateWithLifecycle()
+    val dialogHistory by session.dialogHistory.collectAsStateWithLifecycle()
+    val recordingState by session.scriptDialogRecording.collectAsStateWithLifecycle()
+    val macroReplayState by session.scriptDialogMacroReplay.collectAsStateWithLifecycle()
+    val shortcutsRevision by host.scriptDialogShortcutsStore.revision.collectAsStateWithLifecycle()
+
+    val accountScope = remember(host, isConnected) { host.activeScriptDialogAccountScope() }
+    val objectShortcuts = remember(
+        accountScope,
+        dialog.objectId,
+        dialog.objectName,
+        dialog.ownerId,
+        shortcutsRevision,
+    ) {
+        host.scriptDialogShortcutsStore.loadForDialog(
+            accountScope = accountScope,
+            objectId = dialog.objectId,
+            objectName = dialog.objectName,
+            ownerId = dialog.ownerId,
+        )
+    }
+    val pinnedLabels = remember(objectShortcuts) { objectShortcuts.pinnedButtons.map { it.label } }
+
+    var showHistoryTab by remember { mutableStateOf(false) }
+    var showSaveMacroForm by remember { mutableStateOf(false) }
+    var macroNameInput by remember { mutableStateOf("") }
+    var historyMutedNotice by remember { mutableStateOf<String?>(null) }
+
+    val activeRecording = (recordingState as? ScriptDialogRecordingState.Recording)
+        ?.takeIf { it.objectId == dialog.objectId }
 
     val objectMuted = dialog.objectId in mutedIds ||
         muteList.any { it.type == MuteType.BY_NAME && it.name.equals(dialog.objectName, ignoreCase = true) }
@@ -1662,6 +1737,14 @@ private fun ScriptDialogSheetContent(
     val ownerMuted = ownerId != null && ownerId in mutedIds
 
     val objectFallback = stringResource(R.string.system_dialog_object_fallback)
+    val residentFallback = stringResource(R.string.notif_fallback_resident)
+    val mutedHistoryMessage = stringResource(R.string.script_dialog_history_muted_notice)
+    val stalenessNotice = if (dialog.isReopenedFromHistory) {
+        stringResource(R.string.script_dialog_history_staleness_notice)
+    } else {
+        null
+    }
+
     SystemDialogSheetContainer(
         categoryLabel = if (dialog.isTextBox) {
             stringResource(R.string.system_dialog_category_script_text_box)
@@ -1675,84 +1758,281 @@ private fun ScriptDialogSheetContent(
         sheetTestTag = "script_dialog_card",
         transitionAudioKey = "script_dialog:${dialog.objectId}:${dialog.channel}",
     ) {
-        Text(
-            text = dialog.objectName.ifBlank { objectFallback },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.linkpointHeading(),
-        )
-        if (dialog.ownerName.isNotBlank()) {
-            Text(
-                text = stringResource(R.string.shell_root_by, dialog.ownerName),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (dialog.message.isNotBlank()) {
-            Text(
-                text = dialog.message,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        ScriptDialogInteractionContent(
-            dialog = dialog,
-            worldInput = host.worldInput,
-            isConnected = isConnected,
-            reconnectingNotice = reconnectingNotice,
-            onSelectButton = { wireIndex ->
-                val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
-                    val _ = session.answerDialog(dialog, wireIndex)
-                }
-            },
-            onSubmitText = { text ->
-                var sent = false
-                val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
-                    sent = session.answerDialogText(dialog, text)
-                }
-                sent
-            },
-        )
-        val objectFallback = stringResource(R.string.system_dialog_object_fallback)
-        val residentFallback = stringResource(R.string.notif_fallback_resident)
+        // Stacked control row below the title bar so labels never truncate on narrow phones.
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("script_dialog_control_bar"),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            ThemedButton(
-                onClick = {
-                    val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
-                        if (objectMuted) {
-                            session.unmuteEntity(dialog.objectId, dialog.objectName)
-                        } else {
-                            session.muteEntity(dialog.objectId, dialog.objectName.ifBlank { objectFallback }, isObject = true)
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = false,
+                        label = stringResource(R.string.script_dialog_tab_active),
+                        testTag = "script_dialog_tab_active",
+                    ),
+                    ThemedSegmentedOption(
+                        value = true,
+                        label = stringResource(R.string.script_dialog_tab_history, dialogHistory.size),
+                        testTag = "script_dialog_tab_history",
+                    ),
+                ),
+                selectedValue = showHistoryTab,
+                onSelect = { history ->
+                    showHistoryTab = history
+                    historyMutedNotice = null
+                },
+                fillMaxWidth = false,
+                scrollable = false,
+                compact = true,
+                minTouchTargetHeight = 48.dp,
+            )
+
+            if (!showHistoryTab) {
+                val activeRecordingColors = if (activeRecording != null && look.usesWireframeHudChrome) cs.opaqueContainerColors(ContainerTone.TERTIARY) else null
+                ThemedSurface(
+                    shape = look.chipShape,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.themedSubtleContainerTint(ContainerTone.TERTIARY) else cs.surfaceContainerHigh,
+                    contentColor = activeRecordingColors?.content ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
+                    border = look.borderStroke(color = if (activeRecording != null) cs.tertiary else cs.outlineVariant),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(look.chipShape)
+                        .audioClickable(role = Role.Button) {
+                            if (activeRecording == null) {
+                                showSaveMacroForm = false
+                                session.startScriptDialogMacroRecording(dialog)
+                            } else if (activeRecording.steps.isEmpty()) {
+                                session.cancelScriptDialogMacroRecording()
+                                showSaveMacroForm = false
+                            } else {
+                                macroNameInput = activeRecording.steps.last().value.take(ScriptDialogMacroEngine.MAX_MACRO_NAME_CHARS)
+                                showSaveMacroForm = true
+                            }
+                        }
+                        .testTag("script_dialog_record_macro"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .padding(horizontal = look.densityTokens.controlHorizontalPadding, vertical = look.densityTokens.controlVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(look.statusDotShape)
+                                .background(activeRecordingColors?.content ?: cs.tertiary)
+                                .testTag("script_dialog_record_macro_dot"),
+                        )
+                        Text(
+                            text = if (activeRecording != null) {
+                                stringResource(R.string.script_dialog_recording_stop_save, activeRecording.steps.size)
+                            } else {
+                                stringResource(R.string.script_dialog_record_macro)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (activeRecording != null && !showHistoryTab) {
+            ThemedSurface(
+                shape = look.cardShape,
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerHigh,
+                contentColor = cs.onSurface,
+                border = look.borderStroke(color = cs.tertiary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("script_dialog_recording_panel"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(look.densityTokens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
+                ) {
+                    val stepCount = activeRecording.steps.size
+                    Text(
+                        text = pluralStringResource(R.plurals.script_dialog_recording_banner, stepCount, stepCount, ScriptDialogMacroEngine.MAX_MACRO_STEPS),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.tertiary,
+                    )
+                    if (activeRecording.steps.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.script_dialog_recording_empty_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    } else {
+                        Text(
+                            text = activeRecording.steps.joinToString(" → ") { it.value },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (showSaveMacroForm && activeRecording.steps.isNotEmpty()) {
+                        ThemedTextField(
+                            value = macroNameInput,
+                            onValueChange = { macroNameInput = it.take(ScriptDialogMacroEngine.MAX_MACRO_NAME_CHARS) },
+                            label = { Text(stringResource(R.string.script_dialog_macro_name_label)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("script_dialog_macro_name_input"),
+                        )
+                        ThemedFlowActionRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalSpacing = look.densityTokens.itemSpacing,
+                            verticalSpacing = look.densityTokens.itemSpacing,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing, Alignment.End),
+                        ) {
+                            ThemedButton(
+                                onClick = {
+                                    showSaveMacroForm = false
+                                    session.cancelScriptDialogMacroRecording()
+                                },
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("script_dialog_macro_cancel_save"),
+                            ) {
+                                Text(stringResource(R.string.script_dialog_macro_cancel))
+                            }
+                            ThemedButton(
+                                onClick = {
+                                    val draft = session.finishScriptDialogMacroRecording(macroNameInput)
+                                    if (draft != null) {
+                                        val _ = host.scriptDialogShortcutsStore.saveMacro(
+                                            accountScope = accountScope,
+                                            macro = ScriptDialogMacro(
+                                                id = UUID.randomUUID(),
+                                                name = draft.name,
+                                                objectId = draft.objectId,
+                                                objectName = draft.objectName,
+                                                ownerId = draft.ownerId,
+                                                steps = draft.steps,
+                                                updatedAtEpochMs = System.currentTimeMillis(),
+                                            ),
+                                        )
+                                    }
+                                    showSaveMacroForm = false
+                                    macroNameInput = ""
+                                },
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("script_dialog_macro_confirm_save"),
+                            ) {
+                                Text(stringResource(R.string.script_dialog_macro_save))
+                            }
                         }
                     }
-                },
-                enabled = isConnected,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("script_dialog_block_object"),
-            ) {
-                Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    if (objectMuted) {
-                        stringResource(R.string.system_dialog_unblock_object)
+                }
+            }
+        }
+
+        if (showHistoryTab) {
+            ScriptDialogHistoryList(
+                entries = dialogHistory,
+                mutedNotice = historyMutedNotice,
+                onReopen = { entry ->
+                    if (session.reopenDialogFromHistory(entry)) {
+                        historyMutedNotice = null
+                        showHistoryTab = false
                     } else {
-                        stringResource(R.string.system_dialog_block_object)
-                    },
+                        historyMutedNotice = mutedHistoryMessage
+                    }
+                },
+            )
+        } else {
+            Text(
+                text = dialog.objectName.ifBlank { objectFallback },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.linkpointHeading(),
+            )
+            if (dialog.ownerName.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.shell_root_by, dialog.ownerName),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
                 )
             }
-            if (ownerId != null) {
+            if (dialog.message.isNotBlank()) {
+                Text(
+                    text = dialog.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            ScriptDialogInteractionContent(
+                dialog = dialog,
+                worldInput = host.worldInput,
+                isConnected = isConnected,
+                reconnectingNotice = reconnectingNotice,
+                onSelectButton = { wireIndex ->
+                    val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
+                        val _ = session.answerDialog(dialog, wireIndex)
+                    }
+                },
+                onSubmitText = { text ->
+                    var sent = false
+                    val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
+                        sent = session.answerDialogText(dialog, text)
+                    }
+                    sent
+                },
+                pinnedLabels = pinnedLabels,
+                onTogglePin = { label ->
+                    val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
+                        accountScope = accountScope,
+                        objectId = dialog.objectId,
+                        objectName = dialog.objectName,
+                        ownerId = dialog.ownerId,
+                        label = label,
+                    )
+                },
+                macros = objectShortcuts.macros,
+                onRunMacro = { macro ->
+                    val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
+                        session.startScriptDialogMacroReplay(
+                            macroName = macro.name,
+                            steps = macro.steps,
+                            activeDialog = dialog,
+                        )
+                    }
+                },
+                onDeleteMacro = { macro ->
+                    val _ = host.scriptDialogShortcutsStore.deleteMacro(accountScope, macro.id)
+                },
+                macroReplayState = macroReplayState,
+                onCancelMacroReplay = { session.cancelScriptDialogMacroReplay() },
+                onDismissMacroStatus = { session.clearScriptDialogMacroReplayStatus() },
+                stalenessNotice = stalenessNotice,
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+            ) {
                 ThemedButton(
                     onClick = {
                         val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
-                            if (ownerMuted) {
-                                session.unmuteEntity(ownerId, dialog.ownerName)
+                            if (objectMuted) {
+                                session.unmuteEntity(dialog.objectId, dialog.objectName)
                             } else {
-                                session.muteEntity(ownerId, dialog.ownerName.ifBlank { residentFallback }, isObject = false)
+                                session.muteEntity(dialog.objectId, dialog.objectName.ifBlank { objectFallback }, isObject = true)
                             }
                         }
                     },
@@ -1760,27 +2040,175 @@ private fun ScriptDialogSheetContent(
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("script_dialog_block_owner"),
+                        .testTag("script_dialog_block_object"),
                 ) {
                     Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        if (ownerMuted) {
-                            stringResource(R.string.system_dialog_unblock_owner)
+                        if (objectMuted) {
+                            stringResource(R.string.system_dialog_unblock_object)
                         } else {
-                            stringResource(R.string.system_dialog_block_owner)
+                            stringResource(R.string.system_dialog_block_object)
                         },
                     )
                 }
+                if (ownerId != null) {
+                    ThemedButton(
+                        onClick = {
+                            val _ = runConnectedSessionAction(session, disconnectedMsg, onDisconnected) {
+                                if (ownerMuted) {
+                                    session.unmuteEntity(ownerId, dialog.ownerName)
+                                } else {
+                                    session.muteEntity(ownerId, dialog.ownerName.ifBlank { residentFallback }, isObject = false)
+                                }
+                            }
+                        },
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("script_dialog_block_owner"),
+                    ) {
+                        Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (ownerMuted) {
+                                stringResource(R.string.system_dialog_unblock_owner)
+                            } else {
+                                stringResource(R.string.system_dialog_block_owner)
+                            },
+                        )
+                    }
+                }
+                ThemedButton(
+                    onClick = { session.dismissDialog(dialog) },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("script_dialog_ignore"),
+                ) {
+                    Text(stringResource(R.string.shell_root_ignore))
+                }
             }
-            ThemedButton(
-                onClick = { session.dismissDialog(dialog) },
-                variant = ThemedButtonVariant.TEXT,
+        }
+    }
+}
+
+@Composable
+private fun ScriptDialogHistoryList(
+    entries: List<ScriptDialogHistoryEntry>,
+    mutedNotice: String?,
+    onReopen: (ScriptDialogHistoryEntry) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val objectFallback = stringResource(R.string.system_dialog_object_fallback)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("script_dialog_history_list"),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+    ) {
+        if (!mutedNotice.isNullOrBlank()) {
+            ThemedInlineStatusText(
+                text = mutedNotice,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("script_dialog_history_muted_notice"),
+            )
+        }
+        if (entries.isEmpty()) {
+            Text(
+                text = stringResource(R.string.script_dialog_history_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("script_dialog_ignore"),
-            ) {
-                Text(stringResource(R.string.shell_root_ignore))
+                    .padding(vertical = look.densityTokens.listSpacing)
+                    .testTag("script_dialog_history_empty"),
+            )
+        } else {
+            entries.forEachIndexed { index, entry ->
+                val outcomeLabel = when (entry.outcome) {
+                    ScriptDialogHistoryOutcome.SELECTED -> stringResource(
+                        R.string.script_dialog_history_outcome_selected,
+                        entry.selectedResponse.orEmpty(),
+                    )
+
+                    ScriptDialogHistoryOutcome.REPLIED -> stringResource(R.string.script_dialog_history_outcome_replied)
+
+                    ScriptDialogHistoryOutcome.DISMISSED -> stringResource(R.string.script_dialog_history_outcome_dismissed)
+
+                    ScriptDialogHistoryOutcome.SUPERSEDED -> stringResource(R.string.script_dialog_history_outcome_superseded)
+                }
+                ThemedSurface(
+                    shape = look.cardShape,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerHigh,
+                    contentColor = cs.onSurface,
+                    border = look.borderStroke(color = cs.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("script_dialog_history_item_$index"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(look.densityTokens.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = entry.objectName.ifBlank { objectFallback },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(look.densityTokens.itemSpacing))
+                            ThemedSurface(
+                                shape = look.badgeShape,
+                                role = ThemedSurfaceRole.BADGE,
+                                containerColor = cs.surfaceContainerLowest,
+                                contentColor = cs.onSurfaceVariant,
+                                useDefaultBorder = look.usesWireframeHudChrome,
+                                modifier = Modifier.testTag("script_dialog_history_outcome_$index"),
+                            ) {
+                                Text(
+                                    text = outcomeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = look.densityTokens.itemSpacing, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        if (entry.message.isNotBlank()) {
+                            Text(
+                                text = entry.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            ThemedButton(
+                                onClick = { onReopen(entry) },
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("script_dialog_history_reopen_$index"),
+                            ) {
+                                Text(stringResource(R.string.script_dialog_history_reopen))
+                            }
+                        }
+                    }
+                }
             }
         }
     }

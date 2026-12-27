@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +41,8 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.UUID
 
@@ -130,10 +130,10 @@ internal fun GriefGuardHudBanner(
     val latestIncident = griefGuardState.latestBannerIncident
     val showPanicMode = panicShield.active
 
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         containerColor = if (showPanicMode) cs.errorContainer else cs.secondaryContainer,
         contentColor = if (showPanicMode) cs.onErrorContainer else cs.onSecondaryContainer,
-        accentBarColor = if (showPanicMode) cs.error else cs.secondary,
         contentPadding = PaddingValues(
             horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
             vertical = density.listSpacing,
@@ -152,7 +152,7 @@ internal fun GriefGuardHudBanner(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = if (showPanicMode) Icons.Filled.Security else LinkpointIcons.System.PermissionsShield,
+                    imageVector = if (showPanicMode) LinkpointIcons.System.Security else LinkpointIcons.System.PermissionsShield,
                     contentDescription = null,
                     tint = if (showPanicMode) cs.onErrorContainer else cs.onSecondaryContainer,
                     modifier = Modifier.size(18.dp),

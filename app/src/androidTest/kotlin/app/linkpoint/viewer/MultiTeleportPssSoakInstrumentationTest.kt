@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -421,10 +422,10 @@ class MultiTeleportPssSoakInstrumentationTest {
             ?.takeIf { it.isNotBlank() }
         val localGrid = if (externalLoginUrl == null) {
             AndroidLoopbackMultiRegionGrid(
+                workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
                 regionCount = TELEPORT_COUNT + 2,
                 textureSizePx = SOAK_TEXTURE_SIZE_PX,
                 primTexturesPerRegion = soakPrimTexturesPerRegion,
-                meshesPerRegion = SOAK_MESHES_PER_REGION,
             ).start()
         } else {
             null
@@ -489,20 +490,34 @@ class MultiTeleportPssSoakInstrumentationTest {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
+                val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
                 val attachError = AtomicReference<Throwable?>()
                 val surfaceAttached = CountDownLatch(1)
                 val surfaceReady = CountDownLatch(1)
                 val surfaceReadyCallbackRef = AtomicReference<Pair<SurfaceHolder, SurfaceHolder.Callback>?>(null)
+                var surfaceViewRef: WorldSurfaceView? = null
+                val surfaceLayoutParams = if (isSoftwareEmulator) {
+                    ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX)
+                } else {
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                }
 
                 scenario.onActivity { activity ->
                     try {
                         val surfaceView = WorldSurfaceView(activity).apply {
-                            layoutParams = ViewGroup.LayoutParams(512, 512)
+                            layoutParams = surfaceLayoutParams
                         }
+                        surfaceViewRef = surfaceView
                         val holder = surfaceView.holder
                         val readyCallback = object : SurfaceHolder.Callback {
                             override fun surfaceCreated(h: SurfaceHolder) {
-                                surfaceReady.countDown()
+                                val frame = h.surfaceFrame
+                                if (frame.width() > 0 && frame.height() > 0) {
+                                    surfaceReady.countDown()
+                                }
                             }
 
                             override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -515,8 +530,11 @@ class MultiTeleportPssSoakInstrumentationTest {
                         }
                         holder.addCallback(readyCallback)
                         surfaceReadyCallbackRef.set(holder to readyCallback)
-                        activity.setContentView(surfaceView)
-                        if (holder.surface?.isValid == true) {
+                        activity.setContentView(surfaceView, surfaceLayoutParams)
+                        if (holder.surface?.isValid == true &&
+                            holder.surfaceFrame.width() > 0 &&
+                            holder.surfaceFrame.height() > 0
+                        ) {
                             surfaceReady.countDown()
                         }
                         if (useGles) {
@@ -567,6 +585,39 @@ class MultiTeleportPssSoakInstrumentationTest {
                 assertTrue("Timed out attaching $backendName renderer", surfaceAttached.await(15, TimeUnit.SECONDS))
                 attachError.get()?.let { throw AssertionError("Failed attaching $backendName renderer", it) }
                 assertTrue("Timed out waiting for $backendName SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
+                val realizedFrame = requireNotNull(surfaceReadyCallbackRef.get()?.first?.surfaceFrame) {
+                    "Missing SurfaceHolder for $backendName surface size verification"
+                }
+                var viewportWidthPx = realizedFrame.width()
+                var viewportHeightPx = realizedFrame.height()
+                if (viewportWidthPx <= 0 || viewportHeightPx <= 0) {
+                    scenario.onActivity {
+                        viewportWidthPx = surfaceViewRef?.width ?: 0
+                        viewportHeightPx = surfaceViewRef?.height ?: 0
+                    }
+                }
+                if (isSoftwareEmulator) {
+                    assertEquals(
+                        "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder width " +
+                            "(actual=${viewportWidthPx}x$viewportHeightPx); emulator surface must stay bounded",
+                        TEST_SURFACE_SIZE_PX,
+                        viewportWidthPx,
+                    )
+                    assertEquals(
+                        "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder height " +
+                            "(actual=${viewportWidthPx}x$viewportHeightPx); emulator surface must stay bounded",
+                        TEST_SURFACE_SIZE_PX,
+                        viewportHeightPx,
+                    )
+                } else {
+                    assertTrue(
+                        "Expected full-viewport MATCH_PARENT $backendName surface dimensions > 0 and not " +
+                            "${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX (actual=${viewportWidthPx}x$viewportHeightPx)",
+                        viewportWidthPx > 0 &&
+                            viewportHeightPx > 0 &&
+                            !(viewportWidthPx == TEST_SURFACE_SIZE_PX && viewportHeightPx == TEST_SURFACE_SIZE_PX),
+                    )
+                }
                 if (!useGles && requestedFilamentApi == FilamentBackendApi.VULKAN) {
                     assertEquals(
                         "Expected Filament renderer to initialize with Vulkan backend",
@@ -675,7 +726,9 @@ class MultiTeleportPssSoakInstrumentationTest {
                     if (localGrid != null) {
                         markStage("await-assets")
                         val minTextureRequests = TELEPORT_COUNT * soakPrimTexturesPerRegion
-                        val minMeshRequests = TELEPORT_COUNT * SOAK_MESHES_PER_REGION
+                        val minMeshRequests = localGrid.regions
+                            .take(TELEPORT_COUNT)
+                            .sumOf { it.meshAssetIds.size }
                         val assetsRequested = awaitCondition(timeoutMs = 5_000L) {
                             localGrid.textureRequests.size >= minTextureRequests &&
                                 localGrid.meshRequests.size >= minMeshRequests
@@ -763,8 +816,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         host = host,
                         residency = snapshotResidency(),
                     )
-                    val requireHardwareVulkan = ThermalStabilityInstrumentationTest.isRequireHardwareVulkanEnabled()
-                    val allowSoftwareGlFallback = !requireHardwareVulkan
+                    val allowSoftwareGlFallback = isSoftwareEmulator
                     val uiHiddenTrimEval = MemorySoakEvaluator.evaluateTrimReclamation(
                         stageName = "TRIM_MEMORY_UI_HIDDEN",
                         preTrimSample = preTrimSample,
@@ -829,10 +881,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                     } else {
                         filamentRenderer?.activeFilamentApi?.name ?: requestedFilamentApi.name
                     }
-                    val executionProfile = if (ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()) {
-                        "software_emulator"
+                    val executionProfile = if (isSoftwareEmulator) {
+                        ThermalSoakExecutionConfig.EXECUTION_PROFILE_SOFTWARE_EMULATOR
                     } else {
-                        "physical_device"
+                        ThermalSoakExecutionConfig.EXECUTION_PROFILE_PHYSICAL_DEVICE
+                    }
+                    val soakClassification = if (isSoftwareEmulator) {
+                        MemorySoakReport.SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL
+                    } else {
+                        MemorySoakReport.SOAK_CLASSIFICATION_HARDWARE
                     }
                     val usedSoftwareGlFallback = trimEvaluations.any { it.usedSoftwareGlFallback }
                     val report = MemorySoakReport(
@@ -846,14 +903,17 @@ class MultiTeleportPssSoakInstrumentationTest {
                         activeGraphicsApi = activeGraphicsApi,
                         executionProfile = executionProfile,
                         usedSoftwareGlFallback = usedSoftwareGlFallback,
+                        soakClassification = soakClassification,
+                        viewportWidthPx = viewportWidthPx,
+                        viewportHeightPx = viewportHeightPx,
                     )
                     markStage("report-emitted")
                     emitSoakReport(context, backendName, report)
 
-                    if (requireHardwareVulkan) {
+                    if (!isSoftwareEmulator) {
                         assertFalse(
                             "[$backendName] Software GL fallback triggered on physical hardware " +
-                                "(linkpoint.requireHardwareVulkan=true)",
+                                "(soakClassification=$soakClassification)",
                             usedSoftwareGlFallback,
                         )
                     }
@@ -1174,13 +1234,13 @@ class MultiTeleportPssSoakInstrumentationTest {
 
     companion object {
         private const val LOG_TAG = "PssSoakSuite"
+        private const val TEST_SURFACE_SIZE_PX = 512
         private const val TELEPORT_COUNT = 10
         private const val WARMUP_CYCLES = 2
         internal const val SOAK_TEXTURE_SIZE_PX = 512
         internal const val SOAK_PRIM_TEXTURES_PER_REGION = 24
         private const val SOAK_TERRAIN_TEXTURES_PER_REGION = 4
         private const val MAX_SOAK_PRIM_TEXTURES_PER_REGION = 56
-        private const val SOAK_MESHES_PER_REGION = AndroidLoopbackMultiRegionGrid.DEFAULT_MESHES_PER_REGION
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
         internal const val ARG_BASELINE_CAPTURE_MODE = BaselineCaptureGate.ARG_BASELINE_CAPTURE_MODE
 

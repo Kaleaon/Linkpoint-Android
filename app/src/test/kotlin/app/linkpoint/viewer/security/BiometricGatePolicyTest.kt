@@ -11,11 +11,7 @@ import java.io.File
 
 class BiometricGatePolicyTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun paymentGateRespectsOptInFlagAndThresholdBoundaries() {
@@ -277,7 +273,10 @@ class BiometricGatePolicyTest {
             paymentModalSrc.contains("BiometricGate.authenticate("),
         )
 
-        val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertTrue(
             "LoginScreen must evaluate BiometricGatePolicy.evaluateSavedAccountGate",
             loginSrc.contains("BiometricGatePolicy.evaluateSavedAccountGate("),

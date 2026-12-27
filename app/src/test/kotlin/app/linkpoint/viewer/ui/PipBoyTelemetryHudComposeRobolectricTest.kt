@@ -128,9 +128,12 @@ class PipBoyTelemetryHudComposeRobolectricTest {
                             colorScheme = cs,
                             accentColor = accent,
                             surfaceBackground = bg,
+                            highContrast = false,
                         )
                         val borderRatio = ColorContrast.contrastRatio(colors.border, bg)
                         val filledRatio = ColorContrast.contrastRatio(colors.segmentFilled, bg)
+                        val emptyOverBg = ColorContrast.compositeOver(colors.segmentEmpty, bg)
+                        val emptyRatio = ColorContrast.contrastRatio(emptyOverBg, bg)
                         assertTrue(
                             "Palette ${palette.key} border contrast $borderRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
                             borderRatio >= ColorContrast.WCAG_AA_CHROME,
@@ -138,6 +141,10 @@ class PipBoyTelemetryHudComposeRobolectricTest {
                         assertTrue(
                             "Palette ${palette.key} filled segment contrast $filledRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
                             filledRatio >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "Palette ${palette.key} empty segment contrast $emptyRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                            emptyRatio >= ColorContrast.WCAG_AA_CHROME,
                         )
                     }
                 }

@@ -9,9 +9,11 @@ import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -25,6 +27,7 @@ import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
@@ -2622,20 +2625,7 @@ class WorldRenderOptimizationTest {
         )
         val f = candidates.first { it.isFile }
         val files = when (f.name) {
-            "WorldRenderer.kt" -> listOf(
-                f,
-                java.io.File(f.parentFile, "WorldRendererPolicies.kt"),
-                java.io.File(f.parentFile, "WorldRendererHelpers.kt"),
-                java.io.File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
+            "WorldRenderer.kt" -> f.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)
             else -> listOf(f)
         }
         return files.joinToString("\n") { it.readText() }
@@ -2685,8 +2675,9 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains("view.isPostProcessingEnabled = postProcessingSupported"),
         )
         assertTrue(
-            "WorldRenderer must gate view.isScreenSpaceRefractionEnabled on postProcessingSupported with the post stage",
-            rendererSrc.contains("view.isScreenSpaceRefractionEnabled = postProcessingSupported"),
+            "WorldRenderer must initialize view.isScreenSpaceRefractionEnabled via FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled and sync it dynamically from profile.screenSpaceRefractionEnabled",
+            rendererSrc.contains("view.isScreenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(") &&
+                rendererSrc.contains("view.isScreenSpaceRefractionEnabled = profile.screenSpaceRefractionEnabled"),
         )
         assertTrue(
             "WorldRenderer sync must thread postProcessingSupported into resolveMainViewPostProcessingEnabled and apply its result to the main View",
@@ -3096,20 +3087,7 @@ class WorldRenderOptimizationTest {
                 java.io.File("../app/$relPath"),
             ).first { it.isFile }
             val files = when (f.name) {
-                "WorldRenderer.kt" -> listOf(
-                    f,
-                    java.io.File(f.parentFile, "WorldRendererPolicies.kt"),
-                    java.io.File(f.parentFile, "WorldRendererHelpers.kt"),
-                    java.io.File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-                )
-
+                "WorldRenderer.kt" -> f.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)
                 else -> listOf(f)
             }
             return files.joinToString("\n") { it.readText() }
@@ -4191,6 +4169,14 @@ class WorldRenderOptimizationTest {
 
             assertEquals("$label profile HDR must be MEDIUM", FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
             assertEquals("$label view HDR must be MEDIUM", FilamentQualityLevel.MEDIUM, resolvedHdr)
+            val resolvedNoPostFxHdr = resolveWorldViewHdrColorBufferQuality(
+                viewQuality = viewQuality,
+                profile = profile,
+                powerPolicy = powerPolicy,
+                deviceTier = tier,
+                postProcessingSupported = false,
+            )
+            assertEquals("$label no-postFx view HDR must be LOW", FilamentQualityLevel.LOW, resolvedNoPostFxHdr)
             assertFalse("$label profile SSAO must be disabled", profile.ssaoEnabled)
             assertFalse("$label view SSAO must be disabled", resolvedSsao.enabled)
             assertEquals("$label profile upsampling must be LOW", FilamentQualityLevel.LOW, profile.ssaoUpsampling)
@@ -5129,6 +5115,299 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `shouldRebindForBomSkinSssTierChange and hasRefreshFaceShaderTierChange handle opaque and masked BoM skin transitions`() {
+        // Resident opaque BoM skin face upgrades from prim_lit -> avatar_skin_sss when material warms up.
+        val opaqueUpgrade = shouldRebindForBomSkinSssTierChange(
+            bomSkinSssEligible = true,
+            appliedShaderPath = "prim_lit",
+            allowOpaqueSubsurface = true,
+            allowMaskedSubsurface = false,
+        )
+        assertTrue("Opaque BoM skin should upgrade from prim_lit when avatar_skin_sss becomes allowed", opaqueUpgrade)
+        assertTrue(
+            "Second-guard predicate must not skip rebind when bomSkinSssTierChanged is true",
+            hasRefreshFaceShaderTierChange(
+                gateStateChanged = false,
+                mirrorTierChanged = false,
+                refractTierChanged = false,
+                bomSkinSssTierChanged = opaqueUpgrade,
+                coreLitMaterialChanged = false,
+                localProbeBucketChanged = false,
+                extProbeUpgradePending = false,
+                blendTierChanged = false,
+            ),
+        )
+
+        // Once bound to avatar_skin_sss, steady-state pass takes the fast continue path.
+        val opaqueSteady = shouldRebindForBomSkinSssTierChange(
+            bomSkinSssEligible = true,
+            appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            allowOpaqueSubsurface = true,
+            allowMaskedSubsurface = true,
+        )
+        assertFalse("Steady-state avatar_skin_sss face should not rebind", opaqueSteady)
+        assertFalse(
+            "Steady-state face with no tier changes should stay on fast continue path",
+            hasRefreshFaceShaderTierChange(
+                gateStateChanged = false,
+                mirrorTierChanged = false,
+                refractTierChanged = false,
+                bomSkinSssTierChanged = opaqueSteady,
+                coreLitMaterialChanged = false,
+                localProbeBucketChanged = false,
+                extProbeUpgradePending = false,
+                blendTierChanged = false,
+            ),
+        )
+
+        // Thermal/tier downgrade forces avatar_skin_sss -> prim_lit rebind.
+        assertTrue(
+            "Opaque BoM skin should downgrade from avatar_skin_sss when disallowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = false,
+            ),
+        )
+        assertFalse(
+            "Downgraded prim_lit face should stay steady while subsurface remains disallowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = "prim_lit",
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = false,
+            ),
+        )
+
+        // Masked BoM skin face upgrades prim_lit_mask -> avatar_skin_sss_mask and downgrades back.
+        assertTrue(
+            "Masked BoM skin should upgrade from prim_lit_mask when avatar_skin_sss_mask becomes allowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = "prim_lit_mask",
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = true,
+            ),
+        )
+        assertFalse(
+            "Steady-state avatar_skin_sss_mask face should not rebind",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+                allowOpaqueSubsurface = true,
+                allowMaskedSubsurface = true,
+            ),
+        )
+        assertTrue(
+            "Masked BoM skin should downgrade from avatar_skin_sss_mask under thermal/tier limits",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+                allowOpaqueSubsurface = true,
+                allowMaskedSubsurface = false,
+            ),
+        )
+
+        // Ineligible faces (HUD, fullbright, non-skin slots) never trigger repeated rebinds,
+        // while an already-bound SSS face exits SSS once if it becomes ineligible.
+        for (ineligiblePath in listOf("prim", "prim_mask", "prim_lit", "prim_lit_mask", "prim_lit_blend", "hidden")) {
+            assertFalse(
+                "Ineligible face on $ineligiblePath must not rebind",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = false,
+                    appliedShaderPath = ineligiblePath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+        for (sssPath in listOf(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)) {
+            assertTrue(
+                "Face on $sssPath must exit SSS when eligibility flips to false",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = false,
+                    appliedShaderPath = sssPath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+
+        // Blended/hidden/highlighted BoM skin faces do not thrash even when eligible.
+        for (nonSssPath in listOf("prim_lit_blend", "prim_blend", "prim_blend_highlight", "hidden")) {
+            assertFalse(
+                "Eligible BoM skin on $nonSssPath must not trigger SSS rebind",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = true,
+                    appliedShaderPath = nonSssPath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `shouldRebindForRefractTierChange and hasRefreshFaceShaderTierChange handle transmissive PBR transitions and ineligible faces`() {
+        // Resident opaque and blended transmissive PBR faces upgrade to prim_lit_refract when allowed.
+        for (basePath in listOf("prim_lit", "prim_lit_ext", "prim_lit_blend", "prim_blend")) {
+            val refractUpgrade = shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = basePath,
+                allowLitRefraction = true,
+            )
+            assertTrue("Transmissive face on $basePath should upgrade to prim_lit_refract", refractUpgrade)
+            assertTrue(
+                "Second-guard predicate must not skip rebind when refractTierChanged is true",
+                hasRefreshFaceShaderTierChange(
+                    gateStateChanged = false,
+                    mirrorTierChanged = false,
+                    refractTierChanged = refractUpgrade,
+                    bomSkinSssTierChanged = false,
+                    coreLitMaterialChanged = false,
+                    localProbeBucketChanged = false,
+                    extProbeUpgradePending = false,
+                    blendTierChanged = false,
+                ),
+            )
+        }
+
+        // Steady-state prim_lit_refract stays on fast path; thermal/power downgrade forces rebind.
+        assertFalse(
+            "Steady-state prim_lit_refract face should not rebind while allowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = true,
+            ),
+        )
+        assertTrue(
+            "prim_lit_refract face must downgrade when refraction becomes disallowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = false,
+            ),
+        )
+        assertFalse(
+            "Downgraded prim_lit face stays steady while refraction remains disallowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = "prim_lit",
+                allowLitRefraction = false,
+            ),
+        )
+
+        // Ineligible faces (HUD, fullbright, unlit, unlit-only renderer, zero/NaN transmission)
+        // never trigger repeated rebinds when not on prim_lit_refract.
+        assertFalse(
+            "HUD transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = true,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "Fullbright transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = true,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "KHR_materials_unlit transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = true,
+                allowLit = true,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "Non-lit renderer transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = false,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "Zero-transmission face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0f,
+                appliedShaderPath = "prim_lit",
+                allowLitRefraction = true,
+            ),
+        )
+        // Non-refractable alpha/hidden/highlight paths do not thrash even with transmission > 0.
+        for (excludedPath in listOf("prim_lit_mask", "prim_mask", "prim_lit_ext_mask", "hidden", "prim_blend_highlight")) {
+            assertFalse(
+                "Transmissive face on $excludedPath must not trigger refraction rebind",
+                shouldRebindForRefractTierChange(
+                    hud = false,
+                    fullbright = false,
+                    isUnlit = false,
+                    allowLit = true,
+                    transmissionFactor = 0.8f,
+                    appliedShaderPath = excludedPath,
+                    allowLitRefraction = true,
+                ),
+            )
+        }
+        // If a face currently bound to prim_lit_refract becomes fullbright, it exits refraction once.
+        assertTrue(
+            "Fullbright toggle on prim_lit_refract face must trigger one exit rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = true,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = true,
+            ),
+        )
+    }
+
+    @Test
     fun `resolveQualityPostOptions and resolveWorldViewAntiAliasing propagate shared TAA quality policy with FSR mutual exclusion and equality guard`() {
         // HIGH (4): preventFlickering + AABB_VARIANCE + calibrated varianceGamma, depthDisocclusion off.
         val highProfile = WorldRenderOptimization.resolveQualityPostOptions(
@@ -5873,5 +6152,255 @@ class WorldRenderOptimizationTest {
         )
         assertEquals(baseKey, tweakedKey)
         assertTrue(baseKey.hasSameGradingInputs(tweakedKey))
+    }
+
+    @Test
+    fun `resolveQualityPostOptions and isLitRefractionAllowed agree across tier, power, thermal, conserve, and software GL states`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val unthrottled = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertTrue("Expected screenSpaceRefractionEnabled=true for unthrottled $tier", unthrottled.screenSpaceRefractionEnabled)
+            assertTrue(
+                WorldRenderOptimization.isLitRefractionAllowed(
+                    postProcessingSupported = true,
+                    batterySaverActive = false,
+                    budgetTier = app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL,
+                    tierPolicy = app.linkpoint.core.scene.RenderTierPolicy.forTier(tier),
+                    primLitRefractReady = true,
+                    thermalThrottling = false,
+                ),
+            )
+        }
+
+        val disabledProfiles = listOf(
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingSupported = true,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                postProcessingSupported = true,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                thermalThrottling = true,
+                postProcessingSupported = true,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                conserveMode = true,
+                postProcessingSupported = true,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = false,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                hasRefractiveMaterials = false,
+            ),
+        )
+        for (profile in disabledProfiles) {
+            assertFalse("Expected screenSpaceRefractionEnabled=false for $profile", profile.screenSpaceRefractionEnabled)
+        }
+
+        assertFalse(
+            "Thermal throttling must disable isLitRefractionAllowed so view and material gating agree",
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = false,
+                budgetTier = app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = app.linkpoint.core.scene.RenderTierPolicy.HIGH_END,
+                primLitRefractReady = true,
+                thermalThrottling = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveQualityPostOptions disables SSAO, SSR, TAA, motion vectors, and guard band during cubemap capture across all presets`() {
+        for (preset in GraphicsPreset.entries) {
+            val capturedProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                bloomEnabled = true,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = preset.level,
+                motionVectorsSupported = true,
+                stereoActive = false,
+                fxaaSupported = true,
+                postProcessingSupported = true,
+                cubemapCaptureActive = true,
+            )
+            assertEquals("Preset ${preset.key} must disable SSAO during cubemap capture", SsaoQuality.OFF, capturedProfile.ssaoQuality)
+            assertFalse("Preset ${preset.key} must disable ssaoEnabled during cubemap capture", capturedProfile.ssaoEnabled)
+            assertFalse("Preset ${preset.key} must disable SSR during cubemap capture", capturedProfile.ssrEnabled)
+            assertFalse("Preset ${preset.key} must disable TAA during cubemap capture", capturedProfile.taaEnabled)
+            assertFalse("Preset ${preset.key} must disable TAA plan during cubemap capture", capturedProfile.taaPlan.enabled)
+            assertFalse("Preset ${preset.key} must disable TAA motion vectors during cubemap capture", capturedProfile.taaMotionVectorsEnabled)
+            assertFalse("Preset ${preset.key} must disable guard band during cubemap capture", capturedProfile.guardBandEnabled)
+            assertFalse("Preset ${preset.key} must not require quality post passes during cubemap capture", capturedProfile.requiresPostProcessing)
+
+            val resolvedAa = resolveWorldViewAntiAliasing(
+                profile = capturedProfile,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            assertFalse(resolvedAa.taaEnabled)
+            assertFalse(resolvedAa.taaMotionVectorsEnabled)
+            assertEquals(FilamentTaaQualityPlan.DISABLED, resolvedAa.taaPlan)
+
+            val resolvedSsao = resolveWorldViewSsaoOptions(
+                viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                    presetLevel = preset.level,
+                    dynamicSkyIbl = true,
+                    deviceTier = DeviceTier.HIGH_END,
+                ),
+                profile = capturedProfile,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            assertFalse("Preset ${preset.key} resolved SSAO must stay off during cubemap capture", resolvedSsao.enabled)
+            assertFalse(resolvedSsao.bentNormals)
+            assertFalse(resolvedSsao.ssctEnabled)
+        }
+
+        // Preserves safe non-temporal AA (FXAA and MSAA_4X) when supported during cubemap capture.
+        val fxaaCapture = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            fxaaSupported = true,
+            postProcessingSupported = true,
+            cubemapCaptureActive = true,
+        )
+        assertTrue("FXAA should be preserved during cubemap capture when supported", fxaaCapture.fxaaEnabled)
+        assertFalse(fxaaCapture.taaEnabled)
+        assertFalse(fxaaCapture.ssaoEnabled)
+        assertFalse(fxaaCapture.ssrEnabled)
+
+        val msaaCapture = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.MSAA_4X,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            postProcessingSupported = true,
+            cubemapCaptureActive = true,
+        )
+        assertEquals("MSAA 4x should be preserved during cubemap capture when unthrottled", 4, msaaCapture.msaaSampleCount)
+        assertFalse(msaaCapture.taaEnabled)
+        assertFalse(msaaCapture.ssaoEnabled)
+        assertFalse(msaaCapture.ssrEnabled)
+
+        // Clearing cubemapCaptureActive restores full Ultra post-processing options and breaks equality.
+        val restoredMono = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            bloomEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            motionVectorsSupported = true,
+            cubemapCaptureActive = false,
+        )
+        assertEquals(SsaoQuality.HIGH, restoredMono.ssaoQuality)
+        assertTrue(restoredMono.ssaoEnabled)
+        assertTrue(restoredMono.ssrEnabled)
+        assertTrue(restoredMono.taaEnabled)
+        assertTrue(restoredMono.taaMotionVectorsEnabled)
+        assertTrue(restoredMono.guardBandEnabled)
+        assertTrue(restoredMono.requiresPostProcessing)
+    }
+
+    @Test
+    fun `resolveViewDithering disables temporal dithering during cubemap capture and restores on mono`() {
+        assertEquals(
+            FilamentDithering.NONE,
+            WorldRenderOptimization.resolveViewDithering(
+                viewQualityDithering = FilamentDithering.TEMPORAL,
+                colorGradingTemporalDitheringEnabled = true,
+                cubemapCaptureActive = true,
+            ),
+        )
+        assertEquals(
+            FilamentDithering.TEMPORAL,
+            WorldRenderOptimization.resolveViewDithering(
+                viewQualityDithering = FilamentDithering.TEMPORAL,
+                colorGradingTemporalDitheringEnabled = true,
+                cubemapCaptureActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldMarkQualityPostDirtyOnCubemapTransition fires only on null and non-null boundaries`() {
+        val poseA = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(129f, 128f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 90f,
+        )
+        val poseB = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(127f, 128f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 90f,
+        )
+        assertTrue(
+            "Entering cubemap capture (null -> pose) must mark qualityPostDirty",
+            WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(null, poseA),
+        )
+        assertFalse(
+            "Advancing between cubemap faces (poseA -> poseB) does not cross the capture boundary",
+            WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(poseA, poseB),
+        )
+        assertTrue(
+            "Exiting cubemap capture (poseB -> null) must mark qualityPostDirty",
+            WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(poseB, null),
+        )
+        assertFalse(
+            "Steady mono state (null -> null) must not mark qualityPostDirty",
+            WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(null, null),
+        )
     }
 }

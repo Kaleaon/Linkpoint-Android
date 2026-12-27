@@ -5,9 +5,17 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -25,6 +33,11 @@ import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -33,6 +46,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 
 class DesktopChromeModelTest {
 
@@ -129,7 +143,7 @@ class DesktopChromeModelTest {
             "shell_desktop_menu_item_help_about",
         )
         for (locale in expectedLocales) {
-            val xml = File(resDir, "$locale/strings_shell.xml").readText()
+            val xml = resolveLocaleCatalogFile(resDir, locale, "strings_shell.xml").readText()
             for (key in requiredKeys) {
                 assertTrue("Missing $key in $locale/strings_shell.xml", xml.contains("""name="$key""""))
             }
@@ -570,6 +584,27 @@ class DesktopChromeModelTest {
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_TAB, shift = true, ctrl = true),
             )?.labelRes,
         )
+        assertEquals(
+            R.string.shell_desktop_menu_item_file_logout,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_Q, ctrl = true),
+            )?.labelRes,
+        )
+        assertEquals(
+            R.string.shell_desktop_menu_item_edit_undo,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_Z, ctrl = true),
+            )?.labelRes,
+        )
+        assertEquals(
+            R.string.shell_desktop_menu_item_edit_gestures,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_G, ctrl = true),
+            )?.labelRes,
+        )
     }
 
     @Test
@@ -711,6 +746,8 @@ class DesktopChromeModelTest {
 
         val escapeClosed = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Escape, floaters)
         assertTrue(escapeClosed.consumed)
+        assertTrue(escapeClosed.releaseFocus)
+        assertNull(escapeClosed.state.restoreFocusToMenuIndex)
         assertNull(escapeClosed.sound)
 
         // Header Right / End / MoveEnd no-op / Left / Home
@@ -789,9 +826,11 @@ class DesktopChromeModelTest {
         assertEquals(DesktopMenuAction.UploadAsset, activated.invokedAction)
         assertNull(activated.sound)
 
-        // Escape on an open dropdown emits DRAWER_CLOSE
+        // Escape on an open dropdown emits DRAWER_CLOSE and keeps focus on the menu header
         val escaped = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Escape, floaters)
         assertNull(escaped.state.openMenu)
+        assertFalse(escaped.releaseFocus)
+        assertEquals(DesktopMenuId.FILE.ordinal, escaped.state.restoreFocusToMenuIndex)
         assertEquals(UiInteractionSound.DRAWER_CLOSE, escaped.sound)
 
         // Single-item View menu: Down/Up cause no activeItemIndex change -> silent
@@ -2236,5 +2275,759 @@ class DesktopChromeModelTest {
             destination = NavDestination.WORLD,
         )
         assertFalse(DesktopDockButtonId.INV in inactiveWhenAllMinimized)
+    }
+
+    @Test
+    fun dispatchDesktopNearbyChatRoutesSlashCommandsPreservesOfflineAndReturnsValidationErrors() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-desktop-quick-chat-test").toFile()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sentChats = mutableListOf<Triple<String, Int, Int>>()
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            // 1. Disconnected session returns Ignored (clearInput = false) without sending chat.
+            val offlineResult = dispatchDesktopNearbyChatResult(
+                session = session,
+                raw = "/123 hello",
+                onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+            )
+            assertEquals(SlashCommandDispatchResult.Ignored, offlineResult)
+            assertFalse(offlineResult.clearInput)
+            assertTrue(sentChats.isEmpty())
+
+            // Even malformed slash input returns Ignored while disconnected.
+            val offlineInvalid = dispatchDesktopNearbyChatResult(
+                session = session,
+                raw = "/tp",
+                onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+            )
+            assertEquals(SlashCommandDispatchResult.Ignored, offlineInvalid)
+            assertFalse(offlineInvalid.clearInput)
+
+            LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
+                server.start()
+                val grid = Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
+                val login = LoginClient.login(http, LoginRequest(grid, "Desktop QuickChat", "local", deviceId = "dev-desktop-qc"))
+                session.connect(login)
+
+                // 2. Non-zero channel prefix routes to channel 123 rather than channel 0.
+                val channelResult = dispatchDesktopNearbyChatResult(
+                    session = session,
+                    raw = "/123 hello",
+                    onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+                )
+                assertEquals(SlashCommandDispatchResult.ChatSent, channelResult)
+                assertTrue(channelResult.clearInput)
+                assertEquals(Triple("hello", 1, 123), sentChats.last())
+
+                // 3. /me emote routes through slash parser instead of leaking raw channel-0 say.
+                val emoteResult = dispatchDesktopNearbyChatResult(
+                    session = session,
+                    raw = "/me nods",
+                    onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+                )
+                assertEquals(SlashCommandDispatchResult.ChatSent, emoteResult)
+                assertTrue(emoteResult.clearInput)
+                assertEquals(Triple("/me nods", 1, 0), sentChats.last())
+
+                // 4. Invalid slash command while connected returns Error with clearInput = false.
+                val invalidResult = dispatchDesktopNearbyChatResult(
+                    session = session,
+                    raw = "/tp",
+                    onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+                )
+                assertTrue("Expected validation Error for /tp, got $invalidResult", invalidResult is SlashCommandDispatchResult.Error)
+                assertFalse("Invalid slash command must preserve draft", invalidResult.clearInput)
+                assertTrue((invalidResult as SlashCommandDispatchResult.Error).message.contains("/tp"))
+
+                // 5. Local viewer command returns Status with clearInput = true.
+                val statusResult = dispatchDesktopNearbyChatResult(
+                    session = session,
+                    raw = "/dd 128",
+                    onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+                    onSetDrawDistance = { it },
+                )
+                assertTrue("Expected Status for /dd 128, got $statusResult", statusResult is SlashCommandDispatchResult.Status)
+                assertTrue(statusResult.clearInput)
+                assertTrue((statusResult as SlashCommandDispatchResult.Status).message.contains("128"))
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun undoAndRedoShortcutsDispatchInComposeWhenUnblockedAndRespectGuards() {
+        val undoRedoChords = listOf(
+            Key.Z to DesktopMenuAction.Undo,
+            Key.Y to DesktopMenuAction.Redo,
+        )
+
+        for ((key, expectedAction) in undoRedoChords) {
+            assertEquals(
+                expectedAction,
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = false,
+                    hasOpenModal = false,
+                ),
+            )
+            assertNull(
+                "Expected $expectedAction suppressed when textInputFocused=true",
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = true,
+                    hasOpenModal = false,
+                ),
+            )
+            assertNull(
+                "Expected $expectedAction suppressed when hasOpenModal=true",
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = false,
+                    hasOpenModal = true,
+                ),
+            )
+            assertNull(
+                "Expected $expectedAction ignored on KeyUp",
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyUp,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = false,
+                    hasOpenModal = false,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun resolveDesktopDockActiveIdsTracksMapAndRadarAcrossDesktopAndNonDesktopModes() {
+        val allClosed = defaultDesktopFloaters().map {
+            it.copy(isOpen = false, isMinimized = false, isFocused = false)
+        }
+        val mapAndRadarOpen = allClosed.map { floater ->
+            if (floater.id == "map" || floater.id == "radar") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = floater.id == "map")
+            } else {
+                floater
+            }
+        }
+        val mapAndRadarMinimized = mapAndRadarOpen.map { floater ->
+            if (floater.id == "map" || floater.id == "radar") {
+                floater.copy(isMinimized = true, isFocused = false)
+            } else {
+                floater
+            }
+        }
+
+        // Desktop mode: open non-minimized floaters activate MAP and RADAR even when destination is WORLD.
+        val desktopOpen = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = mapAndRadarOpen,
+            destination = NavDestination.WORLD,
+        )
+        assertTrue(DesktopDockButtonId.MAP in desktopOpen)
+        assertTrue(DesktopDockButtonId.RADAR in desktopOpen)
+
+        // Desktop mode: minimized floaters clear MAP and RADAR even if destination matches.
+        val desktopMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = mapAndRadarMinimized,
+            destination = NavDestination.MAP,
+        )
+        assertFalse(DesktopDockButtonId.MAP in desktopMinimized)
+        assertFalse(DesktopDockButtonId.RADAR in desktopMinimized)
+
+        // Desktop mode: closed floaters clear MAP and RADAR.
+        val desktopClosed = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = allClosed,
+            destination = NavDestination.RADAR,
+        )
+        assertFalse(DesktopDockButtonId.MAP in desktopClosed)
+        assertFalse(DesktopDockButtonId.RADAR in desktopClosed)
+
+        // Non-desktop mode: MAP and RADAR follow destination instead of floater visibility.
+        val nonDesktopMap = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = allClosed,
+            destination = NavDestination.MAP,
+        )
+        assertTrue(DesktopDockButtonId.MAP in nonDesktopMap)
+        assertFalse(DesktopDockButtonId.RADAR in nonDesktopMap)
+
+        val nonDesktopRadar = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = allClosed,
+            destination = NavDestination.RADAR,
+        )
+        assertFalse(DesktopDockButtonId.MAP in nonDesktopRadar)
+        assertTrue(DesktopDockButtonId.RADAR in nonDesktopRadar)
+
+        val nonDesktopWorld = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = mapAndRadarOpen,
+            destination = NavDestination.WORLD,
+        )
+        assertFalse(DesktopDockButtonId.MAP in nonDesktopWorld)
+        assertFalse(DesktopDockButtonId.RADAR in nonDesktopWorld)
+    }
+
+    @Test
+    fun f10ResolvesFocusMenuBarInDesktopModeAndRespectsAllGatingGuards() {
+        val entry = requireNotNull(
+            DesktopShortcutCatalog.ALL.firstOrNull { it.action == DesktopMenuAction.FocusMenuBar },
+        )
+        assertEquals(DesktopShortcutSheetGroup.DESKTOP_MENU, entry.sheetGroup)
+        assertEquals(android.view.KeyEvent.KEYCODE_F10, entry.chord?.keyCode)
+        assertTrue(entry.dispatchInCompose)
+        assertTrue(entry.reservesChord)
+
+        val clearGating = DesktopShortcutGatingState()
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.FocusMenuBar),
+            resolveShellPreviewShortcut(
+                key = Key.F10,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isDesktopModeEnabled = true,
+            ),
+        )
+
+        // Suppressed outside desktop mode
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.F10,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isDesktopModeEnabled = false,
+            ),
+        )
+
+        // Suppressed when text input focused, shell modal open, or world overlay open
+        val blockedGatings = listOf(
+            DesktopShortcutGatingState(textInputFocused = true),
+            DesktopShortcutGatingState(hasOpenShellModal = true),
+            DesktopShortcutGatingState(hasOpenWorldOverlay = true),
+        )
+        blockedGatings.forEach { gating ->
+            assertNull(
+                resolveShellPreviewShortcut(
+                    key = Key.F10,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = gating,
+                    isPersistentRadarMapVisible = false,
+                    isDesktopModeEnabled = true,
+                ),
+            )
+        }
+
+        // Suppressed on KeyUp or when modifiers are held
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.F10,
+                type = KeyEventType.KeyUp,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.F10,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isDesktopModeEnabled = true,
+            ),
+        )
+
+        // Key.Menu is NEVER intercepted in preview phase (reserved for child context/radial handlers)
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isDesktopModeEnabled = true,
+            ),
+        )
+
+        // dispatchRootPreviewKeyEvent dispatches FocusMenuBar with SELECTION_TICK in desktop mode
+        val dispatched = mutableListOf<DesktopMenuAction>()
+        val sounds = mutableListOf<UiInteractionSound>()
+        val handled = dispatchRootPreviewKeyEvent(
+            key = Key.F10,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = false,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = defaultDesktopFloaters(),
+            isDesktopFloatersMode = true,
+            isDesktopModeEnabled = true,
+            performUiAudio = { sounds += it },
+            onCyclePersistentPane = {},
+            onDispatchDesktopMenuAction = { dispatched += it },
+        )
+        assertTrue(handled)
+        assertEquals(listOf(DesktopMenuAction.FocusMenuBar), dispatched)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), sounds)
+    }
+
+    @Test
+    fun bubbleUpMenuKeyActivatesMenuBarOnlyWhenUnmodifiedInDesktopModeAndUngated() {
+        val clearGating = DesktopShortcutGatingState()
+        assertTrue(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = false,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyUp,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = true,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = DesktopShortcutGatingState(textInputFocused = true),
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = DesktopShortcutGatingState(hasOpenShellModal = true),
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.Menu,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = DesktopShortcutGatingState(hasOpenWorldOverlay = true),
+                isDesktopModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+                key = Key.F10,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isDesktopModeEnabled = true,
+            ),
+        )
+    }
+
+    @Test
+    fun desktopTaskbarChatControllerHandlesSentStatusErrorAndIgnoredValidation() {
+        var nextResult: SlashCommandDispatchResult = SlashCommandDispatchResult.ChatSent
+        val feedback = mutableListOf<String>()
+        var savedDraft = ""
+        val controller = DesktopTaskbarChatController(
+            initialDraft = "",
+            onDraftChanged = { savedDraft = it },
+            onDispatch = { nextResult },
+            validateError = { raw ->
+                validateSlashCommandError(
+                    raw = raw,
+                    range = LocalChatRange.SAY,
+                    commandLineEnabled = true,
+                )
+            },
+            onSurfaceFeedback = { feedback += it },
+        )
+
+        controller.updateDraft("hello")
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("", controller.statusAnnouncement)
+        assertEquals("", controller.errorAnnouncement)
+        assertTrue(feedback.isEmpty())
+
+        nextResult = SlashCommandDispatchResult.Status("Draw distance set to 128 m")
+        controller.updateDraft("/dd 128")
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("Draw distance set to 128 m", controller.statusAnnouncement)
+        assertEquals("", controller.errorAnnouncement)
+        assertEquals(listOf("Draw distance set to 128 m"), feedback)
+
+        nextResult = SlashCommandDispatchResult.Error("No nearby resident matching \"nobody\"", clearInput = false)
+        controller.updateDraft("/tp2 nobody")
+        controller.submit()
+        assertEquals("/tp2 nobody", controller.draft)
+        assertEquals("/tp2 nobody", savedDraft)
+        assertEquals("No nearby resident matching \"nobody\"", controller.errorAnnouncement)
+
+        controller.updateDraft("/flr")
+        assertEquals("", controller.errorAnnouncement)
+
+        nextResult = SlashCommandDispatchResult.Error("Restricted by RLVa", clearInput = true)
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("Restricted by RLVa", controller.errorAnnouncement)
+
+        nextResult = SlashCommandDispatchResult.Ignored
+        controller.updateDraft("hello world")
+        controller.submit()
+        assertEquals("hello world", controller.draft)
+        assertEquals("", controller.errorAnnouncement)
+
+        controller.updateDraft("/gth abc")
+        controller.submit()
+        assertEquals("/gth abc", controller.draft)
+        assertEquals("Usage: /gth <altitude>", controller.errorAnnouncement)
+        assertEquals("Usage: /gth <altitude>", feedback.last())
+    }
+
+    @Test
+    fun ctrlZAndCtrlYResolveToUndoAndRedoWhenUnblockedAndReturnNullWhenBlocked() {
+        val undoEntry = requireNotNull(
+            DesktopShortcutCatalog.ALL.firstOrNull { it.action == DesktopMenuAction.Undo },
+        )
+        val redoEntry = requireNotNull(
+            DesktopShortcutCatalog.ALL.firstOrNull { it.action == DesktopMenuAction.Redo },
+        )
+        assertTrue(undoEntry.dispatchInCompose)
+        assertTrue(redoEntry.dispatchInCompose)
+
+        assertEquals(
+            DesktopMenuAction.Undo,
+            resolveDesktopShortcutAction(
+                key = Key.Z,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+            ),
+        )
+        assertEquals(
+            DesktopMenuAction.Redo,
+            resolveDesktopShortcutAction(
+                key = Key.Y,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+            ),
+        )
+
+        for (key in listOf(Key.Z, Key.Y)) {
+            assertNull(
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = true,
+                    hasOpenModal = false,
+                ),
+            )
+            assertNull(
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = false,
+                    hasOpenModal = true,
+                ),
+            )
+            assertNull(
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyUp,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = false,
+                    hasOpenModal = false,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun resolveDesktopDockActiveIdsTracksMapAndRadarAcrossFloaterAndDestinationStates() {
+        val closedFloaters = defaultDesktopFloaters().map { floater ->
+            floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+        }
+        val openMapAndRadar = closedFloaters.map { floater ->
+            when (floater.id) {
+                "map", "radar" -> floater.copy(isOpen = true, isMinimized = false)
+                else -> floater
+            }
+        }
+        val mapMinimizedRadarOpen = openMapAndRadar.map { floater ->
+            if (floater.id == "map") floater.copy(isMinimized = true) else floater
+        }
+        val mapOpenRadarMinimized = openMapAndRadar.map { floater ->
+            if (floater.id == "radar") floater.copy(isMinimized = true) else floater
+        }
+        val minimizedMapAndRadar = closedFloaters.map { floater ->
+            when (floater.id) {
+                "map", "radar" -> floater.copy(isOpen = true, isMinimized = true)
+                else -> floater
+            }
+        }
+
+        val desktopOpen = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = openMapAndRadar,
+            destination = NavDestination.WORLD,
+        )
+        assertTrue(DesktopDockButtonId.MAP in desktopOpen)
+        assertTrue(DesktopDockButtonId.RADAR in desktopOpen)
+
+        val desktopMapMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = mapMinimizedRadarOpen,
+            destination = NavDestination.MAP,
+        )
+        assertFalse(DesktopDockButtonId.MAP in desktopMapMinimized)
+        assertTrue(DesktopDockButtonId.RADAR in desktopMapMinimized)
+
+        val desktopRadarMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = mapOpenRadarMinimized,
+            destination = NavDestination.RADAR,
+        )
+        assertTrue(DesktopDockButtonId.MAP in desktopRadarMinimized)
+        assertFalse(DesktopDockButtonId.RADAR in desktopRadarMinimized)
+
+        val desktopMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = minimizedMapAndRadar,
+            destination = NavDestination.MAP,
+        )
+        assertFalse(DesktopDockButtonId.MAP in desktopMinimized)
+        assertFalse(DesktopDockButtonId.RADAR in desktopMinimized)
+
+        val desktopClosed = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = closedFloaters,
+            destination = NavDestination.RADAR,
+        )
+        assertFalse(DesktopDockButtonId.MAP in desktopClosed)
+        assertFalse(DesktopDockButtonId.RADAR in desktopClosed)
+
+        val nonDesktopMap = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = closedFloaters,
+            destination = NavDestination.MAP,
+        )
+        assertTrue(DesktopDockButtonId.MAP in nonDesktopMap)
+        assertFalse(DesktopDockButtonId.RADAR in nonDesktopMap)
+
+        val nonDesktopRadar = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = closedFloaters,
+            destination = NavDestination.RADAR,
+        )
+        assertFalse(DesktopDockButtonId.MAP in nonDesktopRadar)
+        assertTrue(DesktopDockButtonId.RADAR in nonDesktopRadar)
+
+        val nonDesktopWorld = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = openMapAndRadar,
+            destination = NavDestination.WORLD,
+        )
+        assertFalse(DesktopDockButtonId.MAP in nonDesktopWorld)
+        assertFalse(DesktopDockButtonId.RADAR in nonDesktopWorld)
     }
 }

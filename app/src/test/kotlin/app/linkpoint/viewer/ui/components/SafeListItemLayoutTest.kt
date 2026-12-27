@@ -114,11 +114,7 @@ class SafeListItemLayoutTest {
         }
     }
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun measureDoesNotCrashWhenLeadingAndTrailingExceedPhoneWidth() {
@@ -258,17 +254,24 @@ class SafeListItemLayoutTest {
 
     @Test
     fun vulnerableScreensUseSafeListItemAndPreserveTestTags() {
-        val peopleSrc = listOf("PeopleScreens.kt", "FriendDetailSheet.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val peopleSrc = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+            "FriendDetailSheet.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertFalse("PeopleScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(peopleSrc))
         assertTrue("PeopleScreens.kt must use SafeListItem", peopleSrc.contains("SafeListItem("))
         for (tag in listOf(
-            "friend_row_",
+            "testTagForPersonId(\"friend_row\"",
             "friend_detail_sheet",
-            "friend_offer_tp_",
-            "friend_request_tp_",
-            "friend_remove_",
-            "friend_block_",
-            "radar_row_",
+            "testTagForPersonId(\"friend_offer_tp\"",
+            "testTagForPersonId(\"friend_request_tp\"",
+            "testTagForPersonId(\"friend_remove\"",
+            "testTagForPersonId(\"friend_block\"",
+            "testTagForPersonId(\"radar_row\"",
             "radar_selected_action_bar",
             "radar_action_teleport",
             "radar_action_block",
@@ -280,7 +283,10 @@ class SafeListItemLayoutTest {
             .joinToString("\n") { resolveAppFile(it).readText() }
         assertFalse("ChatScreen.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(chatSrc))
         assertTrue("ChatScreen.kt must use SafeListItem", chatSrc.contains("SafeListItem("))
-        assertTrue("ChatScreen.kt must preserve group_chat_item_ tag", chatSrc.contains("group_chat_item_"))
+        assertTrue(
+            "Group conversations must preserve the UUID-scoped group_chat_item_ tag via the nil-safe helper",
+            chatSrc.contains(".testTagForGroupId(\"group_chat_item\", g.id)"),
+        )
 
         val moreSrc = listOf(
             "MoreScreens.kt",
@@ -292,7 +298,7 @@ class SafeListItemLayoutTest {
         ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertFalse("MoreScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(moreSrc))
         assertTrue("MoreScreens.kt must use SafeListItem", moreSrc.contains("SafeListItem("))
-        assertTrue("MoreScreens.kt must preserve contact_open_profile_ tag", moreSrc.contains("contact_open_profile_"))
+        assertTrue("MoreScreens.kt must preserve contact_open_profile_ tag", moreSrc.contains(".testTagForContactId(\"contact_open_profile\", c.id)"))
         assertTrue("MoreScreens.kt must preserve blocked_unblock_ tag", moreSrc.contains("blocked_unblock_"))
 
         val infoSrc = listOf(

@@ -40,6 +40,24 @@ internal class ViewerSessionMapLandmarkHandler(
     }
 
     /**
+     * Returns true when the current agent is allowed to terraform [parcel] in [region].
+     * Blocks edits when [RegionInfo.blockTerraform] is true and permits edits when
+     * [canManageParcel] or [ParcelFlags.ALLOW_TERRAFORM] is true.
+     */
+    fun canTerraformCurrentParcel(
+        parcel: ParcelInfo? = session._parcel.value,
+        region: RegionInfo? = session._region.value,
+    ): Boolean = with(session) {
+        app.linkpoint.core.model.canTerraformParcel(
+            region = region,
+            parcel = parcel,
+            selfId = selfId,
+            groups = _groups.value,
+            estateOwnerId = _estateCovenant.value?.estateOwnerId,
+        )
+    }
+
+    /**
      * Returns true when the current agent is authorized to list, edit, or cancel a sale on [parcel]
      * (direct owner or owning-group member with `GP_LAND_SET_SALE_INFO`).
      */
@@ -268,15 +286,31 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
-    /** Apply a terraform brush centered on our avatar's current region position. */
-    fun terraformLand(action: TerraformAction, brushSize: Int = 1, seconds: Float = 0.25f, radiusMeters: Float = 4f) {
+    /**
+     * Apply a terraform brush centered on [target] (or our avatar's current region position when
+     * [target] is null). Uses [height] when provided (e.g. locked Flatten elevation), clamps
+     * bounds to the active region size (256m standard or OpenSim varregion), and checks
+     * [canTerraformCurrentParcel] before sending `ModifyLand`.
+     *
+     * Returns `true` if a `ModifyLand` packet was sent, or `false` if terraforming is blocked.
+     */
+    fun terraformLand(
+        action: TerraformAction,
+        brushSize: Int = 1,
+        seconds: Float = 0.25f,
+        radiusMeters: Float = 4f,
+        target: Vec3? = null,
+        height: Float? = null,
+    ): Boolean {
         with(session) {
+            if (!canTerraformCurrentParcel()) return false
             requireConnected()
             val localId = _parcel.value?.localId ?: -1
-            val pos = _agentPosition.value
-            val x = pos?.x ?: 128f
-            val y = pos?.y ?: 128f
-            val z = pos?.z ?: 25f
+            val pos = target ?: _agentPosition.value
+            val (regionMaxX, regionMaxY) = activeRegionBounds()
+            val x = (pos?.x ?: 128f).coerceIn(0f, regionMaxX)
+            val y = (pos?.y ?: 128f).coerceIn(0f, regionMaxY)
+            val z = (height ?: pos?.z ?: 25f).takeIf { it.isFinite() } ?: 25f
             val r = radiusMeters.coerceIn(1f, 16f)
             circuit!!.send(
                 Messages.modifyLand(
@@ -287,13 +321,14 @@ internal class ViewerSessionMapLandmarkHandler(
                     brushSize = brushSize.coerceIn(0, 2),
                     seconds = seconds.coerceIn(0.05f, 2.0f),
                     height = z,
-                    west = (x - r).coerceIn(0f, 256f),
-                    south = (y - r).coerceIn(0f, 256f),
-                    east = (x + r).coerceIn(0f, 256f),
-                    north = (y + r).coerceIn(0f, 256f),
+                    west = (x - r).coerceIn(0f, regionMaxX),
+                    south = (y - r).coerceIn(0f, regionMaxY),
+                    east = (x + r).coerceIn(0f, regionMaxX),
+                    north = (y + r).coerceIn(0f, regionMaxY),
                 ),
             )
             system("Terraformed land (${action.label})")
+            return true
         }
     }
 
@@ -339,6 +374,7 @@ internal class ViewerSessionMapLandmarkHandler(
             val t = text.trim()
             if (t.isEmpty()) return
             recordUserActivity()
+            if (!RlvaImGate.checkSendImOrNotice(this, groupId)) return
             val needsUpgrade = startedGroupSessions[groupId] == GroupSessionTransport.UDP_FALLBACK &&
                 !_capabilities.value["ChatSessionRequest"].isNullOrBlank()
             if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
@@ -413,6 +449,7 @@ internal class ViewerSessionMapLandmarkHandler(
                 if (id != Messages.NULL_UUID && id != agentId) invitees.add(id)
             }
             if (invitees.size < 2) return null
+            if (!RlvaImGate.checkStartConferenceOrNotice(this, invitees)) return null
             val confSessionId = UUID.randomUUID()
             val selfFullName = login!!.fullName
             val participantNames = LinkedHashMap<UUID, String>(invitees.size + 1)
@@ -483,6 +520,7 @@ internal class ViewerSessionMapLandmarkHandler(
             if (t.isEmpty()) return
             if (conferenceSessionId !in _conferenceSessions.value) return
             recordUserActivity()
+            if (!RlvaImGate.checkSendImOrNotice(this, conferenceSessionId)) return
             val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
             if (chunks.isEmpty()) return
             val selfFullName = login!!.fullName
@@ -1012,8 +1050,9 @@ internal class ViewerSessionMapLandmarkHandler(
         maxConcurrentBatches: Int = 2,
         batchDelayMs: Long = 50L,
         essentialOnly: Boolean? = null,
+        includeLibrary: Boolean = false,
     ) = with(session) {
-        inventoryFetchHandler.startInventoryCrawl(batchSize, maxConcurrentBatches, batchDelayMs, essentialOnly)
+        inventoryFetchHandler.startInventoryCrawl(batchSize, maxConcurrentBatches, batchDelayMs, essentialOnly, includeLibrary)
     }
 
     fun mergeLiveInventoryUpdate(
@@ -1054,24 +1093,13 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
+    internal fun acceptAutoTeleportLure(offer: PendingOffer.Lure) = acceptAutoTeleportLureOffer(session, offer)
+
     fun acceptOffer(offer: PendingOffer) {
         with(session) {
             requireConnected()
             when (offer) {
-                is PendingOffer.Lure -> {
-                    if (!checkManualTeleportAllowedWhileSeated()) return
-                    if (!rlva.canAcceptTeleportLure(offer.fromAgentId)) {
-                        _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLureRestricted))
-                        return
-                    }
-                    val lure = offer.id
-                    recordDepartureForHistory()
-                    startTeleportSession(offer.fromName.ifBlank { "Destination" })
-                    scope.launch {
-                        settleChildren()
-                        sendTeleportRequest(Messages.teleportLureRequest(agentId, sessionId, lure))
-                    }
-                }
+                is PendingOffer.Lure -> if (!acceptPendingLureOffer(session, offer)) return
 
                 is PendingOffer.TeleportRequest -> {
                     offerTeleport(offer.fromId, "Here is a teleport to my location")
@@ -1160,7 +1188,9 @@ internal class ViewerSessionMapLandmarkHandler(
                     return
                 }
             }
-            _offers.update { list -> list.filterNot { it.id == offer.id } }
+            if (offer !is PendingOffer.Lure) {
+                _offers.update { list -> list.filterNot { it.id == offer.id } }
+            }
             if (offer is PendingOffer.Lure) {
                 recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
             }
@@ -1173,7 +1203,8 @@ internal class ViewerSessionMapLandmarkHandler(
             requireConnected()
             when (offer) {
                 is PendingOffer.Lure -> {
-                    // Lure refusal requires no TeleportLureRequest; remove from banner cleanly.
+                    // Lure refusal requires no TeleportLureRequest; claim the pending offer once.
+                    if (!claimPendingLureOffer(session, offer)) return
                 }
 
                 is PendingOffer.Friend -> {
@@ -1242,7 +1273,9 @@ internal class ViewerSessionMapLandmarkHandler(
                     return
                 }
             }
-            _offers.update { list -> list.filterNot { it.id == offer.id } }
+            if (offer !is PendingOffer.Lure) {
+                _offers.update { list -> list.filterNot { it.id == offer.id } }
+            }
             if (offer is PendingOffer.Lure) {
                 recordResolvedLure(offer, LureResponseStatus.DECLINED)
             }
@@ -1450,14 +1483,23 @@ internal class ViewerSessionMapLandmarkHandler(
      * text box (answer it with [answerDialogText]), or the label cannot travel in the
      * reply's Variable 1 field.
      */
-    fun answerDialog(dialog: ScriptDialog, buttonIndex: Int): Boolean {
+    fun answerDialog(
+        dialog: ScriptDialog,
+        buttonIndex: Int,
+        recordInMacro: Boolean = true,
+    ): Boolean {
         with(session) {
             requireConnected()
             if (dialog.isTextBox) return false
+            if (isMuted(dialog.objectId, dialog.objectName) || isMuted(dialog.ownerId, dialog.ownerName)) return false
             val label = dialog.effectiveButtons.getOrNull(buttonIndex) ?: return false
             if (label.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
             circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, buttonIndex, label))
             _dialogs.update { list -> list - dialog }
+            recordDialogHistory(dialog, ScriptDialogHistoryOutcome.SELECTED, selectedResponse = label)
+            if (recordInMacro) {
+                _scriptDialogRecording.value = scriptDialogMacroEngine.recordButtonStep(dialog, label)
+            }
             resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.RESOLVED, "Selected: $label")
             return true
         }
@@ -1470,13 +1512,22 @@ internal class ViewerSessionMapLandmarkHandler(
      * hovertext, titles, or filters). Text past [ScriptDialog.MAX_REPLY_BYTES] UTF-8
      * bytes cannot travel in the reply field and returns false, leaving the dialog queued.
      */
-    fun answerDialogText(dialog: ScriptDialog, text: String): Boolean {
+    fun answerDialogText(
+        dialog: ScriptDialog,
+        text: String,
+        recordInMacro: Boolean = true,
+    ): Boolean {
         with(session) {
             requireConnected()
             if (!dialog.isTextBox) return false
+            if (isMuted(dialog.objectId, dialog.objectName) || isMuted(dialog.ownerId, dialog.ownerName)) return false
             if (text.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
             circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, dialog.textBoxIndex, text))
             _dialogs.update { list -> list - dialog }
+            recordDialogHistory(dialog, ScriptDialogHistoryOutcome.REPLIED, selectedResponse = text)
+            if (recordInMacro) {
+                _scriptDialogRecording.value = scriptDialogMacroEngine.recordTextStep(dialog, text)
+            }
             resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.RESOLVED, "Replied")
             return true
         }
@@ -1486,6 +1537,7 @@ internal class ViewerSessionMapLandmarkHandler(
     fun dismissDialog(dialog: ScriptDialog) {
         with(session) {
             _dialogs.update { list -> list - dialog }
+            recordDialogHistory(dialog, ScriptDialogHistoryOutcome.DISMISSED)
             resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.DISMISSED, "Dismissed")
         }
     }
@@ -2425,22 +2477,23 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
-    fun checkManualTeleportAllowedWhileSeated(): Boolean {
-        with(session) {
-            val blocked = synchronized(sitStateLock) {
-                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                // pendingGroundSitAfterStand covers the arrival window where a ground sit
-                // requested during a teleport has been queued for the destination but not yet
-                // re-latched: the avatar is committed to sitting, so @unsit=n blocks manual
-                // teleports and lures exactly as it does once seated.
-                (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()
-            }
-            if (blocked) {
-                _notices.tryEmit(ViewerNotice.Error("Teleporting while seated is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted))
-                return false
-            }
-            return true
+    fun isTeleportBlockedWhileSeated(): Boolean = with(session) {
+        synchronized(sitStateLock) {
+            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+            // pendingGroundSitAfterStand covers the arrival window where a ground sit
+            // requested during a teleport has been queued for the destination but not yet
+            // re-latched: the avatar is committed to sitting, so @unsit=n blocks manual
+            // teleports and lures exactly as it does once seated.
+            (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()
         }
+    }
+
+    fun checkManualTeleportAllowedWhileSeated(): Boolean {
+        if (isTeleportBlockedWhileSeated()) {
+            session._notices.tryEmit(ViewerNotice.Error("Teleporting while seated is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted))
+            return false
+        }
+        return true
     }
 
     /**
@@ -2544,11 +2597,21 @@ internal class ViewerSessionMapLandmarkHandler(
         localY: Float,
         localZ: Float,
         destinationLabel: String = "RLVa Forced Teleport",
+        sourceObjectId: UUID? = null,
+        bypassUnsitCheck: Boolean = false,
     ): Boolean {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return false
             if (regionHandle == 0L) return false
             if (!localX.isFinite() || !localY.isFinite() || !localZ.isFinite()) return false
+            if (!bypassUnsitCheck) {
+                val blockedByUnsit = synchronized(sitStateLock) {
+                    val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                    (_isSeated.value || parented || pendingGroundSitAfterStand) &&
+                        !rlva.canForceUnsitBy(sourceObjectId)
+                }
+                if (blockedByUnsit) return false
+            }
             val clampedX = localX.coerceIn(0f, 256f)
             val clampedY = localY.coerceIn(0f, 256f)
             val clampedZ = localZ.coerceIn(0f, 4096f)
@@ -2721,82 +2784,7 @@ internal class ViewerSessionMapLandmarkHandler(
      * - Same-region destinations take the zero-screen fast path directly via `TeleportLocationRequest`.
      * - Cross-region destinations look up the grid handle and show a lightweight non-blocking banner.
      */
-    suspend fun teleport(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 30f) {
-        with(session) {
-            requireConnected()
-            if (!checkManualTeleportAllowedWhileSeated()) return
-            if (!rlva.canTeleportLocation()) {
-                _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
-                return
-            }
-            val trimmed = regionName.trim()
-            if (isSameRegionDestination(trimmed) && teleportLocal(x, y, z)) {
-                return
-            }
-            recordDepartureForHistory()
-            // Session 236: capture this attempt's epoch — the lookup failures below must not
-            // clobber a newer retry's session if one started while this lookup was in flight.
-            val attempt = startTeleportSession(trimmed, TeleportPresentationMode.BANNER_REMOTE).attemptId
-            pendingMapNameTarget = trimmed
-            val wait = CompletableDeferred<List<MapBlockInfo>>().also { mapReply = it }
-            circuit!!.send(Messages.mapNameRequest(agentId, sessionId, trimmed))
-            val blocks = try {
-                withTimeoutOrNull(15_000) { wait.await() } ?: throw java.io.IOException("The grid did not answer the region lookup")
-            } catch (e: Exception) {
-                failTeleportSession(e.message ?: "The grid did not answer the region lookup", attemptId = attempt)
-                throw e
-            } finally {
-                if (mapReply === wait) {
-                    mapReply = null
-                    pendingMapNameTarget = null
-                }
-            }
-            val block = blocks.firstOrNull { it.name.equals(trimmed, true) }
-            if (block == null) {
-                val err = IllegalArgumentException("No region named \"$regionName\"")
-                failTeleportSession(err.message ?: "No region named \"$regionName\"", attemptId = attempt)
-                throw err
-            }
-            if (block.access == 254) {
-                val classified = TeleportMessages.classifyFailure(TeleportMessages.CODE_NO_HOST)
-                failTeleportSession(
-                    classified.message,
-                    attemptId = attempt,
-                    reasonCode = TeleportMessages.CODE_NO_HOST,
-                )
-                return
-            }
-            val handle = ((block.x * 256L) shl 32) or (block.y * 256L)
-            if (_region.value?.handle == handle && handle != 0L) {
-                cancelTeleportSession()
-                sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, x, y, z))
-                return
-            }
-            settleChildren()
-            sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, x, y, z))
-        }
-    }
+    suspend fun teleport(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 30f) = session.executeTeleportByName(regionName = regionName, x = x, y = y, z = z)
 
-    fun teleportHome() {
-        with(session) {
-            if (_state.value != ConnectionState.CONNECTED) {
-                failTeleportSession("Not connected to Second Life")
-                return
-            }
-            if (!checkManualTeleportAllowedWhileSeated()) return
-            if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
-                _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted))
-                return
-            }
-            recordDepartureForHistory()
-            startTeleportSession("Home", TeleportPresentationMode.BANNER_REMOTE)
-            scope.launch {
-                settleChildren()
-                val currentAgentId = agentIdBacking ?: return@launch
-                val currentSessionId = sessionIdBacking ?: return@launch
-                if (_state.value != ConnectionState.CONNECTED) return@launch
-                sendTeleportRequest(Messages.teleportHome(currentAgentId, currentSessionId))
-            }
-        }
-    }
+    fun teleportHome() = session.executeTeleportHome()
 }

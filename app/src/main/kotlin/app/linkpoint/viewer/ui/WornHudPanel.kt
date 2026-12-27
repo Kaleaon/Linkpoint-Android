@@ -12,15 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -379,6 +378,13 @@ internal fun WornHudPanel(
     var pendingDropHud by remember { mutableStateOf<HudOption?>(null) }
     var pendingDetachAllHuds by remember { mutableStateOf(false) }
     var renamingMacro by remember { mutableStateOf<HudTapMacro?>(null) }
+    var pendingDeleteMacro by remember { mutableStateOf<HudTapMacro?>(null) }
+    LaunchedEffect(hudTapMacros, pendingDeleteMacro) {
+        val target = pendingDeleteMacro
+        if (target != null && hudTapMacros.none { it.id == target.id }) {
+            pendingDeleteMacro = null
+        }
+    }
     ThemedToolPanel(
         title = stringResource(R.string.world_hud_panel_title),
         accentColor = cs.primary,
@@ -683,7 +689,7 @@ internal fun WornHudPanel(
                                             .testTag("world_hud_drop_${option.localId}"),
                                     ) {
                                         Icon(
-                                            Icons.Filled.ArrowDownward,
+                                            LinkpointIcons.Nav.ArrowDownward,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -702,7 +708,7 @@ internal fun WornHudPanel(
                                         .testTag("world_hud_detach_${option.localId}"),
                                 ) {
                                     Icon(
-                                        Icons.Filled.RemoveCircleOutline,
+                                        LinkpointIcons.Action.RemoveCircle,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -832,7 +838,7 @@ internal fun WornHudPanel(
                                     )
                                 }
                                 ThemedIconButton(
-                                    onClick = { onDeleteMacro(macro.id) },
+                                    onClick = { pendingDeleteMacro = macro },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("world_hud_panel_macro_delete_${macro.id}"),
@@ -983,6 +989,22 @@ internal fun WornHudPanel(
             modifier = macroNameFieldModifier,
         )
     }
+
+    val activePendingDeleteMacro = pendingDeleteMacro?.let { pending ->
+        hudTapMacros.firstOrNull { it.id == pending.id }
+    }
+    activePendingDeleteMacro?.let { target ->
+        DeleteHudMacroConfirmDialog(
+            macroLabel = target.label,
+            confirmTestTag = "world_hud_macro_delete_confirm",
+            cancelTestTag = "world_hud_macro_delete_cancel",
+            onConfirm = {
+                pendingDeleteMacro = null
+                onDeleteMacro(target.id)
+            },
+            onDismiss = { pendingDeleteMacro = null },
+        )
+    }
 }
 
 /** Shared confirmation dialog shown before dropping a worn HUD onto land via `ObjectDrop`. */
@@ -1051,6 +1073,50 @@ internal fun DetachAllHudsConfirmDialog(
                     .testTag(confirmTestTag),
             ) {
                 Text(stringResource(R.string.world_hud_detach_all))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag(cancelTestTag),
+            ) {
+                Text(stringResource(R.string.settings_cache_settings_cancel))
+            }
+        },
+    )
+}
+
+/** Confirmation dialog shown before deleting a recorded HUD tap macro. */
+@Composable
+internal fun DeleteHudMacroConfirmDialog(
+    macroLabel: String,
+    confirmTestTag: String,
+    cancelTestTag: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.world_hud_macro_delete_confirm_title)) },
+        text = {
+            Text(
+                text = stringResource(
+                    R.string.world_hud_macro_delete_confirm_body,
+                    LocaleFormatters.isolateBidi(macroLabel),
+                ),
+            )
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag(confirmTestTag),
+            ) {
+                Text(stringResource(R.string.world_hud_macro_delete_confirm_action))
             }
         },
         dismissButton = {

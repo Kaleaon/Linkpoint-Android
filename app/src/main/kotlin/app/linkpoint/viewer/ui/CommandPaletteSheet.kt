@@ -55,6 +55,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -96,6 +97,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -188,6 +191,7 @@ internal fun WorldCommandPaletteSheet(
         },
         paneTitleText = stringResource(R.string.world_command_palette_title),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
@@ -467,8 +471,8 @@ internal fun CommandPaletteSheetContent(
                         throw e
                     } catch (e: Exception) {
                         performHaptic(HapticEffect.REJECT)
-                        val detail = e.message?.takeIf { it.isNotBlank() }
-                        val message = if (detail != null) {
+                        val detail = e.toUserFacingError(context)
+                        val message = if (detail != context.getString(R.string.core_error_generic)) {
                             context.getString(R.string.world_command_palette_tool_failed_detail, entry.title, detail)
                         } else {
                             context.getString(R.string.world_command_palette_tool_failed, entry.title)
@@ -1059,49 +1063,25 @@ private fun CommandPaletteCategoryRow(
     selected: CommandPaletteCategory,
     onSelect: (CommandPaletteCategory) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = look.densityTokens
-    LinkpointHorizontalScrollStrip(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (cat in CommandPaletteCategory.entries) {
-            val isSelected = cat == selected
-            val label = stringResource(categoryLabelRes(cat))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(look.chipShape)
-                    .linkpointBringIntoViewOnFocus()
-                    .audioSelectable(
-                        selected = isSelected,
-                        role = Role.Tab,
-                        hapticEffect = HapticEffect.CHIP_TAP,
-                        onClick = { onSelect(cat) },
-                    )
-                    .testTag("command_palette_category_${cat.name.lowercase()}"),
-            ) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    shape = look.chipShape,
-                    containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
-                    border = look.borderStroke(
-                        color = if (isSelected) cs.primary else cs.outlineVariant,
-                    ),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    )
-                }
-            }
-        }
+    val options = CommandPaletteCategory.entries.map { cat ->
+        ThemedSegmentedOption(
+            value = cat,
+            label = stringResource(categoryLabelRes(cat)),
+            testTag = "command_palette_category_${cat.name.lowercase()}",
+        )
     }
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = selected,
+        onSelect = onSelect,
+        modifier = Modifier.fillMaxWidth(),
+        role = Role.Tab,
+        fillMaxWidth = true,
+        scrollable = true,
+        compact = true,
+        sound = UiInteractionSound.SELECTION_TICK,
+        hapticEffect = HapticEffect.CHIP_TAP,
+    )
 }
 
 @Composable
@@ -1375,7 +1355,7 @@ private fun CommandRoutineRow(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(look.buttonShape)
-                .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRun)
+                .semantics { if (disabled) disabled() }
                 .testTag("command_palette_run_${entry.id}"),
         ) {
             val stateTokens = rememberThemedControlStateTokens()

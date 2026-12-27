@@ -6,8 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,7 +31,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SkeletonCardList
@@ -322,7 +320,7 @@ internal fun MapCoordinateJumpSuggestionRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .background(cs.subtleContainerTint(ContainerTone.PRIMARY))
+            .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY))
             .audioClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = look.densityTokens.screenPadding, vertical = look.densityTokens.rowVerticalPadding)
             .testTag("map_coord_jump_suggestion"),
@@ -332,7 +330,7 @@ internal fun MapCoordinateJumpSuggestionRow(
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = look.chipShape,
-            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+            containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
             modifier = Modifier.size(36.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -389,7 +387,7 @@ internal fun MapSearchResultRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = minHeight)
             .background(
-                if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
+                if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
             )
             .audioSelectable(
                 selected = isSelected,
@@ -431,7 +429,7 @@ internal fun MapSearchResultRow(
             )
             if (isSelected) {
                 Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = LinkpointIcons.Status.CheckCircle,
                     contentDescription = stringResource(R.string.world_map_selected_region_cd),
                     tint = cs.primary,
                     modifier = Modifier.size(20.dp),

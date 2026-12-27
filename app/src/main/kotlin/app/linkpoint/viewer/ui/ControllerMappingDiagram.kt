@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,6 +74,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -83,7 +82,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -193,7 +191,10 @@ internal object ControllerMappingLabels {
 internal object ControllerMappingAccessibility {
     const val CLUSTER_STACK_BREAKPOINT_DP: Float = 420f
 
-    fun shouldStackControllerClusters(maxWidthDp: Float): Boolean = maxWidthDp < CLUSTER_STACK_BREAKPOINT_DP
+    fun shouldStackControllerClusters(
+        maxWidthDp: Float,
+        isCompactHeight: Boolean = false,
+    ): Boolean = isCompactHeight || maxWidthDp < CLUSTER_STACK_BREAKPOINT_DP
 
     /** Quantizes a normalized trigger pull in [0, 1] to 10% steps to avoid TalkBack drift spam. */
     fun quantizePercent10(value: Float): Int {
@@ -341,6 +342,7 @@ fun VisualGameControllerPanel(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val windowLayoutClass = LocalWindowLayoutClass.current
     val performHaptic = rememberHapticPerformer()
     val activePreset = remember(config) { config.matchingGamepadPreset() }
 
@@ -361,6 +363,7 @@ fun VisualGameControllerPanel(
         title = stringResource(R.string.settings_controller_mapping_panel_title),
         subtitle = subtitleText,
         accentColor = cs.secondary,
+        widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
         modifier = modifier.testTag("visual_controller_panel"),
     ) {
         // Preset strip matching Second Life control layouts
@@ -415,7 +418,7 @@ fun VisualGameControllerPanel(
                 .fillMaxWidth()
                 .testTag("visual_controller_diagram"),
         ) {
-            val isWide = maxWidth >= 520.dp
+            val isWide = !windowLayoutClass.isCompactHeight && maxWidth >= 520.dp
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -486,7 +489,11 @@ fun VisualGameControllerPanel(
                     ) {
                         // Top Deck: D-Pad (Left) · Select/Start (Center) · Face A/B/X/Y Diamond (Right)
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            if (ControllerMappingAccessibility.shouldStackControllerClusters(maxWidth.value)) {
+                            if (ControllerMappingAccessibility.shouldStackControllerClusters(
+                                    maxWidthDp = maxWidth.value,
+                                    isCompactHeight = windowLayoutClass.isCompactHeight,
+                                )
+                            ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -652,7 +659,7 @@ fun VisualGameControllerPanel(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Gamepad, contentDescription = null, tint = statusColors.content, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.System.Gamepad, contentDescription = null, tint = statusColors.content, modifier = Modifier.size(16.dp))
                     Text(
                         text = statusLine,
                         style = MaterialTheme.typography.labelMedium,
@@ -1403,7 +1410,7 @@ fun VisualGamepadButtonPickerGrid(
                     }
                     val isCurrent = currentCode == code
                     val isPressed = code in pressedButtons
-                    ThemedHudChip(
+                    ThemedChip(
                         label = spec.shortGlyph,
                         onClick = { onPickButtonCode(code) },
                         selected = isCurrent || isPressed,

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +28,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -42,12 +41,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.SupportedTranslationLanguages
-import app.linkpoint.core.voice.VoiceActionResult
-import app.linkpoint.core.voice.VoiceFailure
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -60,12 +56,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
-import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -73,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
 import app.linkpoint.viewer.voice.VoiceCaptionLayoutMode
@@ -84,258 +81,41 @@ import app.linkpoint.viewer.voice.setVoiceLiveCaptionsEnabled
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsLayoutMode
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsTranslationEnabled
-import app.linkpoint.viewer.voice.setVoiceLiveCaptionsVerticalOffset
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
 
 /**
- * Independent concurrency groups for network-backed voice actions so overlapping signaling
- * requests are blocked within a group while unrelated controls remain responsive.
- *
- * Local-only audio toggles (`setMicrophoneMuted`, `setPeerMuted`) intentionally bypass this
- * coordinator so they are never blocked by network signaling busy state.
+ * Feedback notice displayed for live caption transcript actions (copy, save, clear).
+ * Error notices render in error color with assertive TalkBack alert semantics.
  */
-enum class VoiceActionGroup {
-    CALL_SIGNALING,
-    CHANNEL_SWITCH_OR_REJOIN,
-    MODERATION,
-}
+internal data class VoiceCaptionFeedback(
+    val message: String,
+    val isError: Boolean = false,
+)
 
-/**
- * Snapshot of an action group's [AsyncActionFeedback] along with an optional [scopeKey]
- * (e.g. `"im:<uuid>"`, `"group:<uuid>"`, `"incoming"`) so surfaces sharing the
- * [VoiceActionGroup.CALL_SIGNALING] lock can render scoped banners without leaking errors
- * into unrelated chat threads.
- */
-data class VoiceActionGroupState(
-    val feedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
-    val scopeKey: String? = null,
-    val lastFailure: VoiceFailure? = null,
-) {
-    val isBusy: Boolean get() = feedback is AsyncActionFeedback.Running
-
-    fun feedbackForScope(expectedScopeKey: String?): AsyncActionFeedback = when {
-        expectedScopeKey == null -> feedback
-        scopeKey == expectedScopeKey -> feedback
-        else -> AsyncActionFeedback.Idle
-    }
-}
-
-/**
- * Shared coordinator for voice call signaling, channel switching / microphone rejoin, and
- * spatial voice moderation across [VoiceCockpitPill], [VoiceControlsSheet], [ChatVoiceBar],
- * [IncomingVoiceCallBanner], [ChatScreen], and [WorldScreen].
- */
-class VoiceActionCoordinator {
-    private val lock = Any()
-    private val inFlightGroups = mutableSetOf<VoiceActionGroup>()
-
-    private val states: Map<VoiceActionGroup, MutableStateFlow<VoiceActionGroupState>> =
-        VoiceActionGroup.entries.associateWith { MutableStateFlow(VoiceActionGroupState()) }
-
-    val callState: StateFlow<VoiceActionGroupState> =
-        states.getValue(VoiceActionGroup.CALL_SIGNALING).asStateFlow()
-
-    val channelState: StateFlow<VoiceActionGroupState> =
-        states.getValue(VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN).asStateFlow()
-
-    val moderationState: StateFlow<VoiceActionGroupState> =
-        states.getValue(VoiceActionGroup.MODERATION).asStateFlow()
-
-    fun stateFor(group: VoiceActionGroup): StateFlow<VoiceActionGroupState> = states.getValue(group).asStateFlow()
-
-    fun isBusy(group: VoiceActionGroup): Boolean = synchronized(lock) {
-        group in inFlightGroups
-    }
-
-    /** Dismiss a non-running feedback banner for [group] (optionally restricted to [scopeKey]). */
-    fun dismiss(group: VoiceActionGroup, scopeKey: String? = null) {
-        val flow = states.getValue(group)
-        synchronized(lock) {
-            if (group in inFlightGroups) return
-            val current = flow.value
-            if (scopeKey == null || current.scopeKey == scopeKey) {
-                flow.value = VoiceActionGroupState()
-            }
-        }
-    }
-
-    /**
-     * Synchronously acquires the busy lock for [group] and launches [action] in [scope].
-     *
-     * Returns `null` without launching if an action in [group] is already in flight, ensuring
-     * rapid repeated taps on the same frame issue at most one signaling request.
-     */
-    fun tryLaunch(
-        scope: CoroutineScope,
-        group: VoiceActionGroup,
-        runningLabel: String? = null,
-        scopeKey: String? = null,
-        formatFailure: (VoiceFailure) -> String,
-        action: suspend () -> VoiceActionResult,
-    ): Job? {
-        val flow = states.getValue(group)
-        val acquired = synchronized(lock) {
-            if (inFlightGroups.add(group)) {
-                flow.value = VoiceActionGroupState(
-                    feedback = AsyncActionFeedback.Running(runningLabel),
-                    scopeKey = scopeKey,
-                )
-                true
-            } else {
-                false
-            }
-        }
-        if (!acquired) return null
-        return try {
-            scope.launch {
-                executeAcquired(
-                    group = group,
-                    scopeKey = scopeKey,
-                    formatFailure = formatFailure,
-                    action = action,
-                )
-            }
-        } catch (t: Throwable) {
-            release(group, resetToIdle = true)
-            throw t
-        }
-    }
-
-    /**
-     * Suspending counterpart of [tryLaunch] for direct coroutine callers and tests.
-     *
-     * Returns `null` if [group] is already busy; otherwise returns the [VoiceActionResult].
-     */
-    suspend fun runAction(
-        group: VoiceActionGroup,
-        runningLabel: String? = null,
-        scopeKey: String? = null,
-        formatFailure: (VoiceFailure) -> String,
-        action: suspend () -> VoiceActionResult,
-    ): VoiceActionResult? {
-        val flow = states.getValue(group)
-        val acquired = synchronized(lock) {
-            if (inFlightGroups.add(group)) {
-                flow.value = VoiceActionGroupState(
-                    feedback = AsyncActionFeedback.Running(runningLabel),
-                    scopeKey = scopeKey,
-                )
-                true
-            } else {
-                false
-            }
-        }
-        if (!acquired) return null
-        return executeAcquired(
-            group = group,
-            scopeKey = scopeKey,
-            formatFailure = formatFailure,
-            action = action,
+internal suspend fun copyVoiceCaptionTranscript(
+    clipboard: Clipboard,
+    transcript: String,
+    copiedNotice: String,
+    copyFailedNotice: String,
+): VoiceCaptionFeedback {
+    val copied = runCatching {
+        clipboard.setClipEntry(
+            ClipEntry(ClipData.newPlainText("voice_transcript", transcript)),
         )
-    }
-
-    private suspend fun executeAcquired(
-        group: VoiceActionGroup,
-        scopeKey: String?,
-        formatFailure: (VoiceFailure) -> String,
-        action: suspend () -> VoiceActionResult,
-    ): VoiceActionResult {
-        val flow = states.getValue(group)
-        return try {
-            val result = action()
-            when (result) {
-                is VoiceActionResult.Success -> {
-                    flow.value = VoiceActionGroupState(
-                        feedback = AsyncActionFeedback.Idle,
-                        scopeKey = scopeKey,
-                    )
-                }
-
-                is VoiceActionResult.Failure -> {
-                    val message = formatFailure(result.reason)
-                    flow.value = VoiceActionGroupState(
-                        feedback = AsyncActionFeedback.Error(message),
-                        scopeKey = scopeKey,
-                        lastFailure = result.reason,
-                    )
-                }
-            }
-            result
-        } catch (e: CancellationException) {
-            flow.value = VoiceActionGroupState()
-            throw e
-        } catch (e: Exception) {
-            val failure = VoiceFailure.SignalingError(detail = e.message?.takeIf { it.isNotBlank() })
-            val message = formatFailure(failure)
-            flow.value = VoiceActionGroupState(
-                feedback = AsyncActionFeedback.Error(message),
-                scopeKey = scopeKey,
-                lastFailure = failure,
-            )
-            VoiceActionResult.Failure(failure)
-        } finally {
-            release(group, resetToIdle = false)
-        }
-    }
-
-    private fun release(group: VoiceActionGroup, resetToIdle: Boolean) {
-        synchronized(lock) {
-            val _ = inFlightGroups.remove(group)
-            if (resetToIdle) {
-                states.getValue(group).value = VoiceActionGroupState()
-            }
-        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+    }.isSuccess
+    return if (copied) {
+        VoiceCaptionFeedback(message = copiedNotice, isError = false)
+    } else {
+        VoiceCaptionFeedback(message = copyFailedNotice, isError = true)
     }
 }
-
-/**
- * Formats a typed [VoiceFailure] into a localized, actionable message stating what failed
- * and how the resident can recover, falling back to [fallbackMessage] when no more specific
- * cause applies.
- */
-fun formatVoiceFailure(
-    context: Context,
-    failure: VoiceFailure,
-    fallbackMessage: String,
-    isCallAction: Boolean = false,
-): String = when (failure) {
-    is VoiceFailure.MissingCapability -> when (failure.capability) {
-        "ChatSessionRequest" -> context.getString(R.string.voice_error_missing_call_capability)
-        "SpatialVoiceModerationRequest" -> context.getString(R.string.voice_error_missing_moderation_capability)
-        else -> context.getString(R.string.voice_error_missing_voice_capability)
-    }
-
-    is VoiceFailure.SignalingError -> {
-        val code = failure.httpCode
-        if (code != null) {
-            context.getString(R.string.voice_error_signaling_http, code)
-        } else {
-            context.getString(R.string.voice_error_signaling_network)
-        }
-    }
-
-    is VoiceFailure.NoActiveSession -> {
-        if (isCallAction) {
-            context.getString(R.string.voice_error_no_active_call)
-        } else {
-            context.getString(R.string.voice_error_no_active_session)
-        }
-    }
-
-    is VoiceFailure.MissingVoiceEngine -> context.getString(R.string.voice_error_missing_engine)
-
-    is VoiceFailure.ListenOnlyFallback -> context.getString(R.string.voice_error_listen_only_fallback)
-}.ifBlank { fallbackMessage }
 
 @Composable
 internal fun VoiceLiveCaptionsMixerHostSection(
@@ -346,10 +126,14 @@ internal fun VoiceLiveCaptionsMixerHostSection(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
-    var captionFeedback by remember { mutableStateOf<String?>(null) }
+    val snackbarHostState = LocalSnackbarHostState.current
+    var captionFeedback by remember { mutableStateOf<VoiceCaptionFeedback?>(null) }
     val copiedNotice = stringResource(R.string.social_voice_captions_copied)
+    val copyFailedNotice = stringResource(R.string.social_voice_captions_copy_failed)
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
+    val clearedNotice = stringResource(R.string.social_voice_captions_cleared)
+    val undoLabel = stringResource(R.string.shell_undo_action)
     val saveTranscriptLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
@@ -363,14 +147,18 @@ internal fun VoiceLiveCaptionsMixerHostSection(
                         content = content,
                     ).isSuccess
                 }
-                captionFeedback = if (saved) savedNotice else saveFailedNotice
+                captionFeedback = if (saved) {
+                    VoiceCaptionFeedback(savedNotice)
+                } else {
+                    VoiceCaptionFeedback(saveFailedNotice, isError = true)
+                }
             }
         }
     }
 
     VoiceLiveCaptionsMixerSection(
         state = captionState,
-        feedbackMessage = captionFeedback,
+        feedback = captionFeedback,
         onToggleEnabled = {
             captionFeedback = null
             host.setVoiceLiveCaptionsEnabled(it)
@@ -378,22 +166,37 @@ internal fun VoiceLiveCaptionsMixerHostSection(
         onCopyTranscript = {
             val transcript = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
             scope.launch {
-                val _ = runCatching {
-                    clipboard.setClipEntry(
-                        ClipEntry(ClipData.newPlainText("voice_transcript", transcript)),
-                    )
-                }
-                captionFeedback = copiedNotice
+                captionFeedback = copyVoiceCaptionTranscript(
+                    clipboard = clipboard,
+                    transcript = transcript,
+                    copiedNotice = copiedNotice,
+                    copyFailedNotice = copyFailedNotice,
+                )
             }
         },
         onSaveTranscript = {
             val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
-                captionFeedback = ctx.getString(R.string.picker_file_unavailable)
+                captionFeedback = VoiceCaptionFeedback(
+                    message = ctx.getString(R.string.picker_file_unavailable),
+                    isError = true,
+                )
             }
         },
         onClearTranscript = {
-            captionFeedback = null
-            host.voiceLiveCaptions.clearTranscript()
+            val snapshot = host.voiceLiveCaptions.clearTranscript()
+            captionFeedback = VoiceCaptionFeedback(clearedNotice)
+            if (!snapshot.isEmpty && snackbarHostState != null) {
+                scope.launch {
+                    val _ = showUndoSnackbar(
+                        hostState = snackbarHostState,
+                        message = clearedNotice,
+                        undoLabel = undoLabel,
+                    ) {
+                        host.voiceLiveCaptions.restoreTranscript(snapshot)
+                        captionFeedback = null
+                    }
+                }
+            }
         },
         onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
         onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
@@ -408,7 +211,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
 @Composable
 internal fun VoiceLiveCaptionsMixerSection(
     state: VoiceCaptionState,
-    feedbackMessage: String?,
+    feedback: VoiceCaptionFeedback?,
     onToggleEnabled: (Boolean) -> Unit,
     onCopyTranscript: () -> Unit,
     onSaveTranscript: () -> Unit,
@@ -424,6 +227,12 @@ internal fun VoiceLiveCaptionsMixerSection(
     if (!state.supported) return
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    var pendingClearConfirmation by remember { mutableStateOf(false) }
+    LaunchedEffect(state.hasTranscript) {
+        if (!state.hasTranscript) {
+            pendingClearConfirmation = false
+        }
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -477,36 +286,54 @@ internal fun VoiceLiveCaptionsMixerSection(
                 verticalSpacing = 8.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_captions_copy_action),
                     icon = LinkpointIcons.Action.Copy,
                     onClick = onCopyTranscript,
                     modifier = Modifier.testTag("voice_mixer_captions_copy_button"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_captions_save_action),
                     icon = LinkpointIcons.Action.Save,
                     onClick = onSaveTranscript,
                     modifier = Modifier.testTag("voice_mixer_captions_save_button"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_captions_clear_action),
-                    icon = Icons.Filled.DeleteSweep,
-                    onClick = onClearTranscript,
+                    icon = LinkpointIcons.Action.ClearList,
+                    onClick = { pendingClearConfirmation = true },
                     modifier = Modifier.testTag("voice_mixer_captions_clear_button"),
                 )
             }
         }
-        if (!feedbackMessage.isNullOrBlank()) {
+        val activeFeedback = feedback?.takeIf { it.message.isNotBlank() }
+        if (activeFeedback != null) {
+            val feedbackModifier = if (activeFeedback.isError) {
+                Modifier.linkpointAssertiveAlert()
+            } else {
+                Modifier.linkpointPoliteStatus()
+            }
             Text(
-                text = feedbackMessage,
+                text = activeFeedback.message,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("voice_mixer_captions_feedback"),
+                color = if (activeFeedback.isError) cs.error else cs.primary,
+                modifier = feedbackModifier.testTag("voice_mixer_captions_feedback"),
             )
         }
+    }
+    if (pendingClearConfirmation && state.hasTranscript) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.social_voice_captions_clear_confirm_title),
+            message = stringResource(R.string.social_voice_captions_clear_confirm_message),
+            confirmLabel = stringResource(R.string.social_voice_captions_clear_action),
+            onConfirm = {
+                pendingClearConfirmation = false
+                onClearTranscript()
+            },
+            onDismiss = { pendingClearConfirmation = false },
+            confirmTestTag = "voice_mixer_captions_clear_confirm",
+            dismissTestTag = "voice_mixer_captions_clear_dismiss",
+        )
     }
 }
 
@@ -632,7 +459,7 @@ private fun VoiceCaptionModelDownloadBanner(
     val dstName = SupportedTranslationLanguages.displayNameFor(prompt.targetLanguage)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
         shape = MaterialTheme.shapes.small,
         borderColor = cs.outlineVariant,
         modifier = modifier
@@ -679,7 +506,7 @@ private fun VoiceCaptionModelDownloadBanner(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (!prompt.isLowStorage) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_voice_captions_model_download_confirm),
                         icon = LinkpointIcons.Action.Download,
                         active = true,
@@ -689,7 +516,7 @@ private fun VoiceCaptionModelDownloadBanner(
                             .testTag("voice_captions_model_download_confirm"),
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_captions_model_download_dismiss),
                     icon = LinkpointIcons.Action.Close,
                     onClick = onDismiss,
@@ -754,7 +581,7 @@ private fun VoiceCaptionLineItem(
 }
 
 /**
- * Compact, draggable 2-line live captions overlay anchored above `WorldChatBar`.
+ * Compact 2-line live captions overlay anchored above `WorldChatBar`.
  * Displays speaker-attributed finalized and partial captions with quick copy, save, and hide actions.
  */
 @Composable
@@ -763,10 +590,6 @@ fun VoiceLiveCaptionOverlay(
     modifier: Modifier = Modifier,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     positionedSpeakerIds: Set<UUID> = emptySet(),
-    verticalBounds: VoiceCaptionVerticalBounds = VoiceCaptionVerticalBounds(
-        minOffsetDp = VOICE_CAPTION_MIN_OFFSET_DP,
-        maxOffsetDp = VOICE_CAPTION_MAX_OFFSET_DP,
-    ),
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
     recessed: Boolean = false,
 ) {
@@ -774,8 +597,9 @@ fun VoiceLiveCaptionOverlay(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val captionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
-    var feedbackMessage by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf<VoiceCaptionFeedback?>(null) }
     val copiedNotice = stringResource(R.string.social_voice_captions_copied)
+    val copyFailedNotice = stringResource(R.string.social_voice_captions_copy_failed)
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val pickerUnavailableNotice = stringResource(R.string.picker_file_unavailable)
@@ -793,7 +617,11 @@ fun VoiceLiveCaptionOverlay(
                         content = content,
                     ).isSuccess
                 }
-                feedbackMessage = if (saved) savedNotice else saveFailedNotice
+                feedback = if (saved) {
+                    VoiceCaptionFeedback(savedNotice)
+                } else {
+                    VoiceCaptionFeedback(saveFailedNotice, isError = true)
+                }
             }
         }
     }
@@ -804,27 +632,27 @@ fun VoiceLiveCaptionOverlay(
             val transcript = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
             if (transcript.isNotBlank()) {
                 scope.launch {
-                    val _ = runCatching {
-                        clipboard.setClipEntry(
-                            ClipEntry(ClipData.newPlainText("voice_transcript", transcript)),
-                        )
-                    }
-                    feedbackMessage = copiedNotice
+                    feedback = copyVoiceCaptionTranscript(
+                        clipboard = clipboard,
+                        transcript = transcript,
+                        copiedNotice = copiedNotice,
+                        copyFailedNotice = copyFailedNotice,
+                    )
                 }
             }
         },
         onSaveTranscript = {
             if (captionState.hasTranscript) {
                 val _ = saveLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
-                    feedbackMessage = pickerUnavailableNotice
+                    feedback = VoiceCaptionFeedback(pickerUnavailableNotice, isError = true)
                 }
             }
         },
         onHideCaptions = {
-            feedbackMessage = null
+            feedback = null
             host.setVoiceLiveCaptionsEnabled(false)
         },
-        feedbackMessage = feedbackMessage,
+        feedback = feedback,
         onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
         onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
         onSelectDisplayMode = { host.setVoiceLiveCaptionsDisplayMode(it) },
@@ -832,125 +660,11 @@ fun VoiceLiveCaptionOverlay(
         onConfirmModelDownload = { host.voiceLiveCaptions.confirmPendingModelDownload() },
         onDismissModelDownload = { host.voiceLiveCaptions.dismissPendingModelDownload() },
         positionedSpeakerIds = positionedSpeakerIds,
-        verticalBounds = verticalBounds,
-        onVerticalOffsetFractionChange = { host.setVoiceLiveCaptionsVerticalOffset(it) },
         onOffsetYPxChanged = onOffsetYPxChanged,
         scale = scale,
         recessed = recessed,
         modifier = modifier,
     )
-}
-
-internal enum class VoiceCaptionPositionDetent(val offsetDp: Float) {
-    DEFAULT(0f),
-    MIDDLE(-130f),
-    TOP(-260f),
-    BOTTOM(24f),
-}
-
-internal const val VOICE_CAPTION_MIN_OFFSET_DP = -260f
-internal const val VOICE_CAPTION_MAX_OFFSET_DP = 24f
-internal const val VOICE_CAPTION_KEY_STEP_DP = 48f
-internal const val VOICE_CAPTION_FALLBACK_HEIGHT_DP = 60f
-
-/**
- * Dynamic vertical offset limits (in dp) for the live caption rail, guaranteed to satisfy
- * `minOffsetDp <= 0f <= maxOffsetDp`.
- */
-data class VoiceCaptionVerticalBounds(
-    val minOffsetDp: Float,
-    val maxOffsetDp: Float,
-) {
-    val safeMinOffsetDp: Float
-        get() = if (minOffsetDp.isFinite()) minOffsetDp.coerceAtMost(0f) else 0f
-
-    val safeMaxOffsetDp: Float
-        get() = if (maxOffsetDp.isFinite()) maxOffsetDp.coerceAtLeast(0f) else 0f
-}
-
-/**
- * Computes viewport-aware vertical travel limits for [VoiceLiveCaptionOverlay] so upward drags and
- * detents never cross top chrome or an active top banner, and downward drags stay within the bottom
- * viewport edge. Always returns non-inverted bounds (`minOffsetDp <= 0f <= maxOffsetDp`).
- */
-internal fun computeVoiceCaptionVerticalBounds(
-    viewportHeightDp: Dp,
-    topChromeClearanceDp: Dp,
-    topBannerHeightDp: Dp,
-    bottomChatBarHeightDp: Dp,
-    captionHeightDp: Dp,
-    bottomPaddingDp: Dp = 6.dp,
-    interItemSpacingDp: Dp = 4.dp,
-    topBannerGutterDp: Dp = HUD_SLOT_VERTICAL_GUTTER,
-    maxUpwardTravelDp: Float = -VOICE_CAPTION_MIN_OFFSET_DP,
-    maxDownwardTravelDp: Float = VOICE_CAPTION_MAX_OFFSET_DP,
-): VoiceCaptionVerticalBounds {
-    val viewportH = viewportHeightDp.value.coerceAtLeast(0f)
-    val topChrome = topChromeClearanceDp.value.coerceAtLeast(0f)
-    val bannerH = topBannerHeightDp.value.coerceAtLeast(0f)
-    val topSafeBoundary = topChrome + if (bannerH > 0f) bannerH + topBannerGutterDp.value.coerceAtLeast(0f) else 0f
-    val chatBarH = bottomChatBarHeightDp.value.coerceAtLeast(0f)
-    val bottomPad = bottomPaddingDp.value.coerceAtLeast(0f)
-    val spacing = if (chatBarH > 0f) interItemSpacingDp.value.coerceAtLeast(0f) else 0f
-    val bottomAnchorFromBottom = bottomPad + chatBarH + spacing
-    val cardH = captionHeightDp.value.coerceAtLeast(0f)
-    val availableUpwardTravel = (viewportH - topSafeBoundary - bottomAnchorFromBottom - cardH)
-        .coerceIn(0f, maxUpwardTravelDp.coerceAtLeast(0f))
-    val availableDownwardTravel = bottomAnchorFromBottom
-        .coerceIn(0f, maxDownwardTravelDp.coerceAtLeast(0f))
-    return VoiceCaptionVerticalBounds(
-        minOffsetDp = -availableUpwardTravel,
-        maxOffsetDp = availableDownwardTravel,
-    )
-}
-
-internal fun sanitizeVoiceCaptionNormalizedOffset(value: Float): Float = if (value.isFinite() && value in -1f..1f) value else 0f
-
-internal fun normalizeVoiceCaptionOffset(
-    offsetPx: Float,
-    minOffsetPx: Float,
-    maxOffsetPx: Float,
-): Float {
-    if (!offsetPx.isFinite()) return 0f
-    val safeMin = minOffsetPx.coerceAtMost(0f)
-    val safeMax = maxOffsetPx.coerceAtLeast(0f)
-    val clamped = offsetPx.coerceIn(safeMin, safeMax)
-    return when {
-        clamped < 0f && safeMin < 0f -> -(clamped / safeMin).coerceIn(0f, 1f)
-        clamped > 0f && safeMax > 0f -> (clamped / safeMax).coerceIn(0f, 1f)
-        else -> 0f
-    }
-}
-
-internal fun denormalizeVoiceCaptionOffset(
-    normalizedOffset: Float,
-    minOffsetPx: Float,
-    maxOffsetPx: Float,
-): Float {
-    val safeMin = minOffsetPx.coerceAtMost(0f)
-    val safeMax = maxOffsetPx.coerceAtLeast(0f)
-    val sanitized = sanitizeVoiceCaptionNormalizedOffset(normalizedOffset)
-    return when {
-        sanitized < 0f -> (-sanitized * safeMin).coerceIn(safeMin, safeMax)
-        sanitized > 0f -> (sanitized * safeMax).coerceIn(safeMin, safeMax)
-        else -> 0f.coerceIn(safeMin, safeMax)
-    }
-}
-
-internal fun resolveVoiceCaptionDetentsPx(
-    minOffsetPx: Float,
-    maxOffsetPx: Float,
-): FloatArray {
-    val safeMin = minOffsetPx.coerceAtMost(0f)
-    val safeMax = maxOffsetPx.coerceAtLeast(0f)
-    return FloatArray(VoiceCaptionPositionDetent.entries.size) { index ->
-        when (VoiceCaptionPositionDetent.entries[index]) {
-            VoiceCaptionPositionDetent.DEFAULT -> 0f.coerceIn(safeMin, safeMax)
-            VoiceCaptionPositionDetent.MIDDLE -> (safeMin / 2f).coerceIn(safeMin, safeMax)
-            VoiceCaptionPositionDetent.TOP -> safeMin
-            VoiceCaptionPositionDetent.BOTTOM -> safeMax
-        }
-    }
 }
 
 /**
@@ -966,51 +680,6 @@ internal fun computeEffectiveLiveCaptionBottomClearancePx(
     return (captionHeightPx - abs(offsetYPx)).coerceAtLeast(0)
 }
 
-internal fun nextVoiceCaptionDetentOffsetPx(
-    currentOffsetPx: Float,
-    detentsPx: FloatArray,
-    minOffsetPx: Float,
-    maxOffsetPx: Float,
-): Float {
-    if (detentsPx.isEmpty()) return currentOffsetPx.coerceIn(minOffsetPx, maxOffsetPx)
-    var nearestIndex = 0
-    var nearestDistance = Float.MAX_VALUE
-    for (i in detentsPx.indices) {
-        val distance = abs(detentsPx[i] - currentOffsetPx)
-        if (distance < nearestDistance) {
-            nearestDistance = distance
-            nearestIndex = i
-        }
-    }
-    val nextIndex = (nearestIndex + 1) % detentsPx.size
-    return detentsPx[nextIndex].coerceIn(minOffsetPx, maxOffsetPx)
-}
-
-internal fun stepVoiceCaptionOffsetPx(
-    currentOffsetPx: Float,
-    deltaPx: Float,
-    minOffsetPx: Float,
-    maxOffsetPx: Float,
-): Float = (currentOffsetPx + deltaPx).coerceIn(minOffsetPx, maxOffsetPx)
-
-internal fun nearestVoiceCaptionDetent(
-    currentOffsetPx: Float,
-    detentsPx: FloatArray,
-): VoiceCaptionPositionDetent {
-    val entries = VoiceCaptionPositionDetent.entries
-    var nearestIndex = 0
-    var nearestDistance = Float.MAX_VALUE
-    for (i in entries.indices) {
-        val distance = abs(detentsPx[i] - currentOffsetPx)
-        if (distance < nearestDistance) {
-            nearestDistance = distance
-            nearestIndex = i
-        }
-    }
-    return entries[nearestIndex]
-}
-
-@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun VoiceLiveCaptionOverlayContent(
     state: VoiceCaptionState,
@@ -1019,7 +688,7 @@ internal fun VoiceLiveCaptionOverlayContent(
     onHideCaptions: () -> Unit,
     modifier: Modifier = Modifier,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
-    feedbackMessage: String? = null,
+    feedback: VoiceCaptionFeedback? = null,
     onToggleTranslation: ((Boolean) -> Unit)? = null,
     onSelectSpokenLanguage: ((String?) -> Unit)? = null,
     onSelectDisplayMode: ((VoiceCaptionDisplayMode) -> Unit)? = null,
@@ -1027,11 +696,6 @@ internal fun VoiceLiveCaptionOverlayContent(
     onConfirmModelDownload: (() -> Unit)? = null,
     onDismissModelDownload: (() -> Unit)? = null,
     positionedSpeakerIds: Set<UUID> = emptySet(),
-    verticalBounds: VoiceCaptionVerticalBounds = VoiceCaptionVerticalBounds(
-        minOffsetDp = VOICE_CAPTION_MIN_OFFSET_DP,
-        maxOffsetDp = VOICE_CAPTION_MAX_OFFSET_DP,
-    ),
-    onVerticalOffsetFractionChange: ((Float) -> Unit)? = null,
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
     recessed: Boolean = false,
 ) {
@@ -1109,15 +773,30 @@ internal fun VoiceLiveCaptionOverlayContent(
                         modifier = Modifier.size(16.dp * clampedScale),
                     )
                     Spacer(Modifier.width(headerSpacing))
+                    val activeFeedback = feedback?.takeIf { it.message.isNotBlank() }
+                    val headerModifier = Modifier
+                        .weight(1f)
+                        .let { base ->
+                            when {
+                                activeFeedback == null -> base
+                                activeFeedback.isError -> base.linkpointAssertiveAlert()
+                                else -> base.linkpointPoliteStatus()
+                            }
+                        }
+                        .testTag("voice_captions_overlay_feedback")
                     Text(
-                        text = feedbackMessage?.takeIf { it.isNotBlank() }
+                        text = activeFeedback?.message
                             ?: stringResource(R.string.social_voice_captions_title),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (!feedbackMessage.isNullOrBlank()) cs.primary else cs.onSurfaceVariant,
+                        color = when {
+                            activeFeedback == null -> cs.onSurfaceVariant
+                            activeFeedback.isError -> cs.error
+                            else -> cs.primary
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = headerModifier,
                     )
                 },
                 actions = {

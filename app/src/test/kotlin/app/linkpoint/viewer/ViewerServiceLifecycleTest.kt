@@ -2242,7 +2242,7 @@ class ViewerServiceLifecycleTest {
         assertTrue(hostSrc.contains("if (!willAutoReconnect)"))
         assertTrue(hostSrc.contains("ViewerService.updateNotification("))
         assertTrue(hostSrc.contains("ViewerService.syncMediaAndVoice("))
-        assertTrue(hostSrc.contains("internal fun syncForegroundService("))
+        assertTrue(hostSrc.contains("fun syncForegroundService("))
         // Ensure scheduleAutoReconnect does not call startForegroundService directly.
         val reconnectFn = hostSrc.substringAfter("private fun scheduleAutoReconnect()").substringBefore("private fun startGroupNoticeChatLogging()")
         assertFalse(
@@ -3075,11 +3075,7 @@ class ViewerServiceLifecycleTest {
         assertFalse(locks.isWifiLockHeld)
     }
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 }
 
 @RunWith(RobolectricTestRunner::class)

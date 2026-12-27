@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -740,8 +739,9 @@ internal fun ChangeThumbnailSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.thumbnail_sheet_title, target.name),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("change_thumbnail_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
@@ -830,7 +830,7 @@ internal fun ChangeThumbnailSheet(
             // Action Rows
             val canSync = aisSupported || onUpdateThumbnail != null
             ChangeThumbnailActionRow(
-                icon = Icons.Filled.PhotoLibrary,
+                icon = LinkpointIcons.Media.PhotoLibrary,
                 title = stringResource(R.string.thumbnail_sheet_pick_inventory_title),
                 subtitle = stringResource(R.string.thumbnail_sheet_pick_inventory_subtitle),
                 enabled = !busy && !quotingUpload && canSync,

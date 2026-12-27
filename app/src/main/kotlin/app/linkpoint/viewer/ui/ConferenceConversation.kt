@@ -640,8 +640,12 @@ internal fun ConferenceConversationView(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .heightIn(max = 360.dp),
+                            .adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 360.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                            .testTag("conference_roster_list"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         items(participants, key = { it.first }) { (pid, pname) ->
@@ -728,6 +732,7 @@ private fun ConferenceChatComposerSection(
         host.chatDrafts.draftFlow(conferenceDraftKey)
     }.collectAsStateWithLifecycle()
     var conferenceError by remember(conference.sessionId) { mutableStateOf<String?>(null) }
+    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
     Composer(
         host = host,
         text = text,
@@ -737,13 +742,17 @@ private fun ConferenceChatComposerSection(
         },
         hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(conference.title)),
         errorMessage = conferenceError,
-        onFocusChange = { host.worldInput.textInputFocused = it },
         dictationKey = conferenceDraftKey,
         canAutoSend = true,
         onDictationError = { conferenceError = it },
     ) { outgoingText ->
-        host.session.sendConferenceChat(conference.sessionId, outgoingText)
-        recordSentAndClearDraft(host, conferenceDraftKey, outgoingText)
-        conferenceError = null
+        val _ = dispatchConferenceChatWithRlvaGuard(
+            host = host,
+            conferenceSessionId = conference.sessionId,
+            outgoingText = outgoingText,
+            draftKey = conferenceDraftKey,
+            rlvaImRestrictedMsg = rlvaImRestrictedMsg,
+            onError = { conferenceError = it },
+        )
     }
 }

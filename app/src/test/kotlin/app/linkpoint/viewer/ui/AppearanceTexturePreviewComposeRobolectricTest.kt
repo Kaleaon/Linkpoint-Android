@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,6 +12,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
@@ -27,6 +31,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -203,6 +208,18 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             composeRule.runOnUiThread { showEditor = false }
             composeRule.waitForIdle()
             assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+
+            // Re-entering AppearanceEditorTab while the dirty draft survives restores the UPPER_BAKED preview.
+            assertTrue(
+                "Expected SKIN to remain dirty across tab disposal, dirtySlots=${host.appearanceDraft.state.value.dirtySlots}",
+                host.appearanceDraft.state.value.dirtySlots.any { it.first == WearableType.SKIN },
+            )
+            composeRule.runOnUiThread { showEditor = true }
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+            }
+            assertNotNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
         } finally {
             host.appearanceBomPreview.clearAll()
             host.removeLocalTexture(skinTexEntry.id)
@@ -211,6 +228,106 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             setSessionStateFlow(host.session, "_wornWearables", previousWorn)
             setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
             setSessionStateFlow(host.session, "_inventory", previousInv)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun editingWearableTintSliderTriggersLiveBomPreviewWhileFitSliderDoesNot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+
+        val (shirtTexEntry, _) = host.session.localTextures.register(
+            displayName = "test_white_shirt",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgbaBytes(16, r = 200, g = 200, b = 200),
+            hasAlpha = false,
+        )
+        val shirtItemId = UUID.fromString("bbbbbbbb-0001-4001-8001-000000000001")
+
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(
+                    WearableType.SHIRT to listOf(
+                        WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Test Shirt"),
+                    ),
+                ),
+            )
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Test Shirt")
+                .withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexEntry.id)
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                baseShirt,
+                host.appearanceDraft.state.value.params,
+                shirtItemId,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Switch to Shirt slot.
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+
+            // Editing a non-tint fit slider (Sleeve Length = 800) must not trigger BoM compositing.
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_slider_800"))
+            val _ = composeRule.onNodeWithTag("appearance_slider_800")
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.5f)) }
+            composeRule.waitForIdle()
+            assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+
+            // Editing Shirt tint via the unified Color Tint picker (#FF40FF: G ~ 0.25) triggers live BoM compositing.
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_tint_pick_button"))
+            val _ = composeRule.onNodeWithTag("appearance_tint_pick_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
+            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("#FF40FF")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_tint_picker_confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+            }
+
+            val overrideId = host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+            assertNotNull(overrideId)
+            val level0 = host.session.localTextures.get(overrideId!!)!!.textureData.levels.first()
+            val r = level0[0].toInt() and 0xFF
+            val g = level0[1].toInt() and 0xFF
+            val b = level0[2].toInt() and 0xFF
+            assertTrue("Red channel should remain ~200, got $r", r in 195..205)
+            assertTrue("Green channel should be tinted to ~50, got $g", g in 45..55)
+            assertTrue("Blue channel should remain ~200, got $b", b in 195..205)
+        } finally {
+            host.appearanceBomPreview.clearAll()
+            host.removeLocalTexture(shirtTexEntry.id)
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
             ShadowLooper.idleMainLooper()
         }

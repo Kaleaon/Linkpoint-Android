@@ -61,18 +61,15 @@ class ProjectorShadowPassTest {
         val f = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
         val files = when (f.name) {
-            "WorldRenderer.kt" -> listOf(
+            "WorldRenderer.kt" -> f.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)
+
+            "Materials.kt" -> listOf(
                 f,
-                File(f.parentFile, "WorldRendererPolicies.kt"),
-                File(f.parentFile, "WorldRendererHelpers.kt"),
-                File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+                File(f.parentFile, "MaterialBindingLogic.kt"),
+                File(f.parentFile, "MaterialLightingAndFog.kt"),
+                File(f.parentFile, "MaterialLifecycleLogic.kt"),
+                File(f.parentFile, "MaterialsFaceInstances.kt"),
+                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
             )
 
             else -> listOf(f)
@@ -342,8 +339,8 @@ class ProjectorShadowPassTest {
             src.contains("ProjectorShadowBindingLogic.applyShadowParams(") && src.contains("mat.hasParameter(name)"),
         )
         val registerTerrainBody = src
-            .substringAfter("fun registerTerrainInstance(")
-            .substringBefore("fun unregisterTerrainInstance(")
+            .substringAfter("fun Materials.registerTerrainInstanceImpl(")
+            .substringBefore("internal fun Materials.createUnlitTerrainInstanceImpl(")
         assertTrue(
             "registerTerrainInstance must initialize projector shadow-map uniforms before applyCachedLitGlobals",
             registerTerrainBody.contains("applyProjectorShadowToInstance(mi, null, null)"),
@@ -352,7 +349,7 @@ class ProjectorShadowPassTest {
             "Materials.kt must cache per-Material ShadowParamCaps in an IdentityHashMap",
             src.contains("IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()"),
         )
-        val destroyBody = src.substringAfter("fun destroy()")
+        val destroyBody = src.substringAfter("fun Materials.destroyImpl()")
         assertTrue(
             "Materials.destroy() must clear shadowParamCapsCache",
             destroyBody.contains("shadowParamCapsCache.clear()"),
@@ -1184,5 +1181,50 @@ class ProjectorShadowPassTest {
         assertTrue(unbound.containsAll(retiredPool))
         assertEquals(0, scope.trackedInstanceCount)
         assertFalse(scope.isInstanceSynced(activeEnteringLater))
+    }
+
+    @Test
+    fun pingPongReportsExactAllocatedTargetBytesAcrossSlotSizesWithAndWithoutR8Fallback() {
+        val cases = listOf(
+            // slotSize, expectedDepthOnlyBytes, expectedWithR8FallbackBytes
+            Triple(256, 1_048_576L, 1_179_648L),
+            Triple(512, 4_194_304L, 4_718_592L),
+            Triple(1024, 16_777_216L, 18_874_368L),
+        )
+        for ((slotSize, expectedDepthOnly, expectedWithR8) in cases) {
+            val depthOnly = ProjectorShadowPingPong<String, String, String>()
+            assertEquals(0L, depthOnly.allocatedTargetBytes)
+            val _ = depthOnly.ensureAllocated(
+                slotSize = slotSize,
+                createDepthTexture = { "depth_$slotSize" },
+                createFallbackColorTexture = { throw AssertionError("Unexpected fallback") },
+                buildDepthOnlyTarget = { d -> "rt_$d" },
+                buildColorDepthTarget = { _, _ -> throw AssertionError("Unexpected fallback") },
+                destroyDepthTexture = {},
+                destroyColorTexture = {},
+                destroyRenderTarget = {},
+            )
+            assertFalse(depthOnly.usesColorFallback)
+            assertEquals("Depth-only bytes for slotSize=$slotSize", expectedDepthOnly, depthOnly.allocatedTargetBytes)
+            depthOnly.destroy(destroyRenderTarget = {}, destroyDepthTexture = {}, destroyColorTexture = {})
+            assertEquals(0L, depthOnly.allocatedTargetBytes)
+
+            val withFallback = ProjectorShadowPingPong<String, String, String>()
+            assertEquals(0L, withFallback.allocatedTargetBytes)
+            val _ = withFallback.ensureAllocated(
+                slotSize = slotSize,
+                createDepthTexture = { "depth_$slotSize" },
+                createFallbackColorTexture = { "r8_$slotSize" },
+                buildDepthOnlyTarget = { throw IllegalStateException("depth-only unsupported") },
+                buildColorDepthTarget = { c, d -> "rt_${c}_$d" },
+                destroyDepthTexture = {},
+                destroyColorTexture = {},
+                destroyRenderTarget = {},
+            )
+            assertTrue(withFallback.usesColorFallback)
+            assertEquals("Depth+R8 bytes for slotSize=$slotSize", expectedWithR8, withFallback.allocatedTargetBytes)
+            withFallback.destroy(destroyRenderTarget = {}, destroyDepthTexture = {}, destroyColorTexture = {})
+            assertEquals(0L, withFallback.allocatedTargetBytes)
+        }
     }
 }

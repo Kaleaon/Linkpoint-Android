@@ -25,10 +25,14 @@ import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -1377,17 +1381,22 @@ class UdpAssetUploadAndWearableSaveTest {
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000004")
             val noModMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER
 
-            val legacyFetchStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
-            val activeLegacyFetches = java.util.concurrent.atomic.AtomicInteger()
+            val activeLegacyFetches = MutableStateFlow<Set<Job>>(emptySet())
+            fun Job.containsFetch(fetch: Job): Boolean = this === fetch || children.any { it.containsFetch(fetch) }
+
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                    if (!url.startsWith("https://sim.test/viewer-asset")) return HttpResponse(404, ByteArray(0))
-                    val _ = activeLegacyFetches.incrementAndGet()
-                    legacyFetchStarted.complete(Unit)
+                    if (url != "https://sim.test/viewer-asset?bodypart_id=$oldShapeAssetId" &&
+                        url != "https://sim.test/viewer-asset?clothing_id=$oldShirtAssetId"
+                    ) {
+                        return HttpResponse(404, ByteArray(0))
+                    }
+                    val fetchJob = checkNotNull(currentCoroutineContext()[Job])
+                    activeLegacyFetches.update { it + fetchJob }
                     try {
                         kotlinx.coroutines.awaitCancellation()
                     } finally {
-                        val _ = activeLegacyFetches.decrementAndGet()
+                        activeLegacyFetches.update { it - fetchJob }
                     }
                 }
 
@@ -1450,7 +1459,12 @@ class UdpAssetUploadAndWearableSaveTest {
             )
             try {
                 session.connect(buildLogin(sim))
-                val _ = session.capabilities.awaitState(what = "FetchInventory2 capability") { it["FetchInventory2"] != null }
+                val _ = session.capabilities.awaitState(what = "inventory and ViewerAsset capabilities") {
+                    it["FetchInventory2"] != null && it["ViewerAsset"] != null
+                }
+                val _ = session.capabilitiesSettled.awaitState(what = "region capabilities settled") { it }
+                assertTrue(session.appearanceBakeCoordinator.isRegionConfigured)
+                assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
                 val wearablesBody = WireWriter()
                     .uuid(sim.agent)
                     .uuid(UUID.randomUUID())
@@ -1471,12 +1485,20 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertFalse(session.canModifyWornShape())
                 assertFalse(session.canModifyWearable(WearableType.SHIRT))
 
-                // An already-running legacy bake must not overwrite this save's terminal failure.
-                session.syncAppearanceToGrid()
-                kotlinx.coroutines.withTimeout(5_000L) { legacyFetchStarted.await() }
-                assertTrue(activeLegacyFetches.get() > 0)
+                // The server's AgentWearablesUpdate starts a legacy bake automatically.
+                // Do not request a second sync that could cancel the job whose fetch signalled readiness.
+                // Require the live HTTP fetch to be a child of the currently tracked bake, not a stale
+                // startup fetch. The explicit save must join that job before publishing its denial.
+                val legacyBake = activeLegacyFetches.awaitStateValue(what = "current legacy bake fetching worn asset") { fetches ->
+                    session.appearanceBakeJob.get()?.takeIf { bake ->
+                        bake.isActive && fetches.any { fetch -> fetch.isActive && bake.containsFetch(fetch) }
+                    }
+                }
+                assertTrue("Expected an active legacy bake", legacyBake.isActive)
+                assertTrue(activeLegacyFetches.value.any { it.isActive && legacyBake.containsFetch(it) })
                 assertFalse(session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false))
-                assertEquals(0, activeLegacyFetches.get())
+                assertTrue("Denied save must join the superseded legacy bake", legacyBake.isCompleted)
+                assertTrue("No legacy HTTP fetch should survive the denied save", activeLegacyFetches.value.isEmpty())
                 val failedState = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
                 assertNotNull(failedState)
                 assertEquals(AppearanceSyncFailureReason.WornShapeNoModify, failedState!!.failureReason)
@@ -1487,6 +1509,8 @@ class UdpAssetUploadAndWearableSaveTest {
                     val _ = session.saveWearableInPlace(WearableType.SHIRT, LLWearable.createDefault(WearableType.SHIRT, "Locked Shirt"))
                     fail("Expected no-modify clothing saveWearableInPlace to fail")
                 } catch (e: IllegalStateException) {
+                    assertTrue(e.message.orEmpty().contains("no-modify"))
+                    assertTrue(e.message.orEmpty().contains("Locked Shirt"))
                     assertTrue(e.message.orEmpty().contains("Save As Copy"))
                 }
 

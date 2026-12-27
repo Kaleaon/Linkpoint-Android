@@ -74,19 +74,10 @@ class LlsdBinaryBenchmarkTest {
         assertNotNull(notMap)
         assertEquals("Linkpoint Bench Sandbox", notMap?.get("region"))
 
-        val warmupBatches = 10
-        val samples = 30
-        val opsPerSample = 20
-
-        // Warmup
-        repeat(warmupBatches) {
-            repeat(opsPerSample) {
-                val encoded = LlsdBinary.encode(payload, includeSentinel = true)
-                assertTrue(encoded.isNotEmpty())
-                assertNotNull(LlsdBinary.parse(binaryBytes).value)
-                assertNotNull(LlsdBinary.parse(notationBytes).value)
-            }
-        }
+        val warmupBatches = 25
+        val samples = 45
+        val opsPerBatch = 20
+        val batchesPerSample = 4
 
         val encodeSamplesNs = LongArray(samples)
         val parseBinarySamplesNs = LongArray(samples)
@@ -95,25 +86,53 @@ class LlsdBinaryBenchmarkTest {
         val initialBlackholeState = blackhole.flush()
         var checksum = 0
 
+        // Phase 1: Binary encode warmup + measurement
+        repeat(warmupBatches) {
+            repeat(opsPerBatch) {
+                val encoded = LlsdBinary.encode(payload, includeSentinel = true)
+                assertTrue(encoded.isNotEmpty())
+                blackhole.consume(encoded.size)
+            }
+        }
         for (s in 0 until samples) {
             val t0 = System.nanoTime()
-            repeat(opsPerSample) {
+            repeat(batchesPerSample * opsPerBatch) {
                 val encodedSize = LlsdBinary.encode(payload, includeSentinel = true).size
                 blackhole.consume(encodedSize)
                 checksum += encodedSize
             }
             encodeSamplesNs[s] = System.nanoTime() - t0
+        }
 
+        // Phase 2: Binary parse warmup + measurement
+        repeat(warmupBatches) {
+            repeat(opsPerBatch) {
+                val parsed = LlsdBinary.parse(binaryBytes)
+                assertNotNull(parsed.value)
+                blackhole.consume(parsed.end)
+            }
+        }
+        for (s in 0 until samples) {
             val t1 = System.nanoTime()
-            repeat(opsPerSample) {
+            repeat(batchesPerSample * opsPerBatch) {
                 val end = LlsdBinary.parse(binaryBytes).end
                 blackhole.consume(end)
                 checksum += end
             }
             parseBinarySamplesNs[s] = System.nanoTime() - t1
+        }
 
+        // Phase 3: Notation parse warmup + measurement
+        repeat(warmupBatches) {
+            repeat(opsPerBatch) {
+                val parsed = LlsdBinary.parse(notationBytes)
+                assertNotNull(parsed.value)
+                blackhole.consume(parsed.end)
+            }
+        }
+        for (s in 0 until samples) {
             val t2 = System.nanoTime()
-            repeat(opsPerSample) {
+            repeat(batchesPerSample * opsPerBatch) {
                 val end = LlsdBinary.parse(notationBytes).end
                 blackhole.consume(end)
                 checksum += end
@@ -126,23 +145,27 @@ class LlsdBinaryBenchmarkTest {
         assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
         assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
+        val scaleDivisor = 1_000_000.0 * batchesPerSample
         BenchmarkReporter.recordNanos(
             suite = "LlsdBinaryBenchmarkTest",
             metric = "encode_complex_map_20ops",
             samplesNanos = encodeSamplesNs,
             unit = "ms",
+            scaleDivisor = scaleDivisor,
         )
         BenchmarkReporter.recordNanos(
             suite = "LlsdBinaryBenchmarkTest",
             metric = "parse_binary_map_20ops",
             samplesNanos = parseBinarySamplesNs,
             unit = "ms",
+            scaleDivisor = scaleDivisor,
         )
         BenchmarkReporter.recordNanos(
             suite = "LlsdBinaryBenchmarkTest",
             metric = "parse_notation_map_20ops",
             samplesNanos = parseNotationSamplesNs,
             unit = "ms",
+            scaleDivisor = scaleDivisor,
         )
     }
 }

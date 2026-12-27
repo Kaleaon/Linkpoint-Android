@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "provenance": {
+    "commitSha": "0833079a63d3841d293f26b50f506d808521392e",
+    "timestampUtc": "2026-12-26T21:30:00Z",
+    "deviceProfile": "panther-api34",
+    "gpuMode": "hardware_vulkan_gles"
+  },
+  "defaults": {
+    "softThresholdPct": 15.0,
+    "hardThresholdPct": 35.0,
+    "minDeltaAbs": {
+      "finalEmaFrameTimeMs": 5.0,
+      "maxEmaFrameTimeMs": 8.0,
+      "pacingRatio": 0.2,
+      "jankPercent": 5.0,
+      "p95Ms": 10.0
+    }
+  },
+  "backends": {
+    "filament": {
+      "phases": {
+        "nominal": {
+          "finalEmaFrameTimeMs": 16.6,
+          "maxEmaFrameTimeMs": 28.0,
+          "pacingRatio": 1.0,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 10.0,
+          "p95Ms": 24.0
+        },
+        "elevated": {
+          "finalEmaFrameTimeMs": 22.0,
+          "maxEmaFrameTimeMs": 36.0,
+          "pacingRatio": 1.32,
+          "maxPacingRatio": 1.75,
+          "jankPercent": 15.0,
+          "p95Ms": 32.0
+        },
+        "throttling": {
+          "finalEmaFrameTimeMs": 30.0,
+          "maxEmaFrameTimeMs": 48.0,
+          "pacingRatio": 1.25,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 20.0,
+          "p95Ms": 42.0
+        },
+        "recovery": {
+          "finalEmaFrameTimeMs": 16.6,
+          "maxEmaFrameTimeMs": 28.0,
+          "pacingRatio": 1.0,
+          "maxPacingRatio": 1.25,
+          "jankPercent": 10.0,
+          "p95Ms": 24.0
+        }
+      }
+    },
+    "gles": {
+      "phases": {
+        "nominal": {
+          "finalEmaFrameTimeMs": 18.0,
+          "maxEmaFrameTimeMs": 32.0,
+          "pacingRatio": 1.08,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 12.0,
+          "p95Ms": 28.0
+        },
+        "elevated": {
+          "finalEmaFrameTimeMs": 24.0,
+          "maxEmaFrameTimeMs": 40.0,
+          "pacingRatio": 1.44,
+          "maxPacingRatio": 1.75,
+          "jankPercent": 18.0,
+          "p95Ms": 36.0
+        },
+        "throttling": {
+          "finalEmaFrameTimeMs": 32.0,
+          "maxEmaFrameTimeMs": 50.0,
+          "pacingRatio": 1.3,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 22.0,
+          "p95Ms": 45.0
+        },
+        "recovery": {
+          "finalEmaFrameTimeMs": 18.0,
+          "maxEmaFrameTimeMs": 32.0,
+          "pacingRatio": 1.08,
+          "maxPacingRatio": 1.25,
+          "jankPercent": 12.0,
+          "p95Ms": 28.0
+        }
+      }
+    }
+  }
+}

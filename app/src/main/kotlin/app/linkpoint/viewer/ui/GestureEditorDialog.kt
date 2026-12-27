@@ -17,13 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.HourglassBottom
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -884,10 +878,6 @@ fun GestureEditorDialog(
 
     ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     GestureEditorDialogContent(
         mode = mode,
         inventoryItems = emptyList(),
@@ -1302,7 +1292,7 @@ internal fun GestureEditorDialogContent(
                     playInteractionSound = false,
                 ) {
                     Icon(
-                        imageVector = if (previewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        imageVector = if (previewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1475,7 +1465,7 @@ internal fun GestureEditorDialogContent(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("gesture_editor_add_animation"),
                         ) {
-                            Icon(Icons.Filled.Animation, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Avatar.Animation, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_gesture_editor_add_animation))
                         }
@@ -1499,7 +1489,7 @@ internal fun GestureEditorDialogContent(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("gesture_editor_add_chat"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_gesture_editor_step_chat))
                         }
@@ -1674,9 +1664,9 @@ private fun GestureStepRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val icon = when (step) {
-        is GestureStep.Animation -> Icons.Filled.Animation
+        is GestureStep.Animation -> LinkpointIcons.Avatar.Animation
         is GestureStep.Sound -> LinkpointIcons.Media.VolumeOn
-        is GestureStep.Chat -> Icons.AutoMirrored.Filled.Chat
+        is GestureStep.Chat -> LinkpointIcons.Comms.ChatThread
         is GestureStep.Wait -> Icons.Filled.HourglassBottom
     }
     val stepTypeLabel = stringResource(GestureEditorLogic.stepTypeLabelRes(step))
@@ -1738,7 +1728,7 @@ private fun GestureStepRow(
                             .testTag("gesture_editor_step_up_$index"),
                     ) {
                         Icon(
-                            Icons.Filled.ArrowUpward,
+                            LinkpointIcons.Nav.ArrowUpward,
                             contentDescription = stringResource(R.string.world_gesture_editor_step_move_up_cd, index + 1),
                         )
                     }
@@ -1750,7 +1740,7 @@ private fun GestureStepRow(
                             .testTag("gesture_editor_step_down_$index"),
                     ) {
                         Icon(
-                            Icons.Filled.ArrowDownward,
+                            LinkpointIcons.Nav.ArrowDownward,
                             contentDescription = pluralStringResource(R.plurals.world_gesture_editor_step_move_down_cd, index + 1, index + 1),
                         )
                     }
@@ -2439,29 +2429,29 @@ private fun GestureShortcutControls(
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        val hotkeySpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        ThemedFlowActionRow(
+            horizontalSpacing = hotkeySpacing,
+            verticalSpacing = hotkeySpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(modifier = Modifier.weight(1f)) {
+            Box {
                 ThemedButton(
                     enabled = enabled,
                     onClick = { keyMenuExpanded = true },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("gesture_editor_hotkey_key"),
                 ) {
                     Text(
                         text = stringResource(R.string.world_gesture_editor_shortcut_key_label, keyDisplayValue),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(2.dp))
                     Icon(
-                        imageVector = Icons.Filled.ArrowDropDown,
+                        imageVector = LinkpointIcons.Nav.ArrowDropDown,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -2494,24 +2484,23 @@ private fun GestureShortcutControls(
                 }
             }
 
-            Box(modifier = Modifier.weight(1f)) {
+            Box {
                 ThemedButton(
                     enabled = modifierEnabled,
                     onClick = { modMenuExpanded = true },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("gesture_editor_hotkey_modifier"),
                 ) {
                     Text(
                         text = stringResource(R.string.world_gesture_editor_shortcut_modifier_label, modDisplayValue),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(2.dp))
                     Icon(
-                        imageVector = Icons.Filled.ArrowDropDown,
+                        imageVector = LinkpointIcons.Nav.ArrowDropDown,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

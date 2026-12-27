@@ -60,6 +60,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.theme.CustomThemeCodec
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
@@ -836,5 +837,121 @@ class InlineStatusBannerAccessibilityComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
+    }
+
+    @Test
+    fun themedInlineStatusBannerInSwissGridPreservesLiveRegionsAndReflowsAt320Dp200Percent() {
+        var bottomClicked = false
+        var trailingClicked = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.SWISS) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 1f, fontScale = 2.0f),
+                ) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            ThemedInlineStatusBanner(
+                                message = "Swiss Grid error status banner with action",
+                                tone = StatusBadgeTone.ERROR,
+                                modifier = Modifier.testTag("swiss_a11y_banner_error"),
+                                bottomAction = {
+                                    ThemedButton(
+                                        onClick = { bottomClicked = true },
+                                        modifier = Modifier.testTag("swiss_a11y_banner_retry"),
+                                    ) {
+                                        Text("Retry")
+                                    }
+                                },
+                            )
+                            ThemedInlineStatusBanner(
+                                message = "Swiss Grid warning status banner",
+                                tone = StatusBadgeTone.WARNING,
+                                modifier = Modifier.testTag("swiss_a11y_banner_warning"),
+                                trailingAction = {
+                                    ThemedButton(
+                                        onClick = { trailingClicked = true },
+                                        modifier = Modifier.testTag("swiss_a11y_banner_refresh"),
+                                    ) {
+                                        Text("Refresh")
+                                    }
+                                },
+                            )
+                            ThemedInlineStatusBanner(
+                                message = "Swiss Grid positive status banner",
+                                tone = StatusBadgeTone.POSITIVE,
+                                modifier = Modifier.testTag("swiss_a11y_banner_positive"),
+                            )
+                            ThemedInlineStatusBanner(
+                                message = "Swiss Grid primary status banner",
+                                tone = StatusBadgeTone.PRIMARY,
+                                modifier = Modifier.testTag("swiss_a11y_banner_primary"),
+                            )
+                            ThemedInlineStatusBanner(
+                                message = "Swiss Grid neutral status banner",
+                                tone = StatusBadgeTone.NEUTRAL,
+                                modifier = Modifier.testTag("swiss_a11y_banner_neutral"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val errorBanner = composeRule.onNodeWithTag("swiss_a11y_banner_error")
+        val _ = errorBanner
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
+            .assertTextContains("Swiss Grid error status banner with action")
+
+        val retryButton = composeRule.onNodeWithTag("swiss_a11y_banner_retry")
+        val _ = retryButton
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val errorBannerBounds = errorBanner.fetchSemanticsNode().boundsInRoot
+        val retryBounds = retryButton.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Expected Swiss Grid banner width <= 320px at 1f density, was ${errorBannerBounds.width}",
+            errorBannerBounds.width <= 320.5f,
+        )
+        assertTrue(
+            "Expected retry button to fit within banner right edge (${retryBounds.right} <= ${errorBannerBounds.right})",
+            retryBounds.right <= errorBannerBounds.right + 0.5f,
+        )
+        val _ = retryButton.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected bottomAction callback to fire", bottomClicked)
+
+        val warningBanner = composeRule.onNodeWithTag("swiss_a11y_banner_warning")
+        val _ = warningBanner
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+            .assertTextContains("Swiss Grid warning status banner")
+
+        val refreshButton = composeRule.onNodeWithTag("swiss_a11y_banner_refresh")
+        val _ = refreshButton
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected trailingAction callback to fire", trailingClicked)
+
+        for ((tag, text) in listOf(
+            "swiss_a11y_banner_positive" to "Swiss Grid positive status banner",
+            "swiss_a11y_banner_primary" to "Swiss Grid primary status banner",
+            "swiss_a11y_banner_neutral" to "Swiss Grid neutral status banner",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(hasLiveRegion(LiveRegionMode.Polite))
+                .assertTextContains(text)
+        }
     }
 }

@@ -267,18 +267,18 @@ class OpenXrSessionManagerTest {
         val candidates = listOf(File(relativePath), File("app", relativePath))
         val f = candidates.first { it.isFile }
         val files = when (f.name) {
-            "WorldRenderer.kt" -> listOf(
+            "WorldRenderer.kt" -> f.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)
+
+            "GlesWorldRenderer.kt" -> listOf(
                 f,
-                File(f.parentFile, "WorldRendererPolicies.kt"),
-                File(f.parentFile, "WorldRendererHelpers.kt"),
-                File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+                File(f.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(f.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(f.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(f.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(f.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(f.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(f.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(f.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(f)

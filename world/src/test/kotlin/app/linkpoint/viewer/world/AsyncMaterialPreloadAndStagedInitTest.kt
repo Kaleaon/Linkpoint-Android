@@ -38,18 +38,27 @@ class AsyncMaterialPreloadAndStagedInitTest {
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
+            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
+
+            "GlesWorldRenderer.kt" -> listOf(
                 file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
+            )
+
+            "Materials.kt" -> listOf(
+                file,
+                File(file.parentFile, "MaterialBindingLogic.kt"),
+                File(file.parentFile, "MaterialLightingAndFog.kt"),
+                File(file.parentFile, "MaterialLifecycleLogic.kt"),
+                File(file.parentFile, "MaterialsFaceInstances.kt"),
+                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
             )
 
             else -> listOf(file)
@@ -602,6 +611,11 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "water_lit",
                 "clouds",
                 "prim_mirror",
+                "avatar_skin_sss",
+                "avatar_skin_sss_mask",
+                "prim_lit_ext",
+                "prim_lit_ext_mask",
+                "prim_lit_ext_blend",
             ),
             MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
         )
@@ -957,8 +971,8 @@ class AsyncMaterialPreloadAndStagedInitTest {
             materialsSrc.contains("fun warmCoreVariants("),
         )
         assertTrue(
-            "Materials must call Material.compile with CompilerPriorityQueue.HIGH",
-            materialsSrc.contains("material.compile(Material.CompilerPriorityQueue.HIGH, mask, handler, callback)"),
+            "Materials must call Material.compile with the selected CompilerPriorityQueue",
+            materialsSrc.contains("material.compile(priorityQueue, mask, handler, callback)"),
         )
         assertTrue(
             "Materials.destroy must cancel pending warmup callbacks",

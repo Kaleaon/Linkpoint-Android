@@ -13,7 +13,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.height
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -233,7 +233,7 @@ class ShellChromeSizingInsetsAndTouchTargetsRobolectricTest {
             composeRule.setContent {
                 hostView = LocalView.current
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
-                    val privacyShield by host.privacyShieldState.collectAsState()
+                    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
                     LaunchedEffect(Unit) {
                         val _ = snackState.showSnackbar(
                             message = "Orbital snackbar clearance check",

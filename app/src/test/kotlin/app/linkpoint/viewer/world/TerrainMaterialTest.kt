@@ -33,18 +33,15 @@ class TerrainMaterialTest {
         val f = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
         val files = when (f.name) {
-            "WorldRenderer.kt" -> listOf(
+            "WorldRenderer.kt" -> f.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)
+
+            "Materials.kt" -> listOf(
                 f,
-                File(f.parentFile, "WorldRendererPolicies.kt"),
-                File(f.parentFile, "WorldRendererHelpers.kt"),
-                File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+                File(f.parentFile, "MaterialBindingLogic.kt"),
+                File(f.parentFile, "MaterialLightingAndFog.kt"),
+                File(f.parentFile, "MaterialLifecycleLogic.kt"),
+                File(f.parentFile, "MaterialsFaceInstances.kt"),
+                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
             )
 
             else -> listOf(f)
@@ -476,6 +473,11 @@ class TerrainMaterialTest {
 
     @Test
     fun terrainAndTerrainLowDeclareIdenticalParametersIncludingTriplanarFadeParams() {
+        for (fileName in listOf("terrain.mat", "terrain_low.mat")) {
+            val source = mat(fileName)
+            assertTrue("$fileName must use ordered smoothstep edges", "smoothstep(0.0, 0.15, linearF) * (1.0 - smoothstep(0.85, 1.0, linearF))" in source)
+            assertFalse("$fileName must not use reversed smoothstep edges", "smoothstep(1.0, 0.85, linearF)" in source)
+        }
         val terrainParsed = MatFileParser.parse(mat("terrain.mat"))
         val terrainLowParsed = MatFileParser.parse(mat("terrain_low.mat"))
         assertEquals(

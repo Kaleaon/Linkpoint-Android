@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -32,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -58,6 +58,7 @@ enum class CameraPermissionReason {
     LIVE_FACE_PUPPETEERING,
     EEP_LIGHTING_MATCH,
     COLOR_EYEDROPPER,
+    AR_SPATIAL_INSPECTOR,
 }
 
 internal enum class RuntimePermissionAction {
@@ -83,7 +84,7 @@ internal data class RuntimePermissionRecoveryConfig(
 internal fun microphoneRecoveryConfig(
     reason: MicrophonePermissionReason,
 ): RuntimePermissionRecoveryConfig = RuntimePermissionRecoveryConfig(
-    icon = Icons.Filled.MicOff,
+    icon = LinkpointIcons.Media.VoiceMicOff,
     titleRes = when (reason) {
         MicrophonePermissionReason.VOICE -> R.string.mic_permission_recovery_voice_title
         MicrophonePermissionReason.DICTATION -> R.string.mic_permission_recovery_dictation_title
@@ -110,6 +111,7 @@ internal fun cameraRecoveryConfig(
         CameraPermissionReason.LIVE_FACE_PUPPETEERING -> R.string.camera_permission_recovery_live_face_title
         CameraPermissionReason.EEP_LIGHTING_MATCH -> R.string.camera_permission_recovery_eep_lighting_title
         CameraPermissionReason.COLOR_EYEDROPPER -> R.string.camera_permission_recovery_color_eyedropper_title
+        CameraPermissionReason.AR_SPATIAL_INSPECTOR -> R.string.camera_permission_recovery_ar_inspector_title
     },
     bodyRes = when (reason) {
         CameraPermissionReason.TEXTURE_CAPTURE -> R.string.camera_permission_recovery_texture_body
@@ -118,6 +120,7 @@ internal fun cameraRecoveryConfig(
         CameraPermissionReason.LIVE_FACE_PUPPETEERING -> R.string.camera_permission_recovery_live_face_body
         CameraPermissionReason.EEP_LIGHTING_MATCH -> R.string.camera_permission_recovery_eep_lighting_body
         CameraPermissionReason.COLOR_EYEDROPPER -> R.string.camera_permission_recovery_color_eyedropper_body
+        CameraPermissionReason.AR_SPATIAL_INSPECTOR -> R.string.camera_permission_recovery_ar_inspector_body
     },
     dialogTag = "camera_permission_recovery_dialog",
     openSettingsTag = "camera_permission_open_settings_button",
@@ -213,6 +216,7 @@ internal fun launchAppDetailsSettings(context: Context): Boolean = runCatching {
 class RuntimePermissionRequester internal constructor(
     private val checkPermission: () -> Boolean,
     private val requestPermission: (onGranted: () -> Unit, onDenied: () -> Unit) -> Unit,
+    private val dismissRecoveryDialog: () -> Unit = {},
 ) {
     fun hasPermission(): Boolean = checkPermission()
 
@@ -221,6 +225,10 @@ class RuntimePermissionRequester internal constructor(
         onDenied: () -> Unit = {},
     ) {
         requestPermission(onGranted, onDenied)
+    }
+
+    fun dismissRecovery() {
+        dismissRecoveryDialog()
     }
 }
 
@@ -395,11 +403,19 @@ internal fun rememberRuntimePermissionRequester(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && awaitingSettingsResume) {
-                awaitingSettingsResume = false
-                val request = pendingRequest
-                pendingRequest = null
-                if (currentCheckPermission()) {
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (awaitingSettingsResume) {
+                    awaitingSettingsResume = false
+                    showRecoveryDialog = false
+                    val request = pendingRequest
+                    pendingRequest = null
+                    if (currentCheckPermission()) {
+                        request?.onGranted?.invoke()
+                    }
+                } else if (showRecoveryDialog && currentCheckPermission()) {
+                    showRecoveryDialog = false
+                    val request = pendingRequest
+                    pendingRequest = null
                     request?.onGranted?.invoke()
                 }
             }
@@ -474,6 +490,11 @@ internal fun rememberRuntimePermissionRequester(
                         showRecoveryDialog = true
                     }
                 }
+            },
+            dismissRecoveryDialog = {
+                showRecoveryDialog = false
+                pendingRequest = null
+                awaitingSettingsResume = false
             },
         )
     }

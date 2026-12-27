@@ -21,9 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
@@ -40,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,17 +59,18 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusCard
@@ -158,9 +155,9 @@ internal fun ColladaToGltfPipelineCard(
                 ) {
                     Icon(
                         imageVector = if (stage == MeshConversionStage.CONVERSION_FAILED) {
-                            Icons.Filled.ErrorOutline
+                            LinkpointIcons.Status.ErrorOutline
                         } else if (stage == MeshConversionStage.GLTF_READY || stage == MeshConversionStage.DIRECT_GLTF_READY) {
-                            Icons.Filled.CheckCircle
+                            LinkpointIcons.Status.CheckCircle
                         } else {
                             Icons.Filled.Transform
                         },
@@ -359,7 +356,7 @@ internal fun ColladaToGltfPipelineCard(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            imageVector = if (diag.isHealthy) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber,
+                            imageVector = if (diag.isHealthy) LinkpointIcons.Status.CheckCircle else Icons.Filled.WarningAmber,
                             contentDescription = null,
                             tint = colors.iconTint,
                             modifier = Modifier.size(16.dp),
@@ -668,7 +665,7 @@ internal fun NonMeshAssetInspectionCard(
                             horizontalSpacing = 4.dp,
                         ) {
                             for (p in 0..6) {
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = "$p",
                                     selected = bvhOptions.priority == p,
                                     role = Role.RadioButton,
@@ -960,7 +957,7 @@ internal fun UploadReceiptsCard(
 @Composable
 internal fun TelemetryStatRow(label: String, value: String) {
     val cs = MaterialTheme.colorScheme
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
     val valueStyle = MaterialTheme.typography.labelSmall.copy(
         fontFamily = LocalLinkpointLook.current.monoFontFamily,
         fontFeatureSettings = "tnum",
@@ -1276,7 +1273,7 @@ internal fun ServerFeeQuoteTray(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("upload_submit_btn"),
                 ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(text = confirmLabel)
                 }

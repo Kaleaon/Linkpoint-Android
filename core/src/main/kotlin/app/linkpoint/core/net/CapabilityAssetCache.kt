@@ -384,6 +384,9 @@ internal class CapabilityAssetCache<T>(
     var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
         private set
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<T>>>()
+    private val requestLock = Any()
+    private var refreshEpoch = 0L
+    private val refreshBarriers = HashMap<UUID, CompletableDeferred<Unit>>()
     private val failureStateCeiling: Int = maxFailureEntries.coerceAtLeast(1)
     private val failures = BoundedFailureCache<UUID>(failureStateCeiling)
     private val transientFailures = object : LinkedHashMap<UUID, TransientFailureState>(32, 0.75f, true) {
@@ -445,30 +448,110 @@ internal class CapabilityAssetCache<T>(
     }
 
     /**
-     * Drop the RAM entry and any disk-cached raw bytes for [id]. Called when
-     * decoding cached/downloaded bytes fails: poisoned bytes must not be
-     * served again on the next request (official viewer deletes the cache
-     * entry and retries the network).
+     * Drop the RAM entry, failure/cooldown state, and any disk-cached raw bytes for [id].
+     * Called when decoding cached/downloaded bytes fails or when refreshing an entity's materials.
      */
     fun evict(id: UUID, expectedDirGeneration: Long? = null) {
-        val d = cache[id]
-        if (d != null && d.isCompletedSuccess() && cache.remove(id, d)) {
+        val _ = evict(listOf(id), expectedDirGeneration = expectedDirGeneration)
+    }
+
+    /**
+     * Drop RAM entries, in-flight downloads, failure/cooldown tombstones, and any disk-cached
+     * raw bytes for [ids] so subsequent requests re-fetch fresh bytes from the network.
+     *
+     * Bumps [completionVersion] once when any RAM or failure state was removed.
+     * Returns the number of unique IDs that had RAM, in-flight, or failure state evicted.
+     */
+    fun evict(ids: Collection<UUID>, expectedDirGeneration: Long? = null): Int {
+        if (ids.isEmpty()) return 0
+        val unique = ids.toSet()
+        val barrier = CompletableDeferred<Unit>()
+        val previousBarriers = ArrayList<CompletableDeferred<Unit>>()
+        val jobsToCancel = ArrayList<Deferred<*>>()
+        val dc = diskCache?.takeIf { it.enabled }
+        val targetDirGen = expectedDirGeneration ?: dc?.dirGeneration()
+        val refreshGeneration = generation.get()
+        var evictedCount = 0
+        fun clearMetadata(id: UUID, expectedGeneration: Long? = null): Boolean = synchronized(lruLock) {
+            if (expectedGeneration != null && generation.get() != expectedGeneration) return@synchronized false
+            val bytes = lruBytes.remove(id)
+            if (bytes != null) totalCachedBytes = (totalCachedBytes - bytes).coerceAtLeast(0L)
+            val hadFailure = failures.contains(id)
+            failures.remove(id)
+            val hadTransient = transientFailures.remove(id) != null
+            bytes != null || hadFailure || hadTransient
+        }
+
+        // Publish the barrier before making the entry absent. Requests can be
+        // created immediately but must not inspect raw disk data until it settles.
+        synchronized(requestLock) {
+            refreshEpoch++
+            for (id in unique) {
+                refreshBarriers.put(id, barrier)?.let { previous ->
+                    val _ = previousBarriers.add(previous)
+                }
+                val d = cache.remove(id)
+                if (d != null && !d.isCompleted) {
+                    val _ = jobsToCancel.add(d)
+                }
+                val removedMetadata = clearMetadata(id)
+                if (d != null || removedMetadata) evictedCount++
+            }
+        }
+        for (job in jobsToCancel) job.cancel()
+        if (evictedCount > 0) bumpCompletionVersion()
+        val refresh = scope.launch(ioDispatcher) {
+            for (previous in previousBarriers) previous.await()
+            for (job in jobsToCancel) job.join()
+            // Cancelled requests may already have reached their non-suspending
+            // metadata updates. Clear again, but never clear the next grid's data.
+            for (id in unique) {
+                val _ = clearMetadata(id, expectedGeneration = refreshGeneration)
+            }
+            if (dc != null) {
+                val _ = dc.removeKeys(
+                    unique.map { "${cacheKeyPrefix}_$it" },
+                    expectedDirGeneration = targetDirGen,
+                )
+            }
+        }
+        refresh.invokeOnCompletion { cause ->
+            synchronized(requestLock) {
+                for (id in unique) {
+                    val _ = refreshBarriers.remove(id, barrier)
+                }
+            }
+            if (cause == null) {
+                val _ = barrier.complete(Unit)
+            } else {
+                val _ = barrier.completeExceptionally(cause)
+            }
+        }
+        return evictedCount
+    }
+
+    /**
+     * Invalidate any cached entry, in-flight request, failure tombstone, or disk cache entry for [id]
+     * so subsequent fetches reload fresh bytes from the simulator.
+     */
+    fun invalidate(id: UUID, expectedDirGeneration: Long? = null) {
+        val existing = cache.remove(id)
+        if (existing != null) {
+            if (!existing.isCompleted) existing.cancel()
             bumpCompletionVersion()
         }
         synchronized(lruLock) {
             lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
+            failures.remove(id)
+            val _ = transientFailures.remove(id)
         }
         val dc = diskCache?.takeIf { it.enabled } ?: return
         val targetDirGen = expectedDirGeneration ?: dc.dirGeneration()
-        // DiskByteCache.removeKeys is a bounded file delete; run it off the
-        // caller's thread via the cache scope so render/decode paths never stall.
-        scope.launch(ioDispatcher) {
-            val _ = runCatching {
-                dc.removeKeys(
-                    listOf("${cacheKeyPrefix}_$id"),
-                    expectedDirGeneration = targetDirGen,
-                )
-            }
+        val _ = runCatching {
+            dc.removeKeys(
+                listOf("${cacheKeyPrefix}_$id"),
+                expectedDirGeneration = targetDirGen,
+            )
         }
     }
 
@@ -601,6 +684,9 @@ internal class CapabilityAssetCache<T>(
         // on it): never fetch, cache, or record a failure for it, so a
         // poisoned null-id entry can neither be created nor served.
         if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) return null
+        val (requestRefreshEpoch, refreshBarrier) = synchronized(requestLock) {
+            refreshEpoch to refreshBarriers[id]
+        }
         cache[id]?.let { existing ->
             if (existing.isCancelled) {
                 val _ = cache.remove(id, existing)
@@ -627,9 +713,11 @@ internal class CapabilityAssetCache<T>(
                 }
             }
         }
-        failures.get(id)?.let { err ->
-            if (!canRetryFailure(id, err, forceRetry)) {
-                return RequestOutcome(CompletableDeferred(Result.failure(err)))
+        if (refreshBarrier == null) {
+            failures.get(id)?.let { err ->
+                if (!canRetryFailure(id, err, forceRetry)) {
+                    return RequestOutcome(CompletableDeferred(Result.failure(err)))
+                }
             }
         }
         if (_downloadsPaused) return null
@@ -644,6 +732,7 @@ internal class CapabilityAssetCache<T>(
                 throw CancellationException("CapabilityAssetCache reset for grid switch")
             }
             runCatching {
+                refreshBarrier?.await()
                 suspend fun downloadBody(): Pair<ByteArray, Long?> {
                     telemetry.recordMiss()
                     if (generation.get() != reqGen) {
@@ -717,7 +806,7 @@ internal class CapabilityAssetCache<T>(
                 }
 
                 var readDirGen: Long? = null
-                val diskBytes = diskCache?.takeIf { it.enabled }?.let { dc ->
+                val diskBytes = diskCache?.takeIf { it.enabled && refreshBarrier == null }?.let { dc ->
                     readDirGen = dc.dirGeneration()
                     withContext(ioDispatcher) { dc.get(cacheKey) }
                 }
@@ -798,7 +887,17 @@ internal class CapabilityAssetCache<T>(
                 val _ = cache.remove(id, job)
             }
         }
-        val prior = cache.putIfAbsent(id, job)
+        val (superseded, prior) = synchronized(requestLock) {
+            if (refreshEpoch != requestRefreshEpoch) {
+                true to null
+            } else {
+                false to cache.putIfAbsent(id, job)
+            }
+        }
+        if (superseded) {
+            job.cancel()
+            return requestWithOutcome(id, highPriority = highPriority, forceRetry = forceRetry)
+        }
         if (prior != null) {
             job.cancel()
             prior.start()

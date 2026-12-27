@@ -18,6 +18,8 @@ import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.LlMesh
@@ -27,6 +29,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
@@ -40,9 +43,12 @@ import app.linkpoint.viewer.world.shared.GizmoAxis
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import com.google.android.filament.Texture
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -843,6 +849,99 @@ class OfflineBuildStudioRendererTest {
         session.onGizmoGrabCancel()
 
         val restored = session.scene.get(300L)!!
+        assertEquals(originalPos.x, restored.position.x, 1e-4f)
+        assertEquals(originalPos.y, restored.position.y, 1e-4f)
+        assertEquals(originalPos.z, restored.position.z, 1e-4f)
+    }
+
+    @Test
+    fun offlineSessionGizmoThrottlesLiveCallbacksAtDefaultIntervalAndNotifiesOnCancel() {
+        var nowMs = 1_000L
+        val appliedUpdates = ArrayList<Pair<List<GizmoBuildTransformUpdate>, Boolean>>()
+        var cancelCallbacks = 0
+        val session = OfflineBuildStudioSession(
+            clockMs = { nowMs },
+        )
+        session.setGizmoCallbacks(
+            ViewportGizmoCallbacks(
+                onBuildTransformApply = { updates, isFinal, _ ->
+                    val _ = appliedUpdates.add(updates to isFinal)
+                },
+                onBuildTransformCancel = {
+                    cancelCallbacks++
+                },
+            ),
+        )
+        val originalPos = Vec3(0f, 0f, 0.5f)
+        session.scene.putObject(
+            SimObject(
+                localId = 201L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = originalPos,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = PrimParams(),
+            ),
+        )
+        val camera = BuildStudioCameraState(
+            yawDeg = 35f,
+            pitchDeg = 25f,
+            distanceMeters = 5f,
+            target = originalPos,
+        )
+        session.updateGizmoFrame(
+            cameraState = camera,
+            fovDegrees = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
+            nearPlane = OfflineBuildStudioRenderer.NEAR_PLANE_METERS,
+            farPlane = OfflineBuildStudioRenderer.FAR_PLANE_METERS,
+            viewportWidth = 1000,
+            viewportHeight = 800,
+            nowNanos = 1_000_000L,
+        )
+        session.configureGizmo(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                mode = GizmoMode.TRANSLATE,
+                coordFrame = GizmoCoordFrame.WORLD,
+                snapEnabled = false,
+                selectedLocalIds = listOf(201L),
+                density = 2f,
+            ),
+        )
+        val state = session.gizmoState.value
+        val zHandle = state.handles.first { it.axis == GizmoAxis.Z }
+        val dragDx = zHandle.tipX - state.pivotScreenX
+        val dragDy = zHandle.tipY - state.pivotScreenY
+
+        assertTrue(session.onGizmoGrabDown(zHandle.tipX, zHandle.tipY))
+
+        // First move emits immediately.
+        session.onGizmoGrabMove(zHandle.tipX + dragDx * 0.5f, zHandle.tipY + dragDy * 0.5f)
+        assertEquals(1, appliedUpdates.size)
+        assertFalse(appliedUpdates.last().second)
+        val zAfterMove1 = session.scene.get(201L)!!.position.z
+
+        // Second move within DEFAULT_NETWORK_THROTTLE_MS (50 ms) updates scene immediately but throttles callback.
+        nowMs += ViewportGizmoController.DEFAULT_NETWORK_THROTTLE_MS - 10L
+        session.onGizmoGrabMove(zHandle.tipX + dragDx, zHandle.tipY + dragDy)
+        assertEquals(1, appliedUpdates.size)
+        val zAfterMove2 = session.scene.get(201L)!!.position.z
+        assertTrue(
+            "Optimistic scene update must still apply immediately during throttled move ($zAfterMove2 > $zAfterMove1)",
+            zAfterMove2 > zAfterMove1,
+        )
+
+        // Third move at >= DEFAULT_NETWORK_THROTTLE_MS emits the throttled live callback.
+        nowMs += 10L
+        session.onGizmoGrabMove(zHandle.tipX + dragDx * 1.5f, zHandle.tipY + dragDy * 1.5f)
+        assertEquals(2, appliedUpdates.size)
+        assertFalse(appliedUpdates.last().second)
+
+        // Cancelling restores baseline scene transform and fires onBuildTransformCancel.
+        session.onGizmoGrabCancel()
+        assertEquals(1, cancelCallbacks)
+        val restored = session.scene.get(201L)!!
         assertEquals(originalPos.x, restored.position.x, 1e-4f)
         assertEquals(originalPos.y, restored.position.y, 1e-4f)
         assertEquals(originalPos.z, restored.position.z, 1e-4f)
@@ -2638,27 +2737,36 @@ class OfflineBuildStudioRendererTest {
     }
 
     @Test
-    fun asyncAssetResolverSkipsSentinelMaterialMeshAndSculptIds() {
+    fun asyncAssetResolverSkipsSentinelMaterialMeshAndSculptIds() = runTest {
         // BoM/invisible/default-avatar sentinels name no material, mesh, or sculpt map:
         // peek must not consult project providers and collectPendingAssets
         // must not queue them for disk/cache resolution.
         val bom = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
         val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
         val realMatId = UUID.randomUUID()
-        val ioDispatcher = StandardTestDispatcher()
-        val mainDispatcher = StandardTestDispatcher()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val materialRequests = mutableListOf<UUID>()
+        val meshRequests = mutableListOf<UUID>()
+        val sculptRequests = mutableListOf<UUID>()
         val resolver = BuildStudioAsyncAssetResolver(
             projectBaseMaterialProvider = { id ->
+                val _ = materialRequests.add(id)
                 if (id == bom || id == invisible || id == AvatarTextureSlots.IMG_DEFAULT_AVATAR) {
                     GltfMaterial(metallicFactor = 0.9f)
                 } else {
                     null
                 }
             },
-            projectMeshBytesProvider = { byteArrayOf(1, 2, 3) },
-            projectSculptBytesProvider = { byteArrayOf(4, 5, 6) },
-            ioDispatcher = ioDispatcher,
-            mainDispatcher = mainDispatcher,
+            projectMeshBytesProvider = { id ->
+                val _ = meshRequests.add(id)
+                byteArrayOf(1, 2, 3)
+            },
+            projectSculptBytesProvider = { id ->
+                val _ = sculptRequests.add(id)
+                byteArrayOf(4, 5, 6)
+            },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
         )
         assertNull(resolver.peekBaseMaterial(bom))
         assertNull(resolver.peekBaseMaterial(invisible))
@@ -2687,6 +2795,9 @@ class OfflineBuildStudioRendererTest {
         assertEquals(listOf(realMatId), pending.materialIds)
         assertEquals(emptyList<UUID>(), pending.meshIds)
         assertEquals(emptyList<UUID>(), pending.sculptIds)
+        assertEquals(listOf(realMatId), materialRequests)
+        assertTrue(meshRequests.isEmpty())
+        assertTrue(sculptRequests.isEmpty())
     }
 
     @Test
@@ -3461,5 +3572,1248 @@ class OfflineBuildStudioRendererTest {
         assertEquals(1, dirtyCalls)
         assertEquals(1, frameRequestCalls)
         assertTrue(coordinator.texturesEvictedByTrim)
+    }
+
+    @Test
+    fun buildStudioAdpfAndVrrHintsTrackTierPowerThermalWorkAndTeardown() {
+        val vsyncController = AdaptiveVSyncController()
+        val applier = SharedSurfaceFrameRateApplier()
+        val appliedRates = mutableListOf<Float>()
+        val targetDurations = mutableListOf<Long>()
+        val powerEfficiencyStates = mutableListOf<Boolean>()
+        val reportedWorkDurations = mutableListOf<Long>()
+        var sessionClosed = false
+
+        val fakeSession = object : PerformanceHintSessionAdapter {
+            override fun reportActualWorkDuration(actualDurationNanos: Long) {
+                val _ = reportedWorkDurations.add(actualDurationNanos)
+            }
+
+            override fun reportActualWorkDuration(
+                totalDurationNanos: Long,
+                cpuDurationNanos: Long,
+                gpuDurationNanos: Long,
+                workPeriodStartTimestampNanos: Long,
+            ) {
+                val _ = reportedWorkDurations.add(totalDurationNanos)
+            }
+
+            override fun updateTargetWorkDuration(targetDurationNanos: Long) {
+                val _ = targetDurations.add(targetDurationNanos)
+            }
+
+            override fun setPreferPowerEfficiency(enabled: Boolean) {
+                val _ = powerEfficiencyStates.add(enabled)
+            }
+
+            override fun close() {
+                sessionClosed = true
+            }
+        }
+        val hintController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, initialTarget ->
+                val _ = targetDurations.add(initialTarget)
+                fakeSession
+            },
+            tidProvider = { 42 },
+        )
+
+        var currentDecision = vsyncController.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
+            power = DevicePowerState(),
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        fun sync(
+            telemetry: DisplayPowerTelemetry,
+            deviceTier: DeviceTier,
+            forceSync: Boolean = false,
+        ): Pair<BuildStudioRenderProfile, VSyncDecision> {
+            val powerState = telemetry.powerState
+            val profile = resolveBuildStudioRenderProfile(
+                deviceTier = deviceTier,
+                postProcessingSupported = true,
+                batterySaverEnabled = powerState.effectiveBatterySaver,
+                thermalTier = powerState.thermalTier,
+                gameMode = powerState.gameMode,
+            )
+            val effectiveCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+                userFrameRateCap = FrameRateCap.AUTO,
+                capTo30Fps = profile.capTo30Fps,
+            )
+            val decision = vsyncController.resolve(
+                mode = VSyncMode.ADAPTIVE,
+                displayRefreshHz = telemetry.refreshRateHz,
+                power = powerState,
+                userFrameRateCap = effectiveCap,
+                deviceTier = deviceTier,
+            )
+            if (decision != currentDecision || forceSync) {
+                currentDecision = decision
+                applier.applyInternal(
+                    surfaceValid = true,
+                    sdkInt = 35,
+                    decision = decision,
+                    onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+                    onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+                )
+                hintController.updateTargetFps(decision.targetFps)
+            }
+            val preferPowerEfficiency = SharedFramePacingCoordinator.resolvePreferPowerEfficiency(
+                effectiveBatterySaver = powerState.effectiveBatterySaver,
+                powerState = powerState,
+            )
+            hintController.setPreferPowerEfficiency(preferPowerEfficiency)
+            return profile to decision
+        }
+
+        val nominal120 = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 90),
+        )
+        val (initialProfile, initialDecision) = sync(nominal120, DeviceTier.STANDARD, forceSync = true)
+        assertFalse(initialProfile.capTo30Fps)
+        assertTrue(initialDecision.targetFps > 30f)
+        assertEquals(initialDecision.surfaceFrameRateHint, appliedRates.last(), 0.01f)
+        assertTrue(powerEfficiencyStates.none { it })
+        assertTrue(targetDurations.isNotEmpty())
+
+        // 1. CONSTRAINED device tier enforces 30 FPS cap through BuildStudioRenderProfile -> VRR & ADPF target update.
+        val (constrainedProfile, constrainedDecision) = sync(nominal120, DeviceTier.CONSTRAINED, forceSync = true)
+        assertTrue(constrainedProfile.capTo30Fps)
+        assertEquals(30f, constrainedDecision.targetFps, 0.01f)
+        assertEquals(30f, appliedRates.last(), 0.01f)
+        assertEquals(
+            RenderPerformanceHintController.targetWorkDurationNanosForFps(30f),
+            targetDurations.last(),
+        )
+
+        // 2. OS Power Save Mode + thermal throttling activates ADPF preferPowerEfficiency and keeps 30 FPS cap.
+        val ecoTelemetry = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(
+                osPowerSaveMode = true,
+                thermalHeadroom = 0.95f,
+                thermalThrottling = true,
+            ),
+        )
+        val (ecoProfile, ecoDecision) = sync(ecoTelemetry, DeviceTier.STANDARD, forceSync = true)
+        assertTrue(ecoProfile.capTo30Fps)
+        assertEquals(30f, ecoDecision.targetFps, 0.01f)
+        assertTrue(powerEfficiencyStates.last())
+
+        // 3. Per-frame work duration reporting forwards measured workNanos to ADPF.
+        hintController.reportActualWorkDuration(
+            totalDurationNanos = 6_500_000L,
+            cpuDurationNanos = 6_500_000L,
+            gpuDurationNanos = 0L,
+            workPeriodStartTimestampNanos = 123_456_789L,
+            targetFps = currentDecision.targetFps,
+        )
+        assertEquals(listOf(6_500_000L), reportedWorkDurations)
+
+        // 4. Resetting surface applier allows re-applying hint after surface recreation, and close() tears down ADPF.
+        val countBeforeReset = appliedRates.size
+        applier.reset()
+        applier.applyInternal(
+            surfaceValid = true,
+            sdkInt = 35,
+            decision = ecoDecision,
+            onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+            onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+        )
+        assertEquals(countBeforeReset + 1, appliedRates.size)
+
+        hintController.close()
+        assertTrue(sessionClosed)
+    }
+
+    @Test
+    fun collectActiveBuildStudioTextureColorSpacesCollectsLinearLegacyMapsAndEnforcesGltfPbrPrecedence() {
+        val diffuseTex = UUID.randomUUID()
+        val activeNormTex = UUID.randomUUID()
+        val activeSpecTex = UUID.randomUUID()
+        val shadowedByBaseNormTex = UUID.randomUUID()
+        val shadowedByBaseSpecTex = UUID.randomUUID()
+        val shadowedByOverrideNormTex = UUID.randomUUID()
+        val shadowedByOverrideSpecTex = UUID.randomUUID()
+        val pbrBaseMatId = UUID.randomUUID()
+        val pbrBaseNormalTex = UUID.randomUUID()
+        val pbrOverrideMrTex = UUID.randomUUID()
+
+        val scene = SceneStore()
+        val prim = SimObject(
+            localId = 77L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = diffuseTex,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+            // Face 0: no PBR, Face 1: glTF PBR base material, Face 2: no base material (override below)
+            materialIds = listOf(FaceAppearance.NULL_ID, pbrBaseMatId, FaceAppearance.NULL_ID),
+        )
+        scene.putObject(prim)
+        scene.setLocalFaceOverride(
+            localId = 77L,
+            faceIndex = 2,
+            override = MaterialOverride(
+                textures = listOf(null, null, pbrOverrideMrTex),
+            ),
+        )
+        // Face 0: active legacy material (shares diffuseTex as specMap? Use distinct + also test dual use on face 3)
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 0,
+            material = LegacyMaterial(
+                normMap = activeNormTex,
+                specMap = activeSpecTex,
+                specExp = 128,
+            ),
+        )
+        // Face 1: shadowed by glTF PBR base material
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 1,
+            material = LegacyMaterial(
+                normMap = shadowedByBaseNormTex,
+                specMap = shadowedByBaseSpecTex,
+            ),
+        )
+        // Face 2: shadowed by glTF PBR override
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 2,
+            material = LegacyMaterial(
+                normMap = shadowedByOverrideNormTex,
+                specMap = shadowedByOverrideSpecTex,
+            ),
+        )
+        // Face 3: legacy normMap reuses diffuseTex UUID -> must request both SRGB and LINEAR
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 3,
+            material = LegacyMaterial(
+                normMap = diffuseTex,
+                specMap = null,
+            ),
+        )
+
+        val baseMaterials = mapOf(
+            pbrBaseMatId to GltfMaterial(
+                textures = mapOf(TextureSlot.NORMAL to pbrBaseNormalTex),
+            ),
+        )
+
+        val colorSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = scene.snapshot(),
+            overridesForObject = scene::overridesFor,
+            baseMaterialLookup = baseMaterials::get,
+            legacyMaterialsForObject = scene::localLegacyMaterialsFor,
+        )
+
+        assertEquals(setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR), colorSpaces[diffuseTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[activeNormTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[activeSpecTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[pbrBaseNormalTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[pbrOverrideMrTex])
+        assertNull(colorSpaces[shadowedByBaseNormTex])
+        assertNull(colorSpaces[shadowedByBaseSpecTex])
+        assertNull(colorSpaces[shadowedByOverrideNormTex])
+        assertNull(colorSpaces[shadowedByOverrideSpecTex])
+
+        val activeIds = collectActiveBuildStudioTextureIds(
+            objects = scene.snapshot(),
+            overridesForObject = scene::overridesFor,
+            baseMaterialLookup = baseMaterials::get,
+            legacyMaterialsForObject = scene::localLegacyMaterialsFor,
+        )
+        assertEquals(
+            setOf(diffuseTex, pbrBaseNormalTex, pbrOverrideMrTex, activeNormTex, activeSpecTex),
+            activeIds,
+        )
+    }
+
+    @Test
+    fun resolveBuildStudioFaceDecisionRoutesLegacyAlphaModesAndPreservesPbrPrecedence() {
+        val opaqueFace = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val legacyNone = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = LegacyAlphaMode.NONE,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, legacyNone.shader)
+
+        val legacyBlend = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = LegacyAlphaMode.BLEND,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT, legacyBlend.shader)
+
+        val legacyMaskMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+        )
+        val legacyMask = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = legacyMaskMat.diffuseAlphaMode,
+            legacyAlphaCutoff = legacyMaskMat.normalizedAlphaCutoff,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.MASKED_LIT, legacyMask.shader)
+        assertEquals(128f / 255f, legacyMask.resolvedAlpha.alphaCutoff, 1e-4f)
+
+        val legacyEmissive = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = LegacyAlphaMode.EMISSIVE,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, legacyEmissive.shader)
+
+        // Explicit glTF PBR alpha mode takes strict precedence over legacy alpha mode.
+        val pbrOverridesLegacy = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            legacyAlphaMode = LegacyAlphaMode.MASK,
+            legacyAlphaCutoff = 0.6f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, pbrOverridesLegacy.shader)
+    }
+
+    @Test
+    fun resolveBuildStudioFaceMaterialResolvesLegacyDielectricPbrOverridesAndFallback() {
+        val diffuseTex = UUID.randomUUID()
+        val legacyNormTex = UUID.randomUUID()
+        val legacySpecTex = UUID.randomUUID()
+        val normTransform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
+        val specTransform = TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 4f, scaleV = 5f, rotation = 0.25f)
+        val faceApp = FaceAppearance(
+            textureId = diffuseTex,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val legacyMat = LegacyMaterial(
+            normMap = legacyNormTex,
+            normTransform = normTransform,
+            specMap = legacySpecTex,
+            specTransform = specTransform,
+            specColorR = 0.8f,
+            specColorG = 0.6f,
+            specColorB = 0.4f,
+            specExp = 192,
+            envIntensity = 120,
+            diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+            alphaMaskCutoff = 100,
+        )
+
+        // 1. Legacy material without glTF PBR converts to dielectric PBR and forwards maps, transforms, and flags.
+        val legacyResolved = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = null,
+            legacyMaterial = legacyMat,
+        )
+        assertEquals(diffuseTex, legacyResolved.baseTextureId)
+        assertEquals(legacyNormTex, legacyResolved.normalTextureId)
+        assertEquals(legacySpecTex, legacyResolved.mrOrSpecTextureId)
+        assertNull(legacyResolved.emissiveTextureId)
+        assertNull(legacyResolved.occlusionTextureId)
+        assertEquals(0f, legacyResolved.effectivePbr.metallic, 1e-6f)
+        assertNotNull(legacyResolved.effectivePbr.legacySpecular)
+        assertEquals(192, legacyResolved.effectivePbr.legacySpecular!!.specExp)
+        assertEquals(120, legacyResolved.effectivePbr.legacySpecular!!.envIntensity)
+        assertEquals(normTransform, legacyResolved.normalKhr)
+        assertEquals(specTransform, legacyResolved.mrKhr)
+        assertTrue(legacyResolved.emissiveMask)
+        assertTrue(legacyResolved.legacyNormalUv)
+        assertEquals(LegacyAlphaMode.EMISSIVE, legacyResolved.legacyAlphaMode)
+        assertEquals(legacyMat.normalizedAlphaCutoff, legacyResolved.legacyAlphaCutoff, 1e-6f)
+
+        // 2. Active glTF PBR overrides legacy material completely.
+        val pbrBaseTex = UUID.randomUUID()
+        val pbrNormTex = UUID.randomUUID()
+        val pbrMrTex = UUID.randomUUID()
+        val pbrNormTransform = TextureTransform(scaleU = 7f, scaleV = 7f)
+        val pbrMrTransform = TextureTransform(scaleU = 8f, scaleV = 8f)
+        val pbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0.9f,
+            roughness = 0.25f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.MASK,
+            alphaCutoff = 0.4f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to pbrBaseTex,
+                TextureSlot.NORMAL to pbrNormTex,
+                TextureSlot.METALLIC_ROUGHNESS to pbrMrTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.NORMAL to pbrNormTransform,
+                TextureSlot.METALLIC_ROUGHNESS to pbrMrTransform,
+            ),
+        )
+        val pbrResolved = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = pbr,
+            legacyMaterial = legacyMat,
+        )
+        assertSame(pbr, pbrResolved.effectivePbr)
+        assertEquals(pbrBaseTex, pbrResolved.baseTextureId)
+        assertEquals(pbrNormTex, pbrResolved.normalTextureId)
+        assertEquals(pbrMrTex, pbrResolved.mrOrSpecTextureId)
+        assertEquals(pbrNormTransform, pbrResolved.normalKhr)
+        assertEquals(pbrMrTransform, pbrResolved.mrKhr)
+        assertFalse(pbrResolved.emissiveMask)
+        assertFalse(pbrResolved.legacyNormalUv)
+        assertNull(pbrResolved.legacyAlphaMode)
+        assertEquals(0f, pbrResolved.legacyAlphaCutoff, 1e-6f)
+
+        // 3. Clearing legacy material returns matte dielectric fallback with no legacy flags or maps.
+        val fallbackResolved = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = null,
+            legacyMaterial = null,
+        )
+        assertSame(LitMaterial.LEGACY_PRIM_PBR, fallbackResolved.effectivePbr)
+        assertEquals(diffuseTex, fallbackResolved.baseTextureId)
+        assertNull(fallbackResolved.normalTextureId)
+        assertNull(fallbackResolved.mrOrSpecTextureId)
+        assertNull(fallbackResolved.normalKhr)
+        assertNull(fallbackResolved.mrKhr)
+        assertFalse(fallbackResolved.emissiveMask)
+        assertFalse(fallbackResolved.legacyNormalUv)
+        assertNull(fallbackResolved.legacyAlphaMode)
+        assertEquals(0f, fallbackResolved.legacyAlphaCutoff, 1e-6f)
+        assertFalse(fallbackResolved.extendedPbr.hasAnyId)
+    }
+
+    @Test
+    fun buildStudioColorSpaceForPbrSlotGatesExtendedSlotsByDeviceTier() {
+        val extendedLinearSlots = listOf(
+            TextureSlot.CLEARCOAT,
+            TextureSlot.CLEARCOAT_ROUGHNESS,
+            TextureSlot.CLEARCOAT_NORMAL,
+            TextureSlot.SHEEN_ROUGHNESS,
+            TextureSlot.ANISOTROPY,
+        )
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.BASE_COLOR, tier))
+            assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.EMISSIVE, tier))
+            assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.SHEEN_COLOR, tier))
+            assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.NORMAL, tier))
+            assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.METALLIC_ROUGHNESS, tier))
+            assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.OCCLUSION, tier))
+            for (slot in extendedLinearSlots) {
+                assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(slot, tier))
+            }
+            assertNull(buildStudioColorSpaceForPbrSlot(TextureSlot.SPECULAR, tier))
+        }
+
+        assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.BASE_COLOR, DeviceTier.CONSTRAINED))
+        assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.EMISSIVE, DeviceTier.CONSTRAINED))
+        assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.NORMAL, DeviceTier.CONSTRAINED))
+        assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.METALLIC_ROUGHNESS, DeviceTier.CONSTRAINED))
+        assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.OCCLUSION, DeviceTier.CONSTRAINED))
+        assertNull(buildStudioColorSpaceForPbrSlot(TextureSlot.SHEEN_COLOR, DeviceTier.CONSTRAINED))
+        for (slot in extendedLinearSlots) {
+            assertNull(buildStudioColorSpaceForPbrSlot(slot, DeviceTier.CONSTRAINED))
+        }
+        assertNull(buildStudioColorSpaceForPbrSlot(TextureSlot.SPECULAR, DeviceTier.CONSTRAINED))
+    }
+
+    @Test
+    fun selectBuildStudioExtendedPbrMaterialNamesRespectsTierAllowLitAndLoadedSet() {
+        assertTrue(selectBuildStudioExtendedPbrMaterialNames(DeviceTier.CONSTRAINED).isEmpty())
+        assertFalse(isBuildStudioExtendedPbrEnabled(DeviceTier.CONSTRAINED))
+        assertTrue(selectBuildStudioExtendedPbrMaterialNames(DeviceTier.STANDARD, allowLit = false).isEmpty())
+        assertFalse(isBuildStudioExtendedPbrEnabled(DeviceTier.STANDARD, allowLit = false))
+
+        val expectedAll = listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+        )
+        assertEquals(expectedAll, selectBuildStudioExtendedPbrMaterialNames(DeviceTier.STANDARD))
+        assertEquals(expectedAll, selectBuildStudioExtendedPbrMaterialNames(DeviceTier.HIGH_END))
+        assertTrue(isBuildStudioExtendedPbrEnabled(DeviceTier.STANDARD))
+        assertTrue(isBuildStudioExtendedPbrEnabled(DeviceTier.HIGH_END))
+
+        assertEquals(
+            listOf(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND),
+            selectBuildStudioExtendedPbrMaterialNames(
+                deviceTier = DeviceTier.HIGH_END,
+                loadedMaterialNames = setOf(
+                    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+                    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun collectActiveBuildStudioTextureColorSpacesGatesExtendedSlotsByTierShaderAndPacking() {
+        val baseColorTex = UUID.randomUUID()
+        val clearcoatPackedTex = UUID.randomUUID()
+        val clearcoatNormalTex = UUID.randomUUID()
+        val sheenPackedTex = UUID.randomUUID()
+        val sheenRoughnessOnlyTex = UUID.randomUUID()
+        val splitClearcoatTex = UUID.randomUUID()
+        val splitClearcoatRoughTex = UUID.randomUUID()
+        val anisotropyTex = UUID.randomUUID()
+        val specularTex = UUID.randomUUID()
+
+        val packedMatId = UUID.randomUUID()
+        val sheenRoughOnlyMatId = UUID.randomUUID()
+        val splitMatId = UUID.randomUUID()
+        val unlitMatId = UUID.randomUUID()
+        val refractiveMatId = UUID.randomUUID()
+
+        val sharedTransform = TextureTransform(scaleU = 2f, scaleV = 2f)
+        val baseMaterials = mapOf(
+            packedMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseColorTex,
+                    TextureSlot.CLEARCOAT to clearcoatPackedTex,
+                    TextureSlot.CLEARCOAT_ROUGHNESS to clearcoatPackedTex,
+                    TextureSlot.CLEARCOAT_NORMAL to clearcoatNormalTex,
+                    TextureSlot.SHEEN_COLOR to sheenPackedTex,
+                    TextureSlot.SHEEN_ROUGHNESS to sheenPackedTex,
+                    TextureSlot.ANISOTROPY to anisotropyTex,
+                    TextureSlot.SPECULAR to specularTex,
+                ),
+                transforms = mapOf(
+                    TextureSlot.CLEARCOAT to sharedTransform,
+                    TextureSlot.CLEARCOAT_ROUGHNESS to sharedTransform,
+                    TextureSlot.SHEEN_COLOR to sharedTransform,
+                    TextureSlot.SHEEN_ROUGHNESS to sharedTransform,
+                ),
+            ),
+            sheenRoughOnlyMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.SHEEN_ROUGHNESS to sheenRoughnessOnlyTex,
+                ),
+            ),
+            splitMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.CLEARCOAT to splitClearcoatTex,
+                    TextureSlot.CLEARCOAT_ROUGHNESS to splitClearcoatRoughTex,
+                ),
+            ),
+            unlitMatId to GltfMaterial(
+                unlit = true,
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseColorTex,
+                    TextureSlot.CLEARCOAT to clearcoatPackedTex,
+                    TextureSlot.SHEEN_COLOR to sheenPackedTex,
+                    TextureSlot.ANISOTROPY to anisotropyTex,
+                ),
+            ),
+            refractiveMatId to GltfMaterial(
+                transmissionFactor = 0.85f,
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseColorTex,
+                    TextureSlot.CLEARCOAT to clearcoatPackedTex,
+                    TextureSlot.SHEEN_COLOR to sheenPackedTex,
+                    TextureSlot.ANISOTROPY to anisotropyTex,
+                ),
+            ),
+        )
+
+        val prim = SimObject(
+            localId = 801L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+            materialIds = listOf(packedMatId, sheenRoughOnlyMatId, splitMatId),
+        )
+
+        // CONSTRAINED excludes all six extended PBR slots and SPECULAR.
+        val constrainedSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = listOf(prim),
+            baseMaterialLookup = baseMaterials::get,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(mapOf(baseColorTex to setOf(TextureColorSpace.SRGB)), constrainedSpaces)
+
+        // STANDARD / HIGH_END collect bound extended slots with exact SRGB vs LINEAR spaces
+        // and omit unbound split clearcoat-roughness and redundant linear copy of packed sheen.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val spaces = collectActiveBuildStudioTextureColorSpaces(
+                objects = listOf(prim),
+                baseMaterialLookup = baseMaterials::get,
+                deviceTier = tier,
+            )
+            assertEquals(setOf(TextureColorSpace.SRGB), spaces[baseColorTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[clearcoatPackedTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[clearcoatNormalTex])
+            assertEquals(setOf(TextureColorSpace.SRGB), spaces[sheenPackedTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[sheenRoughnessOnlyTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[splitClearcoatTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[anisotropyTex])
+            assertFalse("Unbound split clearcoat roughness must not be queued", splitClearcoatRoughTex in spaces)
+            assertFalse("Unbound SPECULAR must not be queued", specularTex in spaces)
+        }
+
+        // UNLIT_*, fullbright, allowLit = false, and REFRACTIVE_LIT faces exclude extended PBR slots.
+        val unlitPrim = prim.copy(localId = 802L, materialIds = listOf(unlitMatId))
+        val unlitSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = listOf(unlitPrim),
+            baseMaterialLookup = baseMaterials::get,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(mapOf(baseColorTex to setOf(TextureColorSpace.SRGB)), unlitSpaces)
+
+        val fullbrightPrim = prim.copy(
+            localId = 803L,
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = FaceAppearance.NULL_ID,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                    fullbright = true,
+                ),
+                faces = emptyMap(),
+            ),
+            materialIds = listOf(packedMatId),
+        )
+        val fullbrightSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = listOf(fullbrightPrim),
+            baseMaterialLookup = baseMaterials::get,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(mapOf(baseColorTex to setOf(TextureColorSpace.SRGB)), fullbrightSpaces)
+
+        val allowLitFalseSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = listOf(prim),
+            baseMaterialLookup = baseMaterials::get,
+            deviceTier = DeviceTier.HIGH_END,
+            allowLit = false,
+        )
+        assertEquals(mapOf(baseColorTex to setOf(TextureColorSpace.SRGB)), allowLitFalseSpaces)
+
+        val refractivePrim = prim.copy(localId = 804L, materialIds = listOf(refractiveMatId))
+        val refractiveSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = listOf(refractivePrim),
+            baseMaterialLookup = baseMaterials::get,
+            deviceTier = DeviceTier.HIGH_END,
+            allowLit = true,
+            allowLitRefraction = true,
+        )
+        assertEquals(mapOf(baseColorTex to setOf(TextureColorSpace.SRGB)), refractiveSpaces)
+    }
+
+    @Test
+    fun resolveBuildStudioFaceMaterialPacksExtendedPbrChannelMasksAndSheenColorSpace() {
+        val faceApp = FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val ccTex = UUID.randomUUID()
+        val ccRoughTex = UUID.randomUUID()
+        val ccNormTex = UUID.randomUUID()
+        val sheenTex = UUID.randomUUID()
+        val sheenRoughTex = UUID.randomUUID()
+        val anisoTex = UUID.randomUUID()
+        val transformA = TextureTransform(offsetU = 0.1f, scaleU = 2f, scaleV = 3f)
+        val transformB = TextureTransform(offsetU = 0.5f, scaleU = 4f, scaleV = 4f)
+
+        // 1. Packed clearcoat (mask 3f) + packed sheen (mask 3f, sRGB) + clearcoat normal + anisotropy.
+        val packedPbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0f,
+            roughness = 0.5f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.CLEARCOAT to ccTex,
+                TextureSlot.CLEARCOAT_ROUGHNESS to ccTex,
+                TextureSlot.CLEARCOAT_NORMAL to ccNormTex,
+                TextureSlot.SHEEN_COLOR to sheenTex,
+                TextureSlot.SHEEN_ROUGHNESS to sheenTex,
+                TextureSlot.ANISOTROPY to anisoTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.CLEARCOAT to transformA,
+                TextureSlot.CLEARCOAT_ROUGHNESS to transformA,
+                TextureSlot.CLEARCOAT_NORMAL to transformB,
+                TextureSlot.SHEEN_COLOR to transformA,
+                TextureSlot.SHEEN_ROUGHNESS to transformA,
+                TextureSlot.ANISOTROPY to transformB,
+            ),
+        )
+        val packedPlan = resolveBuildStudioFaceMaterial(faceApp, packedPbr, legacyMaterial = null).extendedPbr
+        assertEquals(ccTex, packedPlan.clearcoatId)
+        assertEquals(transformA, packedPlan.clearcoatKhr)
+        assertEquals(3f, packedPlan.clearcoatChannelMask, 1e-6f)
+        assertEquals(ccNormTex, packedPlan.clearcoatNormalId)
+        assertEquals(transformB, packedPlan.clearcoatNormalKhr)
+        assertEquals(sheenTex, packedPlan.sheenId)
+        assertEquals(transformA, packedPlan.sheenKhr)
+        assertEquals(3f, packedPlan.sheenChannelMask, 1e-6f)
+        assertTrue(packedPlan.sheenUsesSrgb)
+        assertEquals(anisoTex, packedPlan.anisotropyId)
+        assertEquals(transformB, packedPlan.anisotropyKhr)
+
+        // 2. Roughness-only clearcoat (mask 2f) and roughness-only sheen (mask 2f, linear).
+        val roughnessOnlyPbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0f,
+            roughness = 0.5f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.CLEARCOAT_ROUGHNESS to ccRoughTex,
+                TextureSlot.SHEEN_ROUGHNESS to sheenRoughTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.CLEARCOAT_ROUGHNESS to transformB,
+                TextureSlot.SHEEN_ROUGHNESS to transformA,
+            ),
+        )
+        val roughnessOnlyPlan = resolveBuildStudioFaceMaterial(faceApp, roughnessOnlyPbr, legacyMaterial = null).extendedPbr
+        assertEquals(ccRoughTex, roughnessOnlyPlan.clearcoatId)
+        assertEquals(transformB, roughnessOnlyPlan.clearcoatKhr)
+        assertEquals(2f, roughnessOnlyPlan.clearcoatChannelMask, 1e-6f)
+        assertEquals(sheenRoughTex, roughnessOnlyPlan.sheenId)
+        assertEquals(transformA, roughnessOnlyPlan.sheenKhr)
+        assertEquals(2f, roughnessOnlyPlan.sheenChannelMask, 1e-6f)
+        assertFalse(roughnessOnlyPlan.sheenUsesSrgb)
+
+        // 3. Mismatched transforms fall back to primary clearcoat/sheen color (mask 1f).
+        val mismatchedTransformPbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0f,
+            roughness = 0.5f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.CLEARCOAT to ccTex,
+                TextureSlot.CLEARCOAT_ROUGHNESS to ccTex,
+                TextureSlot.SHEEN_COLOR to sheenTex,
+                TextureSlot.SHEEN_ROUGHNESS to sheenTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.CLEARCOAT to transformA,
+                TextureSlot.CLEARCOAT_ROUGHNESS to transformB,
+                TextureSlot.SHEEN_COLOR to transformA,
+                TextureSlot.SHEEN_ROUGHNESS to transformB,
+            ),
+        )
+        val mismatchedPlan = resolveBuildStudioFaceMaterial(faceApp, mismatchedTransformPbr, legacyMaterial = null).extendedPbr
+        assertEquals(1f, mismatchedPlan.clearcoatChannelMask, 1e-6f)
+        assertEquals(1f, mismatchedPlan.sheenChannelMask, 1e-6f)
+        assertTrue(mismatchedPlan.sheenUsesSrgb)
+
+        // 4. Disabled when allowExtendedPbr = false.
+        val disabledPlan = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = packedPbr,
+            legacyMaterial = null,
+            allowExtendedPbr = false,
+        ).extendedPbr
+        assertFalse(disabledPlan.hasAnyId)
+    }
+
+    @Test
+    fun resolveBuildStudioExtendedPbrBindingSelectsSheenColorSpaceAndGatesShadersAndTiers() {
+        val ccTex = UUID.randomUUID()
+        val ccNormTex = UUID.randomUUID()
+        val sheenColorTex = UUID.randomUUID()
+        val sheenRoughTex = UUID.randomUUID()
+        val anisoTex = UUID.randomUUID()
+        val khr = TextureTransform(scaleU = 3f, scaleV = 3f)
+
+        val colorMap = mapOf(sheenColorTex to "srgb:sheenColor")
+        val linearMap = mapOf(
+            ccTex to "linear:clearcoat",
+            ccNormTex to "linear:clearcoatNormal",
+            sheenRoughTex to "linear:sheenRough",
+            anisoTex to "linear:aniso",
+        )
+
+        val srgbSheenPlan = ExtendedPbrPlan(
+            clearcoatId = ccTex,
+            clearcoatKhr = khr,
+            clearcoatChannelMask = 3f,
+            clearcoatNormalId = ccNormTex,
+            clearcoatNormalKhr = khr,
+            sheenId = sheenColorTex,
+            sheenKhr = khr,
+            sheenChannelMask = 3f,
+            sheenUsesSrgb = true,
+            anisotropyId = anisoTex,
+            anisotropyKhr = khr,
+        )
+
+        // OPAQUE_LIT, MASKED_LIT, BLEND_LIT on STANDARD / HIGH_END bind all extended slots.
+        for (shader in listOf(
+            WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+        )) {
+            val binding = resolveBuildStudioExtendedPbrBinding(
+                plan = srgbSheenPlan,
+                shader = shader,
+                deviceTier = DeviceTier.STANDARD,
+                colorRequiresShaderSrgbDecode = true,
+                colorTexture = colorMap::get,
+                linearTexture = linearMap::get,
+            )
+            assertEquals("linear:clearcoat", binding.clearcoatTexture)
+            assertEquals(khr, binding.clearcoatKhr)
+            assertEquals(3f, binding.clearcoatChannelMask, 1e-6f)
+            assertEquals("linear:clearcoatNormal", binding.clearcoatNormalTexture)
+            assertEquals(khr, binding.clearcoatNormalKhr)
+            assertEquals("srgb:sheenColor", binding.sheenTexture)
+            assertEquals(khr, binding.sheenKhr)
+            assertEquals(3f, binding.sheenChannelMask, 1e-6f)
+            assertTrue(binding.sheenTextureRequiresShaderSrgbDecode)
+            assertEquals("linear:aniso", binding.anisotropyTexture)
+            assertEquals(khr, binding.anisotropyKhr)
+        }
+
+        // Sheen roughness-only uses linearTexture and never requests shader sRGB decode.
+        val linearSheenPlan = ExtendedPbrPlan(
+            sheenId = sheenRoughTex,
+            sheenKhr = khr,
+            sheenChannelMask = 2f,
+            sheenUsesSrgb = false,
+        )
+        val linearSheenBinding = resolveBuildStudioExtendedPbrBinding(
+            plan = linearSheenPlan,
+            shader = WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            deviceTier = DeviceTier.HIGH_END,
+            colorRequiresShaderSrgbDecode = true,
+            colorTexture = colorMap::get,
+            linearTexture = linearMap::get,
+        )
+        assertEquals("linear:sheenRough", linearSheenBinding.sheenTexture)
+        assertEquals(2f, linearSheenBinding.sheenChannelMask, 1e-6f)
+        assertFalse(linearSheenBinding.sheenTextureRequiresShaderSrgbDecode)
+
+        // CONSTRAINED, REFRACTIVE_LIT, and UNLIT_* never bind extended PBR textures.
+        val constrainedBinding = resolveBuildStudioExtendedPbrBinding(
+            plan = srgbSheenPlan,
+            shader = WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            deviceTier = DeviceTier.CONSTRAINED,
+            colorRequiresShaderSrgbDecode = true,
+            colorTexture = colorMap::get,
+            linearTexture = linearMap::get,
+        )
+        assertEquals(BuildStudioExtendedPbrBinding<String>(), constrainedBinding)
+
+        for (shader in listOf(
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+            WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+        )) {
+            val unsupportedBinding = resolveBuildStudioExtendedPbrBinding(
+                plan = srgbSheenPlan,
+                shader = shader,
+                deviceTier = DeviceTier.HIGH_END,
+                colorRequiresShaderSrgbDecode = true,
+                colorTexture = colorMap::get,
+                linearTexture = linearMap::get,
+            )
+            assertEquals(BuildStudioExtendedPbrBinding<String>(), unsupportedBinding)
+        }
+
+        // Non-resident textures zero out masks and transforms cleanly.
+        val missingTexBinding = resolveBuildStudioExtendedPbrBinding(
+            plan = srgbSheenPlan,
+            shader = WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            deviceTier = DeviceTier.STANDARD,
+            colorRequiresShaderSrgbDecode = true,
+            colorTexture = { null },
+            linearTexture = { null },
+        )
+        assertEquals(BuildStudioExtendedPbrBinding<String>(), missingTexBinding)
+    }
+
+    @Test
+    fun selectBuildStudioPrimsForUploadAlwaysSortsBySelectionLinksetAndDistanceForSmallScenes() {
+        val scene = SceneStore()
+        val farSelectedTex = UUID.randomUUID()
+        val linksetChildTex = UUID.randomUUID()
+        val nearTexA = UUID.randomUUID()
+        val nearTexB = UUID.randomUUID()
+        val midTex = UUID.randomUUID()
+        val distantTex = UUID.randomUUID()
+
+        fun texturedPrim(
+            localId: Long,
+            parentId: Long = 0L,
+            x: Float,
+            textureId: UUID,
+        ): SimObject = SimObject(
+            localId = localId,
+            fullId = UUID.randomUUID(),
+            parentId = parentId,
+            pcode = PCode.PRIM,
+            position = Vec3(x, 0f, 0.5f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = textureId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+        )
+
+        // Insert out of priority order; total count (6) is well below CONSTRAINED maxDrawnObjects (350).
+        scene.putObject(texturedPrim(localId = 10L, x = 20f, textureId = distantTex))
+        scene.putObject(texturedPrim(localId = 30L, x = 2f, textureId = nearTexB))
+        scene.putObject(texturedPrim(localId = 20L, x = 2f, textureId = nearTexA))
+        scene.putObject(texturedPrim(localId = 40L, x = 5f, textureId = midTex))
+        scene.putObject(texturedPrim(localId = 50L, x = 50f, textureId = farSelectedTex))
+        scene.putObject(texturedPrim(localId = 51L, parentId = 50L, x = 1f, textureId = linksetChildTex))
+
+        val prioritized = selectBuildStudioPrimsForUpload(
+            scene = scene,
+            selectedLocalIds = listOf(50L),
+            cameraTarget = Vec3(0f, 0f, 0.5f),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+
+        // Selected prim (50) -> linkset member (51) -> equidistant nearest tie-broken by localId (20, 30) -> mid (40) -> distant (10).
+        assertEquals(listOf(50L, 51L, 20L, 30L, 40L, 10L), prioritized.map { it.localId })
+        assertEquals(
+            listOf(farSelectedTex, linksetChildTex, nearTexA, nearTexB, midTex, distantTex),
+            collectActiveBuildStudioTextureIds(prioritized).toList(),
+        )
+    }
+
+    @Test
+    fun evictLowerPriorityForMissingEvictsDistantResidentTexturesUnderFullSlotAndByteCaps() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        // Fill all 16 CONSTRAINED GPU slots with distant prim textures.
+        val distantIds = List(16) { UUID.randomUUID() }
+        assertEquals(
+            16,
+            controller.commitDecodedTextures(
+                decoded = distantIds.associateWith { texData },
+                deviceTier = DeviceTier.CONSTRAINED,
+            ) { id, _ -> "distant-$id" },
+        )
+        assertEquals(16, controller.residentCount)
+        assertEquals(0, controller.remainingTextureSlots(DeviceTier.CONSTRAINED))
+
+        // Lower-priority missing texture behind all 16 resident textures must not evict anything.
+        val lowPriorityMissing = UUID.randomUUID()
+        val noEvictEvents = ArrayList<String>()
+        val noEvicted = controller.evictLowerPriorityForMissing(
+            prioritizedTextureIds = distantIds + lowPriorityMissing,
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = {
+                val _ = noEvictEvents.add("flush")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = noEvictEvents.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = noEvictEvents.add("destroy:$tex") },
+        )
+        assertEquals(0, noEvicted)
+        assertTrue(noEvictEvents.isEmpty())
+        assertEquals(16, controller.residentCount)
+
+        // Selecting an untextured prim puts its 2 textures at the front of the prioritized list.
+        val selectedTexA = UUID.randomUUID()
+        val selectedTexB = UUID.randomUUID()
+        val prioritizedOrder = listOf(selectedTexA, selectedTexB) + distantIds
+        val events = ArrayList<String>()
+        val evicted = controller.evictLowerPriorityForMissing(
+            prioritizedTextureIds = prioritizedOrder,
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = {
+                val _ = events.add("flush")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(2, evicted)
+        assertEquals(14, controller.residentCount)
+        assertEquals(2, controller.remainingTextureSlots(DeviceTier.CONSTRAINED))
+        assertEquals("flush", events.first())
+        assertEquals(5, events.size)
+        for (i in 1 until events.size step 2) {
+            assertTrue(events[i].startsWith("unbind:"))
+            assertTrue(events[i + 1].startsWith("destroy:"))
+        }
+        // The two lowest-priority distant textures were evicted and cleared from attemptedTextureIds.
+        for (evictedId in distantIds.takeLast(2)) {
+            assertNull(controller.colorTexture(evictedId))
+            assertNull(controller.metadataFor(evictedId))
+            assertFalse(evictedId in controller.attemptedTextureIds)
+        }
+        for (retainedId in distantIds.dropLast(2)) {
+            assertNotNull(controller.colorTexture(retainedId))
+        }
+
+        // The newly selected prim textures are now first in missing selection and upload within the cap.
+        val missingToLoad = controller.selectMissingIdsToLoad(
+            activeTextureIds = prioritizedOrder,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(listOf(selectedTexA, selectedTexB), missingToLoad.take(2))
+        assertEquals(
+            2,
+            controller.commitDecodedTextures(
+                decoded = mapOf(selectedTexA to texData, selectedTexB to texData),
+                deviceTier = DeviceTier.CONSTRAINED,
+            ) { id, _ -> "selected-$id" },
+        )
+        assertEquals(16, controller.residentCount)
+        assertNotNull(controller.colorTexture(selectedTexA))
+        assertNotNull(controller.colorTexture(selectedTexB))
+
+        // Verify byte-budget priority eviction when slot count is below cap but byte budget is full.
+        val byteCache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val byteController = BuildStudioTextureBudgetController(byteCache)
+        val maxBytes = byteController.maxDecodedBytes(DeviceTier.CONSTRAINED)
+        val quarterBytes = (maxBytes / 4L).toInt()
+        val largeTexData = TextureData(
+            width = 64,
+            height = 64,
+            hasAlpha = false,
+            levels = listOf(ByteArray(quarterBytes)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        val residentLargeIds = List(4) { UUID.randomUUID() }
+        assertEquals(
+            4,
+            byteController.commitDecodedTextures(
+                decoded = residentLargeIds.associateWith { largeTexData },
+                deviceTier = DeviceTier.CONSTRAINED,
+            ) { id, _ -> "large-$id" },
+        )
+        assertEquals(4, byteController.residentCount)
+        assertEquals(0L, byteController.remainingDecodedBytes(DeviceTier.CONSTRAINED))
+
+        val highPriorityLarge = UUID.randomUUID()
+        val byteEvicted = byteController.evictLowerPriorityForMissing(
+            prioritizedTextureIds = listOf(highPriorityLarge) + residentLargeIds,
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+        )
+        assertEquals(1, byteEvicted)
+        assertNull(byteController.colorTexture(residentLargeIds.last()))
+        assertFalse(residentLargeIds.last() in byteController.attemptedTextureIds)
+        assertTrue(byteController.remainingDecodedBytes(DeviceTier.CONSTRAINED) >= quarterBytes.toLong())
+    }
+
+    @Test
+    fun evictLowerPriorityForMissingDefersDestructionOnFlushTimeoutAndRetriesCleanly() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        val residentIds = List(16) { UUID.randomUUID() }
+        assertEquals(
+            16,
+            controller.commitDecodedTextures(
+                decoded = residentIds.associateWith { texData },
+                deviceTier = DeviceTier.CONSTRAINED,
+            ) { id, _ -> "tex-$id" },
+        )
+        val selectedTex = UUID.randomUUID()
+        val prioritizedOrder = listOf(selectedTex) + residentIds
+
+        val events = ArrayList<String>()
+        val timedOutEvicted = controller.evictLowerPriorityForMissing(
+            prioritizedTextureIds = prioritizedOrder,
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = {
+                val _ = events.add("flush:false")
+                false
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(0, timedOutEvicted)
+        assertEquals(listOf("flush:false"), events)
+        assertEquals(16, controller.residentCount)
+        assertEquals(16L * 1024L, controller.residentBytes)
+        for (id in residentIds) {
+            assertNotNull(controller.colorTexture(id))
+            assertNotNull(controller.metadataFor(id))
+            assertTrue(id in controller.attemptedTextureIds)
+        }
+
+        // Retrying on the next scheduling pass succeeds and evicts the lowest-priority texture.
+        events.clear()
+        val retriedEvicted = controller.evictLowerPriorityForMissing(
+            prioritizedTextureIds = prioritizedOrder,
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = {
+                val _ = events.add("flush:true")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(1, retriedEvicted)
+        assertEquals(15, controller.residentCount)
+        assertEquals(15L * 1024L, controller.residentBytes)
+        assertEquals("flush:true", events.first())
+        assertEquals(3, events.size)
+        assertTrue(events[1].startsWith("unbind:"))
+        assertTrue(events[2].startsWith("destroy:"))
+        assertNull(controller.colorTexture(residentIds.last()))
+        assertFalse(residentIds.last() in controller.attemptedTextureIds)
+    }
+
+    @Test
+    fun textureLoadQueueEnqueuePrioritizedReordersPendingAheadOfLowerPriorityEntries() {
+        val queue = BuildStudioTextureLoadQueue()
+        val inFlightTex = UUID.randomUUID()
+        val attemptedTex = UUID.randomUUID()
+        val low1 = UUID.randomUUID()
+        val low2 = UUID.randomUUID()
+        val mid = UUID.randomUUID()
+        val high = UUID.randomUUID()
+
+        // Complete attemptedTex first, then start an in-flight batch.
+        assertTrue(queue.enqueue(listOf(attemptedTex)))
+        val initialBatch = queue.startNextBatch()!!
+        assertTrue(queue.completeBatch(initialBatch, completedIds = listOf(attemptedTex)))
+
+        assertTrue(queue.enqueue(listOf(inFlightTex)))
+        val activeBatch = queue.startNextBatch()!!
+        assertEquals(listOf(inFlightTex), activeBatch.ids)
+
+        // Enqueue lower-priority pending entries while activeBatch is in flight.
+        assertTrue(queue.enqueue(listOf(low1, low2, mid)))
+        assertEquals(listOf(low1, low2, mid), queue.pendingTextureIds.toList())
+
+        // Selection changes: prioritize high (new) and mid (already pending) ahead of low1/low2,
+        // without duplicating inFlightTex or re-adding attemptedTex.
+        assertTrue(queue.enqueuePrioritized(listOf(high, mid, inFlightTex, attemptedTex, low1)))
+        assertEquals(listOf(high, mid, low1, low2), queue.pendingTextureIds.toList())
+
+        // Reordering only already-pending IDs returns false (no new IDs) while still updating order.
+        assertFalse(queue.enqueuePrioritized(listOf(mid, high)))
+        assertEquals(listOf(mid, high, low1, low2), queue.pendingTextureIds.toList())
+
+        assertTrue(queue.completeBatch(activeBatch, completedIds = listOf(inFlightTex)))
+        val nextBatch = queue.startNextBatch()!!
+        assertEquals(listOf(mid, high, low1, low2), nextBatch.ids)
+    }
+
+    @Test
+    fun enforceTierCapWithPrioritizedOrderRetainsSelectedTexturesOnTierDowngrade() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        val ids = List(20) { UUID.randomUUID() }
+        assertEquals(
+            20,
+            controller.commitDecodedTextures(
+                decoded = ids.associateWith { texData },
+                deviceTier = DeviceTier.STANDARD,
+            ) { id, _ -> "std-$id" },
+        )
+        assertEquals(20, controller.residentCount)
+
+        // Prioritize the oldest-inserted textures (ids[0], ids[1]) as selected, and leave ids[16..19] as distant.
+        val prioritizedOrder = ids
+        val events = ArrayList<String>()
+        val evicted = controller.enforceTierCap(
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = {
+                val _ = events.add("flush")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            prioritizedTextureIds = prioritizedOrder,
+        )
+        assertEquals(4, evicted)
+        assertEquals(16, controller.residentCount)
+        assertEquals("flush", events.first())
+        // Selected / higher-priority textures (ids[0..15]) are retained; lowest-priority (ids[16..19]) are evicted.
+        for (retainedId in ids.take(16)) {
+            assertNotNull(controller.colorTexture(retainedId))
+        }
+        for (evictedId in ids.drop(16)) {
+            assertNull(controller.colorTexture(evictedId))
+            assertFalse(evictedId in controller.attemptedTextureIds)
+        }
     }
 }

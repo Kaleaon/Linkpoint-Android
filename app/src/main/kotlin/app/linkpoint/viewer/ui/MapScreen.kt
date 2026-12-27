@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.ClipData
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -13,13 +12,9 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,12 +24,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -46,12 +44,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -68,7 +67,6 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryState
@@ -94,12 +92,14 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -109,6 +109,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -124,10 +125,12 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
@@ -148,6 +151,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -412,70 +416,6 @@ internal fun resolveWorldMapTileStatus(
 }
 
 @Composable
-internal fun WorldMapTileStatusPill(
-    status: WorldMapTileStatus,
-    zoomLevel: Int,
-    modifier: Modifier = Modifier,
-) {
-    if (status == WorldMapTileStatus.HIDDEN) return
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val isUnavailable = status == WorldMapTileStatus.CDN_UNREACHABLE
-    val borderColor = if (isUnavailable) cs.secondary.copy(alpha = 0.55f) else cs.outlineVariant
-    val textColor = if (isUnavailable) cs.secondary else cs.onSurface
-    val statusText = if (isUnavailable) {
-        stringResource(R.string.world_map_tile_status_cdn_unreachable)
-    } else {
-        stringResource(R.string.world_map_tile_status_live, zoomLevel)
-    }
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = CircleShape,
-        containerColor = cs.hudOverlaySurface(look),
-        borderColor = borderColor,
-        modifier = modifier
-            .semantics(mergeDescendants = true) {}
-            .linkpointPoliteStatus()
-            .testTag("map_tile_status_pill"),
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = LocalLinkpointDensity.current.listSpacing,
-                vertical = LocalLinkpointLook.current.densityTokens.microSpacing,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            if (isUnavailable) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.Warning,
-                    contentDescription = null,
-                    tint = cs.secondary,
-                    modifier = Modifier.size(14.dp),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(cs.primary),
-                )
-            }
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = look.monoFontFamily,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = textColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 fun MapScreen(host: ViewerHost) {
     MapScreen(host = host, onOpenMaturitySettings = {})
 }
@@ -519,7 +459,6 @@ internal fun MapScreen(
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
     val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
-    val inventoryState by host.session.inventory.collectAsStateWithLifecycle()
     val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
     val trackedFriend by host.session.trackedFriendLocation.collectAsStateWithLifecycle()
     val teleportState by host.session.teleportSession.collectAsStateWithLifecycle()
@@ -638,7 +577,6 @@ internal fun MapScreen(
             resolvedLandmarks,
             favoriteLandmarks,
             allLandmarks,
-            inventoryState,
             activeLocaleTags,
             defaultLocale,
         ) {
@@ -646,7 +584,7 @@ internal fun MapScreen(
                 resolved = resolvedLandmarks,
                 favorites = favoriteLandmarks,
                 allLandmarks = allLandmarks,
-                inv = inventoryState,
+                inv = host.session.inventory.value,
                 locale = defaultLocale,
             )
         }
@@ -720,6 +658,8 @@ internal fun MapScreen(
                 delay(350L)
                 triggerRegionSearch(regionToken, false)
             } else if (raw.isEmpty() && userTypedSearchQuery != null) {
+                activeSearchJob?.cancel()
+                isSearching = false
                 searchResults = emptyList()
                 lastSearchQuery = null
                 searchError = null
@@ -792,10 +732,13 @@ internal fun MapScreen(
                 )
             }
         }
-        val sharedTerrainTile: ImageBitmap? = if (mapServerUrl == null) {
+        val sharedTerrainBitmap = if (mapServerUrl == null) {
             host.terrainTileBitmap.collectAsStateWithLifecycle().value
         } else {
             null
+        }
+        val sharedTerrainTile: ImageBitmap? = remember(sharedTerrainBitmap) {
+            sharedTerrainBitmap?.asImageBitmap()
         }
         val localTerrainTile = remember(r.gridX, r.gridY, mapServerUrl, sharedTerrainTile) {
             if (mapServerUrl == null) {
@@ -962,6 +905,13 @@ internal fun MapScreen(
                     onUserSearchInputChange = { updated ->
                         destination = updated
                         userTypedSearchQuery = updated
+                        if (updated.isBlank()) {
+                            activeSearchJob?.cancel()
+                            isSearching = false
+                            searchResults = emptyList()
+                            lastSearchQuery = null
+                            searchError = null
+                        }
                     },
                     onTriggerRegionSearch = { query, autoSelect, preserve ->
                         triggerRegionSearch(query, autoSelect, preserve)
@@ -989,7 +939,6 @@ internal fun MapScreen(
                     mapBlocks = mapBlocks,
                     mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                     mapItems = mapItems,
-                    inventoryState = inventoryState,
                     activeBeacon = activeBeacon,
                     trackedFriend = trackedFriend,
                     scope = scope,
@@ -1060,7 +1009,7 @@ internal fun MapScreen(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
-            val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)
+            val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)
             if (isMiniMap) {
                 Box(Modifier.fillMaxSize()) {
                     worldMapCanvas(Modifier.fillMaxSize(), !useTwoPaneMap, false, 0f)
@@ -1325,6 +1274,7 @@ private fun launchMapRegionSearch(
     }
     uiState.activeSearchJob?.cancel()
     uiState.activeSearchJob = scope.launch {
+        val currentJob = coroutineContext[Job]
         uiState.isSearching = true
         uiState.searchError = null
         uiState.lastSearchQuery = query
@@ -1337,6 +1287,7 @@ private fun launchMapRegionSearch(
             ) {
                 found = host.session.searchRegionsByName(query, timeoutMs = 8_000L)
             }
+            if (!isActive) return@launch
             if (dispatched) {
                 uiState.searchResults = found
                 if (autoSelectFirst && found.isNotEmpty()) {
@@ -1351,10 +1302,13 @@ private fun launchMapRegionSearch(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!isActive) return@launch
             uiState.searchError = e.toUserFacingError(context, fallbackResId = R.string.world_map_region_search_failed)
             uiState.searchResults = emptyList()
         } finally {
-            uiState.isSearching = false
+            if (uiState.activeSearchJob == currentJob) {
+                uiState.isSearching = false
+            }
         }
     }
 }
@@ -1431,7 +1385,7 @@ internal fun MapPortraitActionFooter(
                 ),
                 AdaptiveCardButtonAction(
                     label = stringResource(R.string.world_map_bookmark),
-                    icon = Icons.Filled.BookmarkAdd,
+                    icon = LinkpointIcons.World.BookmarkAdd,
                     enabled = isConnected,
                     variant = ThemedButtonVariant.TONAL,
                     onClick = onBookmark,
@@ -1463,7 +1417,6 @@ private fun MapInspectorSheet(
     mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
     mapBlocksFetchedAtMs: Long,
     mapItems: Map<Long, Map<Int, List<MapItemInfo>>>,
-    inventoryState: InventoryState,
     activeBeacon: WorldBeacon?,
     trackedFriend: TrackedFriendLocation?,
     scope: CoroutineScope,
@@ -1644,7 +1597,6 @@ private fun MapInspectorSheet(
                             mapBlocks = mapBlocks,
                             mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                             mapItems = mapItems,
-                            inventoryState = inventoryState,
                             activeBeacon = activeBeacon,
                             scope = scope,
                             snack = snack,
@@ -1841,6 +1793,7 @@ private fun WorldMapCanvasPanel(
         var selectedPhotoMemoryPin by remember { mutableStateOf<WorldMapPhotoMemoryPin?>(null) }
         val latestPhotoMemoryPins by rememberUpdatedState(photoMemoryPins)
         val latestShowPhotoMemories by rememberUpdatedState(overlayLayers.showPhotoMemories)
+        val latestPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
         val photoPinHitRadiusPx = with(LocalDensity.current) { 28.dp.toPx() }
         val mapClipboard = LocalClipboard.current
         val mapContext = LocalContext.current
@@ -1908,7 +1861,11 @@ private fun WorldMapCanvasPanel(
         val mapLook = LocalLinkpointLook.current
         val isPipBoyMap = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
         val pipBoyMapAccent = if (isPipBoyMap) {
-            resolvePipBoyTacticalAccentColor(accentColor = cs.primary, surfaceBackground = cs.background)
+            resolvePipBoyTacticalAccentColor(
+                accentColor = cs.primary,
+                surfaceBackground = cs.background,
+                highContrast = mapLook.highContrast,
+            )
         } else {
             cs.primary
         }
@@ -1995,8 +1952,14 @@ private fun WorldMapCanvasPanel(
                             photoPinHitRadiusPx = photoPinHitRadiusPx,
                             blocks = latestMapBlocks,
                             currentRegion = latestRegion,
-                            onSelectPhotoPin = { selectedPhotoMemoryPin = it },
-                            onSelectTile = onSelectTile,
+                            onSelectPhotoPin = {
+                                latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                selectedPhotoMemoryPin = it
+                            },
+                            onSelectTile = {
+                                latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                onSelectTile(it)
+                            },
                         )
                     }
                 },
@@ -2153,7 +2116,7 @@ private fun WorldMapCanvasPanel(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (lm.isFavorite) LinkpointIcons.Action.Favorite else Icons.Filled.Place,
+                            imageVector = if (lm.isFavorite) LinkpointIcons.Action.Favorite else LinkpointIcons.World.LocationPlace,
                             contentDescription = lm.name,
                             modifier = Modifier.size(16.dp),
                         )
@@ -2682,6 +2645,11 @@ internal fun WorldMapFloatingSearchBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                },
+                trailingIcon = if (destination.isNotEmpty()) {
+                    { WorldMapSearchClearButton(onClear = { onDestinationChange("") }) }
+                } else {
+                    null
                 },
                 isError = destinationError != null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -3409,7 +3377,10 @@ internal fun WorldMapTile(
         gridY = gy,
         isCurrent = isCurrent,
         isOnline = isOnline,
+        resolvedAccess = resolvedAccess,
+        residentCount = block?.agents,
     )
+    val isNamedOfflineRegion = !isOnline && resolvedAccess == 254 && !tileRegionName.isNullOrBlank()
     val targetGx = block?.x ?: if (isCurrent) regionGridX else gx
     val targetGy = block?.y ?: if (isCurrent) regionGridY else gy
     val fallbackTileRegionName = stringResource(R.string.world_map_region_coords_fallback, targetGx, targetGy)
@@ -3432,6 +3403,10 @@ internal fun WorldMapTile(
         }
     }
 
+    val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
+    val tileSelectActionLabel = stringResource(R.string.world_map_select_region_center_teleport_action)
+    val keyboardActivation = remember(gx, gy, isOnline) { MapTileKeyboardActivation() }
+
     Box(
         modifier = Modifier
             .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
@@ -3445,17 +3420,33 @@ internal fun WorldMapTile(
                         tileWidth = size.width.toFloat(),
                         tileHeight = size.height.toFloat(),
                     )
+                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                     selectTileCoords(localX, localY)
                 }
             }
-            .semantics { contentDescription = tileDescription }
             .themedEnabledState(isOnline)
-            .audioClickable(
-                enabled = isOnline,
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.world_map_select_region_center_teleport_action),
-            ) {
-                selectTileCoords(128f, 128f)
+            .onFocusChanged { focusState ->
+                if (!focusState.isFocused) keyboardActivation.reset()
+            }
+            .onKeyEvent { event ->
+                keyboardActivation.handle(event, enabled = isOnline) {
+                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                    selectTileCoords(128f, 128f)
+                }
+            }
+            .linkpointFocusable(shape = RectangleShape, enabled = isOnline)
+            .semantics(mergeDescendants = true) {
+                contentDescription = tileDescription
+                role = Role.Button
+                if (isOnline) {
+                    onClick(label = tileSelectActionLabel) {
+                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                        selectTileCoords(128f, 128f)
+                        true
+                    }
+                } else {
+                    disabled()
+                }
             }
             .testTag("map_tile_${gx}_$gy"),
     ) {
@@ -3511,23 +3502,12 @@ internal fun WorldMapTile(
                     )
                 }
             }
-            if (tileSizePx >= 64f && isOnline && !tileRegionName.isNullOrBlank()) {
-                Text(
-                    text = tileRegionName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = mapPalette.overlayInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(LocalLinkpointDensity.current.microSpacing)
-                        .background(
-                            mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
-                            LocalLinkpointLook.current.chipShape,
-                        )
-                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
-                )
-            }
+        } else if (isNamedOfflineRegion) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(cs.surfaceContainerLow),
+            )
         } else if (tileSizePx >= 96f && (gx + gy) % 2 == 0) {
             Text(
                 text = stringResource(R.string.world_map_offline_water),
@@ -3539,6 +3519,16 @@ internal fun WorldMapTile(
                     .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
             )
         }
+        WorldMapTileBadges(
+            gx = gx,
+            gy = gy,
+            tileRegionName = tileRegionName,
+            isOnline = isOnline,
+            resolvedAccess = resolvedAccess,
+            block = block,
+            tileSizePx = tileSizePx,
+            mapPalette = mapPalette,
+        )
     }
 }
 
@@ -3599,12 +3589,14 @@ private fun WorldMapLiveOverlayContent(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val highContrast = LocalHighContrastEnabled.current
     val mapPalette = remember(lp) { lp.mapCartographicPalette() }
-    val pipBoyTokens = remember(cs, lp) {
+    val pipBoyTokens = remember(cs, lp, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val pinPalette = rememberWorldMapPinPalette()
@@ -3924,7 +3916,11 @@ internal fun MiniMapView(
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(accentColor = cs.primary, surfaceBackground = cs.background)
+        resolvePipBoyTacticalAccentColor(
+            accentColor = cs.primary,
+            surfaceBackground = cs.background,
+            highContrast = look.highContrast,
+        )
     } else {
         cs.primary
     }
@@ -4036,7 +4032,7 @@ internal fun MiniMapView(
                             .align(Alignment.TopCenter)
                             .padding(LocalLinkpointDensity.current.compactSpacing),
                         shape = look.chipShape,
-                        containerColor = mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
+                        containerColor = resolveMapBadgeScrimColor(mapPalette.overlayScrim, look),
                     ) {
                         Text(
                             text = stringResource(R.string.world_map_mini_north),
@@ -4134,7 +4130,7 @@ internal fun MiniMapView(
                             .testTag("map_mini_bookmark_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.World.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_map_mini_bookmark))
                     }
@@ -4154,11 +4150,13 @@ internal fun MiniMapRadarCanvas(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
-    val pipBoyTokens = remember(cs, lp) {
+    val highContrast = LocalHighContrastEnabled.current
+    val pipBoyTokens = remember(cs, lp, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val okColor = lp.ok
@@ -4191,6 +4189,18 @@ internal fun MiniMapRadarCanvas(
         drawCircle(reticleInk, radius = 3f, center = selfPt)
     }
 }
+
+/**
+ * Resolves the map badge scrim fill for World Map tile region labels and the Mini-Map North badge:
+ * solid `1.0f` alpha when [ResolvedLook.hudOverlaySurfaceAlpha] requests opaque overlays (Brutalist),
+ * and [MAP_LABEL_SCRIM_ALPHA] (`0.78f`) for non-Brutalist layout packs.
+ */
+internal fun resolveMapBadgeScrimColor(
+    overlayScrim: Color,
+    look: ResolvedLook,
+): Color = overlayScrim.copy(
+    alpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else MAP_LABEL_SCRIM_ALPHA,
+)
 
 @Composable
 internal fun MiniMapNearbyCountBadge(
@@ -4376,22 +4386,5 @@ internal fun dispatchPhotoMemoryTeleport(
                 snack.showSnackbar(rejectedMessage)
             }
         }
-    }
-}
-
-internal fun copyPhotoMemorySlurl(
-    slurl: String,
-    clipLabel: String,
-    copiedMessage: String,
-    clipboard: Clipboard,
-    scope: CoroutineScope,
-    snack: SnackbarHostState,
-) {
-    scope.launch {
-        clipboard.setClipEntry(
-            ClipData.newPlainText(clipLabel, slurl).toClipEntry(),
-        )
-        snack.currentSnackbarData?.dismiss()
-        snack.showSnackbar(copiedMessage)
     }
 }

@@ -1,17 +1,20 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.tools.TeleportRallyMember
 import app.linkpoint.core.tools.TeleportRallyMemberStatus
@@ -170,12 +173,16 @@ class TeleportRallyComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("teleport_rally_detail_sheet").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_rally_group_arrived").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_rally_group_accepted").assertIsDisplayed()
+        val members = composeRule.onNodeWithTag("teleport_rally_member_list")
+        val _ = members.performScrollToNode(hasTestTag("teleport_rally_group_declined"))
         val _ = composeRule.onNodeWithTag("teleport_rally_group_declined").assertIsDisplayed()
+        val _ = members.performScrollToNode(hasText("Busy building"))
         val _ = composeRule.onNodeWithText("Busy building").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_rally_member_list")
             .performScrollToNode(hasTestTag("teleport_rally_group_offline_slurl_sent"))
         val _ = composeRule.onNodeWithTag("teleport_rally_group_offline_slurl_sent").assertIsDisplayed()
 
+        val _ = members.performScrollToNode(hasTestTag("teleport_rally_sheet_resend_btn"))
         val _ = composeRule.onNodeWithTag("teleport_rally_sheet_resend_btn").performClick()
         val _ = composeRule.onNodeWithTag("teleport_rally_sheet_conference_btn").performClick()
         val _ = composeRule.onNodeWithTag("teleport_rally_sheet_dismiss_btn").performClick()
@@ -184,6 +191,24 @@ class TeleportRallyComposeRobolectricTest {
         assertTrue(conferenceClicked)
         assertTrue(dismissed)
         assertEquals(1, rally.pendingOrDeclinedOnlineIds.size)
+    }
+
+    @Test
+    fun singleRallyMemberKeepsUsableScrollViewport() {
+        val rally = sampleRally().let { it.copy(members = it.members.take(1)) }
+        composeRule.setContent {
+            MaterialTheme {
+                TeleportRallyDetailContent(
+                    rally = rally,
+                    isConnected = true,
+                    onResendPending = {},
+                    onStartConference = {},
+                    onDismissRally = {},
+                    onCloseSheet = {},
+                )
+            }
+        }
+        val _ = composeRule.onNodeWithTag("teleport_rally_member_list").assertHeightIsAtLeast(72.dp)
     }
 
     private fun sampleRally(): TeleportRallyState = TeleportRallyState(

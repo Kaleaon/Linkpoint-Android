@@ -2147,9 +2147,9 @@ class ViewerHostCacheSerializationRobolectricTest {
         try {
             val packKey = SplitTransmissionThicknessKey(
                 transmissionTextureId = UUID.randomUUID(),
-                transmissionTransform = TextureTransform.IDENTITY,
+                transmissionTransform = TextureTransform(),
                 thicknessTextureId = UUID.randomUUID(),
-                thicknessTransform = TextureTransform.IDENTITY,
+                thicknessTransform = TextureTransform(),
                 targetMaxDimension = 64,
             )
             val packedTexture = TextureData(
@@ -2159,14 +2159,14 @@ class ViewerHostCacheSerializationRobolectricTest {
                 levels = listOf(ByteArray(4 * 4 * 2)),
                 isFullyTransparent = false,
                 isTopDown = false,
-                pixelFormat = TexturePixelFormat.RG8_UNORM,
+                pixelFormat = TexturePixelFormat.RG8,
             )
             val _ = host.sharedRenderPool.splitTransmissionThicknessPackCache.put(
                 packKey,
                 PackedTransmissionThicknessResult(
                     data = packedTexture,
                     bakedTransforms = false,
-                    outputTransform = TextureTransform.IDENTITY,
+                    outputTransform = TextureTransform(),
                     estimatedBytes = 32L,
                 ),
             )

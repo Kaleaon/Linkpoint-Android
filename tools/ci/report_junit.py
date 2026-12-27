@@ -262,6 +262,9 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 10.0
+PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
+PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
 DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
 DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
@@ -302,6 +305,7 @@ def resolve_latency_noise_floor(
     metric_override=None,
     default_min_delta=DEFAULT_LATENCY_MIN_DELTA_MS,
     min_delta_rel_cap=DEFAULT_LATENCY_MIN_DELTA_REL_CAP,
+    min_abs_floor=MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
     allow_uncapped=False,
 ):
     """Resolve the effective absolute noise floor (ms) for a live-latency metric.
@@ -310,8 +314,10 @@ def resolve_latency_noise_floor(
     Uses a per-metric ``minDeltaMs`` override if provided, or otherwise
     ``default_min_delta``. For non-zero ``base_ms`` when ``min_delta_rel_cap > 0``
     and ``allow_uncapped`` is ``False``, the floor is capped by
-    ``abs(base_ms) * min_delta_rel_cap`` so oversized overrides or defaults
-    never blind regression gates. Explicit ``allowUncappedNoiseFloor`` opt-out
+    ``max(abs(base_ms) * min_delta_rel_cap, min_abs_floor)`` so oversized
+    overrides or defaults never blind regression gates while small baselines
+    tolerate bounded sub-10ms runner jitter (preserving tighter explicit
+    ``metric_override`` values). Explicit ``allowUncappedNoiseFloor`` opt-out
     entries remain bounded by ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``.
     """
     if metric_override is not None:
@@ -321,7 +327,8 @@ def resolve_latency_noise_floor(
     base_val = float(base_ms)
     if base_val != 0.0:
         if not allow_uncapped and float(min_delta_rel_cap) > 0.0:
-            return min(base_floor, abs(base_val) * float(min_delta_rel_cap))
+            bounded_min_abs = max(0.0, float(min_abs_floor))
+            return min(base_floor, max(abs(base_val) * float(min_delta_rel_cap), bounded_min_abs))
         if allow_uncapped and MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP > 0.0:
             return min(base_floor, abs(base_val) * MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP)
     elif not allow_uncapped:
@@ -522,6 +529,8 @@ def validate_latency_baseline_document(
             f"Latency baseline file {source!r} must contain a non-empty 'metrics' mapping"
         )
 
+    placeholder_login_keys = []
+
     for key, entry in metrics.items():
         if not isinstance(key, str) or not key.strip():
             raise ValueError(
@@ -537,11 +546,34 @@ def validate_latency_baseline_document(
             f"Latency baseline entry {key!r} elapsedMs",
             non_negative=True,
         )
-        if require_run_provenance and entry_elapsed <= 0.0:
-            raise ValueError(
-                f"Latency baseline entry {key!r} elapsedMs must be > 0.0 when "
-                f"--require-run-provenance is enabled (got {entry_elapsed})"
-            )
+        operation_name = key.rsplit("::", 1)[-1].strip().lower()
+        if "login" in operation_name and math.isclose(
+            entry_elapsed,
+            PLACEHOLDER_LOGIN_ELAPSED_MS,
+            rel_tol=0.0,
+            abs_tol=1e-9,
+        ):
+            placeholder_login_keys.append(key)
+        allow_zero_elapsed = False
+        if "allowZeroElapsedMs" in entry:
+            raw_allow_zero = entry["allowZeroElapsedMs"]
+            if not isinstance(raw_allow_zero, bool):
+                raise ValueError(
+                    f"Latency baseline entry {key!r} allowZeroElapsedMs must be a boolean "
+                    f"(got {raw_allow_zero!r})"
+                )
+            allow_zero_elapsed = raw_allow_zero
+        if entry_elapsed <= 0.0:
+            if require_run_provenance:
+                raise ValueError(
+                    f"Latency baseline entry {key!r} elapsedMs must be > 0.0 when "
+                    f"--require-run-provenance is enabled (got {entry_elapsed})"
+                )
+            if not allow_zero_elapsed:
+                raise ValueError(
+                    f"Latency baseline entry {key!r} elapsedMs must be > 0.0 (got {entry_elapsed}); "
+                    f"calibrate a positive baseline or set 'allowZeroElapsedMs': true."
+                )
 
         entry_soft = default_soft
         if "softThresholdPct" in entry:
@@ -602,7 +634,15 @@ def validate_latency_baseline_document(
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
                         f"remove the stale override or set 'allowUncappedNoiseFloor': true."
                     )
-                if effective_floor > 0.0 and effective_floor >= soft_abs:
+                rel_capped_floor = resolve_latency_noise_floor(
+                    entry_elapsed,
+                    metric_override=entry_min_delta,
+                    default_min_delta=default_min_delta,
+                    min_delta_rel_cap=entry_rel_cap,
+                    min_abs_floor=0.0,
+                    allow_uncapped=False,
+                )
+                if rel_capped_floor > 0.0 and rel_capped_floor >= soft_abs:
                     raise ValueError(
                         f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
@@ -651,6 +691,16 @@ def validate_latency_baseline_document(
                     f"Latency baseline entry {key!r} {pct_field}",
                     non_negative=True,
                 )
+
+    if require_run_provenance and len(placeholder_login_keys) >= PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT:
+        sample_keys = ", ".join(repr(k) for k in placeholder_login_keys[:5])
+        suffix = f", ... (+{len(placeholder_login_keys) - 5} more)" if len(placeholder_login_keys) > 5 else ""
+        raise ValueError(
+            f"Latency baseline file {source!r} contains a repeated hardcoded "
+            f"{PLACEHOLDER_LOGIN_ELAPSED_MS:.1f} ms placeholder cluster across "
+            f"{len(placeholder_login_keys)} login metric(s) ({sample_keys}{suffix}); "
+            "refresh the baseline from a live CI run before enabling --require-run-provenance"
+        )
 
     if "telemetry" in data:
         telemetry = data.get("telemetry")
@@ -1656,7 +1706,13 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
     return rows
 
 
-def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_on_new=False):
+def emit_latency_baseline_annotations(
+    latency_comparison,
+    stream=None,
+    *,
+    fail_on_new=False,
+    fail_on_regression=True,
+):
     out = stream or sys.stdout
     for row in latency_comparison or []:
         status = row.get("status")
@@ -1693,7 +1749,7 @@ def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_o
                 )
             print(f"::error title={title}::{body}", file=out)
             continue
-        level = "error" if status == "FAIL" else "warning"
+        level = "error" if status == "FAIL" and fail_on_regression else "warning"
         title = escape_annotation_property(f"Live Latency Regression: {row['key']}")
         if row.get("unit") == "ratio":
             cur_pct = row["currentValue"] * 100.0
@@ -2193,7 +2249,11 @@ def main(argv=None):
     else:
         latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
     emit_annotations(failures)
-    emit_latency_baseline_annotations(latency_comparison, fail_on_new=args.fail_on_new)
+    emit_latency_baseline_annotations(
+        latency_comparison,
+        fail_on_new=args.fail_on_new,
+        fail_on_regression=args.fail_on_latency_regression,
+    )
 
     include_log = False
     log_tail = None

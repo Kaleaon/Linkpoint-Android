@@ -24,6 +24,27 @@ internal const val WORLD_AVATAR_GPU_SKIN_DISTANCE = 96f
  */
 internal fun resolveLiveSelfAvatar(scene: SceneStore, selfId: UUID?): SimObject? = selfId?.let { scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar } }
 
+/**
+ * Executes the secondary external-display mirror passes inside `renderer.beginFrame`/`endFrame`,
+ * ensuring the opaque ARCore camera background renders before the translucent main 3D view when
+ * [arCoreSessionActive] is true.
+ */
+internal inline fun renderSecondaryExternalFramePasses(
+    arCoreSessionActive: Boolean,
+    renderArCoreBackground: () -> Unit,
+    renderMainView: () -> Unit,
+    shouldRenderHuds: Boolean,
+    renderHuds: () -> Unit,
+) {
+    if (arCoreSessionActive) {
+        renderArCoreBackground()
+    }
+    renderMainView()
+    if (shouldRenderHuds) {
+        renderHuds()
+    }
+}
+
 internal fun shouldRebuildLightEntity(previousIsSpot: Boolean?, currentIsSpot: Boolean): Boolean = previousIsSpot == null || previousIsSpot != currentIsSpot
 
 internal fun buildSpotShadowOptions(
@@ -137,6 +158,95 @@ private fun isKnownSkinBakeSlot(bomSlot: Int?): Boolean = when (bomSlot) {
 
     else -> false
 }
+
+/**
+ * Returns `true` when a face must rebind due to a screen-space refraction (`prim_lit_refract`)
+ * tier or eligibility transition.
+ *
+ * Ineligible faces (HUD, fullbright, unlit, unlit-only renderer, non-positive/non-finite
+ * transmission) and non-refractable alpha paths (hidden, masked, highlight-transparent) never
+ * request an upgrade to `prim_lit_refract`, preventing repeated rebinds on steady-state passes.
+ */
+internal fun shouldRebindForRefractTierChange(
+    hud: Boolean,
+    fullbright: Boolean,
+    isUnlit: Boolean,
+    allowLit: Boolean,
+    transmissionFactor: Float,
+    appliedShaderPath: String,
+    allowLitRefraction: Boolean,
+): Boolean {
+    val appliedRefract = appliedShaderPath == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
+    val refractEligible = !hud &&
+        !fullbright &&
+        !isUnlit &&
+        allowLit &&
+        transmissionFactor.isFinite() &&
+        transmissionFactor > 0f
+    if (!refractEligible) return appliedRefract
+    if (appliedRefract) return !allowLitRefraction
+    if (!allowLitRefraction) return false
+    return when (appliedShaderPath) {
+        "",
+        "hidden",
+        "hidden_avatar_reveal_gate",
+        WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_HIGHLIGHT,
+        "prim_mask",
+        "prim_lit_mask",
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+        -> false
+
+        else -> true
+    }
+}
+
+/**
+ * Returns `true` when a BoM skin attachment face must rebind between standard lit (`prim_lit` /
+ * `prim_lit_mask`) and dedicated subsurface skin (`avatar_skin_sss` / `avatar_skin_sss_mask`)
+ * shaders due to optional material attachment, thermal/tier changes, or eligibility changes.
+ */
+internal fun shouldRebindForBomSkinSssTierChange(
+    bomSkinSssEligible: Boolean,
+    appliedShaderPath: String,
+    allowOpaqueSubsurface: Boolean,
+    allowMaskedSubsurface: Boolean,
+): Boolean {
+    val appliedBomSss = appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS ||
+        appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+    return (!bomSkinSssEligible && appliedBomSss) || (
+        bomSkinSssEligible && (
+            (appliedShaderPath == "prim_lit" && allowOpaqueSubsurface) ||
+                (appliedShaderPath == "prim_lit_mask" && allowMaskedSubsurface) ||
+                (appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS && !allowOpaqueSubsurface) ||
+                (appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK && !allowMaskedSubsurface)
+            )
+        )
+}
+
+/**
+ * Shared shader-tier change predicate used by both the pre-fetch and post-fetch early-return
+ * guards in `WorldRendererMaterialTextureDelegate.refreshTextures` so resident faces never skip
+ * shader rebinding when an optional material warms up or a runtime tier changes.
+ */
+internal fun hasRefreshFaceShaderTierChange(
+    gateStateChanged: Boolean,
+    mirrorTierChanged: Boolean,
+    refractTierChanged: Boolean,
+    bomSkinSssTierChanged: Boolean,
+    coreLitMaterialChanged: Boolean,
+    localProbeBucketChanged: Boolean,
+    extProbeUpgradePending: Boolean,
+    blendTierChanged: Boolean,
+): Boolean = gateStateChanged ||
+    mirrorTierChanged ||
+    refractTierChanged ||
+    bomSkinSssTierChanged ||
+    coreLitMaterialChanged ||
+    localProbeBucketChanged ||
+    extProbeUpgradePending ||
+    blendTierChanged
 
 /**
  * Whether PBR emissive textures are allowed for a face.
@@ -510,22 +620,48 @@ internal fun FilamentQualityLevel.toFilamentViewQualityLevel(): View.QualityLeve
     FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
 }
 
+internal fun FilamentDithering.toFilamentViewDithering(): View.Dithering = when (this) {
+    FilamentDithering.NONE -> View.Dithering.NONE
+    FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
+}
+
+/**
+ * Apply resolved HDR color buffer precision (`View.RenderQuality.hdrColorBuffer`) and
+ * `View.Dithering` to any Filament [View] across the main world renderer and secondary 3D views.
+ */
+internal fun applyFilamentViewBufferAndDithering(
+    view: View,
+    hdrColorBufferQuality: FilamentQualityLevel,
+    dithering: FilamentDithering,
+) {
+    val renderQuality = View.RenderQuality()
+    renderQuality.hdrColorBuffer = hdrColorBufferQuality.toFilamentViewQualityLevel()
+    view.renderQuality = renderQuality
+    view.dithering = dithering.toFilamentViewDithering()
+}
+
 /**
  * Resolve Filament `View.RenderQuality.hdrColorBuffer` precision for [WorldRenderer] with
- * tier and power/thermal throttling guards (`MEDIUM` = 32-bit `R11F_G11F_B10F`, `HIGH` = 64-bit
- * `RGBA16F`).
+ * tier, software-GL, and power/thermal throttling guards (`LOW` when post-processing is
+ * unsupported, `MEDIUM` = 32-bit `R11F_G11F_B10F`, `HIGH` = 64-bit `RGBA16F`), while honoring
+ * lower quality requests from [viewQuality] and [profile].
  */
 internal fun resolveWorldViewHdrColorBufferQuality(
     viewQuality: FilamentViewQualityPlan,
     profile: WorldRenderOptimization.QualityPostOptionsProfile,
     powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    postProcessingSupported: Boolean = true,
 ): FilamentQualityLevel {
-    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-    val throttled = !powerPolicy.allowHighViewQuality || !tierPolicy.allowHeavyPostAndAa
+    val baseline = FilamentRenderPolicy.resolveViewBufferAndDithering(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
+        reducedQuality = !powerPolicy.allowHighViewQuality,
+    ).hdrColorBufferQuality
+    if (baseline != FilamentQualityLevel.HIGH) {
+        return baseline
+    }
     return if (
-        !throttled &&
-        tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH &&
         viewQuality.hdrColorBufferQuality >= FilamentQualityLevel.HIGH &&
         profile.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
     ) {
@@ -1186,12 +1322,15 @@ internal inline fun teardownArCorePassthroughLifecycle(
     resetTrackingStatus: () -> Unit,
     restoreLighting: () -> Unit,
 ) {
+    // Destroy and flush the Filament Stream before releasing ArCoreEglFrameBridge so Filament
+    // completes sampling and dispatches HardwareBuffer release callbacks while the EGL worker
+    // thread and ImageReader ring are still alive.
+    if (hasSceneLayer) {
+        destroySceneLayer()
+    }
     if (hasActiveSession) {
         pauseAndCloseSession()
         resetTrackingStatus()
-    }
-    if (hasSceneLayer) {
-        destroySceneLayer()
     }
     if (hasLightingOverride) {
         restoreLighting()

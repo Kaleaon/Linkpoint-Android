@@ -19,12 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +30,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,17 +79,51 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
 internal const val SPLIT_COCKPIT_WORLD_WEIGHT: Float = 0.56f
 internal const val SPLIT_COCKPIT_DOCKED_WEIGHT: Float = 0.44f
+internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
+internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
+
+/**
+ * Additional bottom-edge clearance requested by shell chrome anchored at the bottom center of the
+ * World viewport (such as the collapsed vertical `split_cockpit_expand` chip in `PORTRAIT_STACKED`
+ * or `TABLETOP` modes) so World HUD clusters like `WorldChatBar` lift cleanly above it without
+ * suppressing `WindowInsets.safeDrawing` bottom insets.
+ */
+internal val LocalWorldHudExtraBottomClearance = compositionLocalOf { 0.dp }
+
+/**
+ * Computes the extra bottom-edge HUD clearance required to keep bottom-anchored World HUD clusters
+ * (such as `Hud2dClusterId.CHAT_BAR`) clear of the collapsed vertical `split_cockpit_expand` chip.
+ *
+ * Returns `0.dp` whenever Zen mode is active, split cockpit is unavailable or currently open, or
+ * the split posture is horizontal (`WIDE_HORIZONTAL`, `BOOK`, `DESKTOP_FLOATERS`, `NONE`).
+ */
+internal fun resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+    isZen: Boolean,
+    canSplit: Boolean,
+    splitCockpitEnabled: Boolean,
+    splitMode: SplitCockpitMode,
+    menuItemVerticalPadding: Dp,
+    measuredExpandChipHeight: Dp = 0.dp,
+): Dp {
+    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
+        splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    if (isZen || !canSplit || splitCockpitEnabled || !isVerticalSplit) {
+        return 0.dp
+    }
+    val chipHeight = maxOf(SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE, measuredExpandChipHeight.coerceAtLeast(0.dp))
+    return chipHeight + menuItemVerticalPadding.coerceAtLeast(0.dp) + SPLIT_COCKPIT_EXPAND_HUD_GAP
+}
 
 /** Switchable docked supporting pane tabs for Tablets & Foldables. */
 enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageVector) {
-    CHAT(R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
+    CHAT(R.string.tab_chat, LinkpointIcons.Comms.ChatThread),
     PEOPLE(R.string.tab_people, Icons.Filled.People),
     INVENTORY(R.string.tab_inventory, LinkpointIcons.Inventory.Object),
     MAP(R.string.tab_map, LinkpointIcons.Nav.WorldMap),
     SEARCH(R.string.shell_split_cockpit_pane_search, LinkpointIcons.Action.Search),
     OUTFITS(R.string.tab_outfits, LinkpointIcons.Avatar.Outfit),
-    VOICE(R.string.shell_split_cockpit_pane_voice, Icons.Filled.RecordVoiceOver),
-    OBJECTS(R.string.tab_objects, Icons.Filled.ViewInAr),
+    VOICE(R.string.shell_split_cockpit_pane_voice, LinkpointIcons.Comms.VoiceSpeaking),
+    OBJECTS(R.string.tab_objects, LinkpointIcons.World.Object3d),
     PARCEL(R.string.tab_parcel, Icons.Filled.Landscape),
     SOUND(R.string.shell_split_cockpit_pane_sound, LinkpointIcons.Media.VolumeOn),
 }
@@ -476,6 +508,7 @@ fun AdaptiveSplitCockpitPane(
             }
         },
         modifier = modifier
+            // ui-audio-quiet: Escape key returns focus to 3D viewport without control activation
             .onKeyEvent { event ->
                 if (onReturnFocusToViewport != null &&
                     !toolsMenuExpanded &&

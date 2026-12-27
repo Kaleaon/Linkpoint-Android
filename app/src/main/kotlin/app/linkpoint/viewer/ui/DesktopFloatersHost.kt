@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.CancellationException
+import kotlin.math.roundToInt
 
 /** Desktop screen presentation mode matching `linkpoint-design` `constants.js` `desktopMode`. */
 enum class DesktopScreenMode {
@@ -111,6 +112,7 @@ internal fun NavDestination.toDesktopFloaterPanelId(): String? = when (this) {
     NavDestination.CHAT -> "chat"
     NavDestination.FRIENDS -> "friends"
     NavDestination.RADAR -> "radar"
+    NavDestination.GROUPS -> "groups"
     NavDestination.MAP -> "map"
     NavDestination.INVENTORY -> "inventory"
     NavDestination.OUTFITS -> "outfits"
@@ -157,9 +159,16 @@ internal fun resolveDesktopFloaterRect(
     panelState: LpPanelState,
     viewport: LpViewport,
     packKey: String,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ): LpRect {
     panelState.floatRectDp?.let { existing ->
-        return LayoutPackStateController.enforceFloaterRect(existing, viewport)
+        return LayoutPackStateController.enforceFloaterRect(
+            rect = existing,
+            viewport = viewport,
+            shaded = shaded,
+            headerHeightDp = headerHeightDp,
+        )
     }
     val geometry = LpLayoutModel.geometryFor(packKey)
     val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(LayoutPackStateController.MIN_FLOATER_WIDTH_DP)
@@ -223,7 +232,12 @@ internal fun resolveDesktopFloaterRect(
             }
         }
     }
-    return LayoutPackStateController.enforceFloaterRect(raw, viewport)
+    return LayoutPackStateController.enforceFloaterRect(
+        rect = raw,
+        viewport = viewport,
+        shaded = shaded,
+        headerHeightDp = headerHeightDp,
+    )
 }
 
 private class OpenPanelIdsHolder(
@@ -306,6 +320,8 @@ internal fun DesktopFloatersHost(
     val visibleFloaterIds = remember(visibleFloaters) {
         visibleFloaters.mapTo(mutableSetOf()) { it.first.id }
     }
+    val topVisibleFloaterId = visibleFloaters.lastOrNull()?.first?.id
+    var lastTopVisibleFloaterId by remember(host) { mutableStateOf(topVisibleFloaterId) }
     val currentVisibleFloaterIds by rememberUpdatedState(visibleFloaterIds)
     val anyFloaterFocused = !layoutState.zen && (
         focusedFloaterIds.any { (id, focused) -> focused && id in visibleFloaterIds } ||
@@ -318,38 +334,6 @@ internal fun DesktopFloatersHost(
     SideEffect {
         currentOnDesktopFloaterFocusChanged?.invoke(effectiveDesktopFloaterFocused)
         currentOnDesktopModalOverlayOpenChanged?.invoke(hasModalOverlay)
-    }
-
-    LaunchedEffect(visibleFloaterIds, layoutState.zen, hasModalOverlay) {
-        val staleIds = focusedFloaterIds.keys.filter { it !in visibleFloaterIds }
-        for (staleId in staleIds) {
-            val _ = focusedFloaterIds.remove(staleId)
-        }
-        val staleRequesterIds = floaterFocusRequesters.keys.filter { it !in visibleFloaterIds }
-        for (staleId in staleRequesterIds) {
-            val _ = floaterFocusRequesters.remove(staleId)
-        }
-        if (layoutState.zen) {
-            minimisedTrayFocused = false
-        }
-        val departedFocusedId = lastFocusedFloaterId?.takeIf { it !in visibleFloaterIds }
-        if (departedFocusedId != null) {
-            lastFocusedFloaterId = null
-            if (!layoutState.zen && !hasModalOverlay) {
-                val nextTopId = visibleFloaters.lastOrNull()?.first?.id
-                if (nextTopId != null) {
-                    host.focusLayoutPanel(nextTopId)
-                    val _ = runCatching { floaterFocusRequesters[nextTopId]?.requestFocus() }
-                        .onFailure { if (it is CancellationException) throw it }
-                } else {
-                    focusManager.clearFocus(force = true)
-                    currentOnReturnFocusToViewport?.invoke()
-                }
-            } else if (layoutState.zen && !hasModalOverlay) {
-                focusManager.clearFocus(force = true)
-                currentOnReturnFocusToViewport?.invoke()
-            }
-        }
     }
 
     LaunchedEffect(hasModalOverlay) {
@@ -386,6 +370,13 @@ internal fun DesktopFloatersHost(
         lastOpenPanelIds.ids = openPanelIds
     }
     val layoutDirection = LocalLayoutDirection.current
+    val look = LocalLinkpointLook.current
+    val shadedHeaderHeightDp = maxOf(
+        look.desktopAdaptation.windowChrome.titleBarHeight,
+        look.densityTokens.minTouchTarget,
+    ).value
+        .roundToInt()
+        .coerceAtLeast(1)
     val shellOverlayInsets = LocalShellOverlayInsets.current
     val shellOverlayWindowInsets = WindowInsets(
         left = shellOverlayInsets.calculateLeftPadding(layoutDirection),
@@ -432,7 +423,7 @@ internal fun DesktopFloatersHost(
                     }
                     .testTag("desktop_world_base_layer"),
             ) {
-                worldViewport(true, false, toggleZen) {
+                worldViewport(true, layoutState.zen, toggleZen) {
                     host.floatLayoutPanel("chat")
                 }
             }
@@ -449,8 +440,12 @@ internal fun DesktopFloatersHost(
             val safeViewportWidthDp = maxWidth.value.toInt().coerceAtLeast(1)
             val safeViewportHeightDp = maxHeight.value.toInt().coerceAtLeast(1)
 
-            LaunchedEffect(safeViewportWidthDp, safeViewportHeightDp) {
-                host.updateLayoutViewport(safeViewportWidthDp, safeViewportHeightDp)
+            LaunchedEffect(safeViewportWidthDp, safeViewportHeightDp, shadedHeaderHeightDp) {
+                host.updateLayoutViewport(
+                    widthDp = safeViewportWidthDp,
+                    heightDp = safeViewportHeightDp,
+                    headerHeightDp = shadedHeaderHeightDp,
+                )
             }
 
             BoxWithConstraints(
@@ -469,12 +464,11 @@ internal fun DesktopFloatersHost(
                     val canOpenMoreInventoryWindows =
                         openInventoryFloaterCount < LpLayoutModel.MAX_INVENTORY_FLOATERS && !inventoryLocked
 
-                    val topFocusedPanelId = visibleFloaters.lastOrNull()?.first?.id
-
                     CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
                         for ((panelDef, panelState) in visibleFloaters) {
                             val panelId = panelDef.id
                             key(panelId) {
+                                val isShaded = panelId in shadedPanels
                                 val panelFocusRequester = remember(panelId) {
                                     floaterFocusRequesters.getOrPut(panelId) { FocusRequester() }
                                 }
@@ -483,6 +477,8 @@ internal fun DesktopFloatersHost(
                                     panelState = panelState,
                                     viewport = liveViewport,
                                     packKey = layoutState.packKey,
+                                    shaded = isShaded,
+                                    headerHeightDp = shadedHeaderHeightDp,
                                 )
                                 val defaultRect = resolveDesktopFloaterRect(
                                     panelId = panelId,
@@ -490,8 +486,7 @@ internal fun DesktopFloatersHost(
                                     viewport = liveViewport,
                                     packKey = layoutState.packKey,
                                 )
-                                val isTopFocused = panelId == topFocusedPanelId
-                                val isShaded = panelId in shadedPanels
+                                val isTopFocused = panelId == topVisibleFloaterId
                                 val titleBarExtraAction: (@Composable () -> Unit)? =
                                     if (panelId == LpLayoutModel.INVENTORY_PANEL_ID) {
                                         {
@@ -530,10 +525,17 @@ internal fun DesktopFloatersHost(
                                             host.inventoryPaneCoordinator.markFocused(panelId)
                                         }
                                     },
-                                    onRectChange = { updatedRect -> host.floatLayoutPanel(panelId, updatedRect) },
+                                    onRectChange = { updatedRect ->
+                                        host.floatLayoutPanel(panelId, updatedRect, headerHeightDp = shadedHeaderHeightDp)
+                                    },
                                     onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
                                     onTransientRectChange = { updatedRect ->
-                                        host.floatLayoutPanel(panelId, updatedRect, persist = false)
+                                        host.floatLayoutPanel(
+                                            panelId = panelId,
+                                            rect = updatedRect,
+                                            persist = false,
+                                            headerHeightDp = shadedHeaderHeightDp,
+                                        )
                                     },
                                     onRectCommit = { host.commitLayoutState() },
                                     onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
@@ -585,6 +587,7 @@ internal fun DesktopFloatersHost(
                                 .onFocusChanged { focusState ->
                                     minimisedTrayFocused = focusState.hasFocus
                                 }
+                                .consumeUnconsumedOverlayPointerEvents()
                                 .testTag("desktop_minimised_tray"),
                             horizontalArrangement = Arrangement.spacedBy(listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
@@ -606,6 +609,48 @@ internal fun DesktopFloatersHost(
                                 )
                             }
                         }
+                    }
+                }
+
+                LaunchedEffect(visibleFloaterIds, topVisibleFloaterId, layoutState.zen, hasModalOverlay) {
+                    val staleIds = focusedFloaterIds.keys.filter { it !in visibleFloaterIds }
+                    for (staleId in staleIds) {
+                        val _ = focusedFloaterIds.remove(staleId)
+                    }
+                    val staleRequesterIds = floaterFocusRequesters.keys.filter { it !in visibleFloaterIds }
+                    for (staleId in staleRequesterIds) {
+                        val _ = floaterFocusRequesters.remove(staleId)
+                    }
+                    if (layoutState.zen) {
+                        minimisedTrayFocused = false
+                    }
+                    val previousTopVisibleFloaterId = lastTopVisibleFloaterId
+                    lastTopVisibleFloaterId = topVisibleFloaterId
+                    val departedFocusedId = lastFocusedFloaterId?.takeIf { it !in visibleFloaterIds }
+                    if (departedFocusedId != null) {
+                        lastFocusedFloaterId = null
+                        if (!layoutState.zen && !hasModalOverlay) {
+                            if (topVisibleFloaterId != null) {
+                                host.focusLayoutPanel(topVisibleFloaterId)
+                                val _ = runCatching { floaterFocusRequesters[topVisibleFloaterId]?.requestFocus() }
+                                    .onFailure { if (it is CancellationException) throw it }
+                            } else {
+                                focusManager.clearFocus(force = true)
+                                currentOnReturnFocusToViewport?.invoke()
+                            }
+                        } else if (layoutState.zen && !hasModalOverlay) {
+                            focusManager.clearFocus(force = true)
+                            currentOnReturnFocusToViewport?.invoke()
+                        }
+                    } else if (
+                        !layoutState.zen &&
+                        !hasModalOverlay &&
+                        topVisibleFloaterId != null &&
+                        topVisibleFloaterId != previousTopVisibleFloaterId &&
+                        focusedFloaterIds[topVisibleFloaterId] != true
+                    ) {
+                        val _ = runCatching { floaterFocusRequesters[topVisibleFloaterId]?.requestFocus() }
+                            .onFailure { if (it is CancellationException) throw it }
                     }
                 }
             }

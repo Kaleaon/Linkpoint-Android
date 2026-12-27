@@ -43,6 +43,14 @@ class LiveRegionsAndPanelFocusTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             "SettingsScreen.kt" -> listOf(
@@ -218,7 +226,9 @@ class LiveRegionsAndPanelFocusTest {
     fun loadingStatesAssertiveAlertsPoliteStatusesAndScriptDialogAreWired() {
         val bugReport = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
         val gridSplash = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
-        val loginScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val loginScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt")
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         val systemDialogHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")

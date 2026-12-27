@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -86,6 +85,7 @@ import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -185,7 +185,7 @@ internal fun PhototoolsLookCompareBar(
             )
             ThemedHudChip(
                 label = stringResource(R.string.world_phototools_reset_look),
-                icon = Icons.Filled.RestartAlt,
+                icon = LinkpointIcons.Action.Restart,
                 onClick = onResetLook,
                 modifier = Modifier.testTag("phototools_reset_cinematic"),
             )
@@ -627,6 +627,7 @@ private fun SplitBadgePill(
     val look = LocalLinkpointLook.current
     ThemedSurface(
         modifier = modifier,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.badgeShape,
         containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
@@ -654,7 +655,8 @@ private fun WorldStats.isGpuOverloadedOrConserve(): Boolean {
 private fun resolveLiveSplitPostProcessingSupported(
     context: Context,
     renderBackendStatus: RenderBackendStatus,
-): Boolean = renderBackendStatus.activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+): Boolean = renderBackendStatus.activeBackend != RenderEngineBackend.FILAMENT ||
+    renderBackendStatus.activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
     RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false)
 
 internal fun RenderBackendStatus.supportsGles3LiveSplitWipe(): Boolean = activeBackend == RenderEngineBackend.OPENGL_ES && detectedGlesMajor >= 3

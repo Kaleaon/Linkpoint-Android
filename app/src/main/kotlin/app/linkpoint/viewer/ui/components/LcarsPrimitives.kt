@@ -33,15 +33,18 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import kotlin.math.ceil
 
 /**
@@ -300,12 +303,73 @@ fun LcarsCodeBadge(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = tokens.labelLetterSpacing,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+internal const val LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP = 60
+
+/**
+ * Pure helper computing the leading header width reserved for a compact World-mode
+ * [LcarsCodeBadge] and its trailing [panelGap] spacer.
+ *
+ * Combines `badgeHorizontalPadding * 2`, [panelGap], and the badge text width (taking the larger
+ * of [measuredLabelWidth] and a font-scaled floor of `baseTextWidth * effectiveFontScale`).
+ */
+internal fun resolveLcarsWorldBadgeReservedWidth(
+    badgeHorizontalPadding: Dp,
+    panelGap: Dp,
+    effectiveFontScale: Float = 1f,
+    measuredLabelWidth: Dp = 0.dp,
+    baseTextWidth: Dp = LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP.dp,
+): Dp {
+    val safePadding = badgeHorizontalPadding.coerceAtLeast(0.dp)
+    val safeGap = panelGap.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1f) else 1f
+    val scaledTextFloor = baseTextWidth.coerceAtLeast(0.dp) * safeScale
+    val textWidth = maxOf(measuredLabelWidth.coerceAtLeast(0.dp), scaledTextFloor)
+    return safePadding * 2 + textWidth + safeGap
+}
+
+/**
+ * Measures [label] with the [LcarsCodeBadge] typography and delegates to
+ * [resolveLcarsWorldBadgeReservedWidth] so compact World-mode headers reserve accurate leading
+ * width across standard (`1.0x`) and Large Type (`1.3x+`) scales.
+ */
+@Composable
+internal fun rememberLcarsWorldBadgeReservedWidth(
+    label: String,
+    panelGap: Dp,
+    effectiveFontScale: Float,
+    tokens: LcarsChromeTokens = LocalLinkpointLook.current.lcars,
+): Dp {
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(
+        fontWeight = FontWeight.Bold,
+        letterSpacing = tokens.labelLetterSpacing,
+    )
+    val measuredLabelWidthDp = if (label.isNotBlank()) {
+        val measuredPx = textMeasurer.measure(
+            text = label,
+            style = badgeTextStyle,
+            maxLines = 1,
+            softWrap = false,
+        ).size.width
+        ceil(measuredPx / density.density).dp
+    } else {
+        0.dp
+    }
+    return resolveLcarsWorldBadgeReservedWidth(
+        badgeHorizontalPadding = tokens.worldBadgeHorizontalPadding,
+        panelGap = panelGap,
+        effectiveFontScale = effectiveFontScale,
+        measuredLabelWidth = measuredLabelWidthDp,
+    )
 }
 
 /**
@@ -319,6 +383,85 @@ internal fun resolveLcarsElbowOverhang(
 
 internal const val LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP = 6
 internal const val LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION = 0.32f
+internal const val LCARS_ELBOW_LABEL_MAX_FONT_SCALE = 1.35f
+internal const val LCARS_ELBOW_LABEL_MIN_EFFECTIVE_FONT_SIZE_SP = 9f
+
+/**
+ * Pure helper resolving the [LcarsElbowHeader] decorative spine label [TextStyle] for the current
+ * [fontScale]. Keeps tracking constant in dp by dividing [baseLetterSpacing] by the clamped
+ * [fontScale] and caps effective glyph scaling at [maxFontScale] so the spine does not crowd
+ * adjacent header content at large accessibility font scales.
+ */
+internal fun resolveLcarsElbowLabelStyle(
+    baseStyle: TextStyle,
+    baseLetterSpacing: TextUnit,
+    fontScale: Float,
+    maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
+): TextStyle {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeMaxFontScale = if (maxFontScale.isFinite()) maxFontScale.coerceAtLeast(1f) else 1f
+    val glyphScaleFactor = if (safeFontScale > safeMaxFontScale) {
+        safeMaxFontScale / safeFontScale
+    } else {
+        1f
+    }
+    val adjustedFontSize = if (baseStyle.fontSize.isSp && glyphScaleFactor < 1f) {
+        baseStyle.fontSize * glyphScaleFactor
+    } else {
+        baseStyle.fontSize
+    }
+    val adjustedLineHeight = if (baseStyle.lineHeight.isSp && glyphScaleFactor < 1f) {
+        baseStyle.lineHeight * glyphScaleFactor
+    } else {
+        baseStyle.lineHeight
+    }
+    val adjustedLetterSpacing = if (baseLetterSpacing.isSp && safeFontScale > 1f) {
+        baseLetterSpacing * (1f / safeFontScale)
+    } else {
+        baseLetterSpacing
+    }
+    return baseStyle.copy(
+        fontWeight = FontWeight.Bold,
+        fontSize = adjustedFontSize,
+        lineHeight = adjustedLineHeight,
+        letterSpacing = adjustedLetterSpacing,
+    )
+}
+
+/**
+ * Pure helper shrinking [style] proportionally when [measuredWidth] exceeds [availableWidth],
+ * stopping at a legible effective font-size floor ([minEffectiveFontSizeSp] divided by the
+ * clamped [fontScale]) so abnormally long custom labels fall back cleanly to ellipsis.
+ */
+internal fun fitLcarsElbowLabelStyle(
+    style: TextStyle,
+    measuredWidth: Dp,
+    availableWidth: Dp,
+    fontScale: Float,
+    minEffectiveFontSizeSp: Float = LCARS_ELBOW_LABEL_MIN_EFFECTIVE_FONT_SIZE_SP,
+): TextStyle {
+    if (!style.fontSize.isSp || measuredWidth <= availableWidth || measuredWidth <= 0.dp || availableWidth <= 0.dp) {
+        return style
+    }
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeMinEffective = if (minEffectiveFontSizeSp.isFinite()) minEffectiveFontSizeSp.coerceAtLeast(1f) else 1f
+    val minFontSizeSp = safeMinEffective / safeFontScale
+    val currentFontSizeSp = style.fontSize.value
+    if (currentFontSizeSp <= minFontSizeSp) {
+        return style
+    }
+    val rawRatio = (availableWidth.value / measuredWidth.value).coerceIn(0f, 1f)
+    val targetFontSizeSp = (currentFontSizeSp * rawRatio).coerceIn(minFontSizeSp, currentFontSizeSp)
+    val appliedScale = targetFontSizeSp / currentFontSizeSp
+    if (appliedScale >= 1f) {
+        return style
+    }
+    return style.copy(
+        fontSize = style.fontSize * appliedScale,
+        lineHeight = if (style.lineHeight.isSp) style.lineHeight * appliedScale else style.lineHeight,
+        letterSpacing = if (style.letterSpacing.isSp) style.letterSpacing * appliedScale else style.letterSpacing,
+    )
+}
 
 /**
  * Pure helper resolving effective [LcarsElbowHeader] vertical spine width so a non-blank
@@ -377,16 +520,18 @@ fun LcarsElbowHeader(
     headerContent: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
+    val effectiveFontScale = currentEffectiveFontScale()
     val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val elbowLabelStyle = MaterialTheme.typography.labelSmall.copy(
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
+    val boundedLabelStyle = resolveLcarsElbowLabelStyle(
+        baseStyle = MaterialTheme.typography.labelSmall,
+        baseLetterSpacing = LocalLinkpointLook.current.lcars.labelLetterSpacing,
+        fontScale = effectiveFontScale,
     )
     val textMeasurer = rememberTextMeasurer()
     val measuredLabelWidthDp = if (!elbowLabel.isNullOrBlank()) {
         val measuredPx = textMeasurer.measure(
             text = elbowLabel,
-            style = elbowLabelStyle,
+            style = boundedLabelStyle,
             maxLines = 1,
             softWrap = false,
         ).size.width
@@ -400,6 +545,39 @@ fun LcarsElbowHeader(
         measuredLabelWidth = measuredLabelWidthDp,
         maxContainerWidth = containerWidthDp,
     )
+    val elbowLabelStyle = if (!elbowLabel.isNullOrBlank()) {
+        val availableLabelWidthDp = (effectiveSpineWidth - (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2).dp)
+            .coerceAtLeast(0.dp)
+        val fitted = fitLcarsElbowLabelStyle(
+            style = boundedLabelStyle,
+            measuredWidth = measuredLabelWidthDp,
+            availableWidth = availableLabelWidthDp,
+            fontScale = effectiveFontScale,
+        )
+        if (fitted != boundedLabelStyle && availableLabelWidthDp > 0.dp) {
+            val remeasuredPx = textMeasurer.measure(
+                text = elbowLabel,
+                style = fitted,
+                maxLines = 1,
+                softWrap = false,
+            ).size.width
+            val remeasuredWidthDp = ceil(remeasuredPx / density.density).dp + 2.dp
+            if (remeasuredWidthDp > availableLabelWidthDp) {
+                fitLcarsElbowLabelStyle(
+                    style = fitted,
+                    measuredWidth = remeasuredWidthDp,
+                    availableWidth = availableLabelWidthDp,
+                    fontScale = effectiveFontScale,
+                )
+            } else {
+                fitted
+            }
+        } else {
+            fitted
+        }
+    } else {
+        boundedLabelStyle
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -488,36 +666,190 @@ internal enum class LcarsPanelSpineMode {
 
 /**
  * Exact minimum total height required for [LcarsPanelSpine] to render all three weighted bands
- * (`1.4f`, `0.6f`, `0.8f`) without clamping the bottom concave elbow's inner radius.
+ * (`1.4f`, `0.6f`, `0.8f`) without clamping either concave elbow's inner radius.
+ *
+ * When [topSweepBarHeight] is positive, the top elbow anchors flush at `y = 0.dp` (no top vertical
+ * padding) and reserves at least `topSweepBarHeight + panelSpineInnerRadius` for the top band while
+ * preserving the unclamped bottom elbow and proportional middle band below it.
  */
-internal fun lcarsPanelSpineMinThreeBandHeight(tokens: LcarsChromeTokens): Dp {
+internal fun lcarsPanelSpineMinThreeBandHeight(
+    tokens: LcarsChromeTokens,
+    topSweepBarHeight: Dp? = null,
+): Dp {
+    val hasHeaderMatchedTop = topSweepBarHeight != null && topSweepBarHeight > 0.dp
     val verticalPadding = tokens.panelSpineVerticalPadding.coerceAtLeast(0.dp)
+    val topPadding = if (hasHeaderMatchedTop) 0.dp else verticalPadding
+    val bottomPadding = verticalPadding
     val gap = tokens.panelSpineGap.coerceAtLeast(0.dp)
+    val innerRadius = tokens.panelSpineInnerRadius.coerceAtLeast(0.dp)
     val minBottomBandHeight =
-        tokens.panelSpineSweepBarHeight.coerceAtLeast(0.dp) +
-            tokens.panelSpineInnerRadius.coerceAtLeast(0.dp)
-    val minContentHeight = minBottomBandHeight * (PANEL_SPINE_TOTAL_WEIGHT / PANEL_SPINE_BOTTOM_WEIGHT)
-    return verticalPadding * 2f + gap * 2f + minContentHeight
+        tokens.panelSpineSweepBarHeight.coerceAtLeast(0.dp) + innerRadius
+    val minWeightedContentHeight =
+        minBottomBandHeight * (PANEL_SPINE_TOTAL_WEIGHT / PANEL_SPINE_BOTTOM_WEIGHT)
+    val minContentHeight = if (hasHeaderMatchedTop) {
+        val minTopBandHeight = topSweepBarHeight.coerceAtLeast(0.dp) + innerRadius
+        val minRemainingHeight =
+            minBottomBandHeight *
+                ((PANEL_SPINE_MIDDLE_WEIGHT + PANEL_SPINE_BOTTOM_WEIGHT) / PANEL_SPINE_BOTTOM_WEIGHT)
+        maxOf(minWeightedContentHeight, minTopBandHeight + minRemainingHeight)
+    } else {
+        minWeightedContentHeight
+    }
+    return topPadding + bottomPadding + gap * 2f + minContentHeight
 }
 
 /**
  * Pure helper selecting between a single rounded LCARS cap ([LcarsPanelSpineMode.COMPACT_CAP])
  * and the full three-band concave elbow spine ([LcarsPanelSpineMode.THREE_BAND]) based on
- * [availableHeight].
+ * [availableHeight] and optional header-matched [topSweepBarHeight].
  */
 internal fun resolveLcarsPanelSpineMode(
     availableHeight: Dp,
     tokens: LcarsChromeTokens,
-): LcarsPanelSpineMode = if (availableHeight >= lcarsPanelSpineMinThreeBandHeight(tokens)) {
+    topSweepBarHeight: Dp? = null,
+): LcarsPanelSpineMode = if (availableHeight >= lcarsPanelSpineMinThreeBandHeight(tokens, topSweepBarHeight)) {
     LcarsPanelSpineMode.THREE_BAND
 } else {
     LcarsPanelSpineMode.COMPACT_CAP
+}
+
+internal data class LcarsPanelSpineGeometry(
+    val mode: LcarsPanelSpineMode,
+    val headerMatchedTop: Boolean,
+    val spineWidthPx: Float,
+    val spineLeftPx: Float,
+    val topPadPx: Float,
+    val bottomPadPx: Float,
+    val topBandHeightPx: Float,
+    val middleBandTopPx: Float,
+    val middleBandHeightPx: Float,
+    val bottomBandTopPx: Float,
+    val bottomBandHeightPx: Float,
+    val topSweepBarHeightPx: Float,
+    val bottomSweepBarHeightPx: Float,
+    val innerRadiusPx: Float,
+    val outerRadiusPx: Float,
+    val capLeftPx: Float,
+    val capTopPx: Float,
+    val capWidthPx: Float,
+    val capHeightPx: Float,
+)
+
+internal fun resolveLcarsPanelSpineGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Density,
+    isRtl: Boolean,
+    tokens: LcarsChromeTokens,
+    topSweepBarHeight: Dp? = null,
+): LcarsPanelSpineGeometry? {
+    if (widthPx <= 0f || heightPx <= 0f) return null
+
+    val hasHeaderMatchedTop = topSweepBarHeight != null && topSweepBarHeight > 0.dp
+    val padY = with(density) { tokens.panelSpineVerticalPadding.coerceAtLeast(0.dp).toPx() }
+    val topPadPx = if (hasHeaderMatchedTop) 0f else padY
+    val bottomPadPx = padY
+    val availableBandHeight = heightPx - topPadPx - bottomPadPx
+    val spineWidthPx = with(density) { tokens.wideSpineWidth.toPx() }.coerceIn(0f, widthPx)
+    val outerRadiusPx = with(density) { tokens.compactElbowOuterRadius.toPx() }
+    val innerRadiusPx = with(density) { tokens.panelSpineInnerRadius.coerceAtLeast(0.dp).toPx() }
+    val bottomBarHeightPx = with(density) { tokens.panelSpineSweepBarHeight.coerceAtLeast(0.dp).toPx() }
+    val spineLeftPx = if (isRtl) widthPx - spineWidthPx else 0f
+    val availableHeightDp = with(density) { heightPx.toDp() }
+    val mode = resolveLcarsPanelSpineMode(availableHeightDp, tokens, topSweepBarHeight)
+
+    return when (mode) {
+        LcarsPanelSpineMode.COMPACT_CAP -> {
+            val capLeftPx = if (hasHeaderMatchedTop) 0f else spineLeftPx
+            val capTopPx = if (hasHeaderMatchedTop) 0f else padY
+            val capWidthPx = if (hasHeaderMatchedTop) widthPx else spineWidthPx
+            val capHeightPx = if (hasHeaderMatchedTop) heightPx else availableBandHeight
+            if (capWidthPx <= 0f || capHeightPx <= 0f) return null
+            LcarsPanelSpineGeometry(
+                mode = mode,
+                headerMatchedTop = hasHeaderMatchedTop,
+                spineWidthPx = spineWidthPx,
+                spineLeftPx = spineLeftPx,
+                topPadPx = topPadPx,
+                bottomPadPx = bottomPadPx,
+                topBandHeightPx = 0f,
+                middleBandTopPx = 0f,
+                middleBandHeightPx = 0f,
+                bottomBandTopPx = 0f,
+                bottomBandHeightPx = 0f,
+                topSweepBarHeightPx = if (hasHeaderMatchedTop) {
+                    with(density) { topSweepBarHeight.toPx() }.coerceIn(0f, heightPx)
+                } else {
+                    bottomBarHeightPx
+                },
+                bottomSweepBarHeightPx = bottomBarHeightPx,
+                innerRadiusPx = innerRadiusPx,
+                outerRadiusPx = outerRadiusPx,
+                capLeftPx = capLeftPx,
+                capTopPx = capTopPx,
+                capWidthPx = capWidthPx,
+                capHeightPx = capHeightPx,
+            )
+        }
+
+        LcarsPanelSpineMode.THREE_BAND -> {
+            if (availableBandHeight <= 0f) return null
+            val gapPx = with(density) { tokens.panelSpineGap.coerceAtLeast(0.dp).toPx() }
+            val contentHeight = availableBandHeight - gapPx * 2f
+            if (contentHeight <= 0f) return null
+
+            val effectiveTopBarHeightPx = if (hasHeaderMatchedTop) {
+                with(density) { topSweepBarHeight.toPx() }.coerceIn(0f, contentHeight)
+            } else {
+                bottomBarHeightPx
+            }
+            val weightedTopHeight = contentHeight * (PANEL_SPINE_TOP_WEIGHT / PANEL_SPINE_TOTAL_WEIGHT)
+            val topHeight = if (hasHeaderMatchedTop) {
+                maxOf(weightedTopHeight, effectiveTopBarHeightPx + innerRadiusPx).coerceAtMost(contentHeight)
+            } else {
+                weightedTopHeight
+            }
+            val remainingHeight = (contentHeight - topHeight).coerceAtLeast(0f)
+            val middleWeightFraction =
+                PANEL_SPINE_MIDDLE_WEIGHT / (PANEL_SPINE_MIDDLE_WEIGHT + PANEL_SPINE_BOTTOM_WEIGHT)
+            val middleHeight = remainingHeight * middleWeightFraction
+            val bottomHeight = (remainingHeight - middleHeight).coerceAtLeast(0f)
+            val middleTop = topPadPx + topHeight + gapPx
+            val bottomTop = middleTop + middleHeight + gapPx
+
+            LcarsPanelSpineGeometry(
+                mode = mode,
+                headerMatchedTop = hasHeaderMatchedTop,
+                spineWidthPx = spineWidthPx,
+                spineLeftPx = spineLeftPx,
+                topPadPx = topPadPx,
+                bottomPadPx = bottomPadPx,
+                topBandHeightPx = topHeight,
+                middleBandTopPx = middleTop,
+                middleBandHeightPx = middleHeight,
+                bottomBandTopPx = bottomTop,
+                bottomBandHeightPx = bottomHeight,
+                topSweepBarHeightPx = effectiveTopBarHeightPx,
+                bottomSweepBarHeightPx = bottomBarHeightPx,
+                innerRadiusPx = innerRadiusPx,
+                outerRadiusPx = outerRadiusPx,
+                capLeftPx = 0f,
+                capTopPx = 0f,
+                capWidthPx = 0f,
+                capHeightPx = 0f,
+            )
+        }
+    }
 }
 
 /**
  * Tokenized LCARS vertical panel spine using height-adaptive [Canvas] rendering: short or
  * collapsed panels draw a single clean LCARS rounded cap, while taller panels draw authentic
  * top and bottom concave elbows separated by a secondary accent block.
+ *
+ * When [topSweepBarHeight] is provided (for example from an adjacent [PanelChromeHeader]), the top
+ * elbow anchors flush at `y = 0.dp` and sweeps horizontally across the full measured header band
+ * height so the junction forms a seamless LCARS L-elbow in both LTR and RTL layouts.
  */
 @Composable
 fun LcarsPanelSpine(
@@ -526,35 +858,39 @@ fun LcarsPanelSpine(
     secondaryColor: Color = MaterialTheme.colorScheme.secondary,
     tertiaryColor: Color = MaterialTheme.colorScheme.tertiary,
     tokens: LcarsChromeTokens = LocalLinkpointLook.current.lcars,
+    topSweepBarHeight: Dp? = null,
 ) {
     Canvas(
         modifier = modifier
             .width(tokens.panelSpineTotalWidth)
             .fillMaxHeight(),
     ) {
-        val padY = tokens.panelSpineVerticalPadding.coerceAtLeast(0.dp).toPx()
-        val availableBandHeight = size.height - padY * 2f
-        if (size.width <= 0f || availableBandHeight <= 0f) return@Canvas
-
-        val spineWidthPx = tokens.wideSpineWidth.toPx().coerceIn(0f, size.width)
-        val outerRadiusPx = tokens.compactElbowOuterRadius.toPx()
         val isRtl = layoutDirection == LayoutDirection.Rtl
-        val spineLeft = if (isRtl) size.width - spineWidthPx else 0f
+        val geometry = resolveLcarsPanelSpineGeometry(
+            widthPx = size.width,
+            heightPx = size.height,
+            density = this,
+            isRtl = isRtl,
+            tokens = tokens,
+            topSweepBarHeight = topSweepBarHeight,
+        ) ?: return@Canvas
 
-        when (resolveLcarsPanelSpineMode(size.height.toDp(), tokens)) {
+        when (geometry.mode) {
             LcarsPanelSpineMode.COMPACT_CAP -> {
-                if (spineWidthPx <= 0f) return@Canvas
-                val outerCornerRadius = outerRadiusPx.coerceIn(0f, minOf(spineWidthPx, availableBandHeight * 0.5f))
+                val outerCornerRadius = geometry.outerRadiusPx.coerceIn(
+                    0f,
+                    minOf(geometry.capWidthPx, geometry.capHeightPx * 0.5f),
+                )
                 val outerCorner = CornerRadius(outerCornerRadius, outerCornerRadius)
                 val leftCorner = if (isRtl) CornerRadius.Zero else outerCorner
                 val rightCorner = if (isRtl) outerCorner else CornerRadius.Zero
                 val capPath = Path().apply {
                     addRoundRect(
                         RoundRect(
-                            left = spineLeft,
-                            top = padY,
-                            right = spineLeft + spineWidthPx,
-                            bottom = padY + availableBandHeight,
+                            left = geometry.capLeftPx,
+                            top = geometry.capTopPx,
+                            right = geometry.capLeftPx + geometry.capWidthPx,
+                            bottom = geometry.capTopPx + geometry.capHeightPx,
                             topLeftCornerRadius = leftCorner,
                             topRightCornerRadius = rightCorner,
                             bottomRightCornerRadius = rightCorner,
@@ -566,49 +902,36 @@ fun LcarsPanelSpine(
             }
 
             LcarsPanelSpineMode.THREE_BAND -> {
-                val gapPx = tokens.panelSpineGap.coerceAtLeast(0.dp).toPx()
-                val contentHeight = availableBandHeight - gapPx * 2f
-                if (contentHeight <= 0f) return@Canvas
-
-                val topHeight = contentHeight * (PANEL_SPINE_TOP_WEIGHT / PANEL_SPINE_TOTAL_WEIGHT)
-                val middleHeight = contentHeight * (PANEL_SPINE_MIDDLE_WEIGHT / PANEL_SPINE_TOTAL_WEIGHT)
-                val bottomHeight = contentHeight - topHeight - middleHeight
-
-                val barHeightPx = tokens.panelSpineSweepBarHeight.toPx()
-                val innerRadiusPx = tokens.panelSpineInnerRadius.toPx()
-
-                translate(top = padY) {
+                translate(top = geometry.topPadPx) {
                     val topPath = buildLcarsElbowPath(
                         widthPx = size.width,
-                        heightPx = topHeight,
-                        spineWidthPx = spineWidthPx,
-                        barHeightPx = barHeightPx,
-                        outerRadiusPx = outerRadiusPx,
-                        innerRadiusPx = innerRadiusPx,
+                        heightPx = geometry.topBandHeightPx,
+                        spineWidthPx = geometry.spineWidthPx,
+                        barHeightPx = geometry.topSweepBarHeightPx,
+                        outerRadiusPx = geometry.outerRadiusPx,
+                        innerRadiusPx = geometry.innerRadiusPx,
                         flipVertical = false,
                         mirrorHorizontal = isRtl,
                     )
                     drawPath(topPath, color = accentColor)
                 }
 
-                val middleTop = padY + topHeight + gapPx
-                if (spineWidthPx > 0f && middleHeight > 0f) {
+                if (geometry.spineWidthPx > 0f && geometry.middleBandHeightPx > 0f) {
                     drawRect(
                         color = secondaryColor,
-                        topLeft = Offset(spineLeft, middleTop),
-                        size = Size(spineWidthPx, middleHeight),
+                        topLeft = Offset(geometry.spineLeftPx, geometry.middleBandTopPx),
+                        size = Size(geometry.spineWidthPx, geometry.middleBandHeightPx),
                     )
                 }
 
-                val bottomTop = middleTop + middleHeight + gapPx
-                translate(top = bottomTop) {
+                translate(top = geometry.bottomBandTopPx) {
                     val bottomPath = buildLcarsElbowPath(
                         widthPx = size.width,
-                        heightPx = bottomHeight,
-                        spineWidthPx = spineWidthPx,
-                        barHeightPx = barHeightPx,
-                        outerRadiusPx = outerRadiusPx,
-                        innerRadiusPx = innerRadiusPx,
+                        heightPx = geometry.bottomBandHeightPx,
+                        spineWidthPx = geometry.spineWidthPx,
+                        barHeightPx = geometry.bottomSweepBarHeightPx,
+                        outerRadiusPx = geometry.outerRadiusPx,
+                        innerRadiusPx = geometry.innerRadiusPx,
                         flipVertical = true,
                         mirrorHorizontal = isRtl,
                     )

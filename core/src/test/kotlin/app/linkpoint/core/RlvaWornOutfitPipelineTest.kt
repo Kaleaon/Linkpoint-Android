@@ -503,6 +503,8 @@ class RlvaWornOutfitPipelineTest {
                 session.scene.putForTest(SimObject(localId = neckLocalId, fullId = neckCollarFullId, parentId = selfLocalId, attachmentPoint = 39, attachItemId = neckCollarItemId))
                 session.scene.putForTest(SimObject(localId = spineLocalId, fullId = spineFullId, parentId = selfLocalId, attachmentPoint = 9, attachItemId = spineLockedPtItemId))
                 session.scene.putForTest(SimObject(localId = pelvisLocalId, fullId = pelvisFullId, parentId = selfLocalId, attachmentPoint = 10, attachItemId = pelvisLockedPtItemId))
+                // Record known body attachment point for COF-only fallback item so blanket @detach=force classifies it as BODY.
+                session.attachmentStateReconciler.tracker.recordFallback(fallbackItemId, 41) // Left Ring Finger
 
                 suspend fun awaitReply(channel: Int, minCount: Int = 1): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
                     val matches = g.chatMessagesWithChannel.filter { it.first == channel }
@@ -826,6 +828,226 @@ class RlvaWornOutfitPipelineTest {
                 assertTrue("No ViewerNotice.Error expected for @detachme=force", errorNotices.isEmpty())
 
                 noticeJob.cancel()
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `blanket RLVa force detach skips unresolved unknown-point items and preserves their COF links`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val bodyFallbackItemId = UUID(210, 1)
+        val unknownCofHudItemId = UUID(210, 2)
+        val unknownReconcilerItemId = UUID(210, 3)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraFolderItems[MockGrid.INV_ROOT] = listOf(
+                MockGrid.MockInventoryItemSpec(bodyFallbackItemId, MockGrid.INV_ROOT, "Unrezzed Ring", assetType = 6, invType = 6, assetId = UUID(220, 1)),
+                MockGrid.MockInventoryItemSpec(unknownCofHudItemId, MockGrid.INV_ROOT, "Unrezzed HUD", assetType = 6, invType = 6, assetId = UUID(220, 2)),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(230, 1), cofId, "Unrezzed Ring", assetType = 24, invType = 6, assetId = bodyFallbackItemId),
+                MockGrid.MockInventoryItemSpec(UUID(230, 2), cofId, "Unrezzed HUD", assetType = 24, invType = 6, assetId = unknownCofHudItemId),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-unknown-detach-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                // Confirmed body fallback item (BODY), unrezzed COF item with no fallback point (UNKNOWN),
+                // and reconciler point-0 item (UNKNOWN).
+                session.attachmentStateReconciler.recordAttach(listOf(bodyFallbackItemId), attachmentPt = 41) // Left Ring Finger
+                session.attachmentStateReconciler.recordAttach(listOf(unknownReconcilerItemId), attachmentPt = 0)
+
+                assertEquals(AttachmentSlotKind.BODY, session.classifyAttachmentSlot(bodyFallbackItemId))
+                assertEquals(AttachmentSlotKind.UNKNOWN, session.classifyAttachmentSlot(unknownCofHudItemId))
+                assertEquals(AttachmentSlotKind.UNKNOWN, session.classifyAttachmentSlot(unknownReconcilerItemId))
+
+                val relayId = UUID.randomUUID()
+                val detachIntoInvBefore = grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv }
+                grid.sendOwnerSay(relayId, "Relay", "@detach=force,getattach=5010")
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel 5010") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 5010 }?.second
+                }
+
+                // Only the confirmed BODY fallback item may be detached via DetachAttachmentIntoInv.
+                assertEquals(detachIntoInvBefore + 1, grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv })
+                assertFalse("Confirmed BODY fallback item must be detached", bodyFallbackItemId in session.wornAttachmentIds.value)
+                assertTrue("Unresolved point-0 reconciler item must remain worn", unknownReconcilerItemId in session.wornAttachmentIds.value)
+                val cofTargetsAfterDetach = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Confirmed BODY fallback COF link must be removed", bodyFallbackItemId in cofTargetsAfterDetach)
+                assertTrue("Unresolved COF item link must remain intact after @detach=force", unknownCofHudItemId in cofTargetsAfterDetach)
+
+                // Repeat with bare @remattach=force -> zero additional DetachAttachmentIntoInv packets, COF link still intact.
+                val detachIntoInvBeforeRemAttach = grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv }
+                grid.sendOwnerSay(relayId, "Relay", "@remattach=force,getattach=5011")
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel 5011") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 5011 }?.second
+                }
+                assertEquals(detachIntoInvBeforeRemAttach, grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv })
+                assertTrue("Unresolved point-0 reconciler item must still remain worn", unknownReconcilerItemId in session.wornAttachmentIds.value)
+                val cofTargetsAfterRemAttach = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertTrue("Unresolved COF item link must remain intact after @remattach=force", unknownCofHudItemId in cofTargetsAfterRemAttach)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `detachme force respects another object point lock and #RLV folder lock while bypassing its own self-lock`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 70)
+        val lockedFolderId = UUID(0, 71)
+        val collarItemId = UUID(40, 1)
+        val collarFullId = UUID(40, 2)
+        val otherLockId = UUID(40, 3)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(lockedFolderId, rlvRootId, "Restraints", typeDefault = -1)
+            extraFolderItems[lockedFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(collarItemId, lockedFolderId, "Collar", assetType = 6, invType = 6, assetId = UUID(41, 1)),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(42, 1), cofId, "Collar Link", assetType = 24, invType = 6, assetId = collarItemId),
+            )
+        }
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-detachme-cross-lock-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(rlvRootId)
+                session.fetchInventoryFolder(lockedFolderId)
+
+                val selfLocalId = 100L
+                val collarLocalId = 601L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = session.agentId, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = collarLocalId,
+                        fullId = collarFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = 39, // Neck
+                        attachItemId = collarItemId,
+                    ),
+                )
+
+                // 1. Collar locks itself (@detach=n), while ANOTHER object locks Neck (@detach:neck=n).
+                grid.sendOwnerSay(collarFullId, "Collar", "@detach=n")
+                grid.sendOwnerSay(otherLockId, "Controller", "@detach:neck=n")
+                val _ = session.rlvaRestrictions.awaitState(timeoutMs = 3_000L, what = "self and point lock active") {
+                    session.rlva.isObjectDetachLocked(collarFullId) && !session.rlva.canDetachPoint("neck")
+                }
+                val detachBeforePointLock = grid.detachedObjectsReceived.size
+                grid.sendOwnerSay(collarFullId, "Collar", "@detachme=force,getattach:neck=6010")
+                val reply1 = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel 6010") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6010 }?.second
+                }
+                assertEquals("1", reply1)
+                assertEquals("Other object's @detach:neck=n must block @detachme=force", detachBeforePointLock, grid.detachedObjectsReceived.size)
+
+                // 2. Release point lock, but have ANOTHER object lock #RLV/Restraints (@detach:Restraints=n).
+                grid.sendOwnerSay(otherLockId, "Controller", "@detach:neck=y,detach:Restraints=n")
+                val _ = session.rlvaRestrictions.awaitState(timeoutMs = 3_000L, what = "folder lock active") {
+                    session.rlva.canDetachPoint("neck") && !session.rlva.canDetachSharedFolder("Restraints")
+                }
+                grid.sendOwnerSay(collarFullId, "Collar", "@detachme=force,getattach:neck=6011")
+                val reply2 = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel 6011") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6011 }?.second
+                }
+                assertEquals("1", reply2)
+                assertEquals("Other object's #RLV folder lock must block @detachme=force", detachBeforePointLock, grid.detachedObjectsReceived.size)
+
+                // 3. Release other object's folder lock -> collar holding only its own @detach=n detaches via @detachme=force.
+                grid.sendOwnerSay(otherLockId, "Controller", "@detach:Restraints=y")
+                val _ = session.rlvaRestrictions.awaitState(timeoutMs = 3_000L, what = "folder lock cleared") {
+                    session.rlva.canDetachSharedFolder("Restraints")
+                }
+                grid.sendOwnerSay(collarFullId, "Collar", "@detachme=force,getattach:neck=6012")
+                val reply3 = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel 6012") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == 6012 }?.second
+                }
+                assertEquals("0", reply3)
+                assertEquals(listOf(collarLocalId), grid.detachedObjectsReceived.drop(detachBeforePointLock))
+                assertFalse("Collar self-lock must be released after @detachme=force", session.rlva.isObjectDetachLocked(collarFullId))
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `applyWearOutfitPlan replace under global remoutfit preserves unresolved cofEffType 5 clothing links`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val outfitFolderId = UUID(0, 80)
+        val unresolvedClothingTargetId = UUID(50, 1)
+        val unresolvedClothingLinkId = UUID(50, 2)
+        val newPantsId = UUID(50, 3)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(outfitFolderId, MockGrid.INV_ROOT, "New Outfit", typeDefault = -1)
+            extraFolderItems[cofId] = listOf(
+                // Unresolved clothing COF link (assetType = 24 AT_LINK, invType = 18 clothing -> effectiveAssetType == 5, flags == 0 -> cofSlot == null).
+                MockGrid.MockInventoryItemSpec(unresolvedClothingLinkId, cofId, "Unresolved Clothing Link", assetType = 24, invType = 18, assetId = unresolvedClothingTargetId, flags = 0),
+            )
+            extraFolderItems[outfitFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(newPantsId, outfitFolderId, "New Pants", assetType = 5, invType = 18, assetId = UUID(51, 3), flags = 5),
+            )
+        }
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-unresolved-cof-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Collar", "@remoutfit=n")
+                val _ = session.rlvaRestrictions.awaitState(timeoutMs = 3_000L, what = "remoutfit active") {
+                    !session.rlva.canRemoveOutfit()
+                }
+
+                val _ = session.wearOutfitFolderResult(outfitFolderId, replace = true)
+                val cofLinkIdsAfter = session.inventory.value.items[cofId].orEmpty().map { it.id }.toSet()
+                assertTrue(
+                    "Unresolved cofEffType == 5 clothing link must be preserved under global @remoutfit=n",
+                    unresolvedClothingLinkId in cofLinkIdsAfter,
+                )
+
                 session.logout()
             } finally {
                 scope.cancel()

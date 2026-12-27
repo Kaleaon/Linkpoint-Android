@@ -2,8 +2,10 @@ package app.linkpoint.viewer.ui
 
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -11,9 +13,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -23,6 +27,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -35,9 +41,14 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -303,6 +314,7 @@ class LoginModeAndGridTilesComposeTest {
         var glassEnabled by mutableStateOf(true)
         var observedContentColor by mutableStateOf(Color.Unspecified)
         var expectedCardContentColor by mutableStateOf(Color.Unspecified)
+        var expectedGlassContentColor by mutableStateOf(Color.Unspecified)
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = activeLayout) {
@@ -310,6 +322,28 @@ class LoginModeAndGridTilesComposeTest {
                     val layout = LocalLinkpointLayout.current
                     val look = LocalLinkpointLook.current
                     expectedCardContentColor = look.cardContentColor
+                    // FrostedBackdropScope calibrates content color against the
+                    // frosted envelope when glass is on and treatment is FROSTED;
+                    // mirror its resolver inputs (alpha/refraction from LoginCardShell).
+                    expectedGlassContentColor = if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                        resolveFrostedSurfaceTreatment(
+                            resolvedContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            isLight = LocalLinkpoint.current.isLight,
+                            colorScheme = MaterialTheme.colorScheme,
+                            rawContentColor = look.cardContentColor,
+                            overlayColor = if (look.paletteOverlayEnabled) {
+                                look.paletteOverlayColor
+                            } else {
+                                Color.Unspecified
+                            },
+                            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                            overlayBlendMode = look.paletteOverlayBlendMode,
+                            alpha = 0.84f,
+                            refractionStrength = 1.0f,
+                        ).contentColor
+                    } else {
+                        look.cardContentColor
+                    }
                     LoginCardShell(
                         layout = layout,
                         look = look,
@@ -343,8 +377,8 @@ class LoginModeAndGridTilesComposeTest {
                 liquidGlassEntries.single().second.contains("cornerRadius=${pack.cornerMedium}"),
             )
             assertEquals(
-                "Expected ${pack.key} LoginCardShell to provide look.cardContentColor when glassEnabled=true",
-                expectedCardContentColor,
+                "Expected ${pack.key} LoginCardShell to provide frosted-calibrated content color when glassEnabled=true",
+                expectedGlassContentColor,
                 observedContentColor,
             )
 
@@ -365,5 +399,192 @@ class LoginModeAndGridTilesComposeTest {
                 observedContentColor,
             )
         }
+    }
+
+    private fun readSubtreeTextStyle(root: SemanticsNode, label: String): TextStyle {
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            val action = node.config.getOrElseNullable(SemanticsActions.GetTextLayoutResult) { null }?.action
+            if (action != null) {
+                val results = mutableListOf<TextLayoutResult>()
+                if (action.invoke(results) && results.isNotEmpty()) {
+                    return results.first().layoutInput.style
+                }
+            }
+            stack.addAll(node.children)
+        }
+        throw AssertionError("Expected TextLayoutResult in subtree of $label")
+    }
+
+    private fun extractSolidBorderColors(root: SemanticsNode): List<Color> {
+        val colors = mutableListOf<Color>()
+        for (info in root.layoutInfo.getModifierInfo()) {
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("BorderModifier")) continue
+            val brushField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                .mapNotNull { cls -> runCatching { cls.getDeclaredField("brush") }.getOrNull() }
+                .firstOrNull()
+            val brush = brushField?.let { field ->
+                field.isAccessible = true
+                field.get(modifier)
+            }
+            if (brush is SolidColor) {
+                colors.add(brush.value)
+            }
+        }
+        return colors
+    }
+
+    @Test
+    fun polishedLoginHeaderPillDelegatesFrostedColorsAcrossGlassToggles() {
+        val palette = Palettes.byKey("stargate_atlantis")
+        var glassEnabled by mutableStateOf(true)
+        var insideCardShell by mutableStateOf(true)
+        var expectedLiquidGlassForeground by mutableStateOf(Color.Unspecified)
+        var expectedStandaloneFrostedTextColor by mutableStateOf(Color.Unspecified)
+        var expectedOpaqueHeaderForeground by mutableStateOf(Color.Unspecified)
+        var expectedNestedFrostedBorderColor by mutableStateOf(Color.Unspecified)
+        var expectedOpaqueBorderColor by mutableStateOf(Color.Unspecified)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.POLISHED) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val layout = LocalLinkpointLayout.current
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val lp = LocalLinkpoint.current
+                    expectedLiquidGlassForeground = look.liquidGlassForeground
+                    expectedOpaqueHeaderForeground = look.headerForeground
+                    val (_, nestedFrostedPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = look.headerBackground,
+                        contentColor = null,
+                        borderColor = null,
+                        inFrostedHost = true,
+                    )
+                    expectedNestedFrostedBorderColor =
+                        (nestedFrostedPolicy.surfaceBorder?.brush as? SolidColor)?.value ?: Color.Unspecified
+                    val (_, standaloneFrostedPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = look.headerBackground,
+                        contentColor = null,
+                        borderColor = null,
+                        inFrostedHost = false,
+                    )
+                    expectedStandaloneFrostedTextColor = resolveFrostedSurfaceTreatment(
+                        resolvedContainer = look.headerBackground,
+                        isLight = lp.isLight,
+                        colorScheme = cs,
+                        frostedRimBorderColor = standaloneFrostedPolicy.frostedRimBorderColor,
+                        rawContentColor = look.liquidGlassForeground,
+                        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                    ).contentColor
+                    val (_, opaquePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = look.headerBackground,
+                        contentColor = look.headerForeground,
+                        borderColor = look.headerDividerColor,
+                        inFrostedHost = false,
+                    )
+                    expectedOpaqueBorderColor =
+                        (opaquePolicy.surfaceBorder?.brush as? SolidColor)?.value ?: Color.Unspecified
+
+                    if (insideCardShell) {
+                        LoginCardShell(
+                            layout = layout,
+                            look = look,
+                            glassEnabled = glassEnabled,
+                        ) {
+                            LoginBrandHeader(brandHeader = "Linkpoint")
+                        }
+                    } else {
+                        Column {
+                            LoginBrandHeader(brandHeader = "Linkpoint")
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Inside LoginCardShell (nested frosted host) with glass enabled -> liquidGlassForeground + translucent frosted rim.
+        composeRule.waitForIdle()
+        val nestedFrostedNode = composeRule.onNodeWithTag("login_header_polished").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals(
+            "Expected nested POLISHED login pill to use frosted LocalContentColor when glassEnabled=true",
+            expectedLiquidGlassForeground,
+            readSubtreeTextStyle(nestedFrostedNode, "login_header_polished (nested frosted)").color,
+        )
+        assertEquals(
+            "Expected nested POLISHED login pill to use defaultFrostedRimBorderColor when glassEnabled=true",
+            listOf(expectedNestedFrostedBorderColor),
+            extractSolidBorderColors(nestedFrostedNode),
+        )
+
+        // 2. Inside LoginCardShell with glass disabled -> opaque look.headerForeground + look.headerDividerColor border.
+        composeRule.runOnUiThread {
+            glassEnabled = false
+        }
+        composeRule.waitForIdle()
+        val nestedOpaqueNode = composeRule.onNodeWithTag("login_header_polished").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals(
+            "Expected nested POLISHED login pill to restore look.headerForeground when glassEnabled=false",
+            expectedOpaqueHeaderForeground,
+            readSubtreeTextStyle(nestedOpaqueNode, "login_header_polished (nested opaque)").color,
+        )
+        assertEquals(
+            "Expected nested POLISHED login pill to restore look.headerDividerColor border when glassEnabled=false",
+            listOf(expectedOpaqueBorderColor),
+            extractSolidBorderColors(nestedOpaqueNode),
+        )
+
+        // 3. Standalone (becomesFrostedHost = true) with glass enabled -> frostedSurfaceSpec.contentColor + shader rim (no solid BorderModifier).
+        composeRule.runOnUiThread {
+            insideCardShell = false
+            glassEnabled = true
+        }
+        composeRule.waitForIdle()
+        val standaloneFrostedNode = composeRule.onNodeWithTag("login_header_polished").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals(
+            "Expected standalone POLISHED login pill to use frostedSurfaceSpec.contentColor when glassEnabled=true",
+            expectedStandaloneFrostedTextColor,
+            readSubtreeTextStyle(standaloneFrostedNode, "login_header_polished (standalone frosted)").color,
+        )
+        assertTrue(
+            "Expected standalone POLISHED login pill to delegate rim to frosted shader without a solid BorderModifier",
+            extractSolidBorderColors(standaloneFrostedNode).isEmpty(),
+        )
+
+        // 4. Standalone with glass disabled -> opaque look.headerForeground + look.headerDividerColor border.
+        composeRule.runOnUiThread {
+            glassEnabled = false
+        }
+        composeRule.waitForIdle()
+        val standaloneOpaqueNode = composeRule.onNodeWithTag("login_header_polished").assertIsDisplayed().fetchSemanticsNode()
+        assertEquals(
+            "Expected standalone POLISHED login pill to restore look.headerForeground when glassEnabled=false",
+            expectedOpaqueHeaderForeground,
+            readSubtreeTextStyle(standaloneOpaqueNode, "login_header_polished (standalone opaque)").color,
+        )
+        assertEquals(
+            "Expected standalone POLISHED login pill to restore look.headerDividerColor border when glassEnabled=false",
+            listOf(expectedOpaqueBorderColor),
+            extractSolidBorderColors(standaloneOpaqueNode),
+        )
     }
 }

@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -54,11 +52,13 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
-import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -317,6 +317,35 @@ internal fun ShapeXmlImportPreviewSheet(
         scrollableBody = false,
         modifier = Modifier.testTag("shape_import_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        footer = {
+            val footerPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp)
+            val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                modifier = Modifier.testTag("shape_import_preview_footer"),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = footerSpacing,
+                verticalSpacing = footerSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_outfits_appearance_xml_import_cancel),
+                        onClick = onDismiss,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        contentPadding = footerPadding,
+                        testTag = "shape_import_preview_cancel",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(
+                            R.string.settings_outfits_appearance_xml_import_apply_button,
+                            selectedChangedCount,
+                        ),
+                        onClick = { onApply(selectedCategories) },
+                        enabled = selectedChangedCount > 0,
+                        contentPadding = footerPadding,
+                        testTag = "shape_import_preview_apply",
+                    ),
+                ),
+            )
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -373,11 +402,21 @@ internal fun ShapeXmlImportPreviewSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val changedCountText = pluralStringResource(
+                                    R.plurals.settings_outfits_appearance_xml_import_changed_count,
+                                    preview.totalChangedCount,
+                                    preview.totalChangedCount,
+                                )
+                                val unchangedCountText = pluralStringResource(
+                                    R.plurals.settings_outfits_appearance_xml_import_unchanged_count,
+                                    preview.unchangedCount,
+                                    preview.unchangedCount,
+                                )
                                 Text(
                                     text = stringResource(
                                         R.string.settings_outfits_appearance_xml_import_counts,
-                                        preview.totalChangedCount,
-                                        preview.unchangedCount,
+                                        changedCountText,
+                                        unchangedCountText,
                                     ),
                                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                     color = cs.onSurfaceVariant,
@@ -434,7 +473,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         }
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
-                            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                            containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                             borderColor = cs.error,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -547,7 +586,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                         ),
                                     ) {
                                         Icon(
-                                            imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            imageVector = if (isExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                                             contentDescription = if (isExpanded) {
                                                 stringResource(
                                                     R.string.settings_outfits_appearance_xml_import_collapse_cat_cd,
@@ -573,50 +612,6 @@ internal fun ShapeXmlImportPreviewSheet(
                             }
                         }
                     }
-                }
-            }
-
-            ThemedHorizontalDivider()
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shape_import_preview_footer"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("shape_import_preview_cancel"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_outfits_appearance_xml_import_cancel),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = { onApply(selectedCategories) },
-                    enabled = selectedChangedCount > 0,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("shape_import_preview_apply"),
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.settings_outfits_appearance_xml_import_apply_button,
-                            selectedChangedCount,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }

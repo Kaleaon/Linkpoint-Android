@@ -1052,4 +1052,40 @@ class PlanarMirrorAndLocalProbeTest {
             ),
         )
     }
+
+    @Test
+    fun dynamicLocalProbeRefreshRotatesAfterEachCompletedCapture() {
+        val scheduler = LocalProbeCaptureScheduler<String>(
+            maxCachedStaticProbes = 4,
+            prefilterMipLevels = 0,
+        )
+        val candidates = listOf(10L, 20L, 30L, 40L).map {
+            LocalProbeCaptureScheduler.ProbeCaptureCandidate(localId = it, isDynamic = true)
+        }
+        val completed = mutableListOf<Long>()
+        repeat(1000) {
+            if (completed.size < 8) {
+                val next = checkNotNull(
+                    scheduler.selectNextCandidate(candidates, 1L, allowCapture = true, allowDynamicRecapture = true),
+                )
+                val action = scheduler.step(
+                    probeLocalId = next.localId,
+                    isDynamic = next.isDynamic,
+                    structuralVersion = 1L,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                )
+                if (action is LocalProbeCaptureScheduler.StepAction.CaptureFace) {
+                    val promoted = scheduler.onFaceRendered(
+                        action.probeLocalId,
+                        action.faceIndex,
+                        promotedTexture = if (action.faceIndex == 5) "tex_${action.probeLocalId}_${completed.size}" else null,
+                    )
+                    if (promoted) completed += action.probeLocalId
+                }
+            }
+        }
+        assertEquals(listOf(10L, 20L, 30L, 40L, 10L, 20L, 30L, 40L), completed)
+    }
 }

@@ -32,6 +32,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
@@ -42,6 +47,8 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
@@ -445,6 +452,9 @@ class ArSpatialInspectorSheetRobolectricTest {
             if (verifyBoundsToggle) {
                 val boundsBtn = composeRule.onNodeWithTag("ar_spatial_inspector_bounds_btn")
                 val _ = composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertIsDisplayed()
+                for (axis in listOf("x", "y", "z")) {
+                    val _ = composeRule.onNodeWithTag("ar_spatial_inspector_dim_$axis").assertIsDisplayed()
+                }
                 val _ = boundsBtn.performScrollTo().performClick()
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertDoesNotExist()
@@ -757,6 +767,7 @@ class ArSpatialInspectorSheetRobolectricTest {
     private class FakeArSpatialInspectorRenderer : ArSpatialInspectorViewportRenderer {
         val appliedTiers = ArrayList<DeviceTier>()
         val selectedLods = ArrayList<ArSpatialMeshLod>()
+        val trimTiers = ArrayList<MemoryTrimTier>()
         var destroyCount: Int = 0
             private set
 
@@ -788,7 +799,9 @@ class ArSpatialInspectorSheetRobolectricTest {
 
         override fun requestReanchor() = Unit
 
-        override fun trimMemory(tier: MemoryTrimTier) = Unit
+        override fun trimMemory(tier: MemoryTrimTier) {
+            val _ = trimTiers.add(tier)
+        }
 
         override fun invalidateGpuCaches(
             flushTextures: Boolean,
@@ -856,12 +869,14 @@ class ArSpatialInspectorSheetRobolectricTest {
             ),
             landImpact = 2,
         )
-        val budget = MemoryBudgetProfile.forDevice(
+        fun budgetForTier(tier: DeviceTier) = MemoryBudgetProfile.forDevice(
             maxHeapBytes = 512L * 1024L * 1024L,
             totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
             isLowRamDevice = false,
-            deviceTier = DeviceTier.STANDARD,
+            deviceTier = tier,
         )
+        // Production ViewerHost recomputes this data class as the tier changes.
+        assertTrue(budgetForTier(DeviceTier.STANDARD) != budgetForTier(DeviceTier.CONSTRAINED))
         val createdRenderers = ArrayList<FakeArSpatialInspectorRenderer>()
         var currentTier by mutableStateOf(DeviceTier.STANDARD)
 
@@ -871,7 +886,7 @@ class ArSpatialInspectorSheetRobolectricTest {
                     subject = subject,
                     onDismiss = {},
                     deviceTier = currentTier,
-                    memoryBudgetProfile = budget,
+                    memoryBudgetProfile = remember(currentTier) { budgetForTier(currentTier) },
                     availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
                     initialPermissionGranted = true,
                     enableNativeRenderer = false,
@@ -907,5 +922,391 @@ class ArSpatialInspectorSheetRobolectricTest {
             renderer.appliedTiers,
         )
         val _ = lowChip.assertIsSelected()
+    }
+
+    private class FakeInspectorLifecycleOwner : LifecycleOwner {
+        val registry = LifecycleRegistry(this)
+        override val lifecycle: Lifecycle
+            get() = registry
+    }
+
+    @Test
+    fun cameraPermissionDenialShows48dpRetryRecoversViaSettingsDialogAndRestoresArModeOnResume() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val fakeLifecycleOwner = FakeInspectorLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        val subject = ArSpatialInspectorSubject.OfflineBuild(
+            title = "Gazebo Arch",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(4.0f, 4.0f, 2.5f),
+            landImpact = 12,
+        )
+
+        var hasCamera = false
+        var hasRequested = false
+        var shouldShowRationale = false
+        var runtimeLaunchCount = 0
+        var pendingRuntimeResult: ((Boolean) -> Unit)? = null
+        var settingsOpened = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    val requester = rememberCameraPermissionRequester(
+                        reason = CameraPermissionReason.AR_SPATIAL_INSPECTOR,
+                        hasRequestedPermission = { hasRequested },
+                        markPermissionRequested = { hasRequested = true },
+                        checkPermission = { hasCamera },
+                        shouldShowRationale = { shouldShowRationale },
+                        launchPermissionRequest = { onResult ->
+                            runtimeLaunchCount++
+                            pendingRuntimeResult = onResult
+                        },
+                        openSettings = {
+                            settingsOpened++
+                            true
+                        },
+                    )
+                    ArSpatialInspectorSheet(
+                        subject = subject,
+                        onDismiss = {},
+                        availabilityProber = { ArCoreAvailabilityStatus.SUPPORTED_INSTALLED },
+                        cameraPermissionRequester = requester,
+                        enableNativeRenderer = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Initial open launches the runtime permission prompt; first denial (rationale = true) shows 3D fallback + 48dp retry.
+        assertEquals(1, runtimeLaunchCount)
+        assertTrue(hasRequested)
+        composeRule.runOnIdle {
+            shouldShowRationale = true
+            pendingRuntimeResult!!.invoke(false)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.ar_inspector_fallback_badge_camera_denied),
+        ).assertIsDisplayed()
+        val retryBtn = composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn")
+        val _ = retryBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        // 2. Permanent denial (already requested, rationale = false): tapping retry opens RuntimePermissionRecoveryDialog.
+        shouldShowRationale = false
+        val _ = retryBtn.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, runtimeLaunchCount)
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.camera_permission_recovery_ar_inspector_title),
+        ).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.camera_permission_recovery_ar_inspector_body),
+        ).assertIsDisplayed()
+
+        // 3. Open Settings -> return on ON_RESUME without granting -> remains in camera-denied 3D fallback.
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, settingsOpened)
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").assertIsDisplayed()
+
+        // 4. Tap retry -> Open Settings -> grant CAMERA -> ON_RESUME restores AR mode.
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, settingsOpened)
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            hasCamera = true
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_ar_status_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_scale_toggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").assertDoesNotExist()
+    }
+
+    @Test
+    fun onResumeRestoresArModeAfterExternalCameraGrantAndFallsBackWhenRevoked() {
+        val fakeLifecycleOwner = FakeInspectorLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        val subject = ArSpatialInspectorSubject.WorldObject(
+            title = "Marketplace Stall",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(3.0f, 2.0f, 2.8f),
+            landImpact = 6,
+        )
+
+        var hasCamera = false
+        var hasRequested = false
+        var pendingRuntimeResult: ((Boolean) -> Unit)? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    val requester = rememberCameraPermissionRequester(
+                        reason = CameraPermissionReason.AR_SPATIAL_INSPECTOR,
+                        hasRequestedPermission = { hasRequested },
+                        markPermissionRequested = { hasRequested = true },
+                        checkPermission = { hasCamera },
+                        shouldShowRationale = { true },
+                        launchPermissionRequest = { onResult -> pendingRuntimeResult = onResult },
+                        openSettings = { true },
+                    )
+                    ArSpatialInspectorSheet(
+                        subject = subject,
+                        onDismiss = {},
+                        availabilityProber = { ArCoreAvailabilityStatus.SUPPORTED_INSTALLED },
+                        cameraPermissionRequester = requester,
+                        enableNativeRenderer = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initial denial places inspector in CAMERA_PERMISSION_DENIED fallback.
+        composeRule.runOnIdle { pendingRuntimeResult!!.invoke(false) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").assertIsDisplayed()
+
+        // External grant in Android Settings followed by ON_RESUME restores AR mode.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            hasCamera = true
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_ar_status_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").assertDoesNotExist()
+
+        // Revoking camera permission in Android Settings followed by ON_RESUME returns to camera-denied fallback.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            hasCamera = false
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("ar_spatial_inspector_ar_status_pill").assertDoesNotExist()
+    }
+
+    @Test
+    fun unsupportedArCoreHidesRetryCameraButtonAndStaysIn3dFallbackOnResume() {
+        val fakeLifecycleOwner = FakeInspectorLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        val subject = ArSpatialInspectorSubject.WorldObject(
+            title = "Marketplace Stall",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(3.0f, 2.0f, 2.8f),
+            landImpact = 6,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    ArSpatialInspectorSheet(
+                        subject = subject,
+                        onDismiss = {},
+                        availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                        initialPermissionGranted = true,
+                        enableNativeRenderer = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("ar_spatial_inspector_ar_status_pill").assertDoesNotExist()
+    }
+
+    @Test
+    fun openingArSpatialInspectorTrimsParkedHostRenderersBeforeEngineCreationAndPreservesHostOnDismiss() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val events = ArrayList<String>()
+        val stoppedWorldTrims = ArrayList<MemoryTrimTier>()
+        val pausedStudioTrims = ArrayList<MemoryTrimTier>()
+        val stoppedWorldRenderer = object : app.linkpoint.viewer.world.RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = stoppedWorldTrims.add(tier)
+                val _ = events.add("world_trim:$tier")
+            }
+        }
+        val pausedBuildStudioRenderer = object : app.linkpoint.viewer.world.RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = pausedStudioTrims.add(tier)
+                val _ = events.add("studio_trim:$tier")
+            }
+        }
+
+        host.registerActiveRenderEngine(stoppedWorldRenderer)
+        host.registerActiveRenderEngine(pausedBuildStudioRenderer)
+        events.clear()
+        stoppedWorldTrims.clear()
+        pausedStudioTrims.clear()
+
+        val standardProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val createdRenderers = ArrayList<FakeArSpatialInspectorRenderer>()
+        var showInspector by mutableStateOf(true)
+        val subject = ArSpatialInspectorSubject.WorldObject(
+            title = "Marketplace Stall",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(3.0f, 2.0f, 2.8f),
+            landImpact = 6,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    if (showInspector) {
+                        ArSpatialInspectorSheet(
+                            subject = subject,
+                            onDismiss = { showInspector = false },
+                            host = host,
+                            deviceTier = DeviceTier.STANDARD,
+                            memoryBudgetProfile = standardProfile,
+                            availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                            initialPermissionGranted = true,
+                            enableNativeRenderer = false,
+                            rendererFactory = { _, _ ->
+                                val _ = events.add("ar_engine_construct")
+                                FakeArSpatialInspectorRenderer().also { val _ = createdRenderers.add(it) }
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val constructIndex = events.indexOf("ar_engine_construct")
+            assertTrue("AR renderer factory must run", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Stopped WorldRenderer must receive NORMAL pre-launch trim before AR engine construction: $events",
+                preConstructEvents.contains("world_trim:${MemoryTrimTier.NORMAL}"),
+            )
+            assertTrue(
+                "Paused OfflineBuildStudioRenderer must receive NORMAL pre-launch trim before AR engine construction: $events",
+                preConstructEvents.contains("studio_trim:${MemoryTrimTier.NORMAL}"),
+            )
+            val arRenderer = createdRenderers.single()
+            assertTrue(
+                "Newly constructed AR renderer must not be trimmed during launch handoff",
+                arRenderer.trimTiers.isEmpty(),
+            )
+            assertEquals(0, arRenderer.destroyCount)
+
+            // Dismissing ArSpatialInspectorSheet destroys/unregisters only the AR renderer and keeps host renderers registered.
+            val _ = composeRule.onNodeWithTag("ar_spatial_inspector_close_btn").performClick()
+            composeRule.waitForIdle()
+
+            assertFalse(showInspector)
+            assertEquals(1, arRenderer.destroyCount)
+            assertEquals(pausedBuildStudioRenderer, host.activeRenderEngineRegistry.current())
+        } finally {
+            host.unregisterActiveRenderEngine(pausedBuildStudioRenderer)
+            host.unregisterActiveRenderEngine(stoppedWorldRenderer)
+        }
+    }
+
+    @Test
+    fun openingArSpatialInspectorOnConstrainedDeviceDispatchesAggressivePreLaunchTrim() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val events = ArrayList<String>()
+        val parkedHostRenderer = object : app.linkpoint.viewer.world.RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        host.registerActiveRenderEngine(parkedHostRenderer)
+        events.clear()
+
+        val constrainedProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 256L * 1024L * 1024L,
+            totalDeviceRamBytes = 3L * 1024L * 1024L * 1024L,
+            isLowRamDevice = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        val createdRenderers = ArrayList<FakeArSpatialInspectorRenderer>()
+        val subject = ArSpatialInspectorSubject.OfflineBuild(
+            title = "Gazebo Arch",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(4.0f, 4.0f, 2.5f),
+            landImpact = 12,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    ArSpatialInspectorSheet(
+                        subject = subject,
+                        onDismiss = {},
+                        host = host,
+                        deviceTier = DeviceTier.CONSTRAINED,
+                        memoryBudgetProfile = constrainedProfile,
+                        availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                        initialPermissionGranted = true,
+                        enableNativeRenderer = false,
+                        rendererFactory = { _, _ ->
+                            val _ = events.add("ar_engine_construct")
+                            FakeArSpatialInspectorRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val constructIndex = events.indexOf("ar_engine_construct")
+            assertTrue("AR renderer factory must run", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Constrained device must dispatch AGGRESSIVE pre-launch trim before AR engine construction: $events",
+                preConstructEvents.contains("host_trim:${MemoryTrimTier.AGGRESSIVE}"),
+            )
+            assertTrue(
+                "Newly constructed AR renderer must not be trimmed during constrained launch handoff",
+                createdRenderers.single().trimTiers.isEmpty(),
+            )
+        } finally {
+            host.unregisterActiveRenderEngine(parkedHostRenderer)
+        }
     }
 }

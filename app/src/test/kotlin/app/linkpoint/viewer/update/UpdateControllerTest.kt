@@ -13,6 +13,7 @@ import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -22,6 +23,9 @@ import okhttp3.Response
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import okio.BufferedSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +39,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -63,6 +69,7 @@ class UpdateControllerTest {
         prefs = Prefs(app)
         prefs.updateLastCheckMs = 0L
         prefs.updateSkippedTag = ""
+        prefs.updateDeferredInstall = ""
         val _ = File(app.cacheDir, "updates").deleteRecursively()
     }
 
@@ -178,6 +185,77 @@ class UpdateControllerTest {
     }
 
     @Test
+    fun `cancelDownload returns to Available and is a no-op when not downloading`() {
+        val controller = buildController(appInForeground = MutableStateFlow(true))
+        val release = sampleRelease()
+        controller.setStateForTest(UpdateUiState.Downloading(release, 10L, 100L))
+
+        controller.cancelDownload()
+
+        val state = controller.state.value
+        assertTrue("Expected Available but was $state", state is UpdateUiState.Available)
+        assertEquals(release, (state as UpdateUiState.Available).release)
+
+        controller.cancelDownload()
+        assertTrue(controller.state.value is UpdateUiState.Available)
+    }
+
+    @Test
+    fun `cancelling checker download deletes partial and throws CancellationException`() = runBlocking {
+        val entered = CountDownLatch(1)
+        val releaseLatch = CountDownLatch(1)
+        val firstChunk = "partial".toByteArray(Charsets.UTF_8)
+        val body = object : ResponseBody() {
+            override fun contentType() = "application/vnd.android.package-archive".toMediaType()
+
+            override fun contentLength(): Long = firstChunk.size + 100L
+
+            override fun source(): BufferedSource {
+                val buffer = Buffer().write(firstChunk)
+                val source = object : Source {
+                    override fun read(sink: Buffer, byteCount: Long): Long {
+                        if (buffer.size > 0) return buffer.read(sink, byteCount)
+                        entered.countDown()
+                        val _ = releaseLatch.await(5, TimeUnit.SECONDS)
+                        return -1
+                    }
+
+                    override fun timeout(): Timeout = Timeout.NONE
+
+                    override fun close() {}
+                }
+                return source.buffer()
+            }
+        }
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body)
+                    .build()
+            }
+            .build()
+        val checker = UpdateChecker(
+            client = client,
+            latestUrl = UpdateChecker.LATEST_RELEASE_URL,
+            versionName = "2.0.0",
+            ioDispatcher = Dispatchers.IO,
+        )
+        val release = sampleRelease(sizeBytes = firstChunk.size + 100L, sha256 = null)
+        val dest = File(app.cacheDir, "updates/cancel-test.apk")
+        val deferred = async(Dispatchers.IO) { checker.download(release.apk!!, dest) { _, _ -> } }
+        assertTrue("download must reach the blocking read", entered.await(5, TimeUnit.SECONDS))
+        deferred.cancel()
+        releaseLatch.countDown()
+        val error = runCatching { deferred.await() }.exceptionOrNull()
+        assertTrue("Expected CancellationException but was $error", error is kotlinx.coroutines.CancellationException)
+        assertFalse("partial APK must be deleted", dest.exists())
+    }
+
+    @Test
     fun `signer mismatch deletes APK and never enters ReadyToInstall or posts notification`() {
         val foreground = MutableStateFlow(false)
         val poster = RecordingNotificationPoster()
@@ -203,7 +281,7 @@ class UpdateControllerTest {
     }
 
     @Test
-    fun `checkAuto preserves APK held by ReadyToInstall while dismiss deletes it and cancels notification`() {
+    fun `checkAuto preserves APK held by ReadyToInstall while dismiss defers it and cancels notification`() {
         val foreground = MutableStateFlow(false)
         val poster = RecordingNotificationPoster()
         val controller = buildController(appInForeground = foreground, poster = poster)
@@ -223,8 +301,53 @@ class UpdateControllerTest {
         val cancelsBeforeDismiss = poster.cancelCount
         controller.dismiss()
         assertEquals(UpdateUiState.Idle, controller.state.value)
-        assertFalse("APK must be deleted on dismiss", apk.exists())
+        assertTrue("Verified APK must be kept on dismiss (deferred install)", apk.isFile)
+        assertTrue("Deferral must be persisted", prefs.updateDeferredInstall.contains(release.tag))
         assertTrue("Notification must be cancelled on dismiss", poster.cancelCount > cancelsBeforeDismiss)
+
+        // Next launch (fresh controller, same prefs): the deferred APK re-surfaces
+        // as ReadyToInstall without any re-download.
+        val relaunched = buildController(appInForeground = MutableStateFlow(true))
+        relaunched.checkAuto(nowMs = UpdateController.AUTO_CHECK_INTERVAL_MS * 2)
+        val restored = relaunched.state.value
+        assertTrue("Expected restored ReadyToInstall but was $restored", restored is UpdateUiState.ReadyToInstall)
+        assertEquals(release, (restored as UpdateUiState.ReadyToInstall).release)
+        assertEquals(apk, restored.apk)
+    }
+
+    @Test
+    fun `deferred install with signer mismatch on restore deletes APK and fails`() {
+        val controller = buildController(appInForeground = MutableStateFlow(false))
+        val release = sampleRelease("v2.0.0.252")
+        controller.downloadAndInstall(release)
+        val apk = (controller.state.value as UpdateUiState.ReadyToInstall).apk
+        controller.dismiss()
+        assertTrue(apk.isFile)
+
+        val relaunched = buildController(
+            appInForeground = MutableStateFlow(true),
+            signerValid = false,
+        )
+        relaunched.checkAuto(nowMs = UpdateController.AUTO_CHECK_INTERVAL_MS * 2)
+        assertTrue(relaunched.state.value is UpdateUiState.Failed)
+        assertFalse("Signer-mismatched deferred APK must be deleted", apk.exists())
+        assertEquals("", prefs.updateDeferredInstall)
+    }
+
+    @Test
+    fun `deferred install for a skipped tag clears itself and its APK on restore`() {
+        val controller = buildController(appInForeground = MutableStateFlow(false))
+        val release = sampleRelease("v2.0.0.253")
+        controller.downloadAndInstall(release)
+        val apk = (controller.state.value as UpdateUiState.ReadyToInstall).apk
+        controller.dismiss()
+        prefs.updateSkippedTag = release.tag
+
+        val relaunched = buildController(appInForeground = MutableStateFlow(true))
+        relaunched.checkAuto(nowMs = UpdateController.AUTO_CHECK_INTERVAL_MS * 2)
+        assertFalse(relaunched.state.value is UpdateUiState.ReadyToInstall)
+        assertFalse("Stale deferred APK must be deleted", apk.exists())
+        assertEquals("", prefs.updateDeferredInstall)
     }
 
     @Test

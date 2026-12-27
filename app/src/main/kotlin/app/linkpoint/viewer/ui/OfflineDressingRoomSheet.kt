@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,9 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -82,15 +78,17 @@ import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
-import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
@@ -374,6 +372,7 @@ internal fun OfflineDressingRoomSheet(
                         .heightIn(max = bounds.maxHeight)
                         .semantics { isTraversalGroup = true }
                         .pointerInput(Unit) {
+                            // ui-audio-quiet: consumes interior sheet taps so backdrop scrim does not dismiss
                             detectTapGestures {}
                         }
                         .testTag("offline_dressing_room_sheet"),
@@ -591,11 +590,12 @@ private fun DressingRoomStatusBanners(
         }
 
         audit != null && audit.hasMissingAssets -> {
+            val missingGeometryCount = audit.missingMeshes + audit.missingSculpts
             val missingTexturesCount = audit.missingTextures + audit.missingMaterials
             val missingMeshesLabel = pluralStringResource(
                 R.plurals.offline_dressing_room_missing_meshes,
-                audit.missingMeshes,
-                audit.missingMeshes,
+                missingGeometryCount,
+                missingGeometryCount,
             )
             val missingTexturesLabel = pluralStringResource(
                 R.plurals.offline_dressing_room_missing_textures,
@@ -767,7 +767,7 @@ private fun DressingRoomViewport(
                             R.string.offline_dressing_room_show_2d
                         },
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = toggleLabel,
                         selected = !showing2DFallback,
                         role = Role.Switch,
@@ -803,7 +803,7 @@ private fun DressingRoomPoseSelector(
         ) {
             for (preset in DressingRoomPosePreset.entries) {
                 val label = stringResource(posePresetLabelRes(preset))
-                ThemedHudChip(
+                ThemedChip(
                     label = label,
                     selected = selected == preset,
                     role = Role.RadioButton,
@@ -837,7 +837,7 @@ private fun DressingRoomLightingSelector(
         ) {
             for (preset in DressingRoomLightingPreset.entries) {
                 val label = stringResource(lightingPresetLabelRes(preset))
-                ThemedHudChip(
+                ThemedChip(
                     label = label,
                     selected = selected == preset,
                     role = Role.RadioButton,
@@ -866,55 +866,31 @@ private fun DressingRoomActionBar(
             R.string.offline_dressing_room_queue_next_login
         },
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
-        ThemedButton(
-            onClick = onSavePortrait,
-            enabled = canSavePortrait,
-            variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("offline_dressing_room_save_portrait"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.CameraAlt,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.offline_dressing_room_save_portrait),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        ThemedButton(
-            onClick = onQueueForNextLogin,
-            variant = if (isQueuedForNextLogin) ThemedButtonVariant.TONAL else ThemedButtonVariant.PRIMARY,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .semantics { stateDescription = queueLabel }
-                .testTag("offline_dressing_room_queue_action"),
-        ) {
-            Icon(
-                imageVector = if (isQueuedForNextLogin) LinkpointIcons.Status.Confirm else Icons.Filled.ViewInAr,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = queueLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    AdaptiveCardActionBar(
+        actions = listOf(
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.offline_dressing_room_save_portrait),
+                onClick = onSavePortrait,
+                enabled = canSavePortrait,
+                variant = ThemedButtonVariant.OUTLINED,
+                icon = LinkpointIcons.Media.CameraSnapshot,
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                testTag = "offline_dressing_room_save_portrait",
+            ),
+            AdaptiveCardButtonAction(
+                label = queueLabel,
+                onClick = onQueueForNextLogin,
+                variant = if (isQueuedForNextLogin) ThemedButtonVariant.TONAL else ThemedButtonVariant.PRIMARY,
+                icon = if (isQueuedForNextLogin) LinkpointIcons.Status.Confirm else LinkpointIcons.World.Object3d,
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                stateDescription = queueLabel,
+                testTag = "offline_dressing_room_queue_action",
+            ),
+        ),
+        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+        horizontalSpacing = densityTokens.listSpacing,
+        verticalSpacing = densityTokens.listSpacing,
+    )
 }
 
 private fun posePresetLabelRes(preset: DressingRoomPosePreset): Int = when (preset) {

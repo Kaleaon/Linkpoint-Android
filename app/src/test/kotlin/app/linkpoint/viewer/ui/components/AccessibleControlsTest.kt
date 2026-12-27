@@ -1,9 +1,13 @@
 package app.linkpoint.viewer.ui.components
 
 import android.view.KeyEvent
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -15,6 +19,8 @@ import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
@@ -31,6 +37,9 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
+import app.linkpoint.viewer.theme.FocusRingStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -45,6 +54,7 @@ import app.linkpoint.viewer.ui.TouchJoystickState
 import app.linkpoint.viewer.ui.VirtualJoystickAccessibility
 import app.linkpoint.viewer.ui.VirtualJoystickActionLabels
 import app.linkpoint.viewer.ui.shouldUseDirectHoldToTalkPill
+import app.linkpoint.viewer.ui.shouldUseExpandedInlineRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,6 +77,8 @@ class AccessibleControlsTest {
             File("media-audio/$relativePath"),
             File("../viewer-data/$relativePath"),
             File("viewer-data/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
@@ -1184,6 +1196,10 @@ class AccessibleControlsTest {
         val migratedScreens =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginCardShell.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginFailedErrorCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt",
@@ -1729,7 +1745,8 @@ class AccessibleControlsTest {
         // (GridSearchScreen's category tabs now live in Root.kt's unified shell bar.)
         val groupFiles =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
@@ -1864,23 +1881,43 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 4,
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
-        val rawFocusMutation = Regex("""onFocusChanged\s*\{[^}]*textInputFocused""")
+        val rawFocusMutation = Regex("""\.textInputFocused\s*=""")
         val helperUsage = Regex("""\.worldTextInputFocus\(\s*host\.worldInput\s*\)""")
 
-        for ((relPath, expectedCount) in migratedModals) {
-            val file = resolveAppFile(relPath)
-            assertTrue("Expected modal UI file to exist: $relPath", file.exists())
+        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Expected production UI root to exist", uiRoot.isDirectory)
+        val allUiFiles =
+            uiRoot
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+        assertTrue("Expected production UI Kotlin files under ${uiRoot.path}", allUiFiles.isNotEmpty())
+        val expectedByName = migratedModals.mapKeys { (relPath, _) -> resolveAppFile(relPath).canonicalPath }
+
+        for (file in allUiFiles) {
             val source = file.readText()
             assertNull(
-                "Found raw textInputFocused mutation in $relPath — use Modifier.worldTextInputFocus",
+                "Found raw textInputFocused mutation in ${file.path} — use WorldInputController lease API or Modifier.autoWorldTextInputFocus",
                 rawFocusMutation.find(source),
             )
-            val actualCount = helperUsage.findAll(source).count()
-            assertEquals(
-                "Expected $expectedCount worldTextInputFocus sites in $relPath",
-                expectedCount,
-                actualCount,
-            )
+            val expectedCount = expectedByName[file.canonicalPath]
+            if (expectedCount != null) {
+                val actualCount = helperUsage.findAll(source).count()
+                assertEquals(
+                    "Expected $expectedCount worldTextInputFocus sites in ${file.name}",
+                    expectedCount,
+                    actualCount,
+                )
+            }
+            if (file.name == "DesktopChromeControls.kt") {
+                val inlineChatFocusRegex =
+                    Regex("""internal\s+fun\s+DesktopInlineChatInput[\s\S]*?\.autoWorldTextInputFocus\(\)""")
+                assertNotNull(
+                    "Expected DesktopInlineChatInput in DesktopChromeControls.kt to apply Modifier.autoWorldTextInputFocus()",
+                    inlineChatFocusRegex.find(source),
+                )
+            }
         }
     }
 
@@ -2054,9 +2091,12 @@ class AccessibleControlsTest {
             Regex("""(?<![A-Za-z0-9_])TabRow\s*\(""").containsMatchIn(source),
         )
         assertTrue(
-            "BuildStudioSheet should use BoxWithConstraints for responsive X/Y/Z fields",
-            source.contains("BoxWithConstraints(") && source.contains("maxWidth >= 360.dp"),
+            "BuildStudioSheet should use BoxWithConstraints and the shared responsive X/Y/Z row policy",
+            source.contains("BoxWithConstraints(") && source.contains("rememberShouldUseExpandedInlineRow(maxWidth)"),
         )
+        assertFalse("359dp must stack numeric axis rows", shouldUseExpandedInlineRow(359.dp, 1.0f))
+        assertTrue("360dp must allow expanded axis rows", shouldUseExpandedInlineRow(360.dp, 1.0f))
+        assertFalse("Large text must stack axis rows even with sufficient width", shouldUseExpandedInlineRow(360.dp, 1.5f))
         assertFalse(
             "BuildStudioSheet must not use raw onFocusChanged handlers for world input",
             source.contains(".onFocusChanged"),
@@ -2069,7 +2109,7 @@ class AccessibleControlsTest {
 
     @Test
     fun formAndDialogPanelsEnforce48DpMinimumButtonTargets() {
-        val loginSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt").readText()
         assertTrue(
             "LoginScreen custom grid delete IconButton should be 48dp",
             loginSource.contains("""Modifier.size(48.dp).testTag("login_delete_grid_${'$'}{g.key}")"""),
@@ -2869,6 +2909,12 @@ class AccessibleControlsTest {
                 for (match in pointerMatches) {
                     val window = src.substring(match.range.first, (match.range.first + 280).coerceAtMost(src.length))
                     if (window.contains("PointerEventPass.Final")) continue
+                    // Passive non-consuming observers (e.g. tap-to-unfocus) are not controls.
+                    if ("PointerEventPass.Initial" in window &&
+                        "requireUnconsumed = false" in window
+                    ) {
+                        continue
+                    }
                     if (!hasFocusable || !hasOnKeyEvent) {
                         val line = src.substring(0, match.range.first).count { it == '\n' } + 1
                         violations += "${file.name}:$line uses raw pointerInput without focusable() and onKeyEvent"
@@ -3120,7 +3166,7 @@ class AccessibleControlsTest {
             texturePreview.contains(".linkpointDpadCapture("),
         )
 
-        val people = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val people = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarPlotCanvas.kt").readText()
         assertTrue(
             "radar_canvas must use linkpointFocusable",
             people.contains(".linkpointFocusable(shape = radarShape)"),
@@ -3129,7 +3175,7 @@ class AccessibleControlsTest {
         val minimap = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt").readText()
         assertTrue(
             "WorldMinimapOverlay header must use linkpointFocusableHeader",
-            minimap.contains(".linkpointFocusableHeader(headerFocusRequester)"),
+            Regex("""\.linkpointFocusableHeader\([^)]*headerFocusRequester""").containsMatchIn(minimap),
         )
         assertTrue(
             "minimap_canvas must use linkpointFocusable or linkpointDpadCapture",
@@ -3506,6 +3552,58 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 IconButton controls with sub-48dp explicit size modifiers, found:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
+    fun allUiIndicationNullUsagesHaveFocusRingGuard() {
+        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
+
+        val indicationNullRegex = Regex("""\bindication\s*=\s*null\b""")
+        val violations = mutableListOf<String>()
+
+        val ktFiles = uiRoot
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(uiRoot).path }
+            .toList()
+
+        for (file in ktFiles) {
+            val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
+            val lines = file.readLines()
+            var inBlockComment = false
+            for (idx in lines.indices) {
+                val trimmed = lines[idx].trim()
+                if (inBlockComment) {
+                    if ("*/" in trimmed) {
+                        inBlockComment = false
+                    }
+                    continue
+                }
+                if (trimmed.startsWith("/*")) {
+                    if ("*/" !in trimmed) {
+                        inBlockComment = true
+                    }
+                    continue
+                }
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) continue
+                if (!indicationNullRegex.containsMatchIn(trimmed)) continue
+
+                val windowStart = maxOf(0, idx - 20)
+                val windowEnd = minOf(lines.lastIndex, idx + 8)
+                val window = (windowStart..windowEnd).joinToString("\n") { lines[it] }
+                val hasFocusRingGuard = "linkpointFocusRing" in window || "linkpointFocusable" in window
+                if (!hasFocusRingGuard) {
+                    violations += "$relPath:${idx + 1}: unguarded indication = null without linkpointFocusRing or linkpointFocusable"
+                }
+            }
+        }
+
+        assertEquals(
+            "Expected 0 unguarded indication = null usages under viewer/ui, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )
@@ -3912,6 +4010,109 @@ class AccessibleControlsTest {
             ),
             violations,
         )
+    }
+
+    @Test
+    fun linkpointFocusableHeaderDefaultsDelegateToLayoutFocusShapeAndClearInsetFocusRing() {
+        val headerSize = Size(width = 240f, height = 24f)
+        val density = Density(density = 1f)
+
+        // Brutalist look.tileShape resolves to sharp 0dp RectangleShape, which
+        // Modifier.linkpointFocusableHeader inherits via LocalFocusRingShape when shape == null.
+        val brutalistPalette = Palettes.ALL.first()
+        val brutalistLook = LookResolver.resolve(
+            layout = LayoutPacks.BRUTALIST,
+            colorScheme = buildLinkpointColorScheme(brutalistPalette, LayoutPacks.BRUTALIST),
+            extra = buildLinkpointExtraColors(brutalistPalette, LayoutPacks.BRUTALIST),
+        )
+        assertEquals(
+            "Brutalist tileShape delegated by linkpointFocusableHeader must be RectangleShape",
+            RectangleShape,
+            brutalistLook.tileShape,
+        )
+        val brutalistOutline = brutalistLook.tileShape.createOutline(headerSize, LayoutDirection.Ltr, density)
+        assertTrue(
+            "Brutalist focusable header outline must be sharp Outline.Rectangle",
+            brutalistOutline is Outline.Rectangle,
+        )
+
+        // Optional compact 4dp override remains available for callers that opt out of pill shapes.
+        val compactOverrideShape = AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE
+        assertTrue(
+            "Optional compact header shape must be a RoundedCornerShape",
+            compactOverrideShape is RoundedCornerShape,
+        )
+        val compactOutline = compactOverrideShape.createOutline(headerSize, LayoutDirection.Ltr, density)
+        assertTrue(
+            "Optional compact header outline must be Outline.Rounded",
+            compactOutline is Outline.Rounded,
+        )
+        val compactRoundRect = (compactOutline as Outline.Rounded).roundRect
+        assertTrue(
+            "Optional compact header corner radius (${compactRoundRect.topLeftCornerRadius.x}px) must stay compact and non-pill (<= 6px)",
+            compactRoundRect.topLeftCornerRadius.x in 1f..6f,
+        )
+        assertTrue(
+            "Optional compact header corner radius must remain strictly smaller than single-line pill half-height (${headerSize.height / 2f}px)",
+            compactRoundRect.topLeftCornerRadius.x < headerSize.height / 2f,
+        )
+
+        val totalFocusStroke = DEFAULT_FOCUS_RING_WIDTH + DEFAULT_FOCUS_HALO_WIDTH * 2
+        assertTrue(
+            "Horizontal header padding must be at least 6.dp and clear the inset focus stroke ($totalFocusStroke)",
+            AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING >= 6.dp &&
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING >= totalFocusStroke,
+        )
+        assertTrue(
+            "Solid header vertical padding must clear the full inward halo stroke",
+            AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING >= totalFocusStroke,
+        )
+
+        val padding = AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+                padding.calculateLeftPadding(direction),
+            )
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+                padding.calculateRightPadding(direction),
+            )
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING,
+                padding.calculateTopPadding(),
+            )
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING,
+                padding.calculateBottomPadding(),
+            )
+        }
+    }
+
+    @Test
+    fun focusableHeaderPaddingClearsDottedHaloInAllLayoutPacks() {
+        val totalStroke = DEFAULT_FOCUS_RING_WIDTH + DEFAULT_FOCUS_HALO_WIDTH * 2
+        assertEquals(4.dp, totalStroke)
+        for (pack in LayoutPacks.ALL) {
+            val style = LookResolver.focusRingStyleFor(pack)
+            val extraInset = LookResolver.focusRingExtraInsetFor(pack)
+            val padding = AccessibleControlsDefaults.focusableHeaderContentPadding(style, extraInset)
+            val expectedClearance = totalStroke + if (style == FocusRingStyle.DOTTED) extraInset else 0.dp
+            for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                assertEquals("${pack.key} left", maxOf(6.dp, expectedClearance), padding.calculateLeftPadding(direction))
+                assertEquals("${pack.key} right", maxOf(6.dp, expectedClearance), padding.calculateRightPadding(direction))
+            }
+            assertEquals("${pack.key} top", maxOf(4.dp, expectedClearance), padding.calculateTopPadding())
+            assertEquals("${pack.key} bottom", maxOf(4.dp, expectedClearance), padding.calculateBottomPadding())
+        }
+        assertEquals(FocusRingStyle.DOTTED, LookResolver.focusRingStyleFor(LayoutPacks.RETRO_OS))
+        assertEquals(2.dp, LookResolver.focusRingExtraInsetFor(LayoutPacks.RETRO_OS))
+        val retroPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.DOTTED, 2.dp)
+        assertEquals(6.dp, retroPadding.calculateTopPadding())
+        assertEquals(6.dp, retroPadding.calculateBottomPadding())
+        val solidPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.SOLID, 2.dp)
+        assertEquals(4.dp, solidPadding.calculateTopPadding())
+        assertEquals(4.dp, solidPadding.calculateBottomPadding())
     }
 }
 

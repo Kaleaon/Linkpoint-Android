@@ -145,7 +145,7 @@ class ProfileIntegrationTest {
             "ShellHeaderRow must default trailingActions to HeaderActionIcons(state)",
             rootSrc.contains("trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) }"),
         )
-        val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""")
+        val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*(?:state|if\s*\()|HeaderActionIcons\(\s*state\s*\))""")
         val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
             "All Root Layout Pack shell branches (12 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 3, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
@@ -153,15 +153,16 @@ class ProfileIntegrationTest {
             shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
         val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
+        // Stargate also renders explicit action icons inside its header. Count the four headers once.
         assertEquals(
-            "All 4 DesignPackShells must render ShellHeaderRow or HeaderActionIcons(state)",
+            "Each design pack must render a shell header",
             4,
-            shellHeaderOrActions.findAll(designShellsSrc).count(),
+            Regex("""ShellHeaderRow\(""").findAll(designShellsSrc).count(),
         )
         val classicShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt").readText()
         assertEquals(
-            "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state)",
-            6,
+            "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state) (7 call sites)",
+            7,
             shellHeaderOrActions.findAll(classicShellsSrc).count(),
         )
 
@@ -173,9 +174,15 @@ class ProfileIntegrationTest {
         )
         assertTrue("MoreScreen must expose My Profile entry", moreSrc.contains("more_item_my_profile"))
         assertTrue("MoreScreen My Profile entry must call host.openOwnProfile()", moreSrc.contains("host.openOwnProfile()"))
-        assertTrue("ContactsScreen must expose Open Profile button", moreSrc.contains("contact_open_profile_"))
+        assertTrue("ContactsScreen must expose Open Profile button", moreSrc.contains(".testTagForContactId(\"contact_open_profile\", c.id)"))
 
-        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSrc = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertTrue("FriendsScreen must expose My Profile button", peopleSrc.contains("people_my_profile_button"))
         assertTrue("FriendsScreen My Profile button must call host::openOwnProfile", peopleSrc.contains("host::openOwnProfile"))
 
@@ -187,7 +194,8 @@ class ProfileIntegrationTest {
         assertTrue("IM conversation header must expose profile button", chatSrc.contains("im_open_profile_button"))
         assertTrue("ChatScreen must open message action sheet on message interaction", chatSrc.contains("ChatMessageActionSheet("))
         assertTrue("Message action sheet must expose Open Profile action", chatRichSrc.contains("chat_message_action_profile"))
-        assertTrue("Group roster panel must expose participant profile action", chatRichSrc.contains("group_roster_profile_"))
+        // GroupRosterModerationComposeRobolectricTest clicks the inline and overflow
+        // profile controls and verifies the exact participant callback instead of scraping tags.
         assertTrue("ChatScreen must call host.openProfile", chatSrc.contains("host.openProfile("))
 
         val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()

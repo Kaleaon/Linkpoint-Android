@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -68,6 +67,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -81,7 +81,6 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedExpandableRow
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -695,7 +694,7 @@ private fun GroupRoleCard(
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("group_role_card_${role.roleId}"),
+            .testTagForRoleId("group_role_card", role.roleId),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -760,7 +759,7 @@ private fun GroupRoleCard(
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_role_edit_${role.roleId}"),
+                                .testTagForRoleId("group_role_edit", role.roleId),
                         ) {
                             Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -774,9 +773,9 @@ private fun GroupRoleCard(
                             colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_role_delete_${role.roleId}"),
+                                .testTagForRoleId("group_role_delete", role.roleId),
                         ) {
-                            Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.group_role_action_delete))
                         }
@@ -865,7 +864,7 @@ internal fun LazyListScope.groupBansTabContent(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.group_action_ban_resident), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.group_action_refresh_bans),
                     icon = LinkpointIcons.Action.Refresh,
                     onClick = onRefresh,
@@ -1015,6 +1014,7 @@ internal fun RoleEditorDialog(
         onDismissRequest = onDismiss,
         canDismiss = !hasUnsavedChanges,
         onDismissBlocked = { showDiscardConfirm = true },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -1746,7 +1746,7 @@ internal fun AssignMemberRolesDialog(
                             selectedRoles = if (next) selectedRoles + role.roleId else selectedRoles - role.roleId
                             submitError = null
                         },
-                        modifier = Modifier.testTag("group_assign_role_switch_${role.roleId}"),
+                        modifier = Modifier.testTagForRoleId("group_assign_role_switch", role.roleId),
                     )
                 }
             }
@@ -1762,36 +1762,6 @@ internal fun AssignMemberRolesDialog(
         }
     }
 }
-
-private data class EditGroupInfoDefaults(
-    val charterKey: String?,
-    val charter: String,
-    val insigniaKey: UUID?,
-    val insigniaText: String,
-    val feeKey: Int?,
-    val feeText: String,
-    val openEnrollmentKey: Boolean?,
-    val openEnrollment: Boolean,
-    val showInListKey: Boolean?,
-    val showInList: Boolean,
-    val maturePublishKey: Boolean?,
-    val maturePublish: Boolean,
-)
-
-private fun resolveEditGroupInfoDefaults(profile: GroupProfile?): EditGroupInfoDefaults = EditGroupInfoDefaults(
-    charterKey = profile?.charter,
-    charter = profile?.charter.orEmpty(),
-    insigniaKey = profile?.insigniaId,
-    insigniaText = profile?.insigniaId?.takeIf { it != Messages.NULL_UUID }?.toString().orEmpty(),
-    feeKey = profile?.membershipFee,
-    feeText = (profile?.membershipFee ?: 0).toString(),
-    openEnrollmentKey = profile?.openEnrollment,
-    openEnrollment = profile?.openEnrollment ?: false,
-    showInListKey = profile?.showInList,
-    showInList = profile?.showInList ?: true,
-    maturePublishKey = profile?.maturePublish,
-    maturePublish = profile?.maturePublish ?: false,
-)
 
 /** Dialog for updating group charter, insignia UUID, membership fee, and enrollment flags. */
 @Composable
@@ -1833,6 +1803,7 @@ internal fun EditGroupInfoDialog(
         onDismissRequest = onDismiss,
         canDismiss = !hasUnsavedChanges,
         onDismissBlocked = { showDiscardConfirm = true },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -2081,6 +2052,7 @@ internal fun CreateGroupDialog(
                 showDiscardConfirm = true
             }
         },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(

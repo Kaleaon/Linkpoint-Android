@@ -21,8 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionResolver
+import app.linkpoint.viewer.ui.RegisterSoftKeys
+import app.linkpoint.viewer.ui.SoftKeyAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -407,12 +411,31 @@ fun PredictiveBackContentHost(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     previewEnabled: Boolean = true,
+    registerSoftKeys: Boolean = true,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRightLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val motion = LocalLinkpointMotion.current
     val reducedMotion = rememberReducedMotionEnabled() || motion.isMotionCollapsed
     val previewState = rememberPredictiveBackPreviewState()
     val currentOnBack by rememberUpdatedState(onBack)
+    val defaultCenterSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val defaultBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+
+    RegisterSoftKeys(
+        left = softKeyLeft,
+        center = softKeyCenter ?: SoftKeyAction(
+            label = defaultCenterSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
+            onInvoke = { currentOnBack() },
+        ),
+        enabled = enabled && registerSoftKeys,
+    )
 
     LaunchedEffect(enabled, previewEnabled) {
         if (!enabled || !previewEnabled) {

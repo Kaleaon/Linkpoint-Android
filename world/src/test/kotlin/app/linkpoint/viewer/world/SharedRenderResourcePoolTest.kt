@@ -65,23 +65,30 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class SharedRenderResourcePoolTest {
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../app", relPath), File("world", relPath))
+        val candidates = listOf(
+            File(relPath),
+            File("app", relPath),
+            File("../app", relPath),
+            File("world", relPath),
+            File("viewer-host", relPath),
+            File("../viewer-host", relPath),
+        )
         val file =
             candidates.firstOrNull { it.exists() }
                 ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
+            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
+
+            "GlesWorldRenderer.kt" -> listOf(
                 file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)
@@ -706,7 +713,8 @@ class SharedRenderResourcePoolTest {
         val gpuTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/GpuTextures.kt")
         val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         val glesTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
-        val glesEnv = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val glesEnv = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTerrainAndWeatherPasses.kt")
+        val glesHud = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesHudPass.kt")
         val preloadCoordinator =
             readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
 
@@ -785,8 +793,8 @@ class SharedRenderResourcePoolTest {
                 ),
         )
 
-        val hudPreIdx = glesEnv.indexOf("// Pre-upload HUD textures")
-        val hudClearIdx = glesEnv.indexOf("GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)")
+        val hudPreIdx = glesHud.indexOf("// Pre-upload HUD textures")
+        val hudClearIdx = glesHud.indexOf("GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)")
         assertTrue("GLES HUD pass must pre-upload HUD textures before drawing", hudPreIdx in 1 until hudClearIdx)
     }
 

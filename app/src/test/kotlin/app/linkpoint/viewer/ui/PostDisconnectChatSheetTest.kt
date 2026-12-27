@@ -19,6 +19,8 @@ class PostDisconnectChatSheetTest {
         val candidates = listOf(
             File(relativePath),
             File("app/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
@@ -221,7 +223,13 @@ class PostDisconnectChatSheetTest {
     @Test
     fun `login disconnect banner, ViewerHost, and PostDisconnectChatSheet satisfy read-only and cleanup contracts`() {
         val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
-        val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         val sheetSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PostDisconnectChatSheet.kt").readText()
 
         // ViewerHost exposes retained disconnect chat state and clears transcripts on dismiss and logout.

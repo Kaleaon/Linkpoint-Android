@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,20 +46,22 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -491,7 +490,7 @@ internal fun GraphicsSettingsPanel(
                     .testTag("settings_graphics_reset"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.RestartAlt,
+                    imageVector = LinkpointIcons.Action.Restart,
                     contentDescription = stringResource(
                         R.string.settings_graphics_settings_reset_graphics_to_recommended_cd,
                         stringResource(recommendedPreset.labelRes),
@@ -515,21 +514,19 @@ internal fun GraphicsSettingsPanel(
 
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
             ThemedSectionTitle(stringResource(R.string.settings_graphics_section_vsync))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (mode in VSyncMode.entries) {
-                    ThemedHudChip(
+            ThemedSegmentedSelector(
+                options = VSyncMode.entries.map { mode ->
+                    ThemedSegmentedOption(
+                        value = mode,
                         label = stringResource(mode.shortLabelRes),
-                        selected = vsyncMode == mode,
-                        accent = panelAccent,
-                        role = Role.RadioButton,
-                        onClick = { host.setVSyncMode(mode) },
-                        modifier = Modifier.testTag("settings_vsync_${mode.key}"),
+                        testTag = "settings_vsync_${mode.key}",
                     )
-                }
-            }
+                },
+                selectedValue = vsyncMode,
+                onSelect = { host.setVSyncMode(it) },
+                role = Role.RadioButton,
+                compact = true,
+            )
             val hzDisplayLabel = stringResource(
                 R.string.settings_graphics_power_hz_display,
                 displayTelemetry.refreshRateHz.roundToInt(),
@@ -609,21 +606,19 @@ internal fun GraphicsSettingsPanel(
 
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
             ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (cap in FrameRateCap.entries) {
-                    ThemedHudChip(
+            ThemedSegmentedSelector(
+                options = FrameRateCap.entries.map { cap ->
+                    ThemedSegmentedOption(
+                        value = cap,
                         label = stringResource(cap.labelRes()),
-                        selected = frameRateCap == cap,
-                        accent = panelAccent,
-                        role = Role.RadioButton,
-                        onClick = { host.setFrameRateCap(cap) },
-                        modifier = Modifier.testTag("settings_frame_rate_cap_${cap.key}"),
+                        testTag = "settings_frame_rate_cap_${cap.key}",
                     )
-                }
-            }
+                },
+                selectedValue = frameRateCap,
+                onSelect = { host.setFrameRateCap(it) },
+                role = Role.RadioButton,
+                compact = true,
+            )
             Text(
                 text = stringResource(R.string.frame_rate_cap_summary),
                 style = MaterialTheme.typography.labelSmall,
@@ -658,7 +653,7 @@ internal fun GraphicsSettingsPanel(
             horizontalSpacing = 6.dp,
         ) {
             for (preset in GraphicsPreset.entries) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(preset.shortLabelRes),
                     selected = exactPreset == preset,
                     accent = panelAccent,
@@ -684,9 +679,9 @@ internal fun GraphicsSettingsPanel(
                 ),
                 modifier = Modifier.weight(1f),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.settings_graphics_settings_save),
-                icon = Icons.Filled.BookmarkAdd,
+                icon = LinkpointIcons.World.BookmarkAdd,
                 accent = cs.secondary,
                 onClick = {
                     newPresetName = activeSavedPreset?.name ?: ""
@@ -715,14 +710,14 @@ internal fun GraphicsSettingsPanel(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = SettingsThemeStyle.badgeShape(layout),
-                        containerColor = if (isCurrent) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                        containerColor = if (isCurrent) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                         borderColor = if (isCurrent) panelAccent else cs.outlineVariant,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(start = 4.dp),
                         ) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = preset.name,
                                 selected = isCurrent,
                                 role = Role.RadioButton,
@@ -753,20 +748,19 @@ internal fun GraphicsSettingsPanel(
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSectionTitle(stringResource(R.string.settings_graphics_section_custom))
 
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-        ) {
-            for (tab in GraphicsSettingsTab.entries) {
-                ThemedHudChip(
+        ThemedSegmentedSelector(
+            options = GraphicsSettingsTab.entries.map { tab ->
+                ThemedSegmentedOption(
+                    value = tab,
                     label = stringResource(tab.labelRes),
-                    selected = selectedTab == tab,
-                    accent = panelAccent,
-                    role = Role.Tab,
-                    onClick = { selectedTab = tab },
-                    modifier = Modifier.testTag("settings_graphics_tab_${tab.name.lowercase()}"),
+                    testTag = "settings_graphics_tab_${tab.name.lowercase()}",
                 )
-            }
-        }
+            },
+            selectedValue = selectedTab,
+            onSelect = { selectedTab = it },
+            role = Role.Tab,
+            compact = true,
+        )
 
         Spacer(Modifier.height(2.dp))
 
@@ -806,21 +800,19 @@ internal fun GraphicsSettingsPanel(
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                         ThemedSectionTitle(stringResource(R.string.filament_api_section_title))
-                        ThemedFlowActionRow(
-                            modifier = Modifier.selectableGroup(),
-                            horizontalSpacing = 6.dp,
-                        ) {
-                            for (api in FilamentGraphicsApi.entries) {
-                                ThemedHudChip(
+                        ThemedSegmentedSelector(
+                            options = FilamentGraphicsApi.entries.map { api ->
+                                ThemedSegmentedOption(
+                                    value = api,
                                     label = stringResource(api.displayNameRes),
-                                    selected = filamentGraphicsApi == api,
-                                    accent = panelAccent,
-                                    role = Role.RadioButton,
-                                    onClick = { host.setFilamentGraphicsApi(api) },
-                                    modifier = Modifier.testTag("settings_filament_api_${api.key}"),
+                                    testTag = "settings_filament_api_${api.key}",
                                 )
-                            }
-                        }
+                            },
+                            selectedValue = filamentGraphicsApi,
+                            onSelect = { host.setFilamentGraphicsApi(it) },
+                            role = Role.RadioButton,
+                            compact = true,
+                        )
                         Text(
                             text = stringResource(filamentGraphicsApi.subtitleRes),
                             style = MaterialTheme.typography.labelSmall,
@@ -1085,23 +1077,21 @@ internal fun GraphicsSettingsPanel(
                             BackendCapabilityBadge(badgeKey.localizedLabel())
                         }
                     }
-                    ThemedFlowActionRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
-                        for (mode in AntiAliasingMode.entries) {
-                            ThemedHudChip(
+                    val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
+                    ThemedSegmentedSelector(
+                        options = AntiAliasingMode.entries.map { mode ->
+                            ThemedSegmentedOption(
+                                value = mode,
                                 label = stringResource(mode.shortLabelRes),
-                                selected = effectiveAaMode == mode,
                                 enabled = controlCap.isAntiAliasingModeEnabled(mode),
-                                accent = panelAccent,
-                                role = Role.RadioButton,
-                                onClick = { host.setAntiAliasingMode(mode) },
-                                modifier = Modifier.testTag("settings_aa_${mode.key}"),
+                                testTag = "settings_aa_${mode.key}",
                             )
-                        }
-                    }
+                        },
+                        selectedValue = effectiveAaMode,
+                        onSelect = { host.setAntiAliasingMode(it) },
+                        role = Role.RadioButton,
+                        compact = true,
+                    )
                     Text(
                         text = stringResource(antiAliasingSummaryRes(controlCap.antiAliasingSummaryKey)),
                         style = MaterialTheme.typography.labelSmall,
@@ -1119,23 +1109,21 @@ internal fun GraphicsSettingsPanel(
                             BackendCapabilityBadge(badgeKey.localizedLabel())
                         }
                     }
-                    ThemedFlowActionRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
-                        for (quality in SsaoQuality.entries) {
-                            ThemedHudChip(
+                    val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
+                    ThemedSegmentedSelector(
+                        options = SsaoQuality.entries.map { quality ->
+                            ThemedSegmentedOption(
+                                value = quality,
                                 label = stringResource(quality.shortLabelRes),
-                                selected = effectiveSsao == quality,
                                 enabled = controlCap.ssaoEnabled,
-                                accent = panelAccent,
-                                role = Role.RadioButton,
-                                onClick = { host.setSsaoQuality(quality) },
-                                modifier = Modifier.testTag("settings_ssao_${quality.key}"),
+                                testTag = "settings_ssao_${quality.key}",
                             )
-                        }
-                    }
+                        },
+                        selectedValue = effectiveSsao,
+                        onSelect = { host.setSsaoQuality(it) },
+                        role = Role.RadioButton,
+                        compact = true,
+                    )
                     Text(
                         text = stringResource(ssaoSummaryRes(controlCap.ssaoSummaryKey)),
                         style = MaterialTheme.typography.labelSmall,
@@ -1239,21 +1227,19 @@ internal fun GraphicsSettingsPanel(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                     ThemedSectionTitle(stringResource(R.string.settings_graphics_max_texture_res_title))
-                    ThemedFlowActionRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        for (dim in WorldRenderOptimization.TEXTURE_RESOLUTION_TIERS) {
-                            ThemedHudChip(
+                    ThemedSegmentedSelector(
+                        options = WorldRenderOptimization.TEXTURE_RESOLUTION_TIERS.map { dim ->
+                            ThemedSegmentedOption(
+                                value = dim,
                                 label = "${dim}px",
-                                selected = maxTextureDimension == dim,
-                                accent = panelAccent,
-                                role = Role.RadioButton,
-                                onClick = { host.setMaxTextureDimension(dim) },
-                                modifier = Modifier.testTag("settings_max_texture_dim_$dim"),
+                                testTag = "settings_max_texture_dim_$dim",
                             )
-                        }
-                    }
+                        },
+                        selectedValue = maxTextureDimension,
+                        onSelect = { host.setMaxTextureDimension(it) },
+                        role = Role.RadioButton,
+                        compact = true,
+                    )
                     Text(
                         text = stringResource(R.string.settings_graphics_max_texture_res_summary),
                         style = MaterialTheme.typography.labelSmall,
@@ -1828,7 +1814,7 @@ internal fun TelemetryVerbositySettingsCard(
         shape = look.panelShape,
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.55f),
+        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("settings_telemetry_verbosity_card"),
@@ -1887,16 +1873,16 @@ internal fun TelemetryVerbositySettingsCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.panelShape,
-                    containerColor = cs.surfaceContainerLowest.copy(alpha = 0.85f),
+                    containerColor = cs.surfaceContainerLowest,
                     contentColor = cs.onSurface,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_graphics_telemetry_verbosity_preview_region),
@@ -1988,14 +1974,14 @@ private fun TelemetryPreviewTile(
         shape = look.badgeShape,
         containerColor = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = label,

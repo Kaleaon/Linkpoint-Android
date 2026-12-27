@@ -20,11 +20,7 @@ import java.util.UUID
 
 class FormInputAccessibilityTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun loginCredentialAutofillSemanticsAndKeyboardOptionsMeetSc135() {
@@ -57,8 +53,14 @@ class FormInputAccessibilityTest {
 
     @Test
     fun loginScreenWiresAutofillContentTypesAndCustomGridFieldErrors() {
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText() +
-            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt").readText()
+        val src = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+            "AddCustomGridDialog.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         listOf(
             ".linkpointAutofill(ContentType.Username)",
             ".linkpointAutofill(ContentType.Password)",

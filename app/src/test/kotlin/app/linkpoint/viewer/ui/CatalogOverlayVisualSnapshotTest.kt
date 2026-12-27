@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -9,8 +10,12 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -25,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.util.TimeZone
@@ -39,9 +45,12 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val SNAPSHOT_PREFIX = "overlay_catalog_"
 
     const val BUCKET_PHONE_360DP = "phone_360dp"
+    const val BUCKET_PHONE_360DP_LIGHT = "phone_360dp_light"
     const val BUCKET_TABLET_768DP = "tablet_768dp"
     const val BUCKET_DESKTOP_1024DP = "desktop_1024dp"
 
+    const val BUCKET_PHONE_320DP = "phone_320dp"
+    const val BUCKET_PHONE_360DP_IME_OPEN = "phone_360dp_ime_open"
     const val BUCKET_RTL_360DP = "rtl_360dp"
     const val BUCKET_FONT_SCALE_1_5X = "font_scale_1.5x"
     const val BUCKET_FONT_SCALE_2_0X = "font_scale_2.0x"
@@ -50,19 +59,75 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val BUCKET_FOLDABLE_TABLETOP_600DP = "foldable_tabletop_600dp"
 
     /**
-     * Required form-factor buckets captured for all 22 canonical overlays plus the shared
-     * [app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog] shell.
+     * Required form-factor and theme buckets captured for all snapshotted overlays (22 canonical
+     * overlays + shared [app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog] shell
+     * + baseline-violating concrete overlays).
      */
     val REQUIRED_FORM_FACTOR_BUCKETS: List<String> = listOf(
         BUCKET_PHONE_360DP,
+        BUCKET_PHONE_360DP_LIGHT,
         BUCKET_TABLET_768DP,
         BUCKET_DESKTOP_1024DP,
     )
 
     /**
-     * Representative overlays spanning all four canonical archetypes (`world-hud-drawer`,
-     * `creative-studio-sheet`, `commerce-confirmation-modal`, `content-reader-sheet`) plus the
-     * shared commerce confirmation shell verified under RTL, large font scales (`1.5x`/`2.0x`),
+     * Concrete overlays from [OverlayRegistry.CONCRETE_ENTRIES] that hold layout-invariant baseline
+     * debt and therefore require full Roborazzi snapshot and stress-bucket coverage alongside
+     * [OverlayRegistry.SNAPSHOT_ENTRIES].
+     */
+    val BASELINE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> = listOf(
+        "world_tools_menu_sheet",
+        "command_palette_sheet",
+        "post_disconnect_chat_sheet",
+        "pre_teleport_readiness_sheet",
+        "build_studio_script_recompile_sheet",
+        "change_thumbnail_sheet",
+        "outfit_lookbook_sheet",
+        "world_camera_controls_sheet",
+        "my_environments_picker_sheet",
+        "estate_top_objects_sheet",
+        "teleport_rally_detail_sheet",
+        "world_target_picker_sheet",
+    )
+
+    /**
+     * Dense concrete overlays from [OverlayRegistry.CONCRETE_ENTRIES] requiring full Roborazzi
+     * form-factor and stress-bucket snapshot coverage alongside [OverlayRegistry.SNAPSHOT_ENTRIES].
+     */
+    val DENSE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> = listOf(
+        "alt_monitor_sheet",
+        "post_unpack_triage_sheet",
+    )
+
+    /**
+     * Risk-tiered concrete overlays from [OverlayRegistry.CONCRETE_ENTRIES] covering all
+     * remaining non-[OverlayShellPolicy.PRODUCTION_SHELL] wrappers/opt-outs and
+     * [OverlayArchetype.COMMERCE_CONFIRMATION_MODAL] dialogs requiring full Roborazzi form-factor
+     * and stress-bucket snapshot coverage alongside [OverlayRegistry.SNAPSHOT_ENTRIES].
+     */
+    val TIERED_CONCRETE_OVERLAY_SURFACE_IDS: List<String> = listOf(
+        "friend_detail_sheet",
+        "teleport_recovery_sheet",
+        "teleport_modal_sheet",
+        "parcel_moderation_dialogs",
+        "spend_guardrails_config_dialog",
+        "script_caution_modal",
+    )
+
+    val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> =
+        BASELINE_CONCRETE_OVERLAY_SURFACE_IDS +
+            DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
+            TIERED_CONCRETE_OVERLAY_SURFACE_IDS
+
+    val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
+        OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + EXTRA_CONCRETE_OVERLAY_SURFACE_IDS
+    }
+
+    /**
+     * Representative and baseline-violating overlays spanning all four canonical archetypes
+     * (`world-hud-drawer`, `creative-studio-sheet`, `commerce-confirmation-modal`,
+     * `content-reader-sheet`), the shared commerce confirmation shell, and all overlays carrying
+     * layout-invariant baseline debt, verified under RTL, large font scales (`1.5x`/`2.0x`),
      * compact-height landscape, and foldable `BOOK` / `TABLETOP` postures.
      */
     val REPRESENTATIVE_STRESS_SURFACE_IDS: List<String> = listOf(
@@ -71,9 +136,14 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "buy_land_modal",
         "notecard_viewer_sheet",
         "themed_commerce_confirmation_dialog",
-    )
+        "phototools_drawer",
+        "sell_land_modal",
+        "lsl_script_editor",
+    ) + EXTRA_CONCRETE_OVERLAY_SURFACE_IDS
 
     val STRESS_BUCKETS: List<String> = listOf(
+        BUCKET_PHONE_320DP,
+        BUCKET_PHONE_360DP_IME_OPEN,
         BUCKET_RTL_360DP,
         BUCKET_FONT_SCALE_1_5X,
         BUCKET_FONT_SCALE_2_0X,
@@ -86,15 +156,17 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
     fun invariantConfigName(bucket: String): String = "overlay_catalog_$bucket"
 
-    val ALL_EXPECTED_SNAPSHOTS: List<String> = buildList {
-        val representativeSet = REPRESENTATIVE_STRESS_SURFACE_IDS.toSet()
-        for (entry in OverlayRegistry.SNAPSHOT_ENTRIES) {
-            for (bucket in REQUIRED_FORM_FACTOR_BUCKETS) {
-                add(snapshotFileName(surfaceId = entry.surfaceId, bucket = bucket))
-            }
-            if (entry.surfaceId in representativeSet) {
-                for (bucket in STRESS_BUCKETS) {
-                    add(snapshotFileName(surfaceId = entry.surfaceId, bucket = bucket))
+    val ALL_EXPECTED_SNAPSHOTS: List<String> by lazy {
+        buildList {
+            val representativeSet = REPRESENTATIVE_STRESS_SURFACE_IDS.toSet()
+            for (surfaceId in ALL_SNAPSHOT_SURFACE_IDS) {
+                for (bucket in REQUIRED_FORM_FACTOR_BUCKETS) {
+                    add(snapshotFileName(surfaceId = surfaceId, bucket = bucket))
+                }
+                if (surfaceId in representativeSet) {
+                    for (bucket in STRESS_BUCKETS) {
+                        add(snapshotFileName(surfaceId = surfaceId, bucket = bucket))
+                    }
                 }
             }
         }
@@ -180,8 +252,39 @@ class CatalogOverlayVisualSnapshotTest {
         CatalogOverlayVisualSnapshotSpec.snapshotFileName(surfaceId = surfaceId, bucket = bucket),
     ).path
 
+    private data class SnapshotOverlaySurface(
+        val surfaceId: String,
+        val displayName: String,
+        val setup: (TestLinkpointApp) -> Unit,
+        val content: @Composable (ViewerHost) -> Unit,
+    )
+
+    private fun allSnapshotSurfaces(): List<SnapshotOverlaySurface> {
+        val catalogSurfaces = OverlayRegistry.SNAPSHOT_ENTRIES.map { entry ->
+            SnapshotOverlaySurface(
+                surfaceId = entry.surfaceId,
+                displayName = entry.displayName,
+                setup = entry.setup,
+                content = entry.content,
+            )
+        }
+        val concreteBySurfaceId = OverlayRegistry.CONCRETE_ENTRIES.associateBy { it.surfaceId }
+        val concreteSurfaces = CatalogOverlayVisualSnapshotSpec.EXTRA_CONCRETE_OVERLAY_SURFACE_IDS.map { id ->
+            val entry = requireNotNull(concreteBySurfaceId[id]) {
+                "Unknown concrete overlay surfaceId '$id' in OverlayRegistry.CONCRETE_ENTRIES"
+            }
+            SnapshotOverlaySurface(
+                surfaceId = entry.surfaceId,
+                displayName = entry.displayName,
+                setup = entry.setup,
+                content = entry.content,
+            )
+        }
+        return catalogSurfaces + concreteSurfaces
+    }
+
     private fun runBucketSnapshots(
-        entries: List<CatalogOverlayEntry>,
+        entries: List<SnapshotOverlaySurface>,
         bucket: String,
         config: OverlayMatrixConfig,
     ) {
@@ -212,6 +315,22 @@ class CatalogOverlayVisualSnapshotTest {
                 activeEntry = entry
             }
             advanceDeterministicFrames()
+            if (config.imeBottomDp > 0f) {
+                val imeBottomPx = (config.imeBottomDp * composeRule.density.density).toInt()
+                val imeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                    .build()
+                composeRule.runOnUiThread {
+                    for (dialog in ShadowDialog.getShownDialogs()) {
+                        if (dialog.isShowing) {
+                            dialog.window?.decorView?.let { decor ->
+                                val _ = ViewCompat.dispatchApplyWindowInsets(decor, imeInsets)
+                            }
+                        }
+                    }
+                }
+                advanceDeterministicFrames(initialFrames = 1, settleTimeMs = 0L, finalFrames = 2)
+            }
 
             val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
             val filePath = snapshotOutputPath(surfaceId = entry.surfaceId, bucket = bucket)
@@ -235,6 +354,10 @@ class CatalogOverlayVisualSnapshotTest {
                 viewportWidthDp = config.viewportWidthDp,
                 viewportHeightDp = config.viewportHeightDp,
                 useDialogRootIfPresent = true,
+                fontScale = config.fontScale,
+                postureKind = config.postureKind,
+                layoutDirection = config.layoutDirection,
+                checkMidWordWrap = config.viewportWidthDp < 360f || config.fontScale >= 1.5f,
             )
         }
 
@@ -248,8 +371,8 @@ class CatalogOverlayVisualSnapshotTest {
         )
     }
 
-    private fun representativeEntries(): List<CatalogOverlayEntry> {
-        val bySurfaceId = OverlayRegistry.SNAPSHOT_ENTRIES.associateBy { it.surfaceId }
+    private fun representativeEntries(): List<SnapshotOverlaySurface> {
+        val bySurfaceId = allSnapshotSurfaces().associateBy { it.surfaceId }
         return CatalogOverlayVisualSnapshotSpec.REPRESENTATIVE_STRESS_SURFACE_IDS.map { id ->
             requireNotNull(bySurfaceId[id]) { "Unknown representative overlay surfaceId '$id'" }
         }
@@ -259,7 +382,7 @@ class CatalogOverlayVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun captureAllCatalogOverlaysOnPhone360dp() {
         runBucketSnapshots(
-            entries = OverlayRegistry.SNAPSHOT_ENTRIES,
+            entries = allSnapshotSurfaces(),
             bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP,
             config = OverlayMatrixConfig(
                 name = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP,
@@ -270,10 +393,25 @@ class CatalogOverlayVisualSnapshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun captureAllCatalogOverlaysOnPhone360dpLight() {
+        runBucketSnapshots(
+            entries = allSnapshotSurfaces(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP_LIGHT,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP_LIGHT,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                palette = CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w768dp-h1024dp-port")
     fun captureAllCatalogOverlaysOnTablet768dp() {
         runBucketSnapshots(
-            entries = OverlayRegistry.SNAPSHOT_ENTRIES,
+            entries = allSnapshotSurfaces(),
             bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_TABLET_768DP,
             config = OverlayMatrixConfig(
                 name = CatalogOverlayVisualSnapshotSpec.BUCKET_TABLET_768DP,
@@ -287,12 +425,41 @@ class CatalogOverlayVisualSnapshotTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun captureAllCatalogOverlaysOnDesktop1024dp() {
         runBucketSnapshots(
-            entries = OverlayRegistry.SNAPSHOT_ENTRIES,
+            entries = allSnapshotSurfaces(),
             bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_DESKTOP_1024DP,
             config = OverlayMatrixConfig(
                 name = CatalogOverlayVisualSnapshotSpec.BUCKET_DESKTOP_1024DP,
                 viewportWidthDp = 1024f,
                 viewportHeightDp = 768f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun captureRepresentativeOverlaysOnPhone320dp() {
+        runBucketSnapshots(
+            entries = representativeEntries(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_320DP,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_320DP,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun captureRepresentativeOverlaysOnPhone360dpImeOpen() {
+        runBucketSnapshots(
+            entries = representativeEntries(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP_IME_OPEN,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP_IME_OPEN,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                imeBottomDp = 280f,
             ),
         )
     }

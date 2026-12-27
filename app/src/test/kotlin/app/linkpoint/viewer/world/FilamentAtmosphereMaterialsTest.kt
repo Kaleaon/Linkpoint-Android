@@ -65,18 +65,15 @@ class FilamentAtmosphereMaterialsTest {
         val file = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$relPath missing; tried: ${candidates.joinToString()}")
         val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
+            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
+
+            "Materials.kt" -> listOf(
                 file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+                File(file.parentFile, "MaterialBindingLogic.kt"),
+                File(file.parentFile, "MaterialLightingAndFog.kt"),
+                File(file.parentFile, "MaterialLifecycleLogic.kt"),
+                File(file.parentFile, "MaterialsFaceInstances.kt"),
+                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
             )
 
             else -> listOf(file)
@@ -228,10 +225,12 @@ class FilamentAtmosphereMaterialsTest {
             "water.mat must premultiply RGB by alpha for Filament transparent blending",
             water.fragmentCode.contains("material.baseColor = vec4(color * alpha, alpha);"),
         )
-        assertFalse(
-            "water.mat must retain the Filament fog shader variant so distant water blends into horizon fog",
+        assertTrue(
+            "water.mat must strip the unused Filament fog shader variant because above-water aerial fog uses pbr_aerial_fog.glsl",
             water.variantFilter.any { it.equals("fog", ignoreCase = true) },
         )
+        assertTrue("Canonical water.mat must include pbr_aerial_fog_params.glsl", waterRaw.contains("//!include pbr_aerial_fog_params.glsl"))
+        assertTrue("Canonical water.mat must include pbr_aerial_fog.glsl", waterRaw.contains("//!include pbr_aerial_fog.glsl"))
         assertTrue(
             "water.mat must use Filament per-view getWorldCameraPosition()",
             "getWorldCameraPosition()" in water.fragmentCode,
@@ -387,12 +386,28 @@ class FilamentAtmosphereMaterialsTest {
                 "clamp(c.a, 0.0, 1.0)" in screenParticleFragment,
         )
 
-        val mirrorFragment = MatFileParser.parse(readCanonicalMat("prim_mirror.mat")).fragmentCode
+        val mirrorSource = readCanonicalMat("prim_mirror.mat")
+        val mirrorFragment = MatFileParser.parse(mirrorSource).fragmentCode
+        assertTrue("prim_mirror.mat must use shared aerial fog", "//!include pbr_aerial_fog.glsl" in mirrorSource)
+        assertTrue("prim_mirror.mat must resolve camera exposure", "float exposure = getExposure();" in mirrorFragment)
         assertTrue(
-            "prim_mirror.mat must scale reflected postAdd by getExposure() above water without scaling postLightingColor.a",
-            "float exposure = getExposure();" in mirrorFragment &&
-                "material.postLightingColor = vec4(postAdd * exposure, 0.0);" in mirrorFragment &&
-                "(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure," in mirrorFragment,
+            "prim_mirror.mat must expose aerial-fogged reflected RGB above water, while alpha remains fogFactor",
+            Regex(
+                """if\s*\(fragPos\.z > materialParams\.uWaterHeight\)\s*\{\s*material\.postLightingColor\s*=\s*vec4\(\(postAdd \* \(1\.0 - fogFactor\) \+ fogColor \* fogFactor\) \* exposure, fogFactor\);""",
+            ).find(mirrorFragment) != null,
+        )
+        assertTrue(
+            "prim_mirror.mat must expose underwater reflected RGB, while alpha remains clamped water transmittance",
+            Regex(
+                """material\.postLightingColor\s*=\s*vec4\(\s*\(postAdd \* D \+ srgbToLinear\(materialParams\.uWaterFogColor\) \* L\) \* exposure,\s*clamp\(1\.0 - D, 0\.0, 1\.0\)\s*\);""",
+            ).find(mirrorFragment) != null,
+        )
+        val aerialFog = readCanonicalMat("include/pbr_aerial_fog.glsl")
+        assertTrue(
+            "Without aerial fog density the above-water reflection must reduce to exposed postAdd with zero alpha",
+            "float fogFactor = 0.0;" in aerialFog &&
+                "if (aerialDensity > 1e-5)" in aerialFog &&
+                "fogFactor = clamp(1.0 - exp(-aerialEffDist * aerialDensity * aerialHeightAtten), 0.0, aerialMaxOpacity);" in aerialFog,
         )
 
         val flatFragment = MatFileParser.parse(readCanonicalMat("flat.mat")).fragmentCode

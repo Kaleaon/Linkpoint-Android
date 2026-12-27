@@ -426,7 +426,14 @@ class ChatAndPeopleHubTest {
 
     @Test
     fun peopleScreensAdoptDisclosureSheetAndSingleRadarSelectionBar() {
-        val peopleSrc = listOf("PeopleScreens.kt", "FriendDetailSheet.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val peopleSrc = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+            "FriendDetailSheet.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
 
         // Friends disclosure sheet (bottom sheet on compact, side pane on >= 600.dp)
         listOf(
@@ -436,7 +443,7 @@ class ChatAndPeopleHubTest {
         assertTrue("FriendsScreen must use ThemedBottomSheet for compact viewports", peopleSrc.contains("ThemedBottomSheet("))
         assertTrue(
             "FriendsScreen and RadarScreen must use shared canUseInternalTwoPaneSplit (600dp breakpoint) helper",
-            peopleSrc.contains("canUseInternalTwoPaneSplit("),
+            peopleSrc.contains("canUseInternalTwoPaneSplitInPane("),
         )
         assertTrue("FriendsScreen detail sheet must wrap in ThemedToolPanel", peopleSrc.contains("ThemedToolPanel("))
         assertTrue(
@@ -504,7 +511,7 @@ class ChatAndPeopleHubTest {
                 richSrc.contains("landmark_card_view_map") &&
                 richSrc.contains("landmark_card_save"),
         )
-        assertTrue("ChatScreen must match and render LureCard", chatSrc.contains("matchLuresForPeer(") && chatSrc.contains("LureCard("))
+        assertTrue("ChatScreen must match and render LureCard", chatSrc.contains("matchTranscriptLuresForPeer(") && chatSrc.contains("LureCard("))
         assertTrue(
             "ChatScreen must wire LureCard to acceptOffer and declineOffer",
             chatSrc.contains("host.session.acceptOffer(") && chatSrc.contains("host.session.declineOffer("),
@@ -513,12 +520,9 @@ class ChatAndPeopleHubTest {
         // Group participant roster
         assertTrue("GroupsChat must expose group_roster_toggle", chatSrc.contains("group_roster_toggle"))
         assertTrue("GroupsChat must derive roster via buildGroupRosterParticipants", chatSrc.contains("buildGroupRosterParticipants("))
-        assertTrue(
-            "GroupRosterPanel must expose profile and block actions",
-            richSrc.contains("group_roster_sheet") &&
-                richSrc.contains("group_roster_profile_") &&
-                richSrc.contains("group_roster_block_"),
-        )
+        // Actual profile/block tag, callback and touch-target behavior is exercised by
+        // GroupRosterModerationComposeRobolectricTest rather than scraping implementation names.
+        assertTrue("GroupRosterPanel must expose roster sheet", richSrc.contains("group_roster_sheet"))
     }
 
     @Test

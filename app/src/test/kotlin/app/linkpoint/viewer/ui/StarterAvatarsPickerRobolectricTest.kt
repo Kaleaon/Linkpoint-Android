@@ -1,19 +1,29 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -599,5 +609,73 @@ class StarterAvatarsPickerRobolectricTest {
             assertTrue(closed)
             assertEquals("starters", app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
         }
+    }
+
+    @Test
+    fun startersSubViewStacksListModeWearButtonAt360dpLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000009100")
+        val aidenId = UUID.fromString("00000000-0000-4000-8000-000000009101")
+        val kiraId = UUID.fromString("00000000-0000-4000-8000-000000009102")
+        val snapshot = OutfitsInventorySnapshot(
+            starterOutfitsRootId = rootId,
+            starterOutfitFolders = listOf(
+                StarterOutfitEntry(
+                    folder = InventoryFolder(aidenId, rootId, "Aiden - Mesh", 0, 1),
+                    category = StarterAvatarCategory.MESH,
+                    categoryLabel = "Mesh",
+                ),
+                StarterOutfitEntry(
+                    folder = InventoryFolder(kiraId, rootId, "Kira - Classic", 0, 1),
+                    category = StarterAvatarCategory.CLASSIC,
+                    categoryLabel = "Classic",
+                ),
+            ),
+            loadedStarterFolderIds = setOf(aidenId, kiraId),
+        )
+        val windowInfo = object : WindowInfo {
+            override val containerSize: IntSize = IntSize(360, 800)
+            override val isWindowFocused: Boolean = true
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1.5f),
+                LocalWindowInfo provides windowInfo,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        OutfitsStartersSubView(
+                            host = app.host,
+                            outfitsSnapshot = snapshot,
+                            isConnected = true,
+                            isOutfitMutationBusy = false,
+                            busyOutfitId = null,
+                            status = null,
+                            onStatus = {},
+                            onWearStarter = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Toggle to List mode and verify Wear button stacks below title at 1.5x font scale
+        val _ = composeRule.onNodeWithTag("starters_view_mode_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val nameBounds = composeRule.onNodeWithTag("starter_name_$aidenId")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val wearBounds = composeRule.onNodeWithTag("starter_wear_$aidenId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected Wear button to stack below starter name in list mode at 360dp 1.5x font scale",
+            wearBounds.top >= nameBounds.bottom - 1.dp,
+        )
     }
 }

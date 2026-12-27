@@ -54,6 +54,14 @@ object ColorContrast {
 
     const val WCAG_AA_TEXT = 4.5
     const val WCAG_AA_CHROME = 3.0
+    const val WCAG_HIGH_CONTRAST_TEXT = 7.0
+    const val WCAG_HIGH_CONTRAST_CHROME = 4.5
+
+    /** Returns the canonical text contrast floor: 7.0:1 in high-contrast mode, 4.5:1 otherwise. */
+    fun textFloor(highContrast: Boolean): Double = if (highContrast) WCAG_HIGH_CONTRAST_TEXT else WCAG_AA_TEXT
+
+    /** Returns the canonical non-text chrome contrast floor: 4.5:1 in high-contrast mode, 3.0:1 otherwise. */
+    fun chromeFloor(highContrast: Boolean): Double = if (highContrast) WCAG_HIGH_CONTRAST_CHROME else WCAG_AA_CHROME
     const val XMB_WAVE_BACKDROP_MID_ALPHA: Float = 0.82f
     const val XMB_WAVE_PRIMARY_FILL_ALPHA: Float = 0.16f
     const val XMB_WAVE_SECONDARY_FILL_ALPHA: Float = 0.13f
@@ -502,6 +510,26 @@ object ColorContrast {
     }
 
     /**
+     * High-contrast-aware overload helper for [resolveLiquidGlassTint] that propagates
+     * [textFloor] (`7.0:1` when [highContrast] is `true`, `4.5:1` otherwise).
+     */
+    fun resolveLiquidGlassTintForContrast(
+        baseTint: Color,
+        alpha: Float,
+        highlight: Color,
+        isLight: Boolean,
+        highContrast: Boolean,
+        refractionStrength: Float = 1.0f,
+    ): Color = resolveLiquidGlassTint(
+        baseTint = baseTint,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+        minTextContrast = textFloor(highContrast),
+    )
+
+    /**
      * Composites a palette-level [OverlayEffect] tint onto [tint] (preserving [tint]'s alpha)
      * using the declared [overlayBlendMode] (`"screen"`, `"multiply"`, or linear alpha blend).
      * Returns [tint] unchanged when no overlay is active.
@@ -582,6 +610,32 @@ object ColorContrast {
             refractionStrength = refractionStrength,
         )
     }
+
+    /**
+     * High-contrast-aware helper for [frostedControlCompositeEnvelope] that propagates
+     * [textFloor] (`7.0:1` when [highContrast] is `true`, `4.5:1` otherwise).
+     */
+    fun frostedControlCompositeEnvelopeForContrast(
+        baseSurface: Color,
+        alpha: Float,
+        highlight: Color,
+        isLight: Boolean,
+        highContrast: Boolean,
+        refractionStrength: Float = LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor: Color = Color.Unspecified,
+        overlayOpacity: Float = 0f,
+        overlayBlendMode: String? = null,
+    ): List<Color> = frostedControlCompositeEnvelope(
+        baseSurface = baseSurface,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = textFloor(highContrast),
+    )
 
     /**
      * Adjusts [fg] in lightness (blending toward white or black to preserve hue)
@@ -737,10 +791,13 @@ object ColorContrast {
      * against [colorScheme]. Every ribbon fill and crest composite over `background`,
      * `surfaceContainerLow`, and the `0.82f` backdrop gradient midpoint preserves at least
      * [WCAG_AA_TEXT] (4.5:1) for `onSurface` and `onSurfaceVariant` and [WCAG_AA_CHROME]
-     * (3.0:1) for `primary`, while leaving palettes with contrast headroom untouched.
+     * (3.0:1) for `primary` (or [WCAG_HIGH_CONTRAST_TEXT] 7.0:1 and
+     * [WCAG_HIGH_CONTRAST_CHROME] 4.5:1 when [highContrast] is true), while leaving
+     * palettes with contrast headroom untouched.
      */
     fun resolveXmbSilkWaveRibbons(
         colorScheme: ColorScheme,
+        highContrast: Boolean = false,
     ): List<XmbSilkWaveRibbonColors> {
         val bg = colorScheme.background.copy(alpha = 1f)
         val surfaceLow = colorScheme.surfaceContainerLow.copy(alpha = 1f)
@@ -749,6 +806,8 @@ object ColorContrast {
         val onSurface = colorScheme.onSurface.copy(alpha = 1f)
         val onSurfaceVariant = colorScheme.onSurfaceVariant.copy(alpha = 1f)
         val primary = colorScheme.primary.copy(alpha = 1f)
+        val textFloor = textFloor(highContrast)
+        val chromeFloor = chromeFloor(highContrast)
 
         val requested = listOf(
             colorScheme.primary.copy(alpha = 1f) to XMB_WAVE_PRIMARY_FILL_ALPHA,
@@ -764,6 +823,8 @@ object ColorContrast {
                 onSurface = onSurface,
                 onSurfaceVariant = onSurfaceVariant,
                 primary = primary,
+                textFloor = textFloor,
+                chromeFloor = chromeFloor,
             )
         }
     }
@@ -775,13 +836,15 @@ object ColorContrast {
         onSurface: Color,
         onSurfaceVariant: Color,
         primary: Color,
+        textFloor: Double = WCAG_AA_TEXT,
+        chromeFloor: Double = WCAG_AA_CHROME,
     ): XmbSilkWaveRibbonColors {
         val fillReq = requestedFillAlpha.coerceIn(0f, 1f)
         val crestReq = (fillReq * XMB_WAVE_CREST_ALPHA_MULTIPLIER).coerceAtMost(XMB_WAVE_CREST_ALPHA_MAX)
 
-        fun surfacePasses(surface: Color): Boolean = contrastRatio(onSurface, surface) >= WCAG_AA_TEXT &&
-            contrastRatio(onSurfaceVariant, surface) >= WCAG_AA_TEXT &&
-            contrastRatio(primary, surface) >= WCAG_AA_CHROME
+        fun surfacePasses(surface: Color): Boolean = contrastRatio(onSurface, surface) >= textFloor &&
+            contrastRatio(onSurfaceVariant, surface) >= textFloor &&
+            contrastRatio(primary, surface) >= chromeFloor
 
         fun scalePasses(scale: Float): Boolean {
             val fill = ribbonBase.copy(alpha = fillReq * scale)
@@ -982,10 +1045,12 @@ object KeywordAlertStyleResolver {
         colorScheme: ColorScheme,
         linkpointColors: LinkpointColors,
         baseSurface: Color = colorScheme.surfaceContainer,
+        highContrast: Boolean = false,
     ): ResolvedKeywordAlertStyle = resolveFromAccent(
         rawAccent = rawAccent(style, colorScheme, linkpointColors),
         baseSurface = baseSurface,
         onSurface = colorScheme.onSurface,
+        highContrast = highContrast,
     )
 
     /**
@@ -996,7 +1061,10 @@ object KeywordAlertStyleResolver {
         rawAccent: Color,
         baseSurface: Color,
         onSurface: Color,
+        highContrast: Boolean = false,
     ): ResolvedKeywordAlertStyle {
+        val textFloor = ColorContrast.textFloor(highContrast)
+        val chromeFloor = ColorContrast.chromeFloor(highContrast)
         val opaqueAccent = rawAccent.copy(alpha = 1f)
         val opaqueBase = baseSurface.copy(alpha = 1f)
         val opaqueOnSurface = onSurface.copy(alpha = 1f)
@@ -1006,61 +1074,61 @@ object KeywordAlertStyleResolver {
             Color.Black
         }
 
-        val bubbleSurface = ColorContrast.blend(opaqueBase, opaqueAccent, BUBBLE_TINT_ALPHA)
-        val historicalBubbleSurface = ColorContrast.blend(opaqueBase, opaqueAccent, HISTORICAL_BUBBLE_TINT_ALPHA)
-        val spanBackground = ColorContrast.blend(bubbleSurface, opaqueAccent, SPAN_TINT_ALPHA)
-        val badgeContainer = ColorContrast.blend(bubbleSurface, opaqueAccent, BADGE_TINT_ALPHA)
+        val bubbleSurface = blendAlertSurface(opaqueBase, opaqueAccent, BUBBLE_TINT_ALPHA, textFloor, highContrast)
+        val historicalBubbleSurface = blendAlertSurface(opaqueBase, opaqueAccent, HISTORICAL_BUBBLE_TINT_ALPHA, textFloor, highContrast)
+        val spanBackground = blendAlertSurface(bubbleSurface, opaqueAccent, SPAN_TINT_ALPHA, textFloor, highContrast)
+        val badgeContainer = blendAlertSurface(bubbleSurface, opaqueAccent, BADGE_TINT_ALPHA, textFloor, highContrast)
 
         val bodyText = ColorContrast.bestOnColor(
             container = bubbleSurface,
             preferred = opaqueOnSurface,
             alternate = fallbackInk,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val historicalBodyText = ColorContrast.bestOnColor(
             container = historicalBubbleSurface,
             preferred = opaqueOnSurface,
             alternate = fallbackInk,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val spanForeground = ColorContrast.ensureMinContrast(
             fg = opaqueAccent,
             bg = spanBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val bubbleBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = opaqueAccent,
             bg1 = opaqueBase,
             bg2 = bubbleSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val historicalBubbleBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = opaqueAccent,
             bg1 = opaqueBase,
             bg2 = historicalBubbleSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val badgeBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = opaqueAccent,
             bg1 = bubbleSurface,
             bg2 = badgeContainer,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val badgeContent = ColorContrast.ensureMinContrast(
             fg = opaqueAccent,
             bg = badgeContainer,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val accentIcon = ColorContrast.ensureMinContrastAgainstBoth(
             fg = opaqueAccent,
             bg1 = badgeContainer,
             bg2 = bubbleSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val chipAccent = ColorContrast.ensureMinContrast(
             fg = opaqueAccent,
             bg = opaqueBase,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
 
         return ResolvedKeywordAlertStyle(
@@ -1079,5 +1147,32 @@ object KeywordAlertStyleResolver {
             accentIcon = accentIcon,
             chipAccent = chipAccent,
         )
+    }
+
+    private fun blendAlertSurface(
+        base: Color,
+        accent: Color,
+        targetAlpha: Float,
+        minTextFloor: Double,
+        highContrast: Boolean,
+    ): Color {
+        val candidate = ColorContrast.blend(base, accent, targetAlpha)
+        if (!highContrast) return candidate
+        fun maxContrast(surface: Color): Double = maxOf(
+            ColorContrast.contrastRatio(Color.White, surface),
+            ColorContrast.contrastRatio(Color.Black, surface),
+        )
+        if (maxContrast(candidate) >= minTextFloor) return candidate
+        var lo = 0f
+        var hi = targetAlpha
+        repeat(12) {
+            val mid = (lo + hi) * 0.5f
+            if (maxContrast(ColorContrast.blend(base, accent, mid)) >= minTextFloor) {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        return ColorContrast.blend(base, accent, lo)
     }
 }

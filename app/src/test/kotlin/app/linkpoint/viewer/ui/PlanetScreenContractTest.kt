@@ -13,11 +13,7 @@ import java.io.File
  */
 class PlanetScreenContractTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun planetScreenUsesThemedControlsAndLocalLinkpointLookWithoutRawM3Surfaces() {
@@ -81,7 +77,13 @@ class PlanetScreenContractTest {
 
     @Test
     fun loginScreenMyWorldBranchUsesThemedControlsAndLocalizedResources() {
-        val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         val myWorldBranch = loginSrc
             .substringAfter("if (grid.kind == DestinationKind.LINKPOINT_WORLD) {")
             .substringBefore("} else {")

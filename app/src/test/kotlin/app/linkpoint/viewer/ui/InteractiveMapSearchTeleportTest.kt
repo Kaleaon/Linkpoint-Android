@@ -217,7 +217,13 @@ class InteractiveMapSearchTeleportTest {
     fun mapAndRadarNeverHardcodeSecondLifeMapServerHost() {
         val mapTilesSrc = readRepoFile("core/src/main/kotlin/app/linkpoint/core/tools/MapTiles.kt")
         val mapScreenSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt")
-        val peopleScreensSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val peopleScreensSrc = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/$it") }
 
         assertFalse("MapTiles.kt must not hardcode map.secondlife.com", mapTilesSrc.contains("map.secondlife.com"))
         assertFalse("MapScreen.kt must not hardcode map.secondlife.com", mapScreenSrc.contains("map.secondlife.com"))
@@ -440,10 +446,17 @@ class InteractiveMapSearchTeleportTest {
 
         val mapSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt") +
             readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt")
-        val portraitBranch = mapSrc.substringAfter("} else if (availW >= 600.dp) {").substringAfter("} else {").substringBefore("if (showBookmarkDialog)")
-        assertFalse(
-            "Portrait world map container must not wrap worldMapCanvas in verticalScroll",
-            portraitBranch.contains(".verticalScroll("),
+        val portraitBranch = mapSrc.substringAfter("val showPortraitBottomChrome").substringBefore("if (showBookmarkDialog)")
+        // Only the bounded teleport-recovery sheet may scroll in portrait;
+        // the map canvas container itself must not be wrapped in verticalScroll.
+        assertEquals(
+            "Portrait branch must contain exactly the bounded recovery-sheet verticalScroll",
+            1,
+            Regex("\\.verticalScroll\\(").findAll(portraitBranch).count(),
+        )
+        assertTrue(
+            "Portrait recovery scroll must stay height-bounded",
+            portraitBranch.contains(".heightIn(max = portraitRecoveryMaxHeight)"),
         )
         assertTrue(
             "Portrait world map must render pinned portrait action footer",

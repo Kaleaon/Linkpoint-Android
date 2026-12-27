@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -288,7 +287,7 @@ internal fun BackupRestoreResetSection(
                 .testTag("settings_backup_reset_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Action.Restart, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.settings_backup_reset_button))
         }
@@ -307,6 +306,7 @@ internal fun BackupRestoreResetSection(
             onDismissRequest = { showExportSheet = false },
             sheetState = sheetState,
             paneTitleText = stringResource(R.string.settings_backup_export_sheet_title),
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_export_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
@@ -402,6 +402,7 @@ internal fun BackupRestoreResetSection(
             onDismissRequest = { pendingRestoreDoc = null },
             sheetState = sheetState,
             paneTitleText = stringResource(R.string.settings_backup_restore_sheet_title),
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
@@ -522,6 +523,7 @@ internal fun BackupRestoreResetSection(
             onDismissRequest = { showResetSheet = false },
             sheetState = sheetState,
             paneTitleText = stringResource(R.string.settings_backup_reset_sheet_title),
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_reset_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {

@@ -27,6 +27,9 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         target.pluginManager.apply("linkpoint.build-logic")
         target.pluginManager.apply("linkpoint.lint-limiter")
         target.pluginManager.apply("linkpoint.robolectric-test-limiter")
+        target.pluginManager.apply("linkpoint.verification-dependencies")
+        target.pluginManager.apply("linkpoint.git-hooks")
+        target.pluginManager.apply("linkpoint.spotless")
         target.pluginManager.apply("com.android.library")
 
         val isImportBuild = isImportBuild(target)
@@ -39,9 +42,9 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
 
         val camelModuleName = toCamelCase(target.name)
 
-        val prepareSharedRobolectricDependencies =
+        val sharedRobolectricDependencies =
             if (hasModuleTestSources) {
-                findSharedRobolectricDependenciesTask(target)
+                createSharedRobolectricDependenciesConfiguration(target)
             } else {
                 null
             }
@@ -111,13 +114,11 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                         forkEvery = configuredTestForkEvery,
                         maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
                     )
-                    prepareSharedRobolectricDependencies?.let { robolectricTask ->
-                        test.dependsOn(robolectricTask)
-                        test.jvmArgumentProviders.add(
-                            RobolectricOfflineArgProvider(
-                                robolectricTask.map { it.destinationDir },
-                            ),
-                        )
+                    sharedRobolectricDependencies?.let { robolectricDeps ->
+                        val _ =
+                            test.jvmArgumentProviders.add(
+                                RobolectricOfflineArgProvider(robolectricDeps),
+                            )
                     }
                     test.testLogging { logging ->
                         logging.events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)

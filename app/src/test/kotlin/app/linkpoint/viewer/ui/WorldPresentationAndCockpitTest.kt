@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Activity
+import android.os.Build
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +37,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraLookPreferences
@@ -63,6 +68,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
@@ -116,6 +122,92 @@ class WorldPresentationAndCockpitTest {
         assertFalse(state.isPresentingExternally)
         assertNull(state.activeDisplayId)
         assertFalse(state.externalSurfaceReady)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `ExternalPresentationPolicy configures edge-to-edge, immersive bars, contrast scrims, and API 29 vs 30+ cutout modes`() {
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+            ExternalPresentationPolicy.resolveDisplayCutoutMode(Build.VERSION_CODES.Q),
+        )
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            ExternalPresentationPolicy.resolveDisplayCutoutMode(Build.VERSION_CODES.R),
+        )
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            ExternalPresentationPolicy.resolveDisplayCutoutMode(Build.VERSION_CODES.VANILLA_ICE_CREAM),
+        )
+
+        val activity = Robolectric.buildActivity(Activity::class.java).create().get()
+        val window = activity.window
+
+        // API 29: short-edges cutout mode, contrast scrims disabled, transient immersive bars.
+        window.isStatusBarContrastEnforced = true
+        window.isNavigationBarContrastEnforced = true
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            flags = flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        val expectedFlags = window.attributes.flags
+
+        ExternalPresentationPolicy.configurePresentationWindow(
+            window = window,
+            view = window.decorView,
+            sdkInt = Build.VERSION_CODES.Q,
+        )
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+            window.attributes.layoutInDisplayCutoutMode,
+        )
+        assertEquals(expectedFlags, window.attributes.flags)
+        assertFalse(window.isStatusBarContrastEnforced)
+        assertFalse(window.isNavigationBarContrastEnforced)
+        assertEquals(
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE,
+            WindowCompat.getInsetsController(window, window.decorView).systemBarsBehavior,
+        )
+
+        // API 30-34: always cutout mode, contrast scrims disabled.
+        window.isStatusBarContrastEnforced = true
+        window.isNavigationBarContrastEnforced = true
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        ExternalPresentationPolicy.configurePresentationWindow(
+            window = window,
+            view = window.decorView,
+            sdkInt = Build.VERSION_CODES.R,
+        )
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            window.attributes.layoutInDisplayCutoutMode,
+        )
+        assertEquals(expectedFlags, window.attributes.flags)
+        assertFalse(window.isStatusBarContrastEnforced)
+        assertFalse(window.isNavigationBarContrastEnforced)
+
+        // API 35+: always cutout mode, deprecated contrast scrim setters skipped.
+        window.isStatusBarContrastEnforced = true
+        window.isNavigationBarContrastEnforced = true
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        ExternalPresentationPolicy.configurePresentationWindow(
+            window = window,
+            view = window.decorView,
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+        )
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            window.attributes.layoutInDisplayCutoutMode,
+        )
+        assertTrue(window.isStatusBarContrastEnforced)
+        assertTrue(window.isNavigationBarContrastEnforced)
     }
 
     @Test
@@ -2537,7 +2629,7 @@ class WorldPresentationAndCockpitTest {
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.GLOSS, glassEnabled = true))
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.BEVEL, glassEnabled = true))
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.AQUA_PORCELAIN, glassEnabled = true))
-        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FLAT, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.STANDARD, glassEnabled = true))
 
         val cameraRig = CameraRig()
         val presentationState = ExternalPresentationState(
@@ -2636,7 +2728,7 @@ class WorldPresentationAndCockpitTest {
                 activePack = pack
                 glassEnabled = glass
                 driveState = driveState.copy(
-                    camMode = CameraMode.THIRD_PERSON,
+                    camMode = CameraMode.ORBIT,
                     rlvaCanAlwaysRun = true,
                 )
             }

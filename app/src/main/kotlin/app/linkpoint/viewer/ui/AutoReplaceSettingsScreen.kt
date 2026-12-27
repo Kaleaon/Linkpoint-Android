@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -18,8 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -101,7 +98,10 @@ internal fun AutoReplaceSettingsScreen(
     modifier: Modifier = Modifier,
     embeddedInModal: Boolean = false,
 ) {
-    BackHandler(onBack = onBack)
+    BackHandlerWithSoftKey(
+        registerSoftKeys = !embeddedInModal,
+        onBack = onBack,
+    )
 
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -635,7 +635,7 @@ private fun AutoReplaceListCard(
                     .testTag("auto_replace_move_up_${list.name}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.ArrowUpward,
+                    imageVector = LinkpointIcons.Nav.ArrowUpward,
                     contentDescription = stringResource(
                         R.string.settings_auto_replace_move_up_cd,
                         list.name,
@@ -650,7 +650,7 @@ private fun AutoReplaceListCard(
                     .testTag("auto_replace_move_down_${list.name}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.ArrowDownward,
+                    imageVector = LinkpointIcons.Nav.ArrowDownward,
                     contentDescription = stringResource(
                         R.string.settings_auto_replace_move_down_cd,
                         list.name,

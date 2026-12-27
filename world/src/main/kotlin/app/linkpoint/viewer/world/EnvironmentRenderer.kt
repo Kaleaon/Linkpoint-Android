@@ -177,31 +177,54 @@ class EnvironmentRenderer(
     private var skyVb: VertexBuffer? = null
     private var skyIb: IndexBuffer? = null
     private var skyIndexCount = 0
+    private var skyGeometryBytes = 0L
     private var waterEntity = 0
     private var cloudEntity = 0
     private var cloudVb: VertexBuffer? = null
     private var cloudIb: IndexBuffer? = null
     private var cloudIndexCount = 0
+    private var cloudGeometryBytes = 0L
     private var starEntity = 0
     private var starVb: VertexBuffer? = null
     private var starIb: IndexBuffer? = null
     private var starIndexCount = 0
+    private var starGeometryBytes = 0L
     private var auroraSkyEntity = 0
     private var auroraSkyVb: VertexBuffer? = null
     private var auroraSkyIb: IndexBuffer? = null
     private var auroraSkyIndexCount = 0
+    private var auroraSkyGeometryBytes = 0L
     private var auroraSkyInScene = false
     private var godRaysEntity = 0
     private var godRaysVb: VertexBuffer? = null
     private var godRaysIb: IndexBuffer? = null
     private var godRaysIndexCount = 0
+    private var godRaysGeometryBytes = 0L
     private var godRaysInScene = false
+
+    @Volatile private var destroyed = false
+
+    /** Total GPU vertex + index buffer bytes across all active environment meshes (sky, clouds, stars, water, aurora, god rays). */
+    val estimatedGeometryBytes: Long
+        get() = if (destroyed) {
+            0L
+        } else {
+            (
+                skyGeometryBytes +
+                    cloudGeometryBytes +
+                    starGeometryBytes +
+                    (waterMeshState.buffers?.estimatedGpuBytes ?: 0L) +
+                    auroraSkyGeometryBytes +
+                    godRaysGeometryBytes
+                ).coerceAtLeast(0L)
+        }
     private var skyInScene = false
     private var waterInScene = false
     private var skyLayerVisible = true
     private var waterLayerVisible = true
     private var waterReceiveShadows = false
     private var cloudsAndStarsVisible = true
+    private var appliedCloudShadingTier: CloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP
     private var lastAppliedGodRaysStrength = 0f
 
     /** Whether the star field is currently in the scene: it is added on the
@@ -213,11 +236,16 @@ class EnvironmentRenderer(
 
     val isSkyVisible: Boolean get() = skyInScene
     val isCloudsActive: Boolean get() = cloudInScene
+    val currentCloudShadingTier: CloudShadingTier get() = appliedCloudShadingTier
     val isStarsActive: Boolean get() = starInScene
     val isWaterVisible: Boolean get() = waterInScene
     val isAuroraSkyActive: Boolean get() = auroraSkyInScene
     val isGodRaysActive: Boolean get() = godRaysInScene
     val activeGodRaysStrength: Float get() = if (godRaysInScene) lastAppliedGodRaysStrength else 0f
+
+    /** Resident GPU texture bytes owned directly by [EnvironmentRenderer] (e.g. water ripple field). */
+    val estimatedGpuTextureBytes: Long
+        get() = rippleField.estimatedGpuTextureBytes
 
     /** Active sky, clouds, stars, aurora, god-rays, and region water draw calls currently in the scene. */
     val activeDrawCalls: Int
@@ -387,6 +415,7 @@ class EnvironmentRenderer(
         cloudMi.setParameter("uCloudNoise", materials.white, materials.sampler)
         cloudMi.setParameter("uCloudNoiseNext", materials.white, materials.sampler)
         cloudMi.setParameter("uBlendFactor", 0f)
+        cloudMi.setParameter("uCloudQuality", appliedCloudShadingTier.shaderParamValue)
         // Bloom samplers (design §6, stars): bound white until the first fetch
         // lands; the renderable is not in the scene until then, so nothing samples
         // them. The blend factor is always 0.0 — renderStarsDeferred never
@@ -442,6 +471,7 @@ class EnvironmentRenderer(
         skyVb = vb
         skyIb = ib
         skyIndexCount = idx.size
+        skyGeometryBytes = verts.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     /**
@@ -478,6 +508,7 @@ class EnvironmentRenderer(
         cloudVb = vb
         cloudIb = ib
         cloudIndexCount = idx.size
+        cloudGeometryBytes = verts.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     /**
@@ -522,11 +553,17 @@ class EnvironmentRenderer(
         starVb = vb
         starIb = ib
         starIndexCount = quads.indices.size
+        starGeometryBytes =
+            quads.positions.size.toLong() * 4L +
+            quads.colors.size.toLong() * 4L +
+            quads.uvs.size.toLong() * 4L +
+            quads.indices.size.toLong() * 2L
     }
 
     private class WaterGpuBuffers(
         val vb: VertexBuffer,
         val ib: IndexBuffer,
+        val estimatedGpuBytes: Long,
     ) {
         fun destroy(engine: Engine) {
             engine.destroyVertexBuffer(vb)
@@ -558,7 +595,10 @@ class EnvironmentRenderer(
             for (i in mesh.indices) id.putShort(i)
             id.flip()
             indexBuffer.setBuffer(engine, id)
-            return WaterGpuBuffers(vb = vb, ib = indexBuffer)
+            val estimatedBytes = mesh.positions.size.toLong() * 4L +
+                mesh.vertexCount.toLong() * 8L +
+                mesh.indexCount.toLong() * 2L
+            return WaterGpuBuffers(vb = vb, ib = indexBuffer, estimatedGpuBytes = estimatedBytes)
         } catch (e: Throwable) {
             ib?.let { engine.destroyIndexBuffer(it) }
             engine.destroyVertexBuffer(vb)
@@ -616,6 +656,7 @@ class EnvironmentRenderer(
         auroraSkyVb = vb
         auroraSkyIb = ib
         auroraSkyIndexCount = idx.size
+        auroraSkyGeometryBytes = verts.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     private fun buildGodRays() {
@@ -658,6 +699,7 @@ class EnvironmentRenderer(
         godRaysVb = vb
         godRaysIb = ib
         godRaysIndexCount = idx.size
+        godRaysGeometryBytes = verts.size.toLong() * 4L + uvs.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     private fun ensureAuroraSkyReady(): MaterialInstance? {
@@ -803,6 +845,16 @@ class EnvironmentRenderer(
         )
     }
 
+    /**
+     * Switches `clouds.mat` between [CloudShadingTier.LEGACY_SINGLE_TAP] (`0f`) and
+     * [CloudShadingTier.VOLUMETRIC_CIRRUS] (`1f`), skipping redundant JNI updates when unchanged.
+     */
+    fun setCloudShadingTier(tier: CloudShadingTier) {
+        if (appliedCloudShadingTier == tier) return
+        appliedCloudShadingTier = tier
+        cloudMi.setParameter("uCloudQuality", tier.shaderParamValue)
+    }
+
     /** Apply a new environment sample. [waterHeight] is the region's water level, [camera] the eye position. */
     fun update(s: EnvSample, waterHeight: Float, camera: FloatArray, timeSeconds: Float, pixelAngle: Float, lighting: Lighting) {
         setAtmosphereUniforms(skyMi, s)
@@ -857,6 +909,7 @@ class EnvironmentRenderer(
         cloudMi.setParameter("uCloudPosDensity2", d2[0], d2[1], d2[2])
         cloudMi.setParameter("uCloudScale", c.cloudScale.toFloat())
         cloudMi.setParameter("uCloudVariance", c.cloudVariance.toFloat())
+        cloudMi.setParameter("uCloudQuality", appliedCloudShadingTier.shaderParamValue)
         bindCloudNoise(s)
         bindStarBloom(s, timeSeconds)
 
@@ -1032,6 +1085,8 @@ class EnvironmentRenderer(
             auroraSkyIb?.let { engine.destroyIndexBuffer(it) }
             auroraSkyVb = null
             auroraSkyIb = null
+            auroraSkyIndexCount = 0
+            auroraSkyGeometryBytes = 0L
             auroraSkyMi?.let { mi ->
                 if (safeMaterialNativeObject(mi) != 0L) {
                     engine.destroyMaterialInstance(mi)
@@ -1052,6 +1107,8 @@ class EnvironmentRenderer(
             godRaysIb?.let { engine.destroyIndexBuffer(it) }
             godRaysVb = null
             godRaysIb = null
+            godRaysIndexCount = 0
+            godRaysGeometryBytes = 0L
             godRaysMi?.let { mi ->
                 if (safeMaterialNativeObject(mi) != 0L) {
                     engine.destroyMaterialInstance(mi)
@@ -1545,6 +1602,12 @@ class EnvironmentRenderer(
         starInScene = false
         auroraSkyInScene = false
         godRaysInScene = false
+        destroyed = true
+        skyGeometryBytes = 0L
+        cloudGeometryBytes = 0L
+        starGeometryBytes = 0L
+        auroraSkyGeometryBytes = 0L
+        godRaysGeometryBytes = 0L
         skyVb?.let { engine.destroyVertexBuffer(it) }
         skyIb?.let { engine.destroyIndexBuffer(it) }
         waterMeshState.buffers?.destroy(engine)
@@ -1563,6 +1626,28 @@ class EnvironmentRenderer(
         engine.destroyMaterialInstance(starsMi)
         auroraSkyMi?.let { engine.destroyMaterialInstance(it) }
         godRaysMi?.let { engine.destroyMaterialInstance(it) }
+    }
+
+    companion object {
+        /**
+         * Pure-JVM cloud shading tier resolution shared by [EnvironmentRenderer] and
+         * [WorldRendererEnvironmentDelegate.syncQualityPostOptions].
+         */
+        fun resolveCloudShadingTier(
+            preset: GraphicsPreset,
+            deviceTier: DeviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled: Boolean = false,
+            thermalThrottling: Boolean = false,
+            gpuOverloaded: Boolean = false,
+            postProcessingSupported: Boolean = true,
+        ): CloudShadingTier = WorldRenderOptimization.resolveCloudShadingTier(
+            presetLevel = preset.level,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+            gpuOverloaded = gpuOverloaded,
+            postProcessingSupported = postProcessingSupported,
+        )
     }
 
     /** Unit icosphere (20 * 4^n faces) with triangles wound inward, as seen from inside the dome. */

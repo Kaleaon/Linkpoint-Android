@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -154,6 +155,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion: Long = -1L,
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
         triangleLookup: ((SimObject) -> Int)? = null,
         meshDecodeVersion: Long = -1L,
         frustumCuller: FrustumCuller? = null,
@@ -163,12 +165,15 @@ internal class AvatarRenderer(
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
         gpuMorphTargetsSupported: Boolean,
+        animeshCullRadiusLookup: ((Long) -> Float?)? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -180,6 +185,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion = readyAttachmentsVersion,
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
+        pbrFaceVisibleResolver = pbrFaceVisibleResolver,
         triangleLookup = triangleLookup,
         meshDecodeVersion = meshDecodeVersion,
         frustumCuller = frustumCuller,
@@ -189,12 +195,15 @@ internal class AvatarRenderer(
         nameLookup = nameLookup,
         effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
         faceCountLookup = faceCountLookup,
+        isRiggedLookup = isRiggedLookup,
         maxNonImpostorAvatars = maxNonImpostorAvatars,
         maxActiveWorldAnimesh = maxActiveWorldAnimesh,
         exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
         maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
         avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
+        animeshCullRadiusLookup = animeshCullRadiusLookup,
+        deviceTier = deviceTier,
     )
 
     fun updatePoses(
@@ -209,6 +218,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion: Long = -1L,
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
         triangleLookup: ((SimObject) -> Int)? = null,
         meshDecodeVersion: Long = -1L,
         frustumCuller: FrustumCuller? = null,
@@ -218,12 +228,15 @@ internal class AvatarRenderer(
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
         gpuMorphTargetsSupported: Boolean,
+        animeshCullRadiusLookup: ((Long) -> Float?)? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -236,6 +249,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion = readyAttachmentsVersion,
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
+        pbrFaceVisibleResolver = pbrFaceVisibleResolver,
         triangleLookup = triangleLookup,
         meshDecodeVersion = meshDecodeVersion,
         frustumCuller = frustumCuller,
@@ -245,12 +259,15 @@ internal class AvatarRenderer(
         nameLookup = nameLookup,
         effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
         faceCountLookup = faceCountLookup,
+        isRiggedLookup = isRiggedLookup,
         maxNonImpostorAvatars = maxNonImpostorAvatars,
         maxActiveWorldAnimesh = maxActiveWorldAnimesh,
         exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
         maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
         avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
+        animeshCullRadiusLookup = animeshCullRadiusLookup,
+        deviceTier = deviceTier,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)
@@ -279,6 +296,8 @@ internal class AvatarRenderer(
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
     ): Set<Long> = coordinator.refreshHiddenClassicSlots(
         scene = scene,
         readyAttachmentIds = readyAttachmentIds,
@@ -287,6 +306,8 @@ internal class AvatarRenderer(
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
         faceCountLookup = faceCountLookup,
+        pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+        isRiggedLookup = isRiggedLookup,
     )
 
     fun refreshHiddenClassicSlots(
@@ -298,6 +319,8 @@ internal class AvatarRenderer(
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
     ): Set<Long> = coordinator.refreshHiddenClassicSlots(
         all = all,
         scene = scene,
@@ -307,6 +330,8 @@ internal class AvatarRenderer(
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
         faceCountLookup = faceCountLookup,
+        pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+        isRiggedLookup = isRiggedLookup,
     )
 
     /** Upload a freshly skinned system avatar body for [avatarLocalId]. Caller owns the returned [GpuFace]s. */
@@ -342,7 +367,7 @@ internal class AvatarRenderer(
      */
     fun uploadAvatarBodyMorphWeights(
         weights: ClassicVertexMorphWeights,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         weights.writeToFloatArray(morphWeightsScratch)
@@ -386,7 +411,10 @@ internal class AvatarRenderer(
                 return uploaded
             }
             if (sharedPool.isBackendSwapPinned) {
-                val packed = compacted.faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
+                val layout = Geometry.selectConsolidatedVertexLayout(compacted.faces)
+                val packed = compacted.faces.map {
+                    Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool, vertexLayout = layout)
+                }
                 val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
                 sharedPool.attachFilamentPacked(key, compacted.faces, packed)
                 return uploaded
@@ -402,7 +430,7 @@ internal class AvatarRenderer(
     fun uploadInitialAvatarBodyBones(
         avatarLocalId: Long,
         fallbackScaleZ: Float,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val pose = coordinator.poseFor(avatarLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
@@ -457,7 +485,10 @@ internal class AvatarRenderer(
                 return uploaded
             }
             if (sharedPool.isBackendSwapPinned) {
-                val packed = faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
+                val layout = Geometry.selectConsolidatedVertexLayout(faces)
+                val packed = faces.map {
+                    Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool, vertexLayout = layout)
+                }
                 val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
                 sharedPool.attachFilamentPacked(key, faces, packed)
                 return uploaded
@@ -505,7 +536,7 @@ internal class AvatarRenderer(
         objectLocalId: Long,
         isAnimesh: Boolean,
         fallbackScaleZ: Float,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val skin = drawn.riggedSkin ?: return
@@ -800,7 +831,7 @@ internal class AvatarRenderer(
      */
     fun uploadBonesToEntity(
         entity: Int,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         isSystemAvatar: Boolean,
         objectLocalId: Long,
         fallbackScaleZ: Float,
@@ -836,7 +867,7 @@ internal class AvatarRenderer(
     private fun uploadBonePalette(
         skin: LlMesh.MeshSkin,
         pose: AvatarPose,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val boneCount = drawn.boneCount
@@ -882,6 +913,16 @@ internal class AvatarRenderer(
                 drawn.cullingLocalHalfExtents = cullingLocalHalf
                 drawn.worldHalfExtents = worldHalf
                 drawn.cullingWorldHalfExtents = cullingWorldHalf
+                if (drawn.isAnimesh) {
+                    drawn.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                        posedBoundsScratch[0],
+                        posedBoundsScratch[1],
+                        posedBoundsScratch[2],
+                        posedBoundsScratch[3],
+                        posedBoundsScratch[4],
+                        posedBoundsScratch[5],
+                    )
+                }
                 WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
                     val inst = rm.getInstance(ent)
                     if (inst != 0) {
@@ -899,7 +940,7 @@ internal class AvatarRenderer(
      */
     fun reskinAvatarBodyIfNeeded(
         avatarLocalId: Long,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val st = coordinator.stateFor(avatarLocalId) ?: return
@@ -951,7 +992,7 @@ internal class AvatarRenderer(
         isAnimesh: Boolean,
         skin: LlMesh.MeshSkin,
         cpuFaces: List<MeshFace>?,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val pose: AvatarPose
@@ -992,7 +1033,7 @@ internal class AvatarRenderer(
     }
 
     private fun applyCpuSkinnedBounds(
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         minX: Float,
         minY: Float,
         minZ: Float,
@@ -1001,17 +1042,13 @@ internal class AvatarRenderer(
         maxZ: Float,
         rm: RenderableManager,
     ) {
+        val cx = (minX + maxX) / 2f
+        val cy = (minY + maxY) / 2f
+        val cz = (minZ + maxZ) / 2f
         val hx = ((maxX - minX) / 2f).coerceAtLeast(1e-3f)
         val hy = ((maxY - minY) / 2f).coerceAtLeast(1e-3f)
         val hz = ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f)
-        val box = Box(
-            (minX + maxX) / 2f,
-            (minY + maxY) / 2f,
-            (minZ + maxZ) / 2f,
-            hx,
-            hy,
-            hz,
-        )
+        val box = Box(cx, cy, cz, hx, hy, hz)
         val localHalf = Vec3(hx.coerceAtLeast(0.02f), hy.coerceAtLeast(0.02f), hz.coerceAtLeast(0.02f))
         val cullingLocalHalf = cullingLocalHalfExtentsFromBox(localHalf, box)
         val sx = abs(drawn.appliedScale.x)
@@ -1030,6 +1067,9 @@ internal class AvatarRenderer(
             maxOf(0.04f, sy * cullingLocalHalf.y),
             maxOf(0.04f, sz * cullingLocalHalf.z),
         )
+        if (drawn.isAnimesh) {
+            drawn.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(cx, cy, cz, hx, hy, hz)
+        }
         WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
             val ri = rm.getInstance(ent)
             if (ri != 0) {
@@ -1047,6 +1087,7 @@ internal class AvatarRenderer(
         scene: SceneStore,
         isRigged: Boolean,
         isAnimesh: Boolean = false,
+        nowNanos: Long = scene.currentTimeNanos(),
     ): Triple<Vec3, Quat, Vec3>? = coordinator.attachmentWorldTransform(
         avatar = avatar,
         avatarWorldPos = avatarWorldPos,
@@ -1056,6 +1097,7 @@ internal class AvatarRenderer(
         scene = scene,
         isRigged = isRigged,
         isAnimesh = isAnimesh,
+        nowNanos = nowNanos,
     )
 
     fun attachmentWorldTransformInto(
@@ -1068,6 +1110,7 @@ internal class AvatarRenderer(
         isRigged: Boolean,
         out: SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch,
         isAnimesh: Boolean = false,
+        nowNanos: Long = scene.currentTimeNanos(),
     ): Boolean = coordinator.attachmentWorldTransformInto(
         avatar = avatar,
         avatarWorldPos = avatarWorldPos,
@@ -1078,6 +1121,7 @@ internal class AvatarRenderer(
         isRigged = isRigged,
         out = out,
         isAnimesh = isAnimesh,
+        nowNanos = nowNanos,
     )
 
     fun resolveOwnerTransform(

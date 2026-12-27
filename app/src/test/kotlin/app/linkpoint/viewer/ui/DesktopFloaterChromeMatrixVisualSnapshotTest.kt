@@ -15,8 +15,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -24,6 +30,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -35,6 +42,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -50,9 +58,9 @@ import java.util.TimeZone
  * Shared specification for the `1440x900` desktop floater chrome-family Roborazzi matrix and its
  * completeness guardrail in [CatalogVisualSnapshotCompletenessTest].
  *
- * Covers the 12 representative layout packs spanning every `LookResolver.resolveFloaterChrome`
- * branch not already covered by `polished` (`ResponsiveLayoutsVisualSnapshotTest`) and
- * `mac_aqua` (`MacAquaVisualSnapshotTest`).
+ * Covers all 19 canonical layout packs not already covered by `polished`
+ * (`ResponsiveLayoutsVisualSnapshotTest`) and `mac_aqua` (`MacAquaVisualSnapshotTest`), giving
+ * all 21 packs in [CanonicalLayoutPacks.ALL] committed `1440x900` desktop floater golden PNGs.
  */
 object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override val suiteClassName: String = "DesktopFloaterChromeMatrixVisualSnapshotTest"
@@ -65,11 +73,18 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "winamp",
         "cyberpunk",
         "stargate",
+        "swiss",
         "brutalist",
         "press",
         "skeuomorph",
         "m3_expressive",
         "rule_rail",
+        "terminal",
+        "pipboy",
+        "metro",
+        "orbital",
+        "compact",
+        "psp_xmb",
     )
 
     override val expectedSnapshotFileNames: List<String> = REPRESENTATIVE_PACK_KEYS.map(::snapshotFileName)
@@ -83,8 +98,8 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
 /**
  * Parameterized `1440x900` Roborazzi visual snapshot and layout-invariant matrix covering
- * [DesktopWorkspaceShell] + [DesktopFloatersHost] across all 12 uncovered
- * `LookResolver.resolveFloaterChrome` visual branches.
+ * [DesktopWorkspaceShell] + [DesktopFloatersHost] across all 19 canonical layout packs not
+ * covered by `polished` or `mac_aqua`.
  *
  * Renders a deterministic multi-floater workspace containing:
  * - Active focused floater (`chat`),
@@ -156,9 +171,14 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             LayoutPacks.byKey(key)
         }
         assertEquals(
-            "Expected 12 representative desktop floater chrome packs",
-            12,
+            "Expected 19 canonical desktop floater chrome packs (21 canonical packs minus polished and mac_aqua)",
+            19,
             packs.size,
+        )
+        assertEquals(
+            "All 21 CanonicalLayoutPacks must be covered by DesktopFloaterChromeMatrixVisualSnapshotSpec plus polished and mac_aqua",
+            CanonicalLayoutPacks.CANONICAL_KEYS,
+            (DesktopFloaterChromeMatrixVisualSnapshotSpec.REPRESENTATIVE_PACK_KEYS + listOf("polished", "mac_aqua")).toSet(),
         )
 
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -248,6 +268,7 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
                 advanceDeterministicFrames()
                 val configName = DesktopFloaterChromeMatrixVisualSnapshotSpec.invariantConfigName(pack.key)
                 runCatching {
+                    assertExpectedFloaterChromeAndTouchTargets()
                     VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
                         composeRule = composeRule,
                         surfaceId = configName,
@@ -270,6 +291,43 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             )
         } finally {
             desktopHost.close()
+        }
+    }
+
+    // Golden masks record historical violations. Critical floater presence and caption targets
+    // must be independently checked so an obsolete allowance cannot hide a regression.
+    private fun assertExpectedFloaterChromeAndTouchTargets() {
+        for (panelId in listOf("chat", "friends", "inventory", "radar")) {
+            composeRule.onNodeWithTag("desktop_floater_$panelId").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_titlebar_$panelId").assertIsDisplayed()
+            if (panelId == "radar") {
+                composeRule.onNodeWithTag("floater_body_$panelId", useUnmergedTree = true).assertDoesNotExist()
+            } else {
+                composeRule.onNodeWithTag("floater_body_$panelId", useUnmergedTree = true).assertIsDisplayed()
+            }
+            val visibleActions = listOf("close", "geometry", "minimise", "shade", "overflow").filter { action ->
+                composeRule.onAllNodesWithTag("floater_${action}_$panelId").fetchSemanticsNodes().isNotEmpty()
+            }
+            val panelDef = requireNotNull(LpLayoutModel.def(panelId))
+            val inlineActions = buildList {
+                add("geometry")
+                add("shade")
+                if (panelDef.canMinimise) add("minimise")
+                if (panelDef.canClose) add("close")
+            }
+            assertTrue(
+                "Missing caption actions and overflow for $panelId",
+                "overflow" in visibleActions || inlineActions.all { it in visibleActions },
+            )
+            for (action in visibleActions) {
+                val bounds = composeRule.onNodeWithTag("floater_${action}_$panelId")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$panelId/$action hit target must be at least 48dp in both dimensions: $bounds",
+                    bounds.width >= 47.5.dp && bounds.height >= 47.5.dp,
+                )
+            }
         }
     }
 }

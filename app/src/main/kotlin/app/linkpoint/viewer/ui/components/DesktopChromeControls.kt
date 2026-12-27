@@ -6,6 +6,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -32,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -379,7 +383,7 @@ internal fun DesktopMenuBarTrigger(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     textTransform: DesktopTextTransform = LocalLinkpointLook.current.desktopAdaptation.menuBar.textTransform,
     labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = LocalLinkpointLook.current.desktopAdaptation.menuBar.fontSize,
+        fontSize = metadataFontSize(LocalLinkpointLook.current.desktopAdaptation.menuBar.fontSize),
         letterSpacing = LocalLinkpointLook.current.desktopAdaptation.menuBar.letterSpacingEm.em,
     ),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -450,6 +454,13 @@ internal fun DesktopMenuBarTrigger(
             .linkpointExpandableSemantics(
                 expanded = expanded,
                 role = Role.Button,
+            )
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
@@ -568,8 +579,14 @@ internal fun DesktopDropdownMenuItemRow(
                 interactionSource = interactionSource,
             )
             .then(interactiveModifier)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
@@ -636,6 +653,12 @@ internal fun DesktopStatusActionButton(
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .clip(shape)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
@@ -663,11 +686,11 @@ internal fun DesktopInlineChatInput(
     value: String,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onFocusChanged: (Boolean) -> Unit,
     minWidth: Dp,
     maxWidth: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
+    onFocusChanged: (Boolean) -> Unit = {},
     shape: Shape = LookResolver.resolveDesktopCornerShape(
         radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
         isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
@@ -686,10 +709,14 @@ internal fun DesktopInlineChatInput(
         glassEnabled
     val inputInteractionSource = remember { MutableInteractionSource() }
     val sayInteractionSource = remember { MutableInteractionSource() }
+    val focusManager = LocalFocusManager.current
+    val isSayPressed by sayInteractionSource.collectIsPressedAsState()
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+    val quickChatRadius = look.desktopAdaptation.taskbar.quickChatBorderRadius
     val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL) && !useFrostedGlass
     val sayAquaGelStyle = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
         resolveDesktopChatSayAquaGelStyle(
@@ -698,6 +725,24 @@ internal fun DesktopInlineChatInput(
         )
     } else {
         null
+    }
+    val resolvedSubmitFrameModifier = if (
+        submitFrameModifier == Modifier &&
+        isRoundedBevel &&
+        sayAquaGelStyle == null
+    ) {
+        Modifier.roundedTactileBevel(
+            cornerRadii = SurfaceCornerRadii(
+                topStart = 0.dp,
+                bottomStart = 0.dp,
+                topEnd = quickChatRadius,
+                bottomEnd = quickChatRadius,
+            ),
+            raised = !isSayPressed,
+            drawRim = false,
+        )
+    } else {
+        submitFrameModifier
     }
     val sayPillShape = if (sayAquaGelStyle != null) {
         RoundedCornerShape(sayAquaGelStyle.cornerRadius)
@@ -746,6 +791,7 @@ internal fun DesktopInlineChatInput(
             .heightIn(min = effectiveHeight)
             .height(IntrinsicSize.Min)
             .then(frameModifier ?: Modifier)
+            // Only the actual text field observes the input hover/press state; the form keeps focus feedback.
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
@@ -782,7 +828,10 @@ internal fun DesktopInlineChatInput(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = effectiveHeight)
-                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                            .padding(
+                                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                vertical = LocalLinkpointDensity.current.microSpacing,
+                            ),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (value.isEmpty()) {
@@ -801,20 +850,34 @@ internal fun DesktopInlineChatInput(
                     .weight(1f)
                     .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveHeight)
                     .fillMaxHeight()
+                    .themedInteractiveState(
+                        interactionSource = inputInteractionSource,
+                        enabled = true,
+                        shape = shape,
+                        pointerIcon = PointerIcon.Text,
+                        drawBorder = false,
+                    )
                     .semantics {
                         contentDescription = chatInputLabel
                     }
+                    .autoWorldTextInputFocus()
                     .onFocusChanged { focusState ->
                         onFocusChanged(focusState.isFocused)
                     }
                     .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown &&
-                            (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                        ) {
-                            onSubmit()
-                            true
-                        } else {
-                            false
+                        when {
+                            keyEvent.type == KeyEventType.KeyDown &&
+                                (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
+                                onSubmit()
+                                true
+                            }
+
+                            keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape -> {
+                                focusManager.clearFocus(force = true)
+                                true
+                            }
+
+                            else -> false
                         }
                     }
                     .testTag("desktop_taskbar_chat_input"),
@@ -836,10 +899,17 @@ internal fun DesktopInlineChatInput(
                             Modifier.background(cs.primary)
                         },
                     )
-                    .then(submitFrameModifier)
+                    .then(resolvedSubmitFrameModifier)
                     .semantics {
                         contentDescription = sayButtonDescription
                     }
+                    .themedInteractiveState(
+                        interactionSource = sayInteractionSource,
+                        enabled = true,
+                        shape = sayPillShape,
+                        pointerIcon = PointerIcon.Hand,
+                        drawBorder = sayAquaGelStyle == null && submitFrameModifier == Modifier && !isRoundedBevel,
+                    )
                     .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
                         interactionSource = sayInteractionSource,
@@ -848,7 +918,10 @@ internal fun DesktopInlineChatInput(
                         sound = submitSound,
                         onClick = onSubmit,
                     )
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    )
                     .testTag("desktop_taskbar_chat_say"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1257,6 +1330,13 @@ internal fun DesktopTaskbarWindowPill(
                 selected = isFocused
                 stateDescription = windowStateLabel
             }
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
@@ -1283,7 +1363,10 @@ internal fun DesktopTaskbarWindowPill(
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
             Column(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing, Alignment.CenterVertically),
             ) {
@@ -1304,7 +1387,10 @@ internal fun DesktopTaskbarWindowPill(
             }
         } else {
             Row(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
             ) {
@@ -1453,6 +1539,13 @@ internal fun DesktopTaskbarToggleButton(
             .semantics {
                 contentDescription = accessibleLabel
             }
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioToggleable(
                 value = active,

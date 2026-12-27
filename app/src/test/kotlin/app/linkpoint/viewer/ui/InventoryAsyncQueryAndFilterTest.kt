@@ -5,8 +5,14 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -690,5 +696,83 @@ class InventoryAsyncQueryAndFilterTest {
         )
         assertEquals(listOf(matchedItem), filteredWithoutQuery.items)
         assertEquals(1, emptyQuerySortCount)
+    }
+
+    @Test
+    fun resolveQuickRecentItemsOffMainThreadRunsOnInjectedDispatcherAndCoalescesDuringCrawl() = runBlocking {
+        val state = buildRichInventory()
+        val callerThreadName = Thread.currentThread().name
+        val workerThreadName = AtomicReference<String?>(null)
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(
+                {
+                    workerThreadName.set(Thread.currentThread().name)
+                    runnable.run()
+                },
+                "quick-recents-worker",
+            )
+        }
+        val bgDispatcher = executor.asCoroutineDispatcher()
+        try {
+            val expected = state.recentItems(
+                minCreationDateSec = 1_700_000_000,
+                sortOrder = InventorySortOrder.NEWEST_FIRST,
+            ).take(INVENTORY_QUICK_RECENTS_LIMIT)
+            val actual = InventoryActionLogic.resolveQuickRecentItemsOffMainThread(
+                state = state,
+                minCreationDateSec = 1_700_000_000,
+                limit = INVENTORY_QUICK_RECENTS_LIMIT,
+                isCrawling = false,
+                hasPreviousResult = false,
+                dispatcher = bgDispatcher,
+            )
+            assertEquals("quick-recents-worker", workerThreadName.get())
+            assertNotEquals(callerThreadName, workerThreadName.get())
+            assertEquals(expected, actual)
+        } finally {
+            bgDispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun resolveQuickRecentItemsOffMainThreadAppliesCrawlCoalescingDelayOnlyWhenPreviousResultExists() = runTest {
+        val state = buildRichInventory()
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+
+        // First load while crawling has no previous result -> 0ms delay
+        val initialDeferred = async {
+            InventoryActionLogic.resolveQuickRecentItemsOffMainThread(
+                state = state,
+                minCreationDateSec = 1_700_000_000,
+                limit = INVENTORY_QUICK_RECENTS_LIMIT,
+                isCrawling = true,
+                hasPreviousResult = false,
+                dispatcher = testDispatcher,
+            )
+        }
+        runCurrent()
+        assertTrue("Initial quick-recents load must not wait for crawl coalescing", initialDeferred.isCompleted)
+        val initialResult = initialDeferred.await()
+
+        // Subsequent crawl wave with previous result -> 100ms coalescing delay
+        val coalescedDeferred = async {
+            InventoryActionLogic.resolveQuickRecentItemsOffMainThread(
+                state = state,
+                minCreationDateSec = 1_700_000_000,
+                limit = INVENTORY_QUICK_RECENTS_LIMIT,
+                isCrawling = true,
+                hasPreviousResult = true,
+                dispatcher = testDispatcher,
+            )
+        }
+        advanceTimeBy(99L)
+        runCurrent()
+        assertFalse("Crawl wave with previous result must wait 100ms before running", coalescedDeferred.isCompleted)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertTrue("Crawl wave must complete after 100ms coalescing delay", coalescedDeferred.isCompleted)
+        assertEquals(initialResult, coalescedDeferred.await())
     }
 }

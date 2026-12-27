@@ -136,9 +136,9 @@ class MobileNetworkHandoverAndDisconnectUiTest {
     fun shellsAndScreensExposeRecoveryBannersCancelAndReconnectControls() {
         val rootDir =
             listOf(File("."), File("..")).first {
-                File(it, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
+                File(it, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
             }
-        val hostSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val hostSrc = File(rootDir, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
         val rootSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
         val designPackSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
         val recoverySrc =
@@ -146,7 +146,13 @@ class MobileNetworkHandoverAndDisconnectUiTest {
                 rootDir,
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
             ).readText()
-        val loginSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+        ).joinToString("\n") { File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
 
         // ViewerHost wires monitor, recovery manager, reconnect-aware ViewerService retention/stop on DISCONNECTED, and login cancel.
         assertTrue(hostSrc.contains("networkMonitor = networkMonitor"))

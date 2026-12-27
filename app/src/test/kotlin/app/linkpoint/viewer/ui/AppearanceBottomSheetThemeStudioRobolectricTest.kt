@@ -1,12 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.platform.LocalDensity
@@ -30,6 +32,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -54,6 +57,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 class AppearanceBottomSheetThemeStudioRobolectricTest {
@@ -67,7 +71,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = LayoutPacks.DEFAULT) {
                 AppearanceBottomSheet(host = app.host, onDismiss = {})
             }
@@ -106,6 +110,13 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("appearance_tab_layouts").assertIsSelected()
         val _ = composeRule.onNodeWithTag("appearance_large_type_switch").assertExists()
+        val reduceMotionSwitch = composeRule.onNodeWithTag("appearance_reduce_motion_switch")
+        val _ = reduceMotionSwitch.assertExists().assertHeightIsAtLeast(48.dp)
+        val initialReduceMotion = app.host.reduceMotionEnabled.value
+        val _ = reduceMotionSwitch.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(!initialReduceMotion, app.host.reduceMotionEnabled.value)
+        app.host.setReduceMotionEnabled(initialReduceMotion)
     }
 
     @Test
@@ -115,8 +126,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -201,8 +212,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
 
         var dismissedCount = 0
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -265,8 +276,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
 
         var dismissedCount = 0
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -303,8 +314,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.saveCustomTheme(saved)
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -353,8 +364,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.saveCustomTheme(saved)
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -428,8 +439,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         val initialInk2 = saved.colors.getValue("ink2")
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -548,8 +559,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         var formattedMissingTokenError = ""
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -615,15 +626,139 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
     }
 
     @Test
+    fun appearanceStudioLauncherCardOmitsCrtBadgeOnNonPipBoyLayouts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.DEFAULT) {
+                AppearanceStudioLauncherCard(
+                    currentLayoutKey = LayoutPacks.DEFAULT.key,
+                    currentPaletteKey = "ink",
+                    crtEffectsEnabled = true,
+                    crtPausedByPowerPolicy = false,
+                    onOpenStudio = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_appearance_launcher_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_appearance_crt_badge").assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_crt_on), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_crt_off), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_crt_on), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_crt_off), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_crt_paused), substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun appearanceStudioLauncherCardShowsPausedCrtBadgeForPipBoyUnderPowerPolicy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("pipboy_green"), layout = LayoutPacks.PIP_BOY) {
+                AppearanceStudioLauncherCard(
+                    currentLayoutKey = LayoutPacks.PIP_BOY.key,
+                    currentPaletteKey = "pipboy_green",
+                    crtEffectsEnabled = false,
+                    crtPausedByPowerPolicy = true,
+                    onOpenStudio = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pausedLabel = app.getString(R.string.settings_appearance_badge_crt_paused)
+        val _ = composeRule.onNodeWithText(pausedLabel).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("· $pausedLabel", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun featuredDesignCombosExposeAllFivePipBoyCombosWith48dpTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.resetCustomTheme()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("pipboy_green"), layout = LayoutPacks.PIP_BOY) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val expectedPipBoyComboIds = listOf(
+            "pipboy_3000",
+            "mojave_amber",
+            "pipboy_vault_blue",
+            "pipboy_monochrome",
+            "pipboy_field_manual",
+        )
+        for (comboId in expectedPipBoyComboIds) {
+            val _ = composeRule.onNodeWithTag("featured_combo_$comboId")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    @Test
+    fun appearanceStudioLauncherCardGatesCrtBadgeToPipBoyAndShowsPausedState() {
+        var layoutKey by mutableStateOf(LayoutPacks.DEFAULT.key)
+        var paletteKey by mutableStateOf("ink")
+        var crtEnabled by mutableStateOf(true)
+        var crtPaused by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+            ) {
+                AppearanceStudioLauncherCard(
+                    currentLayoutKey = layoutKey,
+                    currentPaletteKey = paletteKey,
+                    crtEffectsEnabled = crtEnabled,
+                    crtPausedByPowerPolicy = crtPaused,
+                    onOpenStudio = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Non-Pip-Boy layout must omit CRT badge and subtitle segment even when crtEffectsEnabled is true
+        composeRule.onNodeWithTag("settings_appearance_crt_badge").assertDoesNotExist()
+        composeRule.onNodeWithText("CRT", substring = true).assertDoesNotExist()
+
+        // Switching to Pip-Boy shows CRT ON badge and subtitle segment
+        layoutKey = LayoutPacks.PIP_BOY.key
+        paletteKey = "pipboy_green"
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CRT ON").assertIsDisplayed()
+
+        // Power pause shows CRT PAUSED badge
+        crtEnabled = false
+        crtPaused = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CRT PAUSED").assertIsDisplayed()
+
+        // Disabled without power pause shows CRT OFF badge
+        crtPaused = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CRT OFF").assertIsDisplayed()
+    }
+
+    @Test
     fun terminalFeaturedComboAppliesTerminalLayoutAndInkPaletteAndBracketsPreviewTitle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.setLayout(LayoutPacks.POLISHED.key)
         app.host.setPalette("obsidian")
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -674,8 +809,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         var capturedLinkpointColors: LinkpointColors? = null
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -732,8 +867,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -785,8 +920,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -821,9 +956,9 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         var observedExtra: LinkpointColors? = null
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -899,12 +1034,12 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.setLayout(LayoutPacks.DEFAULT.key)
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutPack by app.host.activeLayoutPack.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
-                layout = layoutPack,
+                layout = LayoutPacks.byKey(layoutKey),
                 customTheme = customTheme,
             ) {
                 AppearanceBottomSheet(host = app.host, onDismiss = {})
@@ -961,5 +1096,151 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         composeRule.onNodeWithTag("theme_studio_void_override_banner").assertDoesNotExist()
         composeRule.onNodeWithTag("theme_token_bg_void_override", useUnmergedTree = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("theme_studio_name_counter").assertTextContains("15/48")
+    }
+
+    @Test
+    fun appearanceStudioLauncherCardReflectsHighContrastAndOsReducedMotionWhilePreservingPowerPause() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val resolver = app.contentResolver
+        val scaleUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val previousScale = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        var highContrastOverride by mutableStateOf(false)
+        var crtPausedByPowerPolicy by mutableStateOf(false)
+
+        try {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("pipboy_green"),
+                    layout = LayoutPacks.PIP_BOY,
+                    highContrastOverride = highContrastOverride,
+                ) {
+                    AppearanceStudioLauncherCard(
+                        currentLayoutKey = LayoutPacks.PIP_BOY.key,
+                        currentPaletteKey = "pipboy_green",
+                        crtEffectsEnabled = true,
+                        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+                        onOpenStudio = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val crtOn = app.getString(R.string.settings_appearance_badge_crt_on)
+            val crtOff = app.getString(R.string.settings_appearance_badge_crt_off)
+            val crtPaused = app.getString(R.string.settings_appearance_badge_crt_paused)
+
+            val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
+
+            // High Contrast suppresses CRT and aligns badge to CRT OFF
+            highContrastOverride = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtOn).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+
+            // Power policy pause preserves CRT PAUSED priority over High Contrast
+            crtPausedByPowerPolicy = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+
+            // Clearing power policy and High Contrast restores CRT ON
+            crtPausedByPowerPolicy = false
+            highContrastOverride = false
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
+
+            // OS reduced motion (ANIMATOR_DURATION_SCALE == 0f) suppresses CRT and aligns badge to CRT OFF
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtOn).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+
+            // Power policy pause preserves CRT PAUSED priority over OS reduced motion
+            crtPausedByPowerPolicy = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+        } finally {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, previousScale)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun appearanceLayoutPackSectionShowsAccessibilityCrtPausedNoteForHighContrastAndOsReducedMotion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val resolver = app.contentResolver
+        val scaleUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val previousScale = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        var highContrastOverride by mutableStateOf(false)
+
+        try {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            app.host.setLayout(LayoutPacks.PIP_BOY.key)
+            app.host.setPalette("pipboy_green")
+            app.host.setCrtEffectsEnabled(true)
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("pipboy_green"),
+                    layout = LayoutPacks.PIP_BOY,
+                    highContrastOverride = highContrastOverride,
+                ) {
+                    AppearanceBottomSheet(host = app.host, onDismiss = {})
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("appearance_crt_scanlines_switch"))
+            composeRule.waitForIdle()
+
+            val accessibilityNote = app.getString(R.string.settings_appearance_crt_accessibility_paused_note)
+
+            // Normal mode with active CRT shows no paused note
+            composeRule.onNodeWithTag("appearance_crt_paused_note").assertDoesNotExist()
+
+            // High Contrast suppresses active CRT and displays accessibility pause note
+            highContrastOverride = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("appearance_crt_paused_note"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_crt_paused_note")
+                .assertIsDisplayed()
+                .assertTextContains(accessibilityNote)
+
+            // Turning CRT off hides the accessibility pause note
+            app.host.setCrtEffectsEnabled(false)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_crt_paused_note").assertDoesNotExist()
+
+            // Re-enabling CRT and clearing High Contrast hides the note
+            app.host.setCrtEffectsEnabled(true)
+            highContrastOverride = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_crt_paused_note").assertDoesNotExist()
+
+            // OS reduced motion (ANIMATOR_DURATION_SCALE == 0f) suppresses active CRT and displays accessibility pause note
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("appearance_crt_paused_note"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_crt_paused_note")
+                .assertIsDisplayed()
+                .assertTextContains(accessibilityNote)
+        } finally {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, previousScale)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+        }
     }
 }

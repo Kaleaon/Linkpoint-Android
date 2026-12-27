@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
@@ -37,6 +36,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -205,7 +205,7 @@ internal fun WorldCameraControlsSheetContent(
                 .testTag("world_cam_set_angle"),
         ) {
             Icon(
-                imageVector = Icons.Filled.BookmarkAdd,
+                imageVector = LinkpointIcons.World.BookmarkAdd,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
@@ -299,33 +299,32 @@ internal fun WorldCameraControlsSheetContent(
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
     // Integrated Hover Height controls (single canonical location)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("world_hover_chip"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = "${stringResource(R.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurface,
-        )
-        ThemedButton(
-            onClick = {
-                performHaptic(HapticEffect.CONFIRM)
-                host.setLocalHoverHeight(0f, syncImmediately = true)
-            },
-            enabled = abs(localHoverHeight) > 0.004f,
-            variant = ThemedButtonVariant.TEXT,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_hover_reset"),
-        ) {
-            Text(stringResource(R.string.hover_height_reset))
-        }
-    }
+    AdaptiveContentActionRow(
+        modifier = Modifier.testTag("world_hover_chip"),
+        content = {
+            Text(
+                text = "${stringResource(R.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+        },
+        actions = {
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CONFIRM)
+                    host.setLocalHoverHeight(0f, syncImmediately = true)
+                },
+                enabled = abs(localHoverHeight) > 0.004f,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_hover_reset"),
+            ) {
+                Text(stringResource(R.string.hover_height_reset))
+            }
+        },
+    )
     ThemedLabeledSlider(
         label = stringResource(R.string.world_cam_section_hover),
         value = localHoverHeight.coerceIn(-2.0f, 2.0f),

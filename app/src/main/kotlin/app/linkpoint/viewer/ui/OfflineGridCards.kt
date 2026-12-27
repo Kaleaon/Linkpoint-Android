@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +78,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -393,7 +393,7 @@ internal fun OfflineGridServerHeroCard(
                         .testTag("offline_grid_hero_toggle_button"),
                 ) {
                     Icon(
-                        imageVector = if (isRunning) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        imageVector = if (isRunning) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -559,7 +559,7 @@ internal fun OfflineGridServerHeroCard(
                             .testTag("offline_grid_hero_show_qr"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCode2,
+                            imageVector = LinkpointIcons.Action.QrCode,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -725,41 +725,32 @@ internal fun OfflineGridRecoveryCard(
                 .fillMaxWidth()
                 .testTag("offline_grid_recovery_progress"),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = {
-                    recoveryNotice = context.getString(R.string.offline_grid_recovery_retry_notice)
-                    onRetryNow()
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_recovery_retry_button"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.offline_grid_recovery_retry_btn))
-            }
-            ThemedButton(
-                onClick = {
-                    recoveryNotice = context.getString(R.string.offline_grid_recovery_cancelled_notice)
-                    onCancelRecovery()
-                },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_recovery_cancel_button"),
-            ) {
-                Text(stringResource(R.string.offline_grid_recovery_cancel_btn))
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.offline_grid_recovery_retry_btn),
+                    onClick = {
+                        recoveryNotice = context.getString(R.string.offline_grid_recovery_retry_notice)
+                        onRetryNow()
+                    },
+                    icon = LinkpointIcons.Action.Refresh,
+                    testTag = "offline_grid_recovery_retry_button",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.offline_grid_recovery_cancel_btn),
+                    onClick = {
+                        recoveryNotice = context.getString(R.string.offline_grid_recovery_cancelled_notice)
+                        onCancelRecovery()
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    weight = null,
+                    testTag = "offline_grid_recovery_cancel_button",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+        )
         recoveryNotice?.let { msg ->
             Text(
                 text = msg,
@@ -1015,7 +1006,7 @@ internal fun OfflineGridAssetUploadCard(
                 kind = StateBlockKind.EMPTY,
                 title = stringResource(R.string.offline_grid_asset_upload_center_title),
                 message = stringResource(R.string.offline_grid_asset_staged_empty),
-                icon = Icons.Filled.CloudUpload,
+                icon = LinkpointIcons.System.CloudUpload,
                 modifier = Modifier.fillMaxWidth(),
                 scrollable = false,
             )
@@ -1117,7 +1108,7 @@ internal fun OfflineGridAssetUploadCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_grid_asset_upload_${asset.id}"),
                         ) {
-                            Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.offline_grid_asset_upload_btn))
                         }

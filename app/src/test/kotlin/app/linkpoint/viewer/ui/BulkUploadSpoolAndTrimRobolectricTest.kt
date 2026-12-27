@@ -457,4 +457,202 @@ class BulkUploadSpoolAndTrimRobolectricTest {
             val _ = stagedBatchDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun bulkUploadControllerCoalescesFolderSyncAndBalanceRefreshOncePerBatch() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_coalesced_sync_test")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val tempDir = File(app.cacheDir, "bulk_coalesced_inputs_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val folderA = UUID.randomUUID()
+        val folderB = UUID.randomUUID()
+        val syncedFolderCalls = mutableListOf<Set<UUID>>()
+        var refreshBalanceCalls = 0
+        try {
+            val file1 = writeTempTextFile(tempDir, "note1.txt", "Body 1")
+            val file2 = writeTempTextFile(tempDir, "note2.txt", "Body 2")
+            val file3 = writeTempTextFile(tempDir, "note3.txt", "Body 3")
+
+            val controller = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = scope,
+                audioTranscoder = stubAudioTranscoder,
+                minFreeSpaceBytes = 0L,
+                confirmUpload = { quote, _ ->
+                    AssetUploadResult(
+                        assetId = UUID.randomUUID(),
+                        inventoryItemId = UUID.randomUUID(),
+                        folderId = quote.folderId,
+                        uploadPrice = quote.uploadPrice,
+                    )
+                },
+                syncFolders = { folderIds ->
+                    val _ = syncedFolderCalls.add(folderIds.toSet())
+                },
+                refreshBalance = {
+                    refreshBalanceCalls++
+                },
+            )
+
+            controller.enqueueUris(
+                uris = listOf(Uri.fromFile(file1), Uri.fromFile(file2), Uri.fromFile(file3)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("note1.txt", "note2.txt", "note3.txt"),
+            )
+            awaitNotPreparing(controller)
+
+            assertEquals(3, controller.queue.size)
+            val quotes = controller.queue.mapIndexed { idx, item ->
+                val targetFolder = if (idx < 2) folderA else folderB
+                item.id to AssetUploadQuote(
+                    assetType = "notecard",
+                    inventoryType = "notecard",
+                    assetTypeCode = 7,
+                    invTypeCode = 7,
+                    folderId = targetFolder,
+                    name = item.assetName,
+                    description = "",
+                    nextOwnerMask = 0,
+                    uploaderUrl = "https://example.invalid/upload/${item.id}",
+                    uploadPrice = 0,
+                )
+            }.toMap()
+            controller.quoteState = BatchUploadQuoteState.Quoted(
+                itemQuotes = quotes,
+                totalPriceLinden = 0,
+                compatibleCount = 3,
+            )
+
+            val uploadFinished = CompletableDeferred<Unit>()
+            controller.quoteAndConfirm(
+                onlyFailed = false,
+                hasUploadCap = true,
+                isUploading = false,
+                assetDesc = "",
+                targetFolderId = folderA,
+                resolvedDestLabel = "Notecards",
+                permMask = 0,
+                balanceLinden = 100,
+                onStartUploading = {},
+                onFinishUploading = { val _ = uploadFinished.complete(Unit) },
+                onStatusNotice = {},
+                onClearUploadError = {},
+                onReceiptAdded = {},
+            )
+            val payment = host.paymentTarget.value as? PaymentTarget.BulkAssetUploadFee
+            assertNotNull("Expected bulk payment confirmation modal", payment)
+            payment!!.onConfirmUpload()
+
+            withTimeout(5_000L) { uploadFinished.await() }
+            assertEquals(
+                BatchUploadQuoteState.Completed(succeededCount = 3, failedCount = 0, skippedCount = 0),
+                controller.quoteState,
+            )
+            assertEquals("Batch folder sync must be called exactly once", 1, syncedFolderCalls.size)
+            assertEquals(setOf(folderA, folderB), syncedFolderCalls.single())
+            assertEquals("Balance refresh must be called exactly once at batch end", 1, refreshBalanceCalls)
+            controller.dispose()
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun bulkUploadControllerIgnoresTransientBatchFolderSyncFailure() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_sync_error_test")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val tempDir = File(app.cacheDir, "bulk_sync_error_inputs_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val folderId = UUID.randomUUID()
+        var syncAttempts = 0
+        var refreshBalanceCalls = 0
+        try {
+            val file1 = writeTempTextFile(tempDir, "note1.txt", "Body 1")
+
+            val controller = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = scope,
+                audioTranscoder = stubAudioTranscoder,
+                minFreeSpaceBytes = 0L,
+                confirmUpload = { quote, _ ->
+                    AssetUploadResult(
+                        assetId = UUID.randomUUID(),
+                        inventoryItemId = UUID.randomUUID(),
+                        folderId = quote.folderId,
+                        uploadPrice = quote.uploadPrice,
+                    )
+                },
+                syncFolders = {
+                    syncAttempts++
+                    throw java.io.IOException("Transient folder sync failure")
+                },
+                refreshBalance = {
+                    refreshBalanceCalls++
+                },
+            )
+
+            controller.enqueueUris(
+                uris = listOf(Uri.fromFile(file1)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("note1.txt"),
+            )
+            awaitNotPreparing(controller)
+
+            val item = controller.queue.single()
+            val quote = AssetUploadQuote(
+                assetType = "notecard",
+                inventoryType = "notecard",
+                assetTypeCode = 7,
+                invTypeCode = 7,
+                folderId = folderId,
+                name = item.assetName,
+                description = "",
+                nextOwnerMask = 0,
+                uploaderUrl = "https://example.invalid/upload/1",
+                uploadPrice = 0,
+            )
+            controller.quoteState = BatchUploadQuoteState.Quoted(
+                itemQuotes = mapOf(item.id to quote),
+                totalPriceLinden = 0,
+                compatibleCount = 1,
+            )
+
+            val uploadFinished = CompletableDeferred<Unit>()
+            controller.quoteAndConfirm(
+                onlyFailed = false,
+                hasUploadCap = true,
+                isUploading = false,
+                assetDesc = "",
+                targetFolderId = folderId,
+                resolvedDestLabel = "Notecards",
+                permMask = 0,
+                balanceLinden = 100,
+                onStartUploading = {},
+                onFinishUploading = { val _ = uploadFinished.complete(Unit) },
+                onStatusNotice = {},
+                onClearUploadError = {},
+                onReceiptAdded = {},
+            )
+            val payment = host.paymentTarget.value as? PaymentTarget.BulkAssetUploadFee
+            assertNotNull("Expected bulk payment confirmation modal", payment)
+            payment!!.onConfirmUpload()
+
+            withTimeout(5_000L) { uploadFinished.await() }
+            assertEquals(1, syncAttempts)
+            assertEquals(1, refreshBalanceCalls)
+            assertEquals(
+                BatchUploadQuoteState.Completed(succeededCount = 1, failedCount = 0, skippedCount = 0),
+                controller.quoteState,
+            )
+            controller.dispose()
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
 }

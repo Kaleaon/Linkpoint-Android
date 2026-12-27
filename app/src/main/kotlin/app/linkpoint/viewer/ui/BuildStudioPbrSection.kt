@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +45,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -101,6 +99,10 @@ internal fun BuildStudioPbrSection(
     host: ViewerHost? = null,
     offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
+    onRecordPbrMaterialEdit: (
+        prevPbr: BuildPbrMaterialSnapshot,
+        nextPbr: BuildPbrMaterialSnapshot,
+    ) -> Unit = { _, _ -> },
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
     colorSampler: BuildStudioColorSamplerState? = null,
@@ -254,6 +256,11 @@ internal fun BuildStudioPbrSection(
         }
         val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
         val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount).asString(pbrContext)
+        val prevPbrSnap = BuildPbrMaterialSnapshot.from(
+            obj = liveObject,
+            faceOverrides = backend.scene.overridesFor(liveObject.localId),
+            baseMaterialLookup = { id -> host?.materials?.peek(id) },
+        )
         scope.launch {
             pbrCommitInFlight = true
             try {
@@ -278,6 +285,20 @@ internal fun BuildStudioPbrSection(
                 if (flushed) {
                     appliedBaseMaterialOverride = parsed
                     host?.materials?.request(parsed)
+                    val nextBaseIds = prevPbrSnap.baseMaterialIds.toMutableMap()
+                    val nextOverrides = prevPbrSnap.overrides.toMutableMap()
+                    for (face in targetFaces) {
+                        if (parsed == Llsd.NIL_UUID) {
+                            val _ = nextBaseIds.remove(face)
+                        } else {
+                            nextBaseIds[face] = parsed
+                        }
+                        val _ = nextOverrides.remove(face)
+                    }
+                    onRecordPbrMaterialEdit(
+                        prevPbrSnap,
+                        BuildPbrMaterialSnapshot(baseMaterialIds = nextBaseIds, overrides = nextOverrides),
+                    )
                     onSceneVersionRefresh()
                     onStatus(pbrContext.getString(R.string.world_build_studio_status_applied_base_material, targetLabel), false)
                 } else if (!errorReported) {
@@ -306,6 +327,11 @@ internal fun BuildStudioPbrSection(
                 }
                 val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
                 val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount).asString(pbrContext)
+                val prevPbrSnap = BuildPbrMaterialSnapshot.from(
+                    obj = liveObject,
+                    faceOverrides = backend.scene.overridesFor(liveObject.localId),
+                    baseMaterialLookup = { id -> host?.materials?.peek(id) },
+                )
                 val previousState = editorState
                 editorState = plan.nextState
                 scope.launch {
@@ -337,6 +363,14 @@ internal fun BuildStudioPbrSection(
                                 succeeded = succeeded,
                             )
                         if (succeeded) {
+                            val nextOverrides = prevPbrSnap.overrides.toMutableMap()
+                            for (face in targetFaces) {
+                                nextOverrides[face] = plan.document
+                            }
+                            onRecordPbrMaterialEdit(
+                                prevPbrSnap,
+                                prevPbrSnap.copy(overrides = nextOverrides),
+                            )
                             onSceneVersionRefresh()
                             onStatus(pbrContext.getString(R.string.world_build_studio_status_committed_pbr_override, targetLabel), false)
                         } else if (!errorReported) {
@@ -392,7 +426,7 @@ internal fun BuildStudioPbrSection(
                         editorState.faceState == MaterialFaceState.BASE_ONLY
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = if (isActiveBadge) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else cs.surfaceContainerHighest,
+                    containerColor = if (isActiveBadge) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else cs.surfaceContainerHighest,
                     shape = MaterialTheme.shapes.extraSmall,
                     borderColor = if (isActiveBadge) {
                         cs.primaryContainer.copy(alpha = 0.5f)
@@ -961,7 +995,7 @@ private fun PbrTextureSlotRow(
                 ) {
                     val stateTokens = rememberThemedControlStateTokens()
                     Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
+                        imageVector = LinkpointIcons.Action.DeleteOutline,
                         contentDescription = stringResource(R.string.world_build_studio_pbr_clear),
                         tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )

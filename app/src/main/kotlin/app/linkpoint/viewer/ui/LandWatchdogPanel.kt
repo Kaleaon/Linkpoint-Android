@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,11 +47,12 @@ import app.linkpoint.viewer.land.LandWatchdogTimeFormat
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDateTimePickerRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -520,26 +520,26 @@ private fun RentLeaseCard(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (lease.slurl.isNotBlank()) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.land_watchdog_action_teleport),
-                        icon = Icons.Filled.Place,
+                        icon = LinkpointIcons.World.LocationPlace,
                         onClick = onTeleport,
                         modifier = Modifier.testTag("rent_lease_teleport_${lease.id}"),
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.land_watchdog_action_calendar),
                     icon = Icons.Filled.Event,
                     onClick = onExportCalendar,
                     modifier = Modifier.testTag("rent_lease_calendar_${lease.id}"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.land_watchdog_action_edit),
                     icon = LinkpointIcons.Action.Edit,
                     onClick = onEdit,
                     modifier = Modifier.testTag("rent_lease_edit_${lease.id}"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.land_watchdog_action_delete),
                     icon = LinkpointIcons.Action.Trash,
                     onClick = onDelete,
@@ -698,19 +698,19 @@ internal fun RentLeaseEditorDialog(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.land_watchdog_stage_48h),
                     selected = stage48h,
                     onClick = { stage48h = !stage48h },
                     modifier = Modifier.testTag("rent_lease_stage_48h"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.land_watchdog_stage_24h),
                     selected = stage24h,
                     onClick = { stage24h = !stage24h },
                     modifier = Modifier.testTag("rent_lease_stage_24h"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.land_watchdog_stage_2h),
                     selected = stage2h,
                     onClick = { stage2h = !stage2h },
@@ -745,6 +745,7 @@ internal fun ParcelGeneralLandWatchdogAction(host: ViewerHost) {
         ThemedDialog(
             title = stringResource(R.string.land_watchdog_panel_title),
             onDismissRequest = { showLandWatchdogDialog = false },
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
             modifier = Modifier.testTag("parcel_land_watchdog_dialog"),
             confirmButton = {
                 ThemedButton(

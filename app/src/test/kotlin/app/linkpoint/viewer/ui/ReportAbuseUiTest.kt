@@ -62,14 +62,23 @@ class ReportAbuseUiTest {
     fun allFourEntryPointsExposeReportAbuse() {
         val worldSheet = readUiSource("WorldActionSheet.kt")
         val profileDialog = readUiSource("ProfileExtrasDialog.kt")
-        val peopleScreens = readUiSource("PeopleScreens.kt") + "\n" + readUiSource("FriendDetailSheet.kt")
+        val peopleScreens = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+            "FriendDetailSheet.kt",
+        ).joinToString("\n") { readUiSource(it) }
         val moreScreens = readUiSource("MoreScreens.kt")
 
         assertTrue(worldSheet.contains("world_action_report_abuse"))
         assertTrue(worldSheet.contains("host.openAbuseReport"))
         assertTrue(profileDialog.contains("profile_report_abuse_btn"))
         assertTrue(profileDialog.contains("host.openAbuseReport"))
-        assertTrue(peopleScreens.contains("friend_report_abuse_"))
+        // FriendDetailSheet tags via testTagForPersonId("friend_report_abuse", id),
+        // which renders the runtime tag friend_report_abuse_<id>.
+        assertTrue(peopleScreens.contains("testTagForPersonId(\"friend_report_abuse\""))
         assertTrue(peopleScreens.contains("radar_action_report_abuse"))
         assertTrue(moreScreens.contains("REPORT_ABUSE"))
         assertTrue(moreScreens.contains("host.openAbuseReport"))

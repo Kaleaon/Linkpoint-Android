@@ -23,6 +23,8 @@ class LinkpointDesignExpansionTest {
             File("viewer-data", relPath),
             File("../media-audio", relPath),
             File("media-audio", relPath),
+            File("../viewer-host", relPath),
+            File("viewer-host", relPath),
         )
         val file =
             candidates.firstOrNull { it.exists() }
@@ -104,13 +106,24 @@ class LinkpointDesignExpansionTest {
 
     @Test
     fun radarLoginMoreAndWorldHudAdaptToAllFourNewDesignPacks() {
-        val radar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RadarFilterSortLogic.kt")
-        assertTrue("RadarScreen must style PIP_BOY scope", radar.contains("NavChrome.PIP_BOY"))
-        // Radar styling is resolved to perimeter/crosshair style tokens in
-        // LookResolver (NavChrome.STARGATE_COMMAND -> STARGATE_CHEVRONS /
-        // STARGATE_RETICLE, LIQUID_GLASS -> LIQUID_GLASS_HALO); the radar
-        // surfaces render those tokens rather than branching on NavChrome.
+        val radar = listOf(
+            "PeopleScreens.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+            "RadarFilterSortLogic.kt",
+        ).joinToString("\n") { readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/$it") }
+        // Radar styling is resolved to perimeter/crosshair/ring style tokens in
+        // LookResolver (NavChrome.PIP_BOY -> PIP_BOY_SCOPE / PIP_BOY_DELEGATED /
+        // PIP_BOY, STARGATE_COMMAND -> STARGATE_CHEVRONS / STARGATE_RETICLE,
+        // LIQUID_GLASS -> LIQUID_GLASS_HALO, M3_EXPRESSIVE -> M3_SUBTLE_FILL);
+        // the radar surfaces render those tokens rather than branching on NavChrome.
+        assertTrue(
+            "RadarScreen must style PIP_BOY scope",
+            "RadarPerimeterStyle.PIP_BOY_SCOPE" in radar &&
+                "RadarCrosshairStyle.PIP_BOY_DELEGATED" in radar &&
+                "RadarRingStyle.PIP_BOY" in radar,
+        )
         assertTrue(
             "RadarScreen must style STARGATE_COMMAND scope",
             "RadarCrosshairStyle.STARGATE_RETICLE" in radar &&
@@ -120,9 +133,12 @@ class LinkpointDesignExpansionTest {
             "RadarScreen must style LIQUID_GLASS scope",
             "RadarPerimeterStyle.LIQUID_GLASS_HALO" in radar,
         )
-        assertTrue("RadarScreen must style M3_EXPRESSIVE scope", radar.contains("NavChrome.M3_EXPRESSIVE"))
+        assertTrue("RadarScreen must style M3_EXPRESSIVE scope", radar.contains("RadarPerimeterStyle.M3_SUBTLE_FILL"))
 
-        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginCardShell.kt")
         assertTrue("LoginScreen must adapt header for PIP_BOY", login.contains("login_header_pipboy"))
         assertTrue("LoginScreen must adapt header for STARGATE_COMMAND", login.contains("login_header_stargate"))
         assertTrue("LoginScreen must adapt header for LIQUID_GLASS", login.contains("login_header_liquid_glass"))
@@ -140,7 +156,11 @@ class LinkpointDesignExpansionTest {
 
         val chrome = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         assertTrue("ThemedToolChrome must adapt for PIP_BOY", chrome.contains("NavChrome.PIP_BOY"))
-        assertTrue("ThemedToolChrome must adapt for STARGATE_COMMAND", chrome.contains("NavChrome.STARGATE_COMMAND"))
+        assertTrue(
+            "ThemedToolChrome must adapt for STARGATE_COMMAND",
+            chrome.contains("StargateTacticalColors") &&
+                chrome.contains("resolveStargateTacticalFrameColors("),
+        )
         assertTrue("ThemedToolChrome must adapt for LIQUID_GLASS", chrome.contains("NavChrome.LIQUID_GLASS"))
         // M3/PSP chrome is token-resolved (LookResolver leading badge /
         // section indicator) and rendered by ThemedToolChrome badge slots.
@@ -268,7 +288,8 @@ class LinkpointDesignExpansionTest {
         assertTrue("AccessibleControls must delegate to SkinRadioIndicator", accessible.contains("SkinRadioIndicator("))
         assertTrue("AccessibleControls must delegate to SkinSlider", accessible.contains("SkinSlider("))
 
-        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt")
         assertTrue("LoginScreen must adapt header for WINAMP_CLASSIC", login.contains("login_header_winamp"))
         assertTrue("LoginScreen must adapt header for WIN95_CLASSIC", login.contains("login_header_win95"))
         assertTrue("LoginScreen must adapt header for FRUTIGER_AERO", login.contains("login_header_frutiger_aero"))

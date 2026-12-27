@@ -35,6 +35,14 @@ class PhototoolsAndEepStudioTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)
@@ -89,7 +97,7 @@ class PhototoolsAndEepStudioTest {
         val eep = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt")
 
         assertTrue("EepEditorDialog must wrap content in ThemedToolPanel", eep.contains("ThemedToolPanel("))
-        assertTrue("EepEditorDialog must render tabs with ThemedHudChip", eep.contains("ThemedHudChip("))
+        assertTrue("EepEditorDialog must render tabs with ThemedChip", eep.contains("ThemedChip("))
         assertTrue("EepEditorDialog tabs must declare Role.Tab", eep.contains("role = Role.Tab"))
         assertTrue("EepEditorDialog sliders must use ThemedLabeledSlider", eep.contains("ThemedLabeledSlider("))
 

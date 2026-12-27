@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -203,9 +204,18 @@ class GroundSitTest {
                 assertEquals(100L, session.agentUpdateDelayMs())
 
                 monoClock.addAndGet(3_000L)
-                val _ = session.isSeated.awaitState(what = "background idle 2000ms restored after ground-sit timeout") {
-                    !it &&
-                        !session.isGroundSitting.value &&
+                // Await both flows: followOwnAvatar() clears the latch, then isSeated, then
+                // isGroundSitting, so awaiting isSeated alone can evaluate the predicate while
+                // ground-sitting is still true and never re-evaluate it afterwards, because
+                // StateFlow conflates the unchanged isSeated=false on later loop cycles.
+                val seatedAndGround = combine(session.isSeated, session.isGroundSitting) { seated, ground ->
+                    seated to ground
+                }
+                val _ = seatedAndGround.awaitFirst(
+                    what = "background idle 2000ms restored after ground-sit timeout",
+                ) { (seated, ground) ->
+                    !seated &&
+                        !ground &&
                         session.sitOnGroundLatchUntilMs == 0L &&
                         session.agentUpdateDelayMs() == 2_000L
                 }
@@ -1033,13 +1043,13 @@ class GroundSitTest {
 
         val engine = RlvaEngine(enabled = true)
         assertEquals(
-            listOf(RlvaEffect.ForceSitGround),
+            listOf(RlvaEffect.ForceSitGround(sourceObjectId = objectId)),
             engine.processCommand(objectId, "Collar", "@sitground=force"),
         )
         assertTrue("Force command must not add a sitground restriction", engine.canSitGround())
 
         assertEquals(
-            listOf(RlvaEffect.ForceSitGround),
+            listOf(RlvaEffect.ForceSitGround(sourceObjectId = objectId)),
             engine.processCommand(objectId, "Collar", "@SitGround=FORCE"),
         )
 
@@ -1054,7 +1064,7 @@ class GroundSitTest {
         assertTrue(engine.canSitGround())
 
         assertEquals(
-            listOf(RlvaEffect.ForceSitGround),
+            listOf(RlvaEffect.ForceSitGround(sourceObjectId = objectId)),
             engine.processCommand(objectId, "Collar", "@sit=n,sitground=n,sitground=force"),
         )
         assertFalse(engine.canSit())

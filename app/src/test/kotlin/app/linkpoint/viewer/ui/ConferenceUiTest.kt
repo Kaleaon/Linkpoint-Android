@@ -21,7 +21,7 @@ import java.util.UUID
 class ConferenceUiTest {
 
     private fun readAppSource(relPath: String): String {
-        val f = listOf(File(relPath), File("app", relPath)).first { it.exists() }
+        val f = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath)).first { it.exists() }
         return f.readText()
     }
 
@@ -119,9 +119,15 @@ class ConferenceUiTest {
 
     @Test
     fun friendsAndRadarScreensWireMultiSelectConferenceLaunchWithThemedControls() {
-        val peopleScreens = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ContactSetsUi.kt")
+        val peopleScreens = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+            "FriendDetailSheet.kt",
+            "ContactSetsUi.kt",
+        ).joinToString("\n") { readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/$it") }
 
         assertTrue(peopleScreens.contains("friends_conference_select_toggle"))
         assertTrue(peopleScreens.contains("radar_conference_select_toggle"))

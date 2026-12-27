@@ -24,19 +24,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.ControlCamera
-import androidx.compose.material.icons.filled.EventSeat
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -109,12 +104,12 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
@@ -135,11 +130,11 @@ enum class TouchCockpitTab(
     @param:StringRes val labelRes: Int,
     val icon: ImageVector,
 ) {
-    TRACKPAD(R.string.world_touch_cockpit_tab_trackpad, Icons.Filled.TouchApp),
-    CHAT(R.string.world_touch_cockpit_tab_chat, Icons.AutoMirrored.Filled.Chat),
+    TRACKPAD(R.string.world_touch_cockpit_tab_trackpad, LinkpointIcons.Action.TouchInteract),
+    CHAT(R.string.world_touch_cockpit_tab_chat, LinkpointIcons.Comms.ChatThread),
     RADAR(R.string.world_touch_cockpit_tab_radar, LinkpointIcons.Nav.Radar),
     INVENTORY(R.string.world_touch_cockpit_tab_inventory, LinkpointIcons.Inventory.Object),
-    PHOTOTOOLS(R.string.world_touch_cockpit_tab_phototools, Icons.Filled.CameraAlt),
+    PHOTOTOOLS(R.string.world_touch_cockpit_tab_phototools, LinkpointIcons.Media.CameraSnapshot),
 }
 
 /** Avatar locomotion, posture, and permission state rendered inside [WorldTouchCockpit]. */
@@ -230,6 +225,7 @@ fun WorldTouchCockpit(
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
@@ -247,6 +243,7 @@ fun WorldTouchCockpit(
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = cs.background,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -256,6 +253,7 @@ fun WorldTouchCockpit(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = cs.background,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -275,6 +273,8 @@ fun WorldTouchCockpit(
         }
     }
 
+    val rootFrameStyle = resolveWorldTouchCockpitRootFrameStyle(isStargate = stargateColors != null)
+
     ThemedSurface(
         modifier = modifier
             .fillMaxSize()
@@ -283,6 +283,8 @@ fun WorldTouchCockpit(
                     stargateColors != null -> Modifier.stargateTacticalFrame(
                         borderColor = stargateColors.border,
                         chevronColor = stargateColors.chevronActive,
+                        chamferSize = rootFrameStyle.chamferSize,
+                        showChevronNotches = rootFrameStyle.showChevronNotches,
                     )
 
                     pipBoyAccent != null -> Modifier.pipBoyTacticalPanelFrame(
@@ -297,6 +299,7 @@ fun WorldTouchCockpit(
 
                     isArtDeco -> Modifier.artDecoSteppedFrame(
                         fallbackAccent = cs.primary,
+                        surfaceBackground = cs.background,
                     )
 
                     else -> Modifier
@@ -304,7 +307,7 @@ fun WorldTouchCockpit(
             )
             .testTag("world_touch_cockpit"),
         role = ThemedSurfaceRole.PANEL,
-        shape = RectangleShape,
+        shape = rootFrameStyle.shape,
         containerColor = cs.background,
         contentColor = cs.onBackground,
         useDefaultBorder = false,
@@ -494,7 +497,7 @@ private fun TouchCockpitSeatedStandBanner(
                     .testTag("world_touch_cockpit_stand_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.EventSeat,
+                    imageVector = LinkpointIcons.Avatar.SitTarget,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -582,6 +585,28 @@ private fun TouchCockpitContextualActionsBanner(
     }
 }
 
+internal data class WorldTouchCockpitRootFrameStyle(
+    val shape: Shape,
+    val chamferSize: Dp,
+    val showChevronNotches: Boolean,
+)
+
+internal fun resolveWorldTouchCockpitRootFrameStyle(
+    isStargate: Boolean,
+): WorldTouchCockpitRootFrameStyle = if (isStargate) {
+    WorldTouchCockpitRootFrameStyle(
+        shape = CutCornerShape(6.dp),
+        chamferSize = 6.dp,
+        showChevronNotches = false,
+    )
+} else {
+    WorldTouchCockpitRootFrameStyle(
+        shape = RectangleShape,
+        chamferSize = 0.dp,
+        showChevronNotches = false,
+    )
+}
+
 internal data class TouchCockpitHeaderFrameStyle(
     val shape: Shape,
     val border: BorderStroke?,
@@ -594,9 +619,9 @@ internal fun resolveTouchCockpitHeaderFrameStyle(
     isArtDeco: Boolean = false,
 ): TouchCockpitHeaderFrameStyle = when {
     isStargate -> TouchCockpitHeaderFrameStyle(
-        shape = CutCornerShape(6.dp),
+        shape = RectangleShape,
         border = null,
-        chamferSize = 6.dp,
+        chamferSize = 0.dp,
     )
 
     isArtDeco -> TouchCockpitHeaderFrameStyle(
@@ -626,19 +651,11 @@ private fun TouchCockpitHeader(
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
-    val stargateColors = if (isStargate) {
-        stargateTacticalColors(
-            colorScheme = cs,
-            accentColor = cs.primary,
-            surfaceBackground = look.viewportOverlaySurface,
-        )
-    } else {
-        null
-    }
     val pipBoyAccent = if (isPipBoy) {
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = look.viewportOverlaySurface,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -648,6 +665,7 @@ private fun TouchCockpitHeader(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.viewportOverlaySurface,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -662,7 +680,7 @@ private fun TouchCockpitHeader(
 
     val density = look.densityTokens
     val headerFrameStyle = resolveTouchCockpitHeaderFrameStyle(
-        isStargate = stargateColors != null,
+        isStargate = isStargate,
         fallbackBorder = look.viewportOverlayBorder,
         isArtDeco = isArtDeco,
     )
@@ -678,12 +696,6 @@ private fun TouchCockpitHeader(
             .fillMaxWidth()
             .then(
                 when {
-                    stargateColors != null -> Modifier.stargateTacticalFrame(
-                        borderColor = stargateColors.border,
-                        chevronColor = stargateColors.chevronActive,
-                        chamferSize = headerFrameStyle.chamferSize,
-                    )
-
                     pipBoyAccent != null -> Modifier.pipBoyTacticalPanelFrame(
                         enabled = true,
                         color = pipBoyAccent,
@@ -706,6 +718,7 @@ private fun TouchCockpitHeader(
                         stepOuterLength = 8.dp,
                         stepInnerLength = 4.dp,
                         stepInset = 2.dp,
+                        surfaceBackground = look.viewportOverlaySurface,
                     )
 
                     else -> Modifier
@@ -863,61 +876,25 @@ private fun TouchCockpitTabStrip(
     selectedTab: TouchCockpitTab,
     onSelectTab: (TouchCockpitTab) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    ThemedFlowActionRow(
-        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        for (tab in TouchCockpitTab.entries) {
-            val selected = tab == selectedTab
-            val label = stringResource(tab.labelRes)
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = look.chipShape,
-                containerColor = if (selected) cs.primaryContainer else cs.surfaceContainer,
-                contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface,
-                border = if (look.look.card == CardStyle.TONAL) {
-                    null
-                } else {
-                    look.borderStroke(
-                        color = if (selected) cs.primary else look.controlBorder,
-                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(look.chipShape)
-                    .audioClickable(
-                        role = Role.Tab,
-                        sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
-                        hapticEffect = if (selected) null else HapticEffect.SELECTION_TICK,
-                        onClick = { onSelectTab(tab) },
-                    )
-                    .testTag("world_touch_cockpit_tab_${tab.name.lowercase()}"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
+    val density = LocalLinkpointDensity.current
+    ThemedSegmentedSelector(
+        options = TouchCockpitTab.entries.map { tab ->
+            ThemedSegmentedOption(
+                value = tab,
+                label = stringResource(tab.labelRes),
+                icon = tab.icon,
+                testTag = "world_touch_cockpit_tab_${tab.name.lowercase()}",
+            )
+        },
+        selectedValue = selectedTab,
+        onSelect = onSelectTab,
+        compact = true,
+        scrollable = true,
+        modifier = Modifier.padding(
+            horizontal = density.textButtonHorizontalPadding,
+            vertical = 6.dp,
+        ),
+    )
 }
 
 @Composable
@@ -940,6 +917,7 @@ private fun CameraTrackpadPane(
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = cs.surfaceContainerLow,
+            highContrast = look.highContrast,
         )
     } else {
         cs.primary
@@ -1241,7 +1219,7 @@ private fun CameraTrackpadPane(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.TouchApp,
+                            imageVector = LinkpointIcons.Action.TouchInteract,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(28.dp),
@@ -1503,6 +1481,7 @@ private fun TouchCockpitDrivePadColumn(
                     containerColor = cs.surfaceContainerHigh,
                     contentColor = cs.onSurface,
                 ),
+                drawBevelRim = !drawExplicitBorder,
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1513,7 +1492,7 @@ private fun TouchCockpitDrivePadColumn(
                     imageVector = if (driveState.movementControlStyle == MovementControlStyle.JOYSTICK) {
                         Icons.Filled.ControlCamera
                     } else {
-                        Icons.Filled.Gamepad
+                        LinkpointIcons.System.Gamepad
                     },
                     contentDescription = if (driveState.movementControlStyle == MovementControlStyle.JOYSTICK) {
                         stringResource(R.string.world_touch_joystick_action_switch_dpad)
@@ -1544,6 +1523,8 @@ private fun TouchCockpitDrivePadColumn(
                     containerColor = if (isStrafe) cs.primaryContainer else cs.surfaceContainerHigh,
                     contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
                 ),
+                active = isStrafe,
+                drawBevelRim = !drawExplicitBorder,
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1809,6 +1790,8 @@ private fun TouchCockpitPostureRow(
                     containerColor = if (driveState.alwaysRun) cs.primaryContainer else cs.surfaceContainerHigh,
                     contentColor = if (driveState.alwaysRun) cs.onPrimaryContainer else cs.onSurface,
                 ),
+                active = driveState.alwaysRun,
+                drawBevelRim = !drawExplicitBorder,
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

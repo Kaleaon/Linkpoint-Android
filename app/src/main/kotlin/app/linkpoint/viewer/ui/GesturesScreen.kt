@@ -5,8 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,6 +39,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -292,7 +291,9 @@ internal fun GesturesScreenContent(
         selectedIds = emptySet()
     }
 
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val headerExtraBottomSpace = (densityTokens.compactSpacing - look.compactCardStackSpacing).coerceAtLeast(0.dp)
 
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
@@ -310,12 +311,14 @@ internal fun GesturesScreenContent(
                         .fillMaxWidth()
                         .testTag("gestures_list"),
                     contentPadding = PaddingValues().withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.compactCardStackSpacing),
                 ) {
                     item(key = "gestures_controls") {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
+                            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                         ) {
                             GesturesControlBar(
                                 gesturesEnabled = gesturesEnabled,
@@ -382,7 +385,8 @@ internal fun GesturesScreenContent(
 
                     item(key = "sec_active") {
                         ThemedSectionTitle(
-                            stringResource(R.string.world_gestures_active_section, filtered.activeGestures.size),
+                            title = stringResource(R.string.world_gestures_active_section, filtered.activeGestures.size),
+                            modifier = Modifier.padding(bottom = headerExtraBottomSpace),
                         )
                     }
                     if (filtered.activeGestures.isEmpty()) {
@@ -417,7 +421,8 @@ internal fun GesturesScreenContent(
                         item(key = "sec_inv") {
                             Spacer(Modifier.height(4.dp))
                             ThemedSectionTitle(
-                                stringResource(R.string.world_gestures_inventory_section, filtered.inventoryGestures.size),
+                                title = stringResource(R.string.world_gestures_inventory_section, filtered.inventoryGestures.size),
+                                modifier = Modifier.padding(bottom = headerExtraBottomSpace),
                             )
                         }
                         if (filtered.inventoryGestures.isEmpty()) {
@@ -637,7 +642,7 @@ private fun GesturesSearchAndFilterBar(
                     ) {
                         Text(stringResource(R.string.world_gestures_sort_chip, sortLabel))
                         Icon(
-                            Icons.Filled.ArrowDropDown,
+                            LinkpointIcons.Nav.ArrowDropDown,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -704,16 +709,14 @@ private fun ActiveGestureRow(
     val hotkeyLabel = GestureEngine.formatHotkeyLabel(gesture.key, gesture.mask)
     val hotkeyBadgeCd = hotkeyLabel?.let { stringResource(R.string.world_gestures_hotkey_badge_cd, it) }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+    ThemedCard(
         containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else null,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("gesture_active_card_${gesture.itemId}"),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -860,16 +863,12 @@ private fun InventoryGestureRow(
     val selectItemCd = stringResource(R.string.world_gestures_select_item_cd, itemName)
     val playItemCd = stringResource(R.string.world_gestures_play_cd, itemName)
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+    ThemedCard(
         containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

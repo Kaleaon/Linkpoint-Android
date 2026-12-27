@@ -23,14 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothAudio
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Hearing
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,7 +79,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -99,8 +94,8 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -117,7 +112,6 @@ import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.voice.VoiceAudioRoute
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
@@ -258,14 +252,14 @@ fun VoiceCockpitPill(
     val icon = when (voiceState) {
         VoiceSessionState.CONNECTED -> when {
             audioFocusSuspended -> LinkpointIcons.Media.VolumeMuted
-            !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
-            micMuted || listenOnly || moderatorMuted -> Icons.Filled.MicOff
+            !activeCallLabel.isNullOrBlank() -> LinkpointIcons.Comms.VoiceCall
+            micMuted || listenOnly || moderatorMuted -> LinkpointIcons.Media.VoiceMicOff
             else -> LinkpointIcons.Media.VoiceMic
         }
 
-        VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
+        VoiceSessionState.CONNECTING -> LinkpointIcons.Media.AudioEqualizer
 
-        else -> Icons.Filled.RecordVoiceOver
+        else -> LinkpointIcons.Comms.VoiceSpeaking
     }
 
     val directHoldToTalk = shouldUseDirectHoldToTalkPill(
@@ -338,7 +332,7 @@ fun VoiceCockpitPill(
                 )
             }
             val displayLabel = if (pack.uppercaseHeaders) holdLabel.uppercase() else holdLabel
-            val holdIcon = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff
+            val holdIcon = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff
             ThemedHoldActionButton(
                 active = pttActive,
                 onHoldStart = { voice.setUserPttState(true) },
@@ -518,7 +512,7 @@ fun VoiceCockpitPill(
                     )
                 }
             } else {
-                ThemedHudChip(
+                ThemedChip(
                     label = label,
                     icon = icon,
                     enabled = pillEnabled,
@@ -532,7 +526,7 @@ fun VoiceCockpitPill(
             }
         }
         if (!iconOnly && (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED)) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_voice_pill_mixer),
                 icon = LinkpointIcons.System.SlidersHorizontal,
                 onClick = onOpenControls,
@@ -583,11 +577,11 @@ fun IncomingVoiceCallBanner(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY)),
+                        .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Call,
+                        imageVector = LinkpointIcons.Comms.VoiceCall,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(18.dp),
@@ -650,7 +644,7 @@ fun IncomingVoiceCallBanner(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("voice_incoming_accept_button"),
                 ) {
-                    Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Comms.VoiceCall, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_voice_call_accept), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -931,9 +925,9 @@ private fun VoiceChannelSwitcherSection(
             horizontalSpacing = 8.dp,
             verticalSpacing = 8.dp,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_voice_channel_nearby_spatial),
-                icon = Icons.Filled.RecordVoiceOver,
+                icon = LinkpointIcons.Comms.VoiceSpeaking,
                 selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
                 enabled = isConnected && !busy,
                 role = Role.Tab,
@@ -941,9 +935,9 @@ private fun VoiceChannelSwitcherSection(
                 modifier = Modifier.testTag("voice_channel_spatial_chip"),
             )
             if (activeMultiagentCall != null) {
-                ThemedHudChip(
+                ThemedChip(
                     label = activeCallLabel?.takeIf { !isSpatialChannel } ?: activeMultiagentCall.label,
-                    icon = Icons.Filled.Call,
+                    icon = LinkpointIcons.Comms.VoiceCall,
                     selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
                     enabled = isConnected && !busy,
                     role = Role.Tab,
@@ -952,7 +946,7 @@ private fun VoiceChannelSwitcherSection(
                 )
             }
             if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_action_leave),
                     icon = Icons.Filled.CallEnd,
                     accent = cs.error,
@@ -963,9 +957,9 @@ private fun VoiceChannelSwitcherSection(
             }
         }
     } else {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_voice_action_join_spatial),
-            icon = Icons.Filled.RecordVoiceOver,
+            icon = LinkpointIcons.Comms.VoiceSpeaking,
             active = true,
             enabled = isConnected && !busy,
             onClick = onSwitchToSpatial,
@@ -993,9 +987,9 @@ internal fun VoiceSpatialModerationSection(
             .testTag("voice_spatial_moderation_bar"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_voice_moderation_mute_all),
-            icon = Icons.Filled.MicOff,
+            icon = LinkpointIcons.Media.VoiceMicOff,
             accent = cs.error,
             enabled = !busy,
             onClick = onMuteAll,
@@ -1003,7 +997,7 @@ internal fun VoiceSpatialModerationSection(
                 .weight(1f)
                 .testTag("voice_moderate_mute_all"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_voice_moderation_unmute_all),
             icon = LinkpointIcons.Media.VoiceMic,
             enabled = !busy,
@@ -1358,7 +1352,7 @@ fun VoiceControlsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff,
+                            imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1389,7 +1383,7 @@ fun VoiceControlsSheet(
                         .testTag("voice_ptt_toggle_button"),
                 ) {
                     Icon(
-                        imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff,
+                        imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1435,7 +1429,7 @@ fun VoiceControlsSheet(
                         .testTag("voice_toggle_mic_button"),
                 ) {
                     Icon(
-                        imageVector = if (micMuted || listenOnly || moderatorMuted) Icons.Filled.MicOff else LinkpointIcons.Media.VoiceMic,
+                        imageVector = if (micMuted || listenOnly || moderatorMuted) LinkpointIcons.Media.VoiceMicOff else LinkpointIcons.Media.VoiceMic,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1767,26 +1761,22 @@ private fun ParticipantMixerRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val initialsBadgeShape = LocalLinkpointLook.current.badgeShape
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(initialsBadgeShape)
-                        .background(
-                            if (participant.speaking) {
-                                cs.subtleContainerTint(ContainerTone.PRIMARY)
-                            } else {
-                                cs.surfaceContainerHigh
-                            },
-                        )
-                        .themedBorder(color = if (participant.speaking) cs.primary else cs.outlineVariant, width = if (participant.speaking) 2.dp else 1.dp, shape = initialsBadgeShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = initials,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
-                    )
-                }
+                ThemedInitialsBadge(
+                    text = initials,
+                    baseSize = 36.dp,
+                    containerColor = if (participant.speaking) {
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                    } else {
+                        cs.surfaceContainerHigh
+                    },
+                    contentColor = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
+                    shape = initialsBadgeShape,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    border = LocalLinkpointLook.current.borderStroke(
+                        color = if (participant.speaking) cs.primary else cs.outlineVariant,
+                        width = if (participant.speaking) 2.dp else 1.dp,
+                    ),
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -1819,7 +1809,7 @@ private fun ParticipantMixerRow(
                             val speakingLabel = stringResource(R.string.social_voice_badge_speaking)
                             ThemedStatusBadge(
                                 label = speakingLabel,
-                                icon = Icons.Filled.GraphicEq,
+                                icon = LinkpointIcons.Media.AudioEqualizer,
                                 tone = StatusBadgeTone.PRIMARY,
                                 stateDescriptionText = speakingLabel,
                             )
@@ -1858,12 +1848,12 @@ private fun ParticipantMixerRow(
                         stringResource(R.string.social_voice_moderation_mute_speaker_cd, displayName)
                     }
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.Gavel,
+                        icon = LinkpointIcons.System.Moderation,
                         actionLabel = modCd,
                         entityName = displayName,
                         onClick = { onModeratorToggleMute(!participant.muted) },
                         enabled = !moderationBusy,
-                        modifier = Modifier.testTag("voice_moderate_speaker_${participant.agentId}"),
+                        modifier = Modifier.testTagForPersonId("voice_moderate_speaker", participant.agentId),
                         tint = if (participant.muted) cs.error else cs.onSurfaceVariant,
                         iconSize = 18.dp,
                     )
@@ -2222,8 +2212,8 @@ fun ChatVoiceBar(
         else -> cs.onSurfaceVariant
     }
     val modeContainerColor = when {
-        moderatorMuted -> cs.subtleContainerTint(ContainerTone.ERROR)
-        mode == ChatVoiceMode.SPEAKING -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+        moderatorMuted -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
+        mode == ChatVoiceMode.SPEAKING -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         else -> cs.surfaceContainerHigh
     }
     val modeBorderColor = when {
@@ -2233,7 +2223,7 @@ fun ChatVoiceBar(
         else -> cs.outlineVariant
     }
     val modeIcon = when {
-        moderatorMuted || listenOnly || mode == ChatVoiceMode.MUTED -> Icons.Filled.MicOff
+        moderatorMuted || listenOnly || mode == ChatVoiceMode.MUTED -> LinkpointIcons.Media.VoiceMicOff
         else -> LinkpointIcons.Media.VoiceMic
     }
     val modeCd = stringResource(R.string.social_voice_chat_bar_mode_cd, rawModeLabel)
@@ -2609,7 +2599,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                 val icon = when (route.kind) {
                     VoiceAudioRouteKind.SPEAKER -> LinkpointIcons.Media.VolumeOn
 
-                    VoiceAudioRouteKind.EARPIECE -> Icons.Filled.Call
+                    VoiceAudioRouteKind.EARPIECE -> LinkpointIcons.Comms.VoiceCall
 
                     VoiceAudioRouteKind.BLUETOOTH -> Icons.Filled.BluetoothAudio
 
@@ -2619,7 +2609,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                     VoiceAudioRouteKind.USB_HEADSET,
                     -> Icons.Filled.Headset
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = label,
                     icon = icon,
                     selected = route.deviceType == activeDeviceType,
