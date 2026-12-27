@@ -1093,7 +1093,7 @@ class ShellErgonomicsAndA11yContractTest {
             "OrbitalHudShell must pass cornerLarge for canopy, navIndicatorRadius.topStart for dock, and unified WCAG primary accent border",
             "cornerRadius = state.layout.cornerLarge" in orbitalBody &&
                 "cornerRadius = state.layout.navIndicatorRadius.topStart" in orbitalBody &&
-                "resolveOrbitalCapsuleBorderColor(cs)" in orbitalBody &&
+                "resolveOrbitalCapsuleBorderColor(cs, highContrast = look.highContrast)" in orbitalBody &&
                 "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
                 "chromeBorder ?:" !in orbitalBody,
         )

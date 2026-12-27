@@ -73,10 +73,10 @@ internal fun loginHeaderDotShape(
 }
 
 /**
- * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color for the Orbital HUD login beacon
- * against the login card's opaque fallback surface (and against the plain + damped AGSL frosted
- * composite envelope over `#000000` and `#FFFFFF` scenes when [glassEnabled] is true) across
- * all canonical palettes.
+ * Computes a WCAG 2.2 contrast-compliant foreground color (`>= 4.5:1` AA, or `>= 7.0:1` when
+ * [highContrast] is true) for the Orbital HUD login beacon against the login card's opaque
+ * fallback surface (and against the plain + damped AGSL frosted composite envelope over `#000000`
+ * and `#FFFFFF` scenes when [glassEnabled] is true) across all canonical palettes.
  */
 internal fun resolveOrbitalLoginBeaconColor(
     colorScheme: ColorScheme,
@@ -86,21 +86,24 @@ internal fun resolveOrbitalLoginBeaconColor(
     isLight: Boolean = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35,
     glassAlpha: Float = 0.84f,
     refractionStrength: Float = 1.0f,
+    highContrast: Boolean = false,
 ): Color {
+    val minRatio = ColorContrast.textFloor(highContrast)
     val opaqueBackdrop = opaqueCardSurface.copy(alpha = 1f)
     if (!glassEnabled) {
         return ColorContrast.ensureMinContrast(
             fg = colorScheme.primary,
             bg = opaqueBackdrop,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = minRatio,
         )
     }
     val resolvedHighlight = highlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
-    val frostedTint = ColorContrast.resolveLiquidGlassTint(
+    val frostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
         baseTint = colorScheme.surfaceContainerHigh,
         alpha = glassAlpha,
         highlight = resolvedHighlight,
         isLight = isLight,
+        highContrast = highContrast,
         refractionStrength = refractionStrength,
     )
     val backgrounds = listOf(opaqueBackdrop) +
@@ -113,7 +116,7 @@ internal fun resolveOrbitalLoginBeaconColor(
     return ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = backgrounds,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minRatio,
     )
 }
 
@@ -171,6 +174,7 @@ internal fun ColumnScope.LoginBrandHeader(
                 glassEnabled = glassEnabled,
                 highlight = lp.specularHighlight,
                 isLight = lp.isLight,
+                highContrast = look.highContrast,
             )
             Row(
                 modifier = Modifier.testTag("login_header_orbital"),
