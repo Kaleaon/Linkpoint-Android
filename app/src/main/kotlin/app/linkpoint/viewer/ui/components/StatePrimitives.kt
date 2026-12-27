@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -51,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.resolveFeedbackCardChrome
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -141,8 +143,18 @@ fun LinkpointStateBlock(
         StateBlockKind.ERROR -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
         else -> null
     }
-    val borderStroke: BorderStroke? = if (kind == StateBlockKind.ERROR && look.cardBorder != null) {
-        LocalLinkpointLook.current.borderStroke(color = cs.error)
+    val isError = kind == StateBlockKind.ERROR
+    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val feedbackChrome = resolveFeedbackCardChrome(
+        look = look,
+        colorScheme = cs,
+        accentColor = accentColor,
+        isActive = isError,
+        containerColor = containerColor,
+        baseTitleStyle = MaterialTheme.typography.titleSmall,
+    )
+    val borderStroke: BorderStroke? = if (isError || isBrutalist) {
+        feedbackChrome.border
     } else {
         null
     }
@@ -184,7 +196,7 @@ fun LinkpointStateBlock(
             containerColor = containerColor,
             contentColor = if (kind == StateBlockKind.ERROR) cs.onSurface else null,
             border = borderStroke,
-            useDefaultBorder = kind != StateBlockKind.ERROR,
+            useDefaultBorder = !isError && !isBrutalist,
             accentBarColor = accentBarColor,
             contentPadding = compactCardPadding,
             modifier = Modifier
@@ -223,13 +235,24 @@ fun LinkpointStateBlock(
                             modifier = Modifier
                                 .size(if (compactInline) 32.dp else 44.dp)
                                 .clip(look.badgeShape)
-                                .background(accentColor.copy(alpha = 0.14f)),
+                                .background(feedbackChrome.iconBoxContainerColor)
+                                .then(
+                                    if (feedbackChrome.iconBoxBorder != null) {
+                                        Modifier.themedBorder(
+                                            border = feedbackChrome.iconBoxBorder,
+                                            shape = look.badgeShape,
+                                            containerColor = feedbackChrome.iconBoxContainerColor,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = accentColor,
+                                tint = feedbackChrome.iconTint,
                                 modifier = Modifier.size(if (compactInline) 18.dp else 24.dp),
                             )
                         }
@@ -237,8 +260,8 @@ fun LinkpointStateBlock(
 
                     if (!title.isNullOrBlank()) {
                         Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall,
+                            text = feedbackChrome.formatTitle(title),
+                            style = feedbackChrome.headerTitleStyle,
                             fontWeight = FontWeight.SemiBold,
                             color = cs.onSurface,
                             textAlign = TextAlign.Center,

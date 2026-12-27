@@ -9,6 +9,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.resolveFeedbackCardChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 
 @Immutable
@@ -123,16 +124,35 @@ internal fun resolveNotificationCardSurfaceStyle(
             accentBarColor = resolvedAccentColor,
         )
     }
-    val cardBorderWidth = if (isActive) 1.dp else 0.5.dp
-    val cardBorder = when {
+    val hasActiveAccent = (isCautionCard && isActive) ||
+        (severityAccentColor != null && isActive) ||
+        isUnread
+    val accentColor = when {
+        isCautionCard && isActive -> colorScheme.error
+        severityAccentColor != null && isActive -> severityAccentColor
+        isUnread -> colorScheme.primary
+        else -> colorScheme.outlineVariant
+    }
+    val nonBrutalistBorderColor = when {
         isCautionCard && isActive -> colorScheme.error
         severityAccentColor != null && isActive -> severityAccentColor.copy(alpha = 0.6f)
         isUnread -> colorScheme.primary
         else -> colorScheme.outlineVariant
     }
+    val nonBrutalistBorderWidth = if (isActive) 1.dp else 0.5.dp
+    val feedbackChrome = resolveFeedbackCardChrome(
+        look = look,
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        isActive = hasActiveAccent,
+        containerColor = cardBg,
+        nonBrutalistBorderColor = nonBrutalistBorderColor,
+        nonBrutalistBorderWidth = nonBrutalistBorderWidth,
+        requireCardBorder = false,
+    )
     return NotificationCardSurfaceStyle(
         containerColor = cardBg,
-        border = look.borderStroke(color = cardBorder, width = cardBorderWidth),
+        border = feedbackChrome.border,
         accentBarColor = null,
     )
 }
