@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderer.Companion.A11Y_SYNC_INTERVAL_NS

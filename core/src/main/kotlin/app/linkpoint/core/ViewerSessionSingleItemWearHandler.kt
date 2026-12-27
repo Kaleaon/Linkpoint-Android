@@ -466,7 +466,12 @@ internal class ViewerSessionSingleItemWearHandler(
             val slot = resolveWearableType(resolved)
             if (slot == null) {
                 return if (resolved.assetType == 6 || resolved.assetType == 49) {
-                    attachInventoryItemResultInternal(resolved, attachmentPt = 0, add = !replace)
+                    attachInventoryItemResultInternal(
+                        resolved,
+                        attachmentPt = 0,
+                        add = !replace,
+                        sourceItemId = sourceItemId ?: resolved.id,
+                    )
                 } else {
                     OutfitActionResult.UnsupportedItem(
                         assetType = resolved.assetType,
