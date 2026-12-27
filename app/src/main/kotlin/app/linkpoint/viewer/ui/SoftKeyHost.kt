@@ -128,6 +128,7 @@ fun BackHandlerWithSoftKey(
     onBack: () -> Unit,
 ) {
     val currentOnBack by rememberUpdatedState(onBack)
+    // ui-audio-quiet: BackHandlerWithSoftKey delegates back audio policy to caller's onBack callback
     BackHandler(enabled = enabled) {
         currentOnBack()
     }

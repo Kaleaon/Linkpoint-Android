@@ -864,11 +864,14 @@ class ArSpatialInspectorRenderer(
         val surface = holder.surface
         if (surface == null || !surface.isValid) return
         val _ = swapChainCoordinator.onSurfaceCreated {
-            if (destroyed || !surface.isValid) {
-                null
-            } else {
-                engine.createSwapChain(surface)
-            }
+            createSwapChainGuarded(
+                isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                isSurfaceValid = surface.isValid && holder.surface === surface,
+                create = { engine.createSwapChain(surface) },
+                onFailure = { t ->
+                    Log.w(TAG, "Failed to create Filament SwapChain in ArSpatialInspectorRenderer", t)
+                },
+            )
         }
         updateViewportAndProjection()
     }
