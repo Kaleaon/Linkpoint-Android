@@ -1583,4 +1583,64 @@ class AeroGlossContrastContractTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun aeroLoginHeaderLabelColorPassesHighContrast7To1AndStandard45To1AcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val failures = mutableListOf<String>()
+        val epsilon = 0.01
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val highlight = ColorContrast.specularHighlightFor(cs)
+                val tag = "${palette.key}×${pack.key}"
+
+                // Standard mode (highContrast = false): GLOSS treatment, >= 4.5:1 against raw & glossed primaryContainer
+                val standardLook = LookResolver.resolve(pack, cs, extra, highContrast = false)
+                assertEquals("$tag standard surfaceTreatment", SurfaceTreatment.GLOSS, standardLook.surfaceTreatment)
+                assertEquals("$tag standard textFloor", ColorContrast.WCAG_AA_TEXT, standardLook.textFloor, 0.0)
+                val standardLabel = resolveAeroLoginHeaderLabelColor(
+                    colorScheme = cs,
+                    surfaceTreatment = standardLook.surfaceTreatment,
+                    minRatio = standardLook.textFloor,
+                )
+                assertEquals(
+                    "$tag default parameters must match standard GLOSS/WCAG_AA_TEXT resolution",
+                    resolveAeroLoginHeaderLabelColor(cs),
+                    standardLabel,
+                )
+                val glossedBg = ColorContrast.aeroGlossCompositedSurface(cs.primaryContainer, highlight)
+                val stdBaseRatio = ColorContrast.contrastRatio(standardLabel, cs.primaryContainer)
+                val stdGlossRatio = ColorContrast.contrastRatio(standardLabel, glossedBg)
+                if (stdBaseRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag standard login header vs base ${"%.2f".format(stdBaseRatio)}:1 < 4.5:1"
+                }
+                if (stdGlossRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag standard login header vs glossed ${"%.2f".format(stdGlossRatio)}:1 < 4.5:1"
+                }
+
+                // High-contrast mode (highContrast = true): downgraded to STANDARD opaque fill, >= 7.0:1
+                val hcLook = LookResolver.resolve(pack, cs, extra, highContrast = true)
+                assertEquals("$tag highContrast surfaceTreatment", SurfaceTreatment.STANDARD, hcLook.surfaceTreatment)
+                assertEquals("$tag highContrast textFloor", ColorContrast.WCAG_HIGH_CONTRAST_TEXT, hcLook.textFloor, 0.0)
+                val hcLabel = resolveAeroLoginHeaderLabelColor(
+                    colorScheme = cs,
+                    surfaceTreatment = hcLook.surfaceTreatment,
+                    minRatio = hcLook.textFloor,
+                )
+                val hcBaseRatio = ColorContrast.contrastRatio(hcLabel, cs.primaryContainer)
+                if (hcBaseRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                    failures += "$tag highContrast login header vs opaque primaryContainer ${"%.2f".format(hcBaseRatio)}:1 < 7.0:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "Aero login header contrast contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

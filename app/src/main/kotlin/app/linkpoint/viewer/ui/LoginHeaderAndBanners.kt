@@ -355,11 +355,22 @@ internal fun ColumnScope.LoginBrandHeader(
 
         LoginHeaderStyle.FRUTIGER_AERO_GLOSS -> {
             val badgeRadius = layout.cornerLarge
-            val badgeLabelColor = resolveAeroLoginHeaderLabelColor(cs)
+            val useAeroGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
+            val badgeLabelColor = resolveAeroLoginHeaderLabelColor(
+                colorScheme = cs,
+                surfaceTreatment = look.surfaceTreatment,
+                minRatio = look.textFloor,
+            )
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(badgeRadius))
-                    .frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
+                    .then(
+                        if (useAeroGloss) {
+                            Modifier.frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
+                        } else {
+                            Modifier.background(cs.primaryContainer)
+                        },
+                    )
                     .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("login_header_frutiger_aero"),
             ) {
