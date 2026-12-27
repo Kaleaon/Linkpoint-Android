@@ -689,4 +689,95 @@ class ShellCompactHeightPolicyTest {
             ).useStartRail,
         )
     }
+
+    @Test
+    fun shouldCollapseShellHeader_respectsFontScaleBreakpointCompactHeightAndUltraCompactWidth() {
+        val portraitPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = false,
+            windowWidthDp = 360.dp,
+        )
+        val compactLandscapePolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 640.dp,
+        )
+        val mergedLandscapePolicy = resolveShellCompactHeightPolicy(
+            isWide = true,
+            isCompactHeight = true,
+            windowWidthDp = 800.dp,
+        )
+
+        // Below 1.5x breakpoint on standard portrait phone: keep full two-line header.
+        for (fontScale in listOf(1.0f, 1.3f, 1.49f)) {
+            assertFalse(
+                "Expected full header at fontScale=$fontScale on portrait phone",
+                shouldCollapseShellHeader(
+                    compactPolicy = portraitPolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = false,
+                ),
+            )
+            assertTrue(
+                "Expected collapsed header at fontScale=$fontScale when compactPolicy requests collapse",
+                shouldCollapseShellHeader(
+                    compactPolicy = compactLandscapePolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = false,
+                ),
+            )
+            assertTrue(
+                "Expected collapsed header at fontScale=$fontScale when ultra-compact width is active",
+                shouldCollapseShellHeader(
+                    compactPolicy = portraitPolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = true,
+                ),
+            )
+        }
+
+        // At and above 1.5x breakpoint: collapse header regardless of compact height or width.
+        for (fontScale in listOf(COMPACT_FONT_SCALE_BREAKPOINT, 1.5f, 2.0f)) {
+            assertTrue(
+                "Expected collapsed header at fontScale=$fontScale on portrait phone",
+                shouldCollapseShellHeader(
+                    compactPolicy = portraitPolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = false,
+                ),
+            )
+            assertTrue(
+                "Expected collapsed header at fontScale=$fontScale on compact landscape",
+                shouldCollapseShellHeader(
+                    compactPolicy = compactLandscapePolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = false,
+                ),
+            )
+            assertTrue(
+                "Expected collapsed header at fontScale=$fontScale on ultra-compact width",
+                shouldCollapseShellHeader(
+                    compactPolicy = portraitPolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = true,
+                ),
+            )
+        }
+
+        // Wide merged-header landscape has collapseHeaderToSingleLine = false; font scale still triggers collapse.
+        assertFalse(
+            shouldCollapseShellHeader(
+                compactPolicy = mergedLandscapePolicy,
+                fontScale = 1.0f,
+                isUltraCompactWidth = false,
+            ),
+        )
+        assertTrue(
+            shouldCollapseShellHeader(
+                compactPolicy = mergedLandscapePolicy,
+                fontScale = 1.5f,
+                isUltraCompactWidth = false,
+            ),
+        )
+    }
 }

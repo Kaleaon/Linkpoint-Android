@@ -55,6 +55,29 @@ object ProjectorGoboAtlas {
     const val GUTTER_FRAC: Float = GUTTER_PX.toFloat() / SLOT_SIZE.toFloat()
     const val MATERIAL_PROJECTOR_GOBO_BLIT: String = "projector_gobo_blit"
 
+    /**
+     * Exact GPU byte size of the 5-level `1024x512` `RGBA8` atlas texture (levels 0..4 = `2,793,472` bytes).
+     */
+    const val ATLAS_ALLOCATED_BYTES: Long = 2_793_472L
+
+    /** Compute exact mip-chain byte footprint for an `RGBA8` (4 bytes/px) 2D texture. */
+    fun estimateAtlasBytes(
+        width: Int = ATLAS_WIDTH,
+        height: Int = ATLAS_HEIGHT,
+        levels: Int = ATLAS_MIP_LEVELS,
+    ): Long {
+        if (width <= 0 || height <= 0 || levels <= 0) return 0L
+        var total = 0L
+        var w = width.toLong()
+        var h = height.toLong()
+        for (level in 0 until levels) {
+            total += w * h * 4L
+            w = (w shr 1).coerceAtLeast(1L)
+            h = (h shr 1).coerceAtLeast(1L)
+        }
+        return total
+    }
+
     /** Normalized UV sub-rectangle `(uMin, vMin, uMax, vMax)` inside `uProjMap`. */
     data class UvRect(
         val uMin: Float,
@@ -306,6 +329,14 @@ class ProjectorGoboAtlasPass(
     val atlasTexture: Texture?
         get() = resources?.atlasTexture
 
+    /** True once the offscreen `1024x512` 5-mip `RGBA8` atlas target and pass resources are allocated. */
+    val isReady: Boolean
+        get() = resources != null
+
+    /** Exact VRAM bytes allocated for the `1024x512` 5-level `RGBA8` atlas, or `0L` when released. */
+    val allocatedTargetBytes: Long
+        get() = if (resources != null) ProjectorGoboAtlas.ATLAS_ALLOCATED_BYTES else 0L
+
     private fun ensureResources(material: Material): PassResources? {
         resources?.let { return it }
         if (initFailed) return null
@@ -452,7 +483,15 @@ class ProjectorGoboAtlasPass(
         return res.atlasTexture
     }
 
-    fun destroy() {
+    /**
+     * Releases the `RenderTarget`, `1024x512` mipmapped `RGBA8` atlas `Texture`, and auxiliary
+     * Filament pass handles while allowing subsequent [composite] calls to reallocate lazily.
+     *
+     * Callers MUST unbind `uProjMap` from all live lit and masked [MaterialInstance]s (via
+     * [Materials.unbindProjectorGoboAtlas]) before calling this method so `FMaterialInstance::commit()`
+     * never samples a retired Filament texture.
+     */
+    fun releaseTargets() {
         val res = resources ?: return
         resources = null
         res.view.renderTarget = null
@@ -473,6 +512,10 @@ class ProjectorGoboAtlasPass(
             engine.destroyTexture(res.atlasTexture)
         }
     }
+
+    fun destroy() {
+        releaseTargets()
+    }
 }
 
 internal fun WorldRenderer.runProjectorGoboAtlasComposite(renderer: Renderer) {
@@ -491,6 +534,19 @@ internal fun WorldRenderer.runProjectorGoboAtlasComposite(renderer: Renderer) {
         tex1 = req.tex1,
         decodeSrgb1 = req.decodeSrgb1,
     )
+}
+
+/**
+ * Unbinds any cached gobo atlas texture from live lit/masked material instances, clears
+ * [Materials.projectorGoboAtlas] cache state, and releases [ProjectorGoboAtlasPass] GPU targets.
+ */
+internal fun WorldRenderer.unbindAndReleaseProjectorGoboAtlas() {
+    if (projectorGoboAtlasPass.isReady || materials.projectorGoboAtlas.hasCachedAtlas) {
+        materials.unbindProjectorGoboAtlas()
+    } else if (!materials.hasDistinctDualProjectorGobos) {
+        materials.projectorGoboAtlas.clear()
+    }
+    projectorGoboAtlasPass.releaseTargets()
 }
 
 internal fun selectLitExtShaderPathImpl(
@@ -574,6 +630,16 @@ internal val Materials.hasActiveProjector: Boolean
 /** Pending 2-slot gobo atlas composite request when two distinct gobos are active. */
 internal val Materials.pendingProjectorGoboCompositeRequest: ProjectorGoboAtlas.CompositeRequest<Texture>?
     get() = projectorGoboAtlas.pendingCompositeRequest
+
+/** True when two active spotlight projectors currently require distinct gobo textures. */
+internal val Materials.hasDistinctDualProjectorGobos: Boolean
+    get() {
+        val tex0 = projectorState.currentProjectorTexture ?: return false
+        val tex1 = projectorState.currentProjectorTexture1 ?: return false
+        return projectorState.lastAppliedProjector != null &&
+            projectorState.lastAppliedProjector1 != null &&
+            tex0 !== tex1
+    }
 
 internal val Materials.isPrimLitExtProjReady: Boolean
     get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ] != null
@@ -670,6 +736,59 @@ internal fun Materials.syncProjectorGoboAtlasImpl(
             applyShadow = false,
             requiresShaderSrgbDecode = boundSrgb0,
             requiresShaderSrgbDecode1 = boundSrgb1,
+        )
+    }
+}
+
+/**
+ * Unbinds any cached 2-slot gobo atlas texture from `uProjMap` across all live lit and masked
+ * [MaterialInstance]s (including retired in-flight instances) and clears [Materials.projectorGoboAtlas]
+ * cache state.
+ *
+ * When two active projectors with distinct gobos remain bound, falls back to slot 0 direct texture
+ * binding + slot 1 untextured cone (`3f`) and re-queues a pending composite request so a later frame
+ * can rebuild the atlas once offscreen budget allows.
+ */
+internal fun Materials.unbindProjectorGoboAtlas() {
+    if (destroyed) {
+        projectorGoboAtlas.clear()
+        return
+    }
+    projectorGoboAtlas.clear()
+    val boundProjector0 = projectorState.lastAppliedProjector
+    val boundTexture0 = validBindableTexture(projectorState.currentProjectorTexture)
+    val boundProjector1 = projectorState.lastAppliedProjector1
+    val boundTexture1 = validBindableTexture(projectorState.currentProjectorTexture1)
+    val boundSrgb0 = projectorState.currentProjectorRequiresShaderSrgbDecode
+    val boundSrgb1 = projectorState.currentProjectorRequiresShaderSrgbDecode1
+    forEachLitAndMaskedInstance { mi ->
+        if (safeMaterialNativeObject(mi) != 0L) {
+            applyProjectorToInstance(
+                mi = mi,
+                projector = boundProjector0,
+                texture = boundTexture0,
+                projector1 = boundProjector1,
+                texture1 = boundTexture1,
+                applyShadow = false,
+                requiresShaderSrgbDecode = boundSrgb0,
+                requiresShaderSrgbDecode1 = boundSrgb1,
+            )
+        }
+    }
+    if (boundProjector0 != null &&
+        boundTexture0 != null &&
+        boundProjector1 != null &&
+        boundTexture1 != null &&
+        boundTexture0 !== boundTexture1 &&
+        projectorGoboAtlas.pendingCompositeRequest == null
+    ) {
+        val _ = projectorGoboAtlas.resolvePlan(
+            hasProjector0 = true,
+            tex0 = boundTexture0,
+            srgb0 = boundSrgb0,
+            hasProjector1 = true,
+            tex1 = boundTexture1,
+            srgb1 = boundSrgb1,
         )
     }
 }

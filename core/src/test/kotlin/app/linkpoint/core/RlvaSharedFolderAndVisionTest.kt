@@ -179,22 +179,125 @@ class RlvaSharedFolderAndVisionTest {
         assertEquals(RlvaEffect.AttachSharedFolder("Outfits/Casual", recursive = false, replaceExisting = false), effects[2])
         assertEquals(RlvaEffect.DetachSharedFolder("Outfits/Formal", recursive = false), effects[3])
 
-        // Folder locks propagate from parent folder to nested subfolders.
+        // Exact-folder @detach and @attach lock only the targeted folder; recursive @detachall / @attachall propagate to subfolders.
         assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
 
         rlva.processCommand(collarId, "Collar", "@detach:Outfits=n,attach:Outfits/Casual=n")
         assertFalse(rlva.canDetachSharedFolder("Outfits"))
-        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal"))
-        assertTrue(rlva.isFolderLocked("Outfits/Formal"))
+        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertFalse(rlva.canAttachSharedFolder("Outfits/Casual"))
         assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
 
-        // Clearing unlocks immediately.
+        // Recursive @detachall locks both parent and nested subfolders.
+        rlva.processCommand(collarId, "Collar", "@detachall:Outfits=n")
+        assertFalse(rlva.canDetachSharedFolder("Outfits"))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal"))
+        assertTrue(rlva.isFolderLocked("Outfits/Formal"))
+
+        // Clearing exact @detach:Outfits=y must NOT clear recursive @detachall:Outfits=n.
         rlva.processCommand(collarId, "Collar", "@detach:Outfits=y,attach:Outfits/Casual=y")
-        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertTrue(rlva.canAttachSharedFolder("Outfits/Casual"))
+
+        // Clearing @detachall:Outfits=y unlocks immediately.
+        rlva.processCommand(collarId, "Collar", "@detachall:Outfits=y")
+        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertFalse(rlva.isFolderLocked("Outfits/Formal"))
+    }
+
+    @Test
+    fun `reverse shared folder ancestry resolves paths ignores dot folders and guards against cycles`() {
+        val (inv, folders, items) = buildSampleSharedInventory()
+        val rlva = RlvaEngine(enabled = true)
+
+        assertEquals("", rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("rlv")))
+        assertEquals("Outfits", rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("outfits")))
+        assertEquals("Outfits/Formal", rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("formal")))
+        assertEquals("Outfits/Formal", rlva.resolveSharedFolderPathForItem(inv, items.getValue("shirt")))
+        assertEquals("Outfits/Casual", rlva.resolveSharedFolderPathForItem(inv, items.getValue("cuff")))
+
+        // Dot-folders and items inside dot-folders are invisible to #RLV.
+        assertNull(rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("dot")))
+        assertNull(rlva.resolveSharedFolderPathForItem(inv, items.getValue("hidden")))
+        assertNull(rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("root")))
+
+        // Link outside #RLV pointing to target inside #RLV resolves to the target's #RLV path.
+        val cofId = UUID(0, 99)
+        val cofLinkId = UUID(9, 1)
+        val outsideItemId = UUID(9, 2)
+        val invWithCof = inv.copy(
+            folders = inv.folders + (cofId to InventoryFolder(cofId, folders.getValue("root"), "Current Outfit", typeDefault = 46, version = 1)),
+            items = inv.items + (
+                cofId to listOf(
+                    InventoryItem(cofLinkId, cofId, "Silk Shirt Link", assetType = 24, invType = 18, description = "", assetId = items.getValue("shirt")),
+                    InventoryItem(outsideItemId, cofId, "Plain Hat", assetType = 6, invType = 6, description = "", assetId = UUID(9, 3)),
+                )
+                ),
+        )
+        assertEquals("Outfits/Formal", rlva.resolveSharedFolderPathForItem(invWithCof, cofLinkId))
+        assertNull(rlva.resolveSharedFolderPathForItem(invWithCof, outsideItemId))
+
+        // Cyclic folder parent pointers terminate cleanly with null.
+        val cycA = UUID(8, 1)
+        val cycB = UUID(8, 2)
+        val cycInv = inv.copy(
+            folders = inv.folders + mapOf(
+                cycA to InventoryFolder(cycA, cycB, "CycleA", typeDefault = -1, version = 1),
+                cycB to InventoryFolder(cycB, cycA, "CycleB", typeDefault = -1, version = 1),
+            ),
+        )
+        assertNull(rlva.resolveSharedFolderPathForFolder(cycInv, cycA))
+    }
+
+    @Test
+    fun `non-force attachover attachall attachallover and detachall keys stay isolated and bare attach locks shared folders`() {
+        val rlva = RlvaEngine(enabled = true)
+        val collarId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+
+        // Bare @attach=n blocks attaching from any #RLV folder (including root).
+        rlva.processCommand(collarId, "Collar", "@attach=n")
+        assertFalse(rlva.canAttachSharedFolder(""))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+        rlva.processCommand(collarId, "Collar", "@attach=y")
+        assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        // Clearing @attach:<folder>=y must not clear @attachover:<folder>=n or @attachall:<folder>=n.
+        rlva.processCommand(collarId, "Collar", "@attach:Outfits=n,attachover:Outfits=n,attachall:Outfits=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits"))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        rlva.processCommand(collarId, "Collar", "@attach:Outfits=y")
+        assertFalse(rlva.canAttachSharedFolder("Outfits"))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        rlva.processCommand(collarId, "Collar", "@attachall:Outfits=y")
+        assertFalse("Exact @attachover:Outfits=n must still lock Outfits", rlva.canAttachSharedFolder("Outfits"))
+        assertTrue("Exact @attachover:Outfits=n must not lock child Outfits/Formal", rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        rlva.processCommand(collarId, "Collar", "@attachover:Outfits=y")
+        assertTrue(rlva.canAttachSharedFolder("Outfits"))
+
+        // Recursive @attachallover locks parent and children and clears independently.
+        rlva.processCommand(collarId, "Collar", "@attachallover:Outfits=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits"))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+        rlva.processCommand(collarId, "Collar", "@attach:Outfits=y")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+        rlva.processCommand(collarId, "Collar", "@attachallover:Outfits=y")
+        assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        // Cross-object detach helpers ignore only excludedObjectIds.
+        rlva.processCommand(collarId, "Collar", "@detach:neck=n,detachall:Outfits=n")
+        assertTrue(rlva.canDetachPointExcluding("neck", setOf(collarId)))
+        assertFalse(rlva.canDetachPointExcluding("neck", setOf(otherId)))
+        assertTrue(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(collarId)))
+        assertFalse(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(otherId)))
+
+        rlva.processCommand(otherId, "Other", "@remattach:neck=n,detach:Outfits/Formal=n")
+        assertFalse(rlva.canDetachPointExcluding("neck", setOf(collarId)))
+        assertFalse(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(collarId)))
     }
 
     @Test

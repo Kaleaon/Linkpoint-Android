@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
@@ -10,36 +11,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.File
 
 class PhototoolsExportTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-        )
-        val file = candidates.first { it.isFile }
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-                File(file.parentFile, "WorldRendererPickEffects.kt"),
-                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
-            )
-
-            "PhototoolsDrawer.kt" -> listOf(
-                file,
-                File(file.parentFile, "PhototoolsEnvironmentTab.kt"),
-                File(file.parentFile, "EepCameraLightingCaptureDialog.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun save2dSnapshotForwardsSelectedFormatAndResolution() = runBlocking {
@@ -129,8 +104,8 @@ class PhototoolsExportTest {
 
     @Test
     fun worldScreenWiresAllPhototoolsCallbacksEepDialogAndFullResSnapshots() {
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val drawerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val drawerSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         // All six previously-omitted PhototoolsDrawer arguments are wired
         assertTrue(worldSrc.contains("selectedFormat = selectedSnapshotFormat"))

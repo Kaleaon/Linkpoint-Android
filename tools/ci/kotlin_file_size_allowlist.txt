@@ -6,7 +6,6 @@
 #
 # Format: <repo-relative-path> <max_lines>
 app/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
-app/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt 5237
 app/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt 2340
 app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 3346
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt 3314

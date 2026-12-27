@@ -57,6 +57,11 @@ internal fun resolveLcarsChromeColors(
         activePrimaryBg,
         textFloor,
     )
+    val activePrimaryBorderColor = resolveLcarsContrastBandColor(
+        seed = colorScheme.primary.copy(alpha = 1f),
+        backgrounds = primaryBackdrops + activePrimaryBg,
+        minRatio = chromeFloor,
+    )
     val activePrimaryBlock = LcarsRailBlockColors(
         background = activePrimaryBg,
         foreground = activePrimaryFg,
@@ -66,6 +71,7 @@ internal fun resolveLcarsChromeColors(
             alpha = 0.8f,
             highContrast = highContrast,
         ),
+        borderColor = activePrimaryBorderColor,
     )
 
     val inactivePrimaryPairs = listOf(
@@ -76,19 +82,30 @@ internal fun resolveLcarsChromeColors(
         colorScheme.secondary to colorScheme.onSecondary,
         colorScheme.tertiary to colorScheme.onTertiary,
     )
-    val inactivePrimaryBlocks = inactivePrimaryPairs.map { (rawBg, rawFg) ->
-        val contrastedBg = ColorContrast.ensureMinContrastAgainstAll(
-            fg = rawBg.copy(alpha = 1f),
-            backgrounds = primaryBackdrops,
-            minRatio = chromeFloor,
-        )
-        val bg = ensureHighContrastLcarsContainer(
-            candidate = contrastedBg,
-            backgrounds = primaryBackdrops,
-            chromeFloor = chromeFloor,
-            textFloor = textFloor,
-            highContrast = highContrast,
-        )
+    val inactivePrimaryBlocks = inactivePrimaryPairs.mapIndexed { idx, (rawBg, rawFg) ->
+        val bg = if (idx == 3) {
+            resolveLcarsSlot3Background(
+                seed = rawBg.copy(alpha = 1f),
+                primaryBackdrops = primaryBackdrops,
+                activePrimaryBg = activePrimaryBg,
+                chromeFloor = chromeFloor,
+                textFloor = textFloor,
+                highContrast = highContrast,
+            )
+        } else {
+            val contrastedBg = ColorContrast.ensureMinContrastAgainstAll(
+                fg = rawBg.copy(alpha = 1f),
+                backgrounds = primaryBackdrops,
+                minRatio = chromeFloor,
+            )
+            ensureHighContrastLcarsContainer(
+                candidate = contrastedBg,
+                backgrounds = primaryBackdrops,
+                chromeFloor = chromeFloor,
+                textFloor = textFloor,
+                highContrast = highContrast,
+            )
+        }
         val fg = ColorContrast.bestOnColor(
             container = bg,
             preferred = rawFg,
@@ -261,4 +278,76 @@ private fun resolveDimmedLcarsForeground(
     val opaqueBg = background.copy(alpha = 1f)
     val dimmed = ColorContrast.compositeOver(foreground.copy(alpha = alpha), opaqueBg)
     return ColorContrast.ensureMinContrast(dimmed, opaqueBg, ColorContrast.textFloor(highContrast))
+}
+
+private fun resolveLcarsContrastBandColor(
+    seed: Color,
+    backgrounds: List<Color>,
+    minRatio: Double,
+): Color {
+    val opaqueSeed = seed.copy(alpha = 1f)
+    val bgs = backgrounds.map { it.copy(alpha = 1f) }
+    if (bgs.all { ColorContrast.contrastRatio(opaqueSeed, it) >= minRatio }) return opaqueSeed
+    var best = opaqueSeed
+    var bestMin = bgs.minOf { ColorContrast.contrastRatio(opaqueSeed, it) }
+    for (step in 1..64) {
+        val t = step / 64f
+        for (target in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+            val candidate = ColorContrast.blend(opaqueSeed, target, t)
+            val ratio = bgs.minOf { ColorContrast.contrastRatio(candidate, it) }
+            if (ratio >= minRatio) return candidate
+            if (ratio > bestMin) {
+                bestMin = ratio
+                best = candidate
+            }
+        }
+    }
+    return best
+}
+
+private fun resolveLcarsSlot3Background(
+    seed: Color,
+    primaryBackdrops: List<Color>,
+    activePrimaryBg: Color,
+    chromeFloor: Double,
+    textFloor: Double,
+    highContrast: Boolean,
+): Color {
+    val opaqueSeed = seed.copy(alpha = 1f)
+    val opaquePrimaryBgs = primaryBackdrops.map { it.copy(alpha = 1f) }
+    val opaqueActiveBg = activePrimaryBg.copy(alpha = 1f)
+    if (!highContrast) {
+        return resolveLcarsContrastBandColor(
+            seed = opaqueSeed,
+            backgrounds = opaquePrimaryBgs + opaqueActiveBg,
+            minRatio = chromeFloor,
+        )
+    }
+    fun supportsText(color: Color): Boolean = maxOf(
+        ColorContrast.contrastRatio(ColorContrast.WHITE, color),
+        ColorContrast.contrastRatio(ColorContrast.BLACK, color),
+    ) >= textFloor
+    fun passesAll(color: Color): Boolean = supportsText(color) &&
+        opaquePrimaryBgs.all { ColorContrast.contrastRatio(color, it) >= chromeFloor } &&
+        ColorContrast.contrastRatio(color, opaqueActiveBg) >= ColorContrast.WCAG_AA_CHROME
+
+    if (passesAll(opaqueSeed)) return opaqueSeed
+    for (step in 1..64) {
+        val t = step / 64f
+        for (target in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+            val candidate = ColorContrast.blend(opaqueSeed, target, t)
+            if (passesAll(candidate)) return candidate
+        }
+    }
+    return ensureHighContrastLcarsContainer(
+        candidate = resolveLcarsContrastBandColor(
+            seed = opaqueSeed,
+            backgrounds = opaquePrimaryBgs + opaqueActiveBg,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+        backgrounds = opaquePrimaryBgs,
+        chromeFloor = chromeFloor,
+        textFloor = textFloor,
+        highContrast = true,
+    )
 }

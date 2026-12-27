@@ -10,22 +10,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowLayoutInfo
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class WindowPostureTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private class FakeFoldingFeature(
         override val state: FoldingFeature.State,
@@ -915,27 +910,52 @@ class WindowPostureTest {
                 splitSelection = collapsedHostSelection,
             ),
         )
+
+        // Separating TABLETOP posture also blocks non-hinge-aware internal two-pane splits,
+        // regardless of isSplitSecondaryPaneVisible or container width.
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 500, right = 1000, bottom = 520),
+            isSeparating = true,
+        )
+        val tabletopLayout = classifyWindowLayout(widthDp = 1000f, heightDp = 1020f, posture = tabletopPosture)
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(600.dp, collapsedHostSelection))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(840.dp, collapsedHostSelection))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(1000.dp, collapsedHostSelection))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(600.dp, null))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(1000.dp, null))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(840.dp, activeHostSelection))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(840.dp, persistentSidePaneOnlySelection))
+        assertEquals(
+            SplitCockpitMode.TABLETOP,
+            resolveOfflineBuildStudioSplitMode(
+                maxWidthDp = 1000f,
+                posture = tabletopPosture,
+                windowLayoutClass = tabletopLayout,
+                splitSelection = collapsedHostSelection,
+            ),
+        )
     }
 
     @Test
     fun rootAndCockpitWireWindowManagerPostureObserverAndMovableWorldViewport() {
-        val postureSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WindowPosture.kt")
+        val postureSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(postureSrc.contains("WindowInfoTracker"))
         assertTrue(postureSrc.contains("windowLayoutInfo(activity)"))
         assertTrue(postureSrc.contains("LocalWindowPosture"))
 
-        val scaffoldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/FoldableTwoPaneScaffold.kt")
+        val scaffoldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(scaffoldSrc.contains("SplitCockpitMode.TABLETOP"))
         assertTrue(scaffoldSrc.contains("SplitCockpitMode.BOOK"))
         assertTrue(scaffoldSrc.contains("posture_hinge_spacer"))
 
-        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(rootSrc.contains("LocalWindowPosture provides windowPosture"))
         assertTrue(rootSrc.contains("resolveSplitCockpitMode("))
         assertTrue(rootSrc.contains("FoldableTwoPaneScaffold("))
         assertTrue(rootSrc.contains("R.string.shell_root_open_bottom_cockpit"))
 
-        val cockpitSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt")
+        val cockpitSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(cockpitSrc.contains("LocalWindowPosture.current"))
         assertTrue(cockpitSrc.contains("R.string.shell_root_collapse_bottom_cockpit"))
         assertTrue(cockpitSrc.contains("R.string.shell_root_collapse_side_cockpit"))
@@ -1996,6 +2016,31 @@ class WindowPostureTest {
         assertEquals(92.dp, wideHorizontal.secondaryOverlayInsets.calculateBottomPadding())
         assertEquals(0.dp, wideHorizontal.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
         assertEquals(0.dp, wideHorizontal.secondaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+
+        // TABLETOP collapsed without trailing bar still clears primary bottom inset above hinge.
+        val tabletopCollapsedNoBar = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = false,
+            hasTrailingTabletopBar = false,
+        )
+        assertEquals(0.dp, tabletopCollapsedNoBar.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopCollapsedNoBar.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopCollapsedNoBar.trailingTabletopBarBottomPadding)
+
+        // BOOK collapsed preserves leading-pane seam (end = 0.dp) so content stays pinned to the hinge.
+        val bookCollapsed = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.BOOK,
+            showSecondary = false,
+            leadingPaneBottomDockOnly = true,
+        )
+        assertEquals(16.dp, bookCollapsed.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, bookCollapsed.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, bookCollapsed.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookCollapsed.secondaryOverlayInsets.calculateBottomPadding())
 
         // Single-pane (showSecondary = false without trailing bar): primary keeps all overlay insets.
         val singlePane = resolveFoldableSplitOverlayInsets(

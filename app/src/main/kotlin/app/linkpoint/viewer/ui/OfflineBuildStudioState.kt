@@ -677,6 +677,7 @@ internal class OfflineBuildStudioState(
             objects = objects,
             scriptCountsByLocalId = scriptCountsByLocalId,
             hasPbrOverride = { prim -> !scene.overridesFor(prim.localId).isNullOrEmpty() },
+            hasLegacyMaterialOverride = { prim -> !scene.localLegacyMaterialsFor(prim.localId).isNullOrEmpty() },
         )
     }
 
@@ -761,6 +762,13 @@ internal class OfflineBuildStudioState(
         if (scene.get(localId) == null) return
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
+    }
+
+    fun selectFace(faceIndex: Int) {
+        val normalized = if (faceIndex < 0) ALL_FACES_INDEX else faceIndex
+        if (selectedFaceIndex != normalized) {
+            selectedFaceIndex = normalized
+        }
     }
 
     fun toggleSelectPrim(localId: Long) {
