@@ -2247,6 +2247,13 @@ internal fun MacAquaShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val pinstripeTitleColor = ColorContrast.bestOnMacAquaPinstripeColor(
+                    base = cs.surfaceContainerHigh,
+                    stripeColor = cs.onSurface,
+                    preferred = cs.onSurface,
+                    alternate = cs.onBackground,
+                    minRatio = look.textFloor,
+                )
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.macAquaPinstripe(base = cs.surfaceContainerHigh, stripeColor = cs.onSurface),
@@ -2259,7 +2266,7 @@ internal fun MacAquaShell(
                             state = state,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleFontWeight = FontWeight.SemiBold,
-                            titleColor = cs.onSurface,
+                            titleColor = pinstripeTitleColor,
                             leadingContent = {
                                 Box(Modifier.padding(end = LocalLinkpointDensity.current.listSpacing)) {
                                     MacAquaTrafficLights()

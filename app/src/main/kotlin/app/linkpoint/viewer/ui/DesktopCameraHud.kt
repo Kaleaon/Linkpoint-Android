@@ -42,6 +42,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -411,12 +413,25 @@ internal fun DesktopCameraHud(
                         sound = UiInteractionSound.DRAWER_CLOSE,
                     )
                 }
+                val cs = MaterialTheme.colorScheme
+                val pinstripeTitleColor = if (isMacAqua) {
+                    ColorContrast.bestOnMacAquaPinstripeColor(
+                        base = cs.surfaceContainerHigh,
+                        stripeColor = cs.onSurface,
+                        preferred = cs.onSurface,
+                        alternate = cs.onBackground,
+                        minRatio = look.textFloor,
+                    )
+                } else {
+                    Color.Unspecified
+                }
                 Text(
                     text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = layout.displayFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = layout.headerLetterSpacing.sp,
+                    color = pinstripeTitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -441,6 +456,12 @@ internal fun DesktopCameraHud(
                         )
                     }
                 }
+            }
+
+            if (isMacAqua) {
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("desktop_camera_hud_header_divider"),
+                )
             }
 
             Column(

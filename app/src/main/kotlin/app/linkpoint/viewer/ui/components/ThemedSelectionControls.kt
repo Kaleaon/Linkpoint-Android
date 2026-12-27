@@ -1112,7 +1112,10 @@ fun ThemedTabRow(
         Modifier
     }
     val aquaPorcelainTabRowModifier = if (useAquaPorcelainRow) {
-        Modifier.macAquaPorcelainSurface(cornerRadius = 0.dp)
+        Modifier.macAquaPorcelainSurface(
+            cornerRadius = 0.dp,
+            containerColor = containerColor,
+        )
     } else {
         Modifier
     }
