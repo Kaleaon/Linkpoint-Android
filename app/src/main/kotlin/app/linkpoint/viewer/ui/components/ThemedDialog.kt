@@ -182,6 +182,7 @@ internal fun modalChromeTokens(
             highlight = glossHighlight,
             isLight = isLight,
             refractionStrength = MODAL_FROSTED_GLASS_REFRACTION,
+            minTextContrast = textFloor,
         )
         listOf(opaqueSurfaceRef) + ColorContrast.liquidGlassCompositeEnvelope(
             tint = frostedTint,
