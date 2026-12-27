@@ -126,7 +126,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1411,49 +1410,18 @@ internal fun OfflineBuildStudioScreen(
                         state.selectCoordinateFrame(nextFrame)
                     },
                     onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
-                    onPickHit = onPickHit@{ hit ->
+                    onPickHit = { hit ->
                         if (faceDropperActive) {
                             if (hit != null) {
-                                val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hit.obj)
-                                if (liveObj == null) {
-                                    faceDropperActive = false
-                                    statusBanner = BuildStudioStatus(
-                                        message = ctx.getString(R.string.world_build_studio_status_object_uuid_unavailable),
-                                        isError = true,
-                                    )
-                                    return@onPickHit
-                                }
-                                val sampleFaceIdx = hit.faceIndex.coerceAtLeast(0)
-                                val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
-                                val label = if (objName != null) {
-                                    ctx.getString(R.string.world_build_studio_swatch_object_face_label, objName, sampleFaceIdx)
-                                } else {
-                                    ctx.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
-                                }
-                                val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
-                                    obj = liveObj,
-                                    faceIndex = sampleFaceIdx,
-                                    scene = state.scene,
-                                    label = label,
-                                    sourceObjectName = objName,
+                                faceDropperActive = false
+                                statusBanner = sampleOfflineBuildStudioFaceSwatch(
+                                    ctx = ctx,
+                                    state = state,
+                                    swatchSession = swatchSession,
+                                    hitObj = hit.obj,
+                                    hitFaceIndex = hit.faceIndex,
                                     baseMaterialLookup = projectBaseMaterialProvider,
                                 )
-                                val addResult = swatchSession.add(sampled)
-                                faceDropperActive = false
-                                statusBanner = when (addResult) {
-                                    is SwatchAddResult.Added -> BuildStudioStatus(
-                                        message = ctx.getString(
-                                            R.string.world_build_studio_swatch_sampled_status,
-                                            addResult.added.label,
-                                        ),
-                                        isError = false,
-                                    )
-
-                                    is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
-                                        message = ctx.getString(R.string.world_build_studio_swatch_tray_full_pinned),
-                                        isError = true,
-                                    )
-                                }
                             }
                         } else if (gizmoMode == GizmoMode.MEASURE) {
                             if (hit != null) {
@@ -2276,7 +2244,7 @@ internal fun OfflineBuildStudioScreen(
                         BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
                         BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = tabLabel,
                         selected = activeTab == tab,
                         role = Role.Tab,
@@ -2852,7 +2820,7 @@ internal fun OfflineBuildViewportControlBar(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.offline_build_studio_viewport_reset),
             icon = LinkpointIcons.Action.Refresh,
             selected = false,
@@ -2862,7 +2830,7 @@ internal fun OfflineBuildViewportControlBar(
                 .semantics { contentDescription = resetCd }
                 .testTag("offline_build_viewport_reset_camera"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.offline_build_studio_viewport_focus),
             icon = LinkpointIcons.World.TargetCrosshair,
             selected = false,
@@ -2874,7 +2842,7 @@ internal fun OfflineBuildViewportControlBar(
                 .testTag("offline_build_viewport_focus_selection"),
         )
         Box {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(buildStudioLightingPresetLabelRes(lightingPreset)),
                 icon = LinkpointIcons.World.EnvironmentSun,
                 selected = lightingMenuExpanded,
@@ -2900,7 +2868,7 @@ internal fun OfflineBuildViewportControlBar(
                 }
             }
         }
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(
                 if (is2DMode) {
                     R.string.offline_build_studio_viewport_mode_2d
@@ -2917,7 +2885,7 @@ internal fun OfflineBuildViewportControlBar(
                 .testTag("offline_build_viewport_toggle_mode"),
         )
         if (onToggleEditLinked != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_edit_linked),
                 icon = LinkpointIcons.Action.LinkSlurl,
                 checked = editLinkedEnabled,
@@ -2928,7 +2896,7 @@ internal fun OfflineBuildViewportControlBar(
             )
         }
         if (onToggleMultiSelect != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_multi_select),
                 icon = LinkpointIcons.Action.SelectChecked,
                 checked = multiSelectEnabled,
@@ -2939,7 +2907,7 @@ internal fun OfflineBuildViewportControlBar(
             )
         }
         if (onInspectInAr != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.ar_inspector_launch_build_studio),
                 icon = LinkpointIcons.Media.Camera,
                 selected = false,

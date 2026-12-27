@@ -76,9 +76,9 @@ import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -634,7 +634,7 @@ internal fun LocalTextureSketchpadDialog(
                 itemVerticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.testTag("sketchpad_toolbar"),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
                     ),
@@ -834,7 +834,7 @@ internal fun LocalTextureSketchpadDialog(
                         SecondLifeUvOverlay.UPPER -> R.string.sketchpad_uv_upper
                         SecondLifeUvOverlay.LOWER -> R.string.sketchpad_uv_lower
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(labelRes),
                         icon = if (overlay != SecondLifeUvOverlay.NONE) LinkpointIcons.World.GridNetwork else null,
                         selected = uvOverlay == overlay,

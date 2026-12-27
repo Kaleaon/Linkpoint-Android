@@ -126,10 +126,10 @@ internal fun UpdateGate(
             confirmButton = {},
             dismissButton = {
                 ThemedButton(
-                    onClick = {},
+                    onClick = { controller.cancelDownload() },
                     variant = ThemedButtonVariant.TEXT,
-                    enabled = false,
-                ) { Text(stringResource(R.string.shell_update_please_wait)) }
+                    modifier = Modifier.testTag("update_cancel_download_button"),
+                ) { Text(stringResource(R.string.shell_update_cancel_download)) }
             },
             modifier = Modifier.testTag("update_downloading_dialog"),
         )

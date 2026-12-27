@@ -2096,6 +2096,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Rückgängig</string>
     <string name="shell_update_available_body">Sie sind auf v%1$s. Der neue Build wird von den GitHub-Versionen des Projekts heruntergeladen und installiert - Ihre Einstellungen bleiben erhalten.</string>
     <string name="shell_update_available_title">Update verfügbar</string>
+    <string name="shell_update_cancel_download">Download abbrechen</string>
     <string name="shell_update_check_for_updates">Überprüfen Sie auf Updates</string>
     <string name="shell_update_checking">Nach Updates suchen…</string>
     <string name="shell_update_dismiss">Entlassung</string>
@@ -2134,7 +2135,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Offene Einstellungen</string>
     <string name="shell_update_permission_body">Das Update wird heruntergeladen, aber Android benötigt Ihr OK, bevor Linkpoint es installieren kann. Öffnen Sie die Einstellungen, schalten Sie \"Aus dieser Quelle zulassen\" für Linkpoint ein, kommen Sie dann hierher zurück und tippen Sie auf Installieren.</string>
     <string name="shell_update_permission_title">Ermöglichen Sie Linkpoint die Installation von Updates</string>
-    <string name="shell_update_please_wait">Bitte warten Sie</string>
     <string name="shell_update_ready_body">Das Update wurde heruntergeladen und überprüft. Tippe auf Installieren, um das Android-Installationsprogramm zu öffnen.</string>
     <string name="shell_update_ready_title">Update bereit</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s ist bereit zur Installation.</string>
@@ -2190,7 +2190,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sitzt auf „%1$s“</string>
     <string name="split_detail_object_sit_failed">Konnte nicht auf „%1$s“ sitzen</string>
     <string name="split_detail_object_take_failed">„%1$s“ konnte nicht genommen werden</string>
+    <string name="split_detail_object_take_requested_notice">Anfrage gesendet, \"%1$s\" ins Inventar aufzunehmen</string>
     <string name="split_detail_object_taken_notice">„%1$s“ ins Inventar genommen</string>
+    <string name="split_detail_object_task_inventory_empty">Keine Inhalte in diesem Objekt.</string>
+    <string name="split_detail_object_task_inventory_loading">Objektinhalte werden geladen…</string>
+    <string name="split_detail_object_task_inventory_refresh">Aktualisieren</string>
+    <string name="split_detail_object_task_inventory_title">Objektinventar</string>
     <string name="split_detail_object_touch_failed">„%1$s“ konnte nicht berührt werden</string>
     <string name="split_detail_object_touched_notice">„%1$s“ berührt</string>
     <string name="split_detail_object_unmute_failed">Stummschaltung für „%1$s“ konnte nicht aufgehoben werden</string>
@@ -2213,6 +2218,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Freunde</string>
+    <string name="tab_groups">Gruppen</string>
     <string name="tab_inventory">Inventar</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Karte</string>
