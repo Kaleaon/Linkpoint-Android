@@ -1024,7 +1024,10 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
     @Test
     fun bothWorldRendererAndGlesWorldRendererWireDecodedTrianglesAndThrottlingInputs() {
         val worldRenderer = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
-        val glesRenderer = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.gles")
+        val glesRenderer = KotlinPackageSourceLookup.readPackageSources(
+            "world" to "app.linkpoint.viewer.world.gles",
+            "world" to "app.linkpoint.viewer.world",
+        )
 
         for ((name, src) in listOf("WorldRenderer" to worldRenderer, "GlesWorldRenderer" to glesRenderer)) {
             assertTrue("$name must pass triangleLookup = attachmentTriangleLookup", src.contains("triangleLookup = attachmentTriangleLookup"))

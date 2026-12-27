@@ -373,10 +373,31 @@ def _build_valid_opensim_workload_candidate(
             "median": 142.3,
             "p95": 175.8,
         },
+        "crowded-avatars::bomBakeDurationMs": {
+            "suite": "crowded-avatars",
+            "metric": "bomBakeDurationMs",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 5,
+            "median": 42.1,
+            "p95": 68.4,
+        },
+        "teleport-churn::teleportAvgDurationMs": {
+            "suite": "teleport-churn",
+            "metric": "teleportAvgDurationMs",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 5,
+            "median": 410.0,
+            "p95": 520.0,
+        },
     }
     digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
     return {
         "schemaVersion": 1,
+        "workloadContract": report_benchmarks.build_canonical_workload_contract(
+            REPO_ROOT / "tools" / "ci" / "canonical_workloads.json"
+        ),
         "defaults": {
             "softThresholdPct": 35.0,
             "hardThresholdPct": 75.0,
@@ -421,6 +442,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             ".github/workflows/opensim-workload-baseline-refresh.yml",
             ".github/workflows/reusable-verify.yml",
             "tools/ci/check_repo_guardrails.sh",
+            "tools/ci/canonical_workloads.json",
             "tools/ci/device_baseline_ratchet.json",
             "tools/ci/benchmark_baseline.json",
             "tools/ci/macrobenchmark_baseline.json",
@@ -858,6 +880,92 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 tampered_path, repo_root=self.root
             )
         self.assertIn("benchmarksSha256", str(ctx.exception))
+
+    def test_rejects_opensim_workload_missing_canonical_suite_or_invalid_workload_contract(self) -> None:
+        # Missing crowded-avatars suite fails closed.
+        missing_suite = _build_valid_opensim_workload_candidate()
+        del missing_suite["benchmarks"]["crowded-avatars::bomBakeDurationMs"]
+        missing_suite["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+            missing_suite["benchmarks"]
+        )
+        missing_suite_path = self._write_candidate(
+            "bad-workload-missing-crowded",
+            "opensim_workload_baseline_candidate.json",
+            missing_suite,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_workload_candidate(
+                missing_suite_path, repo_root=self.root
+            )
+        self.assertIn("crowded-avatars", str(ctx.exception))
+
+        # Missing workloadContract fails closed.
+        missing_contract = _build_valid_opensim_workload_candidate()
+        del missing_contract["workloadContract"]
+        missing_contract_path = self._write_candidate(
+            "bad-workload-missing-contract",
+            "opensim_workload_baseline_candidate.json",
+            missing_contract,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_workload_candidate(
+                missing_contract_path, repo_root=self.root
+            )
+        self.assertIn("workloadContract", str(ctx.exception))
+
+        # Drifted workloadContract manifestSha256 fails closed.
+        drifted_contract = _build_valid_opensim_workload_candidate()
+        drifted_contract["workloadContract"]["manifestSha256"] = "0" * 64
+        drifted_contract_path = self._write_candidate(
+            "bad-workload-drifted-contract",
+            "opensim_workload_baseline_candidate.json",
+            drifted_contract,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_workload_candidate(
+                drifted_contract_path, repo_root=self.root
+            )
+        self.assertIn("manifestSha256", str(ctx.exception))
+
+        # workloadContract carrying pendingCalibration fails closed.
+        pending_contract = _build_valid_opensim_workload_candidate()
+        pending_contract["workloadContract"]["pendingCalibration"] = {
+            "targetManifestSha256": pending_contract["workloadContract"]["manifestSha256"],
+            "targetTierFingerprints": dict(pending_contract["workloadContract"]["tierFingerprints"]),
+            "reason": "Pending recalibration.",
+        }
+        pending_contract_path = self._write_candidate(
+            "bad-workload-pending-calibration",
+            "opensim_workload_baseline_candidate.json",
+            pending_contract,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_workload_candidate(
+                pending_contract_path, repo_root=self.root
+            )
+        self.assertIn("pendingCalibration", str(ctx.exception))
+
+    def test_rejects_opensim_live_latency_hardcoded_2500ms_login_placeholder_cluster(self) -> None:
+        candidate = _build_valid_opensim_live_latency_candidate()
+        candidate["metrics"]["OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login"] = {
+            "elapsedMs": 2500.0
+        }
+        candidate["metrics"]["OpenSimLiveSessionTest.canLogOutAndInAgain::relogin"] = {
+            "elapsedMs": 2500.0
+        }
+        candidate["metrics"]["OpenSimLiveSocialTest.instantMessagesTravelBothWays::social_pair_login"] = {
+            "elapsedMs": 2500.0
+        }
+        path = self._write_candidate(
+            "bad-opensim-placeholder-cluster",
+            "opensim_live_latency_baseline_candidate.json",
+            candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                path, repo_root=self.root
+            )
+        self.assertIn("2500.0 ms placeholder cluster", str(ctx.exception))
 
     def test_jvm_scope_promotes_baseline_and_activates_jvm_ratchet(self) -> None:
         self._populate_all_valid_candidates()

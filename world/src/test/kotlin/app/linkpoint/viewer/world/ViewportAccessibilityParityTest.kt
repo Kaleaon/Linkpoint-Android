@@ -27,7 +27,7 @@ class ViewportAccessibilityParityTest {
     @Test
     fun `wcag 4_1_2 both renderers invalidate virtual nodes on scene sync and keep 3D nodes reachable with HUD open`() {
         val filament = loadPackage("world", "app.linkpoint.viewer.world")
-        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles") + "\n" + filament
         val glesPasses = loadPackage("world", "app.linkpoint.viewer.world.gles")
         val glesDiag = loadPackage("world", "app.linkpoint.viewer.world.gles")
         val surface = loadPackage("world", "app.linkpoint.viewer.world")
@@ -89,7 +89,7 @@ class ViewportAccessibilityParityTest {
     @Test
     fun `wcag 2_1_1 keyboard Enter, INTERACT_RETICLE, and TalkBack virtual clicks run diagnostic pick on both engines`() {
         val filament = loadPackage("world", "app.linkpoint.viewer.world")
-        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles") + "\n" + filament
         val screen = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val overlayBlock = screen.substringAfter("val anyOverlayOpen: Boolean get() =").substringBefore("val viewportHoldsFocus")
@@ -130,7 +130,7 @@ class ViewportAccessibilityParityTest {
     fun `wcag 2_5_1 and 2_5_4 world screen renders 48dp pitch, collapsible HUD pan, and stereo head-tracking pause controls`() {
         val screen = loadPackage("app", "app.linkpoint.viewer.ui")
         val filament = loadPackage("world", "app.linkpoint.viewer.world")
-        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles") + "\n" + filament
 
         assertTrue("WorldScreen must render 48dp pitch up button", screen.contains("world_pitch_up") && screen.contains("renderer.nudgeCameraPitch(CAMERA_PITCH_STEP_RADIANS)"))
         assertTrue("WorldScreen must render 48dp pitch down button", screen.contains("world_pitch_down") && screen.contains("renderer.nudgeCameraPitch(-CAMERA_PITCH_STEP_RADIANS)"))

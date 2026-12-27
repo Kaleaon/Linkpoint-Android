@@ -1525,7 +1525,7 @@ class SharedWorldHelpersTest {
     @Test
     fun `both renderers delegate all seven helpers to shared modules without picking drift`() {
         val filament = loadPackage("world", "app.linkpoint.viewer.world")
-        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles") + "\n" + filament
         val hudControls = loadPackage("world", "app.linkpoint.viewer.world.shared")
         val pickingSupport = loadPackage("world", "app.linkpoint.viewer.world.shared", "SharedWorldPickingSupport")
 

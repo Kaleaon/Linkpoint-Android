@@ -460,18 +460,18 @@ class ClassificationTest(unittest.TestCase):
             for c in make_passing_checks()
         )
         pending_required = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pending_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-14T10:30:00Z",
                 "completedAt": None,
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -589,14 +589,14 @@ class ClassificationTest(unittest.TestCase):
         checks = list(make_passing_checks())
         checks[0] = {
             "__typename": "CheckRun",
-            "name": "Sensitive Path Gate",
+            "name": "sensitive-path-gate / Sensitive Path Gate",
             "status": "IN_PROGRESS",
             "conclusion": None,
             "startedAt": "2026-12-14T10:30:00Z",
             "completedAt": None,
         }
         # Also omit OpenSim Live Gate to test missing check detection
-        checks = [c for c in checks if c["name"] != "OpenSim Live Gate"]
+        checks = [c for c in checks if c["name"] != "opensim-live / OpenSim Live Gate"]
         pr = make_pr(check_contexts=tuple(checks))
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
@@ -606,23 +606,23 @@ class ClassificationTest(unittest.TestCase):
         self.assertFalse(decision.should_direct_merge)
         self.assertEqual(
             set(decision.pending_checks),
-            {"Sensitive Path Gate", "OpenSim Live Gate"},
+            {"sensitive-path-gate / Sensitive Path Gate", "opensim-live / OpenSim Live Gate"},
         )
 
     def test_eager_auto_merge_blocked_when_clean_draft_excluded_conflicting_or_incomplete(self) -> None:
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pending_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-14T10:30:00Z",
                 "completedAt": None,
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in pending_checks
         )
@@ -664,7 +664,7 @@ class ClassificationTest(unittest.TestCase):
 
     def test_auto_merge_preserved_when_clean_pr_waits_only_for_pending_checks(self) -> None:
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pr = make_pr(
             auto_merge_enabled=True,
@@ -822,13 +822,13 @@ class ClassificationTest(unittest.TestCase):
         failing_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:05:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -881,14 +881,14 @@ class ClassificationTest(unittest.TestCase):
 
     def test_protected_path_is_waiting_when_gate_queued_or_in_progress(self) -> None:
         base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
         )
         for status in ("QUEUED", "IN_PROGRESS"):
             with self.subTest(gate_status=status):
                 active_gate_checks = base_other_checks + (
                     {
                         "__typename": "CheckRun",
-                        "name": "Sensitive Path Gate",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
                         "status": status,
                         "conclusion": None,
                         "startedAt": "2026-12-14T10:30:00Z" if status == "IN_PROGRESS" else None,
@@ -912,12 +912,12 @@ class ClassificationTest(unittest.TestCase):
 
     def test_protected_path_stays_excluded_when_gate_failing_or_incomplete(self) -> None:
         base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
         )
         failing_gate = base_other_checks + (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:30:00Z",
@@ -944,11 +944,11 @@ class ClassificationTest(unittest.TestCase):
 
     def test_protected_path_is_waiting_without_excluded_label_when_gate_missing_or_zero_checks(self) -> None:
         base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
         )
         scenarios = (
             ("zero_check_contexts", (), audit.DEFAULT_REQUIRED_CHECKS),
-            ("missing_gate_only", base_other_checks, ("Sensitive Path Gate",)),
+            ("missing_gate_only", base_other_checks, ("sensitive-path-gate / Sensitive Path Gate",)),
         )
         for label, check_contexts, expected_missing in scenarios:
             with self.subTest(case=label):
@@ -973,7 +973,7 @@ class ClassificationTest(unittest.TestCase):
         contexts = (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-22T10:00:00Z",
@@ -993,18 +993,228 @@ class ClassificationTest(unittest.TestCase):
             contexts,
             include_missing=True,
         )
-        self.assertEqual(passing, ("Sensitive Path Gate",))
+        self.assertEqual(passing, ("sensitive-path-gate / Sensitive Path Gate",))
         self.assertEqual(failing, ())
         self.assertEqual(active_pending, ("verify / Verify Gate",))
-        self.assertEqual(missing, ("OpenSim Live Gate",))
+        self.assertEqual(missing, ("opensim-live / OpenSim Live Gate",))
 
         passing_3, failing_3, pending_3 = audit.evaluate_required_checks(
             audit.DEFAULT_REQUIRED_CHECKS,
             contexts,
         )
-        self.assertEqual(passing_3, ("Sensitive Path Gate",))
+        self.assertEqual(passing_3, ("sensitive-path-gate / Sensitive Path Gate",))
         self.assertEqual(failing_3, ())
-        self.assertEqual(pending_3, ("verify / Verify Gate", "OpenSim Live Gate"))
+        self.assertEqual(pending_3, ("verify / Verify Gate", "opensim-live / OpenSim Live Gate"))
+
+    def test_evaluate_required_checks_classifies_completed_skipped_as_missing_not_failing(self) -> None:
+        skipped_contexts = (
+            {
+                "__typename": "CheckRun",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "opensim-live / OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+        )
+        passing, failing, active_pending, missing = audit.evaluate_required_checks_detailed(
+            audit.DEFAULT_REQUIRED_CHECKS,
+            skipped_contexts,
+        )
+        self.assertEqual(passing, ())
+        self.assertEqual(failing, ())
+        self.assertEqual(active_pending, ())
+        self.assertEqual(
+            missing,
+            (
+                "sensitive-path-gate / Sensitive Path Gate",
+                "verify / Verify Gate",
+                "opensim-live / OpenSim Live Gate",
+            ),
+        )
+
+        # Real failure conclusions must remain in failing.
+        for conclusion in ("FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "CANCELLED"):
+            with self.subTest(conclusion=conclusion):
+                contexts = (
+                    {
+                        "__typename": "CheckRun",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:01:00Z",
+                    },
+                    {
+                        "__typename": "CheckRun",
+                        "name": "verify / Verify Gate",
+                        "status": "COMPLETED",
+                        "conclusion": conclusion,
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:02:00Z",
+                    },
+                    {
+                        "__typename": "CheckRun",
+                        "name": "opensim-live / OpenSim Live Gate",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED",
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:00:01Z",
+                    },
+                )
+                p, f, ap, m = audit.evaluate_required_checks_detailed(
+                    audit.DEFAULT_REQUIRED_CHECKS,
+                    contexts,
+                )
+                self.assertEqual(p, ("sensitive-path-gate / Sensitive Path Gate",))
+                self.assertEqual(f, ("verify / Verify Gate",))
+                self.assertEqual(ap, ())
+                self.assertEqual(m, ("opensim-live / OpenSim Live Gate",))
+
+        # Newer SUCCESS or FAILURE run overrides an older draft-era SKIPPED run.
+        for newer_conclusion, expect_pass, expect_fail in (
+            ("SUCCESS", ("sensitive-path-gate / Sensitive Path Gate",), ()),
+            ("FAILURE", (), ("sensitive-path-gate / Sensitive Path Gate",)),
+        ):
+            with self.subTest(newer_conclusion=newer_conclusion):
+                contexts = (
+                    {
+                        "__typename": "CheckRun",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED",
+                        "startedAt": "2026-12-26T09:00:00Z",
+                        "completedAt": "2026-12-26T09:00:01Z",
+                    },
+                    {
+                        "__typename": "CheckRun",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "status": "COMPLETED",
+                        "conclusion": newer_conclusion,
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:01:00Z",
+                    },
+                )
+                p, f, ap, m = audit.evaluate_required_checks_detailed(
+                    ("sensitive-path-gate / Sensitive Path Gate",),
+                    contexts,
+                )
+                self.assertEqual(p, expect_pass)
+                self.assertEqual(f, expect_fail)
+                self.assertEqual(ap, ())
+                self.assertEqual(m, ())
+
+    def test_skipped_required_checks_keep_protected_path_waiting_and_block_merge_and_auto_merge(self) -> None:
+        skipped_draft_era_checks = (
+            {
+                "__typename": "CheckRun",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "opensim-live / OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+        )
+        # Protected-path PR with draft-era SKIPPED Sensitive Path Gate stays waiting (not excluded),
+        # clears stale auto-merge-excluded, blocks merge/auto-merge, and reports Pending/missing.
+        protected_pr = make_pr(
+            changed_files=("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",),
+            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            merge_state_status="CLEAN",
+            check_contexts=skipped_draft_era_checks,
+        )
+        protected_decision = audit.classify_pr(protected_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(protected_decision.classification, "waiting")
+        self.assertFalse(protected_decision.is_excluded)
+        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, protected_decision.desired_labels)
+        self.assertEqual(protected_decision.failing_checks, ())
+        self.assertEqual(protected_decision.missing_checks, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(protected_decision.should_enable_auto_merge)
+        self.assertFalse(protected_decision.should_direct_merge)
+        plan = audit.plan_actions(protected_pr, protected_decision)
+        self.assertEqual(plan.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        comment = audit.render_triage_comment(protected_decision, protected_pr)
+        self.assertIn("Pending/missing required check(s):", comment)
+        self.assertNotIn("Failing required check(s):", comment)
+
+        # Non-protected-path PR with draft-era SKIPPED checks also stays fail-closed for eager auto-merge.
+        regular_pr = make_pr(
+            changed_files=("README.md",),
+            merge_state_status="BLOCKED",
+            auto_merge_enabled=False,
+            check_contexts=skipped_draft_era_checks,
+        )
+        regular_decision = audit.classify_pr(regular_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(regular_decision.classification, "waiting")
+        self.assertFalse(regular_decision.is_excluded)
+        self.assertEqual(regular_decision.failing_checks, ())
+        self.assertFalse(regular_decision.should_enable_auto_merge)
+        self.assertFalse(regular_decision.should_direct_merge)
+        regular_comment = audit.render_triage_comment(regular_decision, regular_pr)
+        self.assertIn("Pending/missing required check(s):", regular_comment)
+        self.assertNotIn("Failing required check(s):", regular_comment)
+
+        # If auto-merge was previously enabled while required checks are SKIPPED, disable it (fail-closed).
+        regular_pr_with_auto_merge = make_pr(
+            changed_files=("README.md",),
+            merge_state_status="BLOCKED",
+            auto_merge_enabled=True,
+            check_contexts=skipped_draft_era_checks,
+        )
+        disable_decision = audit.classify_pr(regular_pr_with_auto_merge, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(disable_decision.should_enable_auto_merge)
+        self.assertTrue(disable_decision.should_disable_auto_merge)
+
+        # Non-skipped IN_PROGRESS required checks on a non-protected PR still allow eager auto-merge.
+        active_pending_pr = make_pr(
+            changed_files=("README.md",),
+            merge_state_status="BLOCKED",
+            auto_merge_enabled=False,
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:01:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "IN_PROGRESS",
+                    "conclusion": None,
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": None,
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "opensim-live / OpenSim Live Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:01:00Z",
+                },
+            ),
+        )
+        active_decision = audit.classify_pr(active_pending_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertTrue(active_decision.should_enable_auto_merge)
 
     def test_protected_path_unlocks_auto_merge_and_clears_label_once_gate_succeeds(self) -> None:
         protected_file = "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"
@@ -1097,13 +1307,13 @@ class ClassificationTest(unittest.TestCase):
         pending_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-14T11:00:00Z",
                 "completedAt": None,
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1128,13 +1338,13 @@ class ClassificationTest(unittest.TestCase):
         failing_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T11:00:00Z",
                 "completedAt": "2026-12-14T11:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1207,13 +1417,13 @@ class ClassificationTest(unittest.TestCase):
         unapproved_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1705,13 +1915,13 @@ class IdempotentActionsTest(unittest.TestCase):
         unapproved_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1792,13 +2002,13 @@ class IdempotentActionsTest(unittest.TestCase):
         unapproved_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1859,7 +2069,7 @@ class IdempotentActionsTest(unittest.TestCase):
 
         client = UnprocessableOnFirstPrClient()
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pr1 = make_pr(
             number=101,
@@ -2387,7 +2597,7 @@ class IdempotentActionsTest(unittest.TestCase):
             behind_by=0,
         )
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pr_pending = make_pr(
             number=102,
@@ -4343,7 +4553,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-18T10:00:00Z",
@@ -4359,7 +4569,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-18T10:00:00Z",
@@ -4372,7 +4582,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-18T10:00:00Z",
@@ -4388,7 +4598,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-18T10:16:00Z",
@@ -5774,7 +5984,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     check_contexts=(
                         {
                             "__typename": "CheckRun",
-                            "name": "Sensitive Path Gate",
+                            "name": "sensitive-path-gate / Sensitive Path Gate",
                             "status": active_status,
                             "conclusion": None,
                             "startedAt": "2026-12-22T11:55:00Z" if active_status == "IN_PROGRESS" else None,
@@ -7214,7 +7424,16 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             ),
             "opensim-live-OpenSim Live Tests-merge_group-refs/heads/gh-readonly-queue/main/pr-42-abc",
         )
-        opensim_job = opensim_wf["jobs"]["opensim-live-gate"]
+        opensim_caller = opensim_wf["jobs"]["opensim-live"]
+        self.assertEqual(opensim_caller.get("uses"), "./.github/workflows/reusable-opensim-live.yml")
+        opensim_caller_if = str(opensim_caller.get("if") or "")
+        self.assertIn("github.event.action != 'labeled'", opensim_caller_if)
+        self.assertIn("github.event.action != 'unlabeled'", opensim_caller_if)
+        self.assertIn("github.event.label.name == 'duplicate-pr'", opensim_caller_if)
+        self.assertIn("github.event.label.name == 'run-opensim-benchmarks'", opensim_caller_if)
+
+        reusable_opensim_wf = load_wf(".github/workflows/reusable-opensim-live.yml")
+        opensim_job = reusable_opensim_wf["jobs"]["opensim-live-gate"]
         self.assertNotIn("duplicate-pr", str(opensim_job.get("if") or ""))
         self.assertNotIn("labeled", str(opensim_job.get("if") or ""))
         first_opensim_step = opensim_job["steps"][0]
@@ -7280,7 +7499,15 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             ),
             "sensitive-path-gate-42",
         )
-        sensitive_job = sensitive_wf["jobs"]["sensitive-path-gate"]
+        sensitive_caller = sensitive_wf["jobs"]["sensitive-path-gate"]
+        self.assertEqual(sensitive_caller.get("uses"), "./.github/workflows/reusable-sensitive-path-gate.yml")
+        sensitive_caller_if = str(sensitive_caller.get("if") or "")
+        self.assertIn("github.event.action != 'labeled'", sensitive_caller_if)
+        self.assertIn("github.event.action != 'unlabeled'", sensitive_caller_if)
+        self.assertIn("github.event.label.name == 'duplicate-pr'", sensitive_caller_if)
+
+        reusable_sensitive_wf = load_wf(".github/workflows/reusable-sensitive-path-gate.yml")
+        sensitive_job = reusable_sensitive_wf["jobs"]["sensitive-path-gate"]
         self.assertNotIn("duplicate-pr", str(sensitive_job.get("if") or ""))
         self.assertNotIn("labeled", str(sensitive_job.get("if") or ""))
         first_sensitive_step = sensitive_job["steps"][0]
@@ -7787,7 +8014,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-24T10:00:00Z",
@@ -7803,7 +8030,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-24T10:00:00Z",
@@ -7825,7 +8052,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             check_contexts=(
                 {
                     "__typename": "CheckRun",
-                    "name": "Sensitive Path Gate",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
                     "status": "COMPLETED",
                     "conclusion": "FAILURE",
                     "startedAt": "2026-12-24T10:00:00Z",
@@ -7841,7 +8068,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 },
                 {
                     "__typename": "CheckRun",
-                    "name": "OpenSim Live Gate",
+                    "name": "opensim-live / OpenSim Live Gate",
                     "status": "COMPLETED",
                     "conclusion": "SUCCESS",
                     "startedAt": "2026-12-24T10:00:00Z",
@@ -7896,6 +8123,215 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 self.assertEqual([r["number"] for r in results], [101, 102, 103, 104])
                 self.assertEqual(stats["branch_updates_triggered"], cap)
                 self.assertEqual(stats["stale_skipped_cap"], 4 - cap)
+
+    def test_skipped_only_stalled_pr_qualifies_for_tier1_stall_recovery_and_respects_edge_cases(self) -> None:
+        now = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
+        sensitive_policy = {"ci": [".github/workflows/**"]}
+        skipped_draft_era_checks = (
+            {
+                "__typename": "CheckRun",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "opensim-live / OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+        )
+
+        # Non-draft PR with only draft-era SKIPPED checks qualifies for manual and automatic stall recovery.
+        skipped_stalled_pr = make_pr(
+            number=303,
+            behind_by=40,
+            head_ref_oid="3" * 40,
+            changed_files=(".github/workflows/ci.yml",),
+            check_contexts=skipped_draft_era_checks,
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        skipped_decision = audit.classify_pr(
+            skipped_stalled_pr,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy=sensitive_policy,
+        )
+        self.assertFalse(skipped_decision.is_excluded)
+        self.assertEqual(skipped_decision.classification, "waiting")
+        self.assertTrue(
+            audit.is_zero_check_stalled_pr(
+                skipped_stalled_pr,
+                skipped_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=False,
+            )
+        )
+        self.assertTrue(
+            audit.is_zero_check_stalled_pr(
+                skipped_stalled_pr,
+                skipped_decision,
+                now=now,
+                grace_minutes=15.0,
+                recover_stalled=False,
+                allow_auto_recover=True,
+            )
+        )
+        self.assertEqual(
+            audit.branch_refresh_priority_key(
+                skipped_stalled_pr,
+                skipped_decision,
+                is_zero_check_stalled=True,
+            )[0],
+            1,
+        )
+
+        # Edge cases that must NOT qualify as stalled: draft PR, SKIPPED + FAILURE, SKIPPED + IN_PROGRESS.
+        draft_skipped_pr = make_pr(
+            number=305,
+            is_draft=True,
+            behind_by=40,
+            head_ref_oid="5" * 40,
+            check_contexts=skipped_draft_era_checks,
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        draft_decision = audit.classify_pr(draft_skipped_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(
+            audit.is_zero_check_stalled_pr(
+                draft_skipped_pr,
+                draft_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=True,
+            )
+        )
+
+        mixed_failure_pr = make_pr(
+            number=306,
+            behind_by=40,
+            head_ref_oid="6" * 40,
+            check_contexts=(
+                skipped_draft_era_checks[0],
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:05:00Z",
+                },
+            ),
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        mixed_failure_decision = audit.classify_pr(mixed_failure_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(
+            audit.is_zero_check_stalled_pr(
+                mixed_failure_pr,
+                mixed_failure_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=True,
+            )
+        )
+
+        mixed_active_pr = make_pr(
+            number=307,
+            behind_by=40,
+            head_ref_oid="7" * 40,
+            check_contexts=(
+                skipped_draft_era_checks[0],
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "IN_PROGRESS",
+                    "conclusion": None,
+                    "startedAt": "2026-12-26T11:55:00Z",
+                    "completedAt": None,
+                },
+            ),
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        mixed_active_decision = audit.classify_pr(mixed_active_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(
+            audit.is_zero_check_stalled_pr(
+                mixed_active_pr,
+                mixed_active_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=True,
+            )
+        )
+
+        # End-to-end Tier 1 ordering in audit_pull_requests:
+        # Tier 0 (passing #304) -> Tier 1 (skipped-check stalled #303) -> Tier 2 (failing #302) -> Tier 3 (excluded #301).
+        excluded_pr = make_pr(
+            number=301,
+            behind_by=40,
+            head_ref_oid="1" * 40,
+            changed_files=(".github/workflows/ci.yml",),
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:01:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:02:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "opensim-live / OpenSim Live Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:02:00Z",
+                },
+            ),
+        )
+        failing_pr = make_pr(
+            number=302,
+            behind_by=40,
+            head_ref_oid="2" * 40,
+            check_contexts=self._failing_checks(),
+        )
+        passing_pr = make_pr(
+            number=304,
+            behind_by=40,
+            head_ref_oid="4" * 40,
+            check_contexts=make_passing_checks(),
+        )
+
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        stats: dict[str, int] = {}
+        audit.audit_pull_requests(
+            client=client,
+            pull_requests=(excluded_pr, failing_pr, skipped_stalled_pr, passing_pr),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy=sensitive_policy,
+            max_branch_updates=4,
+            now=now,
+            branch_update_client=branch_client,
+            auto_recover_stalled_max=3,
+            auto_recover_stalled_grace_minutes=15.0,
+            audit_stats=stats,
+        )
+        updated_order = [c[1] for c in branch_client.calls if c[0] == "update_branch"]
+        self.assertEqual(updated_order, [304, 303, 302, 301])
+        self.assertEqual(stats["branch_updates_triggered"], 4)
 
     def test_recency_fair_scheduling_within_equal_tier_avoids_starvation(self) -> None:
         now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)

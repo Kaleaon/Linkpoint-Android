@@ -27,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,6 +86,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -377,18 +377,36 @@ fun SystemDialogSheetHost(
     val active = queue.firstOrNull()
     if (active == null) {
         if (scriptDialogMacroReplay is ScriptDialogMacroReplayState.Running) {
-            Box(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                ScriptDialogMacroReplayBanner(
-                    replayState = scriptDialogMacroReplay,
-                    onCancel = { session.cancelScriptDialogMacroReplay() },
-                    onDismissStatus = { session.clearScriptDialogMacroReplayStatus() },
-                    modifier = Modifier.widthIn(max = 560.dp),
-                )
+            val horizontalPad = LocalLinkpointDensity.current.screenPadding
+            val verticalPad = LocalLinkpointDensity.current.menuItemVerticalPadding
+            HingeSafeOverlayFrame(
+                modifier = modifier,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                paneContentAlignment = Alignment.BottomCenter,
+                paneTestTag = "system_dialog_macro_replay_hinge_pane",
+            ) { overlayMetrics ->
+                val effectiveMaxWidth = if (overlayMetrics.isConstrained) {
+                    minOf(
+                        560.dp,
+                        (overlayMetrics.paneWidthDp - horizontalPad * 2).coerceAtLeast(0.dp),
+                    )
+                } else {
+                    560.dp
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = verticalPad),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    ScriptDialogMacroReplayBanner(
+                        replayState = scriptDialogMacroReplay,
+                        onCancel = { session.cancelScriptDialogMacroReplay() },
+                        onDismissStatus = { session.clearScriptDialogMacroReplayStatus() },
+                        modifier = Modifier.widthIn(max = effectiveMaxWidth),
+                    )
+                }
             }
         }
         return
@@ -1378,7 +1396,7 @@ internal fun ScriptPermissionSheetContent(
 
     SystemDialogSheetContainer(
         categoryLabel = stringResource(R.string.system_dialog_category_script_permission),
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         queueSize = queueSize,
         onClose = { host.session.ignoreScriptPermission(prompt) },
         modifier = modifier,
@@ -1539,7 +1557,7 @@ internal fun ExperiencePermissionSheetContent(
 
     SystemDialogSheetContainer(
         categoryLabel = stringResource(R.string.system_dialog_category_experience_permission),
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         queueSize = queueSize,
         onClose = { submitDecision(ExperiencePermissionDecision.IGNORE) },
         modifier = modifier,

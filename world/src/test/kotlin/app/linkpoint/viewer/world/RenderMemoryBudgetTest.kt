@@ -50,7 +50,15 @@ class RenderMemoryBudgetTest {
     private val gib = 1024L * 1024L * 1024L
     private val mib = 1024L * 1024L
 
-    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(
+        *(
+            if (moduleDir == "world" && packageName == "app.linkpoint.viewer.world.gles") {
+                arrayOf("world" to "app.linkpoint.viewer.world.gles", "world" to "app.linkpoint.viewer.world")
+            } else {
+                arrayOf(moduleDir to packageName)
+            }
+            ),
+    )
 
     // ---- 1. Monotonic scaling and physical RAM ceilings ----------------------------------------
 

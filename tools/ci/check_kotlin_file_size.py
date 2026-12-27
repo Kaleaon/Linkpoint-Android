@@ -16,22 +16,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_source_roots import discover_production_kotlin_roots
+
 DEFAULT_MAX_LINES = 2000
 ALLOWLIST_REL_PATH = Path("tools/ci/kotlin_file_size_allowlist.txt")
-
-MAIN_KOTLIN_ROOT_REL_PATHS: tuple[Path, ...] = (
-    Path("app/src/main/kotlin"),
-    Path("core/src/main/kotlin"),
-    Path("world/src/main/kotlin"),
-    Path("viewer-contracts/src/main/kotlin"),
-    Path("viewer-data/src/main/kotlin"),
-    Path("viewer-host/src/main/kotlin"),
-    Path("media-audio/src/main/kotlin"),
-    Path("mockgrid/src/main/kotlin"),
-    Path("wear/src/main/kotlin"),
-    Path("macrobenchmark/src/main/kotlin"),
-    Path("build-logic/src/main/kotlin"),
-)
 
 ALLOWLIST_HEADER = """# Shrinking ratchet allowlist of legacy main Kotlin source files exceeding
 # 2,000 lines.
@@ -49,9 +41,9 @@ def count_file_lines(path: Path) -> int:
 
 
 def iter_main_kotlin_files(repo_root: Path) -> list[Path]:
-    """Return sorted repo-relative paths of all main `.kt` source files."""
+    """Return sorted repo-relative paths of all production `.kt` source files."""
     files: list[Path] = []
-    for rel_root in MAIN_KOTLIN_ROOT_REL_PATHS:
+    for rel_root in discover_production_kotlin_roots(repo_root):
         abs_root = repo_root / rel_root
         if not abs_root.is_dir():
             continue

@@ -11,13 +11,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.AutoCenteringParams
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.wear.R
 import kotlin.math.roundToInt
@@ -25,23 +27,26 @@ import kotlin.math.roundToInt
 @Composable
 internal fun WearRadarScreen(
     radar: WearRadarSnapshot,
-    listState: ScalingLazyListState,
+    listState: TransformingLazyColumnState,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val avatars = radar.normalized().avatars
+    val transformationSpec = rememberTransformationSpec()
 
-    ScalingLazyColumn(
+    TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.RADAR_LIST),
         state = listState,
-        autoCentering = AutoCenteringParams(itemIndex = 0),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item {
-            ListHeader {
+            ListHeader(
+                modifier = Modifier.transformedHeight(this, transformationSpec),
+                transformation = SurfaceTransformation(transformationSpec),
+            ) {
                 Text(
                     text = stringResource(R.string.wear_radar_title),
                     color = WearStatusPalette.TextPrimary,
@@ -72,6 +77,7 @@ internal fun WearRadarScreen(
                     onClick = {},
                     enabled = false,
                     colors = ButtonDefaults.filledTonalButtonColors(),
+                    transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
                             text = avatar.displayName,
@@ -90,6 +96,7 @@ internal fun WearRadarScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag("${WearCompanionTestTags.RADAR_ITEM_PREFIX}${avatar.id}"),
                 )
             }
@@ -99,6 +106,7 @@ internal fun WearRadarScreen(
             WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
@@ -108,6 +116,7 @@ internal fun WearRadarScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.BACK_CHIP),
             )
         }

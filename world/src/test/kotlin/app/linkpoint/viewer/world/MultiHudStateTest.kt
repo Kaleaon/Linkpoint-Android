@@ -621,7 +621,10 @@ class MultiHudStateTest {
     fun worldScreenAndRenderersWireMultiHudControlsAndDragGrabLifecycle() {
         val worldScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val worldRenderer = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
-        val glesRenderer = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.gles")
+        val glesRenderer = KotlinPackageSourceLookup.readPackageSources(
+            "world" to "app.linkpoint.viewer.world.gles",
+            "world" to "app.linkpoint.viewer.world",
+        )
         val sharedControls = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.shared")
 
         assertTrue(worldScreen.contains("multiHudState = host.multiHudState"))

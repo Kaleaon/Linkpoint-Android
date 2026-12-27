@@ -1,12 +1,12 @@
 name: Prune Actions Caches
 
-# Scheduled (every 2 hours) and manual GitHub Actions cache pruning using
+# Scheduled (hourly) and manual GitHub Actions cache pruning using
 # tools/ci/prune_actions_caches.py so active repository cache usage stays well
 # below the 10 GiB quota independently of ci.yml cancellations.
 
 on:
   schedule:
-    - cron: '15 */2 * * *'
+    - cron: '15 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
