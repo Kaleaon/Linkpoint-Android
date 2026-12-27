@@ -27,6 +27,8 @@ import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.chatLogsEnabled
+import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
