@@ -64,8 +64,11 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -825,9 +828,15 @@ private fun ProfileHeroHeader(
                 modifier = colModifier,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
             ) {
+                val pack = LocalLinkpointLayout.current
+                val displayNameStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
+                    LayoutPacks.editorialMastheadTitleStyle(pack, MaterialTheme.typography)
+                } else {
+                    MaterialTheme.typography.titleLarge
+                }
                 Text(
                     text = displayName,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = displayNameStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = bannerColors.displayNameColor,
                     maxLines = 2,

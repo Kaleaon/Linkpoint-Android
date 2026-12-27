@@ -5,14 +5,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -43,6 +52,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -1630,6 +1640,195 @@ class PressQuietReadingScreensTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithText("Elena Vance").assertIsDisplayed()
+    }
+
+    @Test
+    fun pressProfileHeroHeaderUsesEditorialMastheadTitleStyle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ProfileScreen(
+                        host = app.host,
+                        selfIdOverride = SELF_ID,
+                        loadProfile = {
+                            AvatarProfile(
+                                id = SELF_ID,
+                                about = "Editorial profile bio.",
+                                bornOn = "04/12/2018",
+                                partnerId = null,
+                                profileUrl = "",
+                                flags = 0L,
+                            )
+                        },
+                        loadPicks = { emptyList() },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val nameNode = composeRule.onNodeWithTag("profile_display_name")
+        val _ = nameNode.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val action = nameNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue("Expected GetTextLayoutResult on profile_display_name", action.action?.invoke(layouts) == true)
+        assertTrue("Expected at least one TextLayoutResult", layouts.isNotEmpty())
+        val resolvedStyle = layouts.first().layoutInput.style
+        assertEquals(pressPack.bodyFontFamily, resolvedStyle.fontFamily)
+        assertEquals((-0.25f).sp, resolvedStyle.letterSpacing)
+        assertEquals((resolvedStyle.fontSize.value * 1.12f).sp, resolvedStyle.lineHeight)
+    }
+
+    @Test
+    fun nonEditorialProfileHeroHeaderPreservesTitleLargeDisplayFont() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ProfileScreen(
+                        host = app.host,
+                        selfIdOverride = SELF_ID,
+                        loadProfile = {
+                            AvatarProfile(
+                                id = SELF_ID,
+                                about = "Default profile bio.",
+                                bornOn = "04/12/2018",
+                                partnerId = null,
+                                profileUrl = "",
+                                flags = 0L,
+                            )
+                        },
+                        loadPicks = { emptyList() },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val nameNode = composeRule.onNodeWithTag("profile_display_name")
+        val _ = nameNode.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val action = nameNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue("Expected GetTextLayoutResult on profile_display_name", action.action?.invoke(layouts) == true)
+        assertTrue("Expected at least one TextLayoutResult", layouts.isNotEmpty())
+        val resolvedStyle = layouts.first().layoutInput.style
+        assertEquals(LayoutPacks.DEFAULT.displayFontFamily, resolvedStyle.fontFamily)
+        assertNotEquals((-0.25f).sp, resolvedStyle.letterSpacing)
+    }
+
+    @Test
+    fun pressNotecardReaderEmbeddedItemsHeaderHasHeadingSemanticsAndDoubleEditorialChrome() {
+        val palette = Palettes.ALL.first()
+        val look = LookResolver.resolve(
+            pressPack,
+            buildLinkpointColorScheme(palette, pressPack),
+            buildLinkpointExtraColors(palette, pressPack),
+        )
+        assertEquals(SectionTitleDividerKind.DOUBLE_EDITORIAL, look.sectionTitleChrome.dividerKind)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pressPack) {
+                NotecardReaderBottomSheet(
+                    notecardKey = "press-note-heading",
+                    title = "Editorial Dispatch",
+                    loading = false,
+                    error = null,
+                    body = "Body text.",
+                    embeddedItems = listOf(
+                        NotecardEmbeddedItem(
+                            extCharIndex = 0,
+                            itemId = ITEM_ID,
+                            name = "Salon Landmark",
+                            assetType = 3,
+                            invType = 3,
+                        ),
+                        NotecardEmbeddedItem(
+                            extCharIndex = 1,
+                            itemId = SECOND_ITEM_ID,
+                            name = "Archival Texture",
+                            assetType = 0,
+                            invType = 0,
+                        ),
+                    ),
+                    canEdit = false,
+                    onDismiss = {},
+                    onRetryLoad = {},
+                    onEdit = {},
+                    onTeleportSlurl = {},
+                    onCopyItem = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("notecard_embedded_items_header")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Embedded Items (2)")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val _ = composeRule.onNodeWithTag("notecard_copy_all_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun pressNotecardEditorAttachmentsHeaderHasHeadingSemanticsAndPreservesTouchTarget() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val item = InventoryItem(
+            id = ITEM_ID,
+            parentId = SECOND_ITEM_ID,
+            assetId = GROUP_ID,
+            name = "Editorial Draft",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                NotecardEditorDialog(
+                    host = app.host,
+                    mode = NotecardEditMode.Edit(
+                        item = item,
+                        initialText = "Draft body",
+                        embeddedItems = listOf(
+                            NotecardEmbeddedItem(
+                                extCharIndex = 0,
+                                itemId = ITEM_ID,
+                                name = "Salon Landmark",
+                                assetType = 3,
+                                invType = 3,
+                            ),
+                        ),
+                    ),
+                    onSaved = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("notecard_editor_attachments_header")
+            .assertIsDisplayed()
+            .assertTextContains("Embedded Items (1)")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val _ = composeRule.onNodeWithTag("notecard_editor_attach_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 
     private companion object {
