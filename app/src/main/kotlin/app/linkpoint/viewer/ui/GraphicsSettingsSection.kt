@@ -225,6 +225,7 @@ internal fun GraphicsSettingsPanel(
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
     val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val savedPresets by host.savedGraphicsPresets.collectAsStateWithLifecycle()
     val stereoPreview by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
@@ -295,6 +296,7 @@ internal fun GraphicsSettingsPanel(
         vramBudgetMb,
         maxTextureDimension,
         maxArc,
+        maxNonImpostorAvatars,
         avatarPhysicsDetail,
         antiAliasingMode,
         ssaoQuality,
@@ -319,6 +321,7 @@ internal fun GraphicsSettingsPanel(
             gpuSkinningEnabled = gpuSkinning,
             vramBudgetMb = vramBudgetMb,
             maxAvatarComplexity = maxArc,
+            maxNonImpostorAvatars = maxNonImpostorAvatars,
             avatarPhysicsDetail = avatarPhysicsDetail,
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
@@ -819,6 +822,14 @@ internal fun GraphicsSettingsPanel(
                     unit = SliderValueUnit.INTEGER,
                     valueFormatter = { "${it.roundToInt()} ARC" },
                     sliderModifier = Modifier.testTag("settings_arc_slider"),
+                )
+                MaxNonImpostorAvatarsSliderCard(
+                    maxNonImpostorAvatars = maxNonImpostorAvatars,
+                    onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
+                    safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
+                        thermalProtectionActive ||
+                        effectiveBatterySaver,
+                    sliderTestTag = "settings_max_non_impostor_avatars_slider",
                 )
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_avatar_physics_label),
