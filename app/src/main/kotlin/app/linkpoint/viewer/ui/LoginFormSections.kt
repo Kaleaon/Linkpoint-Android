@@ -6,7 +6,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -850,7 +849,7 @@ internal fun ColumnScope.LoginStartLocationSection(
                 .testTag("login_scan_qr_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.QrCodeScanner,
+                imageVector = LinkpointIcons.Action.QrScan,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )

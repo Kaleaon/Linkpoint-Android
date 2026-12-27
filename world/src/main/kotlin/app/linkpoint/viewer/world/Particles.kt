@@ -21,49 +21,6 @@ import java.nio.ByteOrder
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-/**
- * Encodes a 32-bit IEEE-754 float into IEEE-754 binary16 (half-precision) bits without heap
- * allocations. Non-finite inputs are clamped cleanly (`NaN` -> `0.0`, `±Inf` or overflow -> `±65504.0`).
- */
-internal fun floatToHalfBits(value: Float): Short {
-    if (value.isNaN()) return 0
-    val bits = java.lang.Float.floatToRawIntBits(value)
-    val sign = (bits ushr 16) and 0x8000
-    val absBits = bits and 0x7FFF_FFFF
-    if (absBits >= 0x477F_E000) {
-        return (sign or 0x7BFF).toShort()
-    }
-    if (absBits < 0x3300_0000) {
-        return sign.toShort()
-    }
-    val exp = (absBits ushr 23) - 127
-    val mantissa = absBits and 0x007F_FFFF
-    if (exp < -14) {
-        val shift = (-14 - exp) + 13
-        val fullMantissa = mantissa or 0x0080_0000
-        val roundBit = 1 shl (shift - 1)
-        var halfMant = fullMantissa ushr shift
-        val remainder = fullMantissa and ((1 shl shift) - 1)
-        if (remainder > roundBit || (remainder == roundBit && (halfMant and 1) != 0)) {
-            halfMant++
-        }
-        return (sign or halfMant).toShort()
-    }
-    val halfExp = exp + 15
-    var halfMant = mantissa ushr 13
-    val remainder = mantissa and 0x1FFF
-    if (remainder > 0x1000 || (remainder == 0x1000 && (halfMant and 1) != 0)) {
-        halfMant++
-        if (halfMant == 0x400) {
-            halfMant = 0
-            val nextExp = halfExp + 1
-            if (nextExp >= 31) return (sign or 0x7BFF).toShort()
-            return (sign or (nextExp shl 10)).toShort()
-        }
-    }
-    return (sign or (halfExp shl 10) or halfMant).toShort()
-}
-
 private const val SRGB_LUT_STEPS = 1024
 
 /**
@@ -643,13 +600,17 @@ class ParticleBatch(
     val activeTriangleCount: Int get() = activeQuadCount * 2
 
     /** Resident GPU vertex and index buffer bytes owned by this batch (excluding CPU staging ring). */
-    val estimatedGeometryBytes: Long
-        get() = capacity.toLong() * (VERTICES_PER_QUAD * stride + INDICES_PER_QUAD * INDEX_BYTES).toLong()
+    @Volatile
+    var estimatedGpuBytes: Long = 0L
+        private set
+
+    val estimatedGeometryBytes: Long get() = estimatedGpuBytes
 
     init {
         require(capacity in 1..MAX_UNSIGNED_SHORT_QUADS) {
             "ParticleBatch capacity must be in 1..$MAX_UNSIGNED_SHORT_QUADS (was $capacity)"
         }
+        estimatedGpuBytes = estimatedGpuBytes(capacity)
         vb = VertexBuffer.Builder().bufferCount(1).vertexCount(capacity * VERTICES_PER_QUAD)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
             .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.HALF4, 12, stride)
@@ -732,6 +693,7 @@ class ParticleBatch(
 
     fun destroy() {
         activeQuadCount = 0
+        estimatedGpuBytes = 0L
         dataRing.release()
         scene.remove(entity)
         engine.destroyEntity(entity)
@@ -748,6 +710,12 @@ class ParticleBatch(
         const val VERTICES_PER_QUAD: Int = 4
         const val INDICES_PER_QUAD: Int = 6
         const val INDEX_BYTES: Int = 2
+
+        /** Pure-Kotlin GPU vertex + index buffer byte estimate for a [ParticleBatch] of [capacity] quads. */
+        fun estimatedGpuBytes(capacity: Int): Long {
+            val safeCapacity = capacity.coerceAtLeast(0).toLong()
+            return safeCapacity * (VERTICES_PER_QUAD * VERTEX_STRIDE_BYTES + INDICES_PER_QUAD * INDEX_BYTES).toLong()
+        }
         const val MAX_UNSIGNED_SHORT_QUADS: Int = 65_535 / VERTICES_PER_QUAD
         const val PARTICLE_GLOW_BLOOM_GAIN: Float = 2.5f
         const val MIN_NON_EMISSIVE_IRRADIANCE: Float = 0.08f

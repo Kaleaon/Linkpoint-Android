@@ -1732,6 +1732,7 @@
     <string name="social_rlva_log_status_applied">已应用</string>
     <string name="social_rlva_log_status_blocked_policy">已被策略阻止</string>
     <string name="social_rlva_log_status_rejected_owner">已拒绝所有者</string>
+    <string name="social_rlva_log_status_unsupported">不支持</string>
     <string name="social_rlva_log_trust_owner">信任所有者</string>
     <string name="social_rlva_object_fallback">对象</string>
     <string name="social_rlva_owner_public_furniture">所有者：公共对象 · 已由安全家具策略允许</string>

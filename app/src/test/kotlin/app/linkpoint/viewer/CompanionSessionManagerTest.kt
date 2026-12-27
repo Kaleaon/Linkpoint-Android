@@ -1119,7 +1119,10 @@ class CompanionSessionManagerTest {
         assertTrue(manager.hasActiveAutoReconnect())
         assertEquals(1, manager.activeSessionCount())
         assertEquals(ConnectionState.RECONNECTING, manager.effectiveConnectionState())
-        assertEquals(AutoReconnectState.Scheduled(1, 10, 2_000L), manager.companionAutoReconnectState.value)
+        assertEquals(
+            AutoReconnectState.Scheduled(1, 10, 2_000L, scheduledDeadlineElapsedMs = 2_000L),
+            manager.companionAutoReconnectState.value,
+        )
         assertEquals(0, wakeLockHeldCount)
 
         // Advance past 2s backoff -> attempt 1 fails transiently -> schedules 4s backoff.
@@ -1128,7 +1131,10 @@ class CompanionSessionManagerTest {
         assertEquals(2, loginCalls)
         assertTrue(wakeLockActiveDuringLogin)
         assertEquals(0, wakeLockHeldCount)
-        assertEquals(AutoReconnectState.Scheduled(2, 10, 4_000L), manager.companionAutoReconnectState.value)
+        assertEquals(
+            AutoReconnectState.Scheduled(2, 10, 4_000L, scheduledDeadlineElapsedMs = 4_000L),
+            manager.companionAutoReconnectState.value,
+        )
         assertTrue(manager.hasActiveAutoReconnect())
 
         // Advance past 4s backoff -> attempt 2 succeeds -> CONNECTED with inbox intact.
@@ -1188,7 +1194,10 @@ class CompanionSessionManagerTest {
         // Restore connectivity -> enters Scheduled(2_000ms), then wake early via wakeScheduledAutoReconnects().
         monitor.setOnlineStatus(true)
         runCurrent()
-        assertEquals(AutoReconnectState.Scheduled(1, 10, 2_000L), manager.companionAutoReconnectState.value)
+        assertEquals(
+            AutoReconnectState.Scheduled(1, 10, 2_000L, scheduledDeadlineElapsedMs = 2_000L),
+            manager.companionAutoReconnectState.value,
+        )
 
         manager.wakeScheduledAutoReconnects()
         runCurrent()
@@ -1377,6 +1386,37 @@ class CompanionSessionManagerTest {
             AutoReconnectState.Idle,
             resolveEffectiveAutoReconnectState(
                 listOf(AutoReconnectState.Idle, AutoReconnectState.Exhausted(10)),
+            ),
+        )
+        // Monotonic scheduledDeadlineElapsedMs takes precedence over smaller initial delayMs.
+        val earlierDeadlineLargerDelay = AutoReconnectState.Scheduled(
+            attempt = 3,
+            maxAttempts = 10,
+            delayMs = 30_000L,
+            scheduledDeadlineElapsedMs = 130_000L,
+        )
+        val laterDeadlineSmallerDelay = AutoReconnectState.Scheduled(
+            attempt = 1,
+            maxAttempts = 10,
+            delayMs = 10_000L,
+            scheduledDeadlineElapsedMs = 135_000L,
+        )
+        assertEquals(
+            earlierDeadlineLargerDelay,
+            resolveEffectiveAutoReconnectState(
+                listOf(laterDeadlineSmallerDelay, earlierDeadlineLargerDelay),
+            ),
+        )
+        val sameDeadlineSmallerDelay = AutoReconnectState.Scheduled(
+            attempt = 2,
+            maxAttempts = 10,
+            delayMs = 10_000L,
+            scheduledDeadlineElapsedMs = 130_000L,
+        )
+        assertEquals(
+            sameDeadlineSmallerDelay,
+            resolveEffectiveAutoReconnectState(
+                listOf(earlierDeadlineLargerDelay, sameDeadlineSmallerDelay),
             ),
         )
     }

@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -420,8 +418,6 @@ internal fun InviteResidentToGroupDialog(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
                             containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                            border = LocalLinkpointLook.current.borderStroke(color = if (isSelected) cs.primary else cs.outlineVariant),
-                            useDefaultBorder = false,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -496,7 +492,7 @@ internal fun InviteResidentToGroupDialog(
                                 Text(selectedRoleLabel)
                                 Spacer(Modifier.width(4.dp))
                                 Icon(
-                                    imageVector = Icons.Filled.ArrowDropDown,
+                                    imageVector = LinkpointIcons.Nav.ArrowDropDown,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )

@@ -17,8 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,6 +94,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -1115,7 +1116,7 @@ private fun RoutineManageCard(
                             .testTag("automation_routine_up_${routine.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ArrowUpward,
+                            imageVector = LinkpointIcons.Nav.ArrowUpward,
                             contentDescription = stringResource(R.string.automation_move_up_cd),
                         )
                     }
@@ -1127,7 +1128,7 @@ private fun RoutineManageCard(
                             .testTag("automation_routine_down_${routine.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ArrowDownward,
+                            imageVector = LinkpointIcons.Nav.ArrowDownward,
                             contentDescription = stringResource(R.string.automation_move_down_cd),
                         )
                     }
@@ -1877,7 +1878,7 @@ private fun RoutineBuilderSheet(
                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                 ) {
                                     Icon(
-                                        Icons.Filled.ArrowUpward,
+                                        LinkpointIcons.Nav.ArrowUpward,
                                         contentDescription = stringResource(R.string.automation_move_up_cd),
                                     )
                                 }
@@ -1899,7 +1900,7 @@ private fun RoutineBuilderSheet(
                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                 ) {
                                     Icon(
-                                        Icons.Filled.ArrowDownward,
+                                        LinkpointIcons.Nav.ArrowDownward,
                                         contentDescription = stringResource(R.string.automation_move_down_cd),
                                     )
                                 }
@@ -2363,46 +2364,32 @@ private fun AutomationRuleEditorSheet(
                             val draftGuardValid = draftGuardType != AutomationConditionType.LOCAL_SCHEDULE ||
                                 AutomationScheduleWindow.parse(draftGuardMatchValue) != null
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                ThemedButton(
-                                    onClick = { showGuardComposer = false },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("rule_guard_cancel_add"),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.automation_cancel_button),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                ThemedButton(
-                                    onClick = {
-                                        val nextCondition = AutomationCondition(
-                                            type = draftGuardType,
-                                            matchValue = draftGuardMatchValue.trim(),
-                                        ).sanitized()
-                                        conditions = (conditions + nextCondition).take(AutomationRule.MAX_CONDITIONS)
-                                        showGuardComposer = false
-                                    },
-                                    enabled = draftGuardValid && conditions.size < AutomationRule.MAX_CONDITIONS,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("rule_guard_confirm_add"),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.automation_guards_confirm_add),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                            AdaptiveCardActionBar(
+                                actions = listOf(
+                                    AdaptiveCardButtonAction(
+                                        label = stringResource(R.string.automation_cancel_button),
+                                        onClick = { showGuardComposer = false },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        testTag = "rule_guard_cancel_add",
+                                    ),
+                                    AdaptiveCardButtonAction(
+                                        label = stringResource(R.string.automation_guards_confirm_add),
+                                        onClick = {
+                                            val nextCondition = AutomationCondition(
+                                                type = draftGuardType,
+                                                matchValue = draftGuardMatchValue.trim(),
+                                            ).sanitized()
+                                            conditions = (conditions + nextCondition).take(AutomationRule.MAX_CONDITIONS)
+                                            showGuardComposer = false
+                                        },
+                                        enabled = draftGuardValid && conditions.size < AutomationRule.MAX_CONDITIONS,
+                                        testTag = "rule_guard_confirm_add",
+                                    ),
+                                ),
+                                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            )
                         }
                     } else if (conditions.size < AutomationRule.MAX_CONDITIONS) {
                         ThemedButton(
@@ -2632,55 +2619,41 @@ private fun AutomationRuleEditorSheet(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.automation_cancel_button),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val defaultAutoRuleName = stringResource(R.string.settings_automation_default_rule_name)
-                ThemedButton(
-                    onClick = {
-                        val ruleId = initialRule?.id ?: "rule_${UUID.randomUUID().toString().take(8)}"
-                        onSave(
-                            AutomationRule(
-                                id = ruleId,
-                                name = name.trim().ifBlank { selectedRoutine?.name ?: defaultAutoRuleName },
-                                routineId = selectedRoutineId,
-                                triggerType = triggerType,
-                                matchValue = if (triggerType.usesMatchValue) matchValue.trim() else "",
-                                enabled = enabled,
-                                debounceMs = debounceMs,
-                                cooldownMs = cooldownMs,
-                                conditions = conditions,
-                                conditionMatchMode = conditionMatchMode,
-                            ),
-                        )
-                    },
-                    enabled = canSaveRule,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("rule_editor_save_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.automation_save_button),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            val defaultAutoRuleName = stringResource(R.string.settings_automation_default_rule_name)
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.automation_cancel_button),
+                        onClick = onDismiss,
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.automation_save_button),
+                        onClick = {
+                            val ruleId = initialRule?.id ?: "rule_${UUID.randomUUID().toString().take(8)}"
+                            onSave(
+                                AutomationRule(
+                                    id = ruleId,
+                                    name = name.trim().ifBlank { selectedRoutine?.name ?: defaultAutoRuleName },
+                                    routineId = selectedRoutineId,
+                                    triggerType = triggerType,
+                                    matchValue = if (triggerType.usesMatchValue) matchValue.trim() else "",
+                                    enabled = enabled,
+                                    debounceMs = debounceMs,
+                                    cooldownMs = cooldownMs,
+                                    conditions = conditions,
+                                    conditionMatchMode = conditionMatchMode,
+                                ),
+                            )
+                        },
+                        enabled = canSaveRule,
+                        testTag = "rule_editor_save_button",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            )
             if (ruleSaveHint != null) {
                 Text(
                     text = ruleSaveHint,
