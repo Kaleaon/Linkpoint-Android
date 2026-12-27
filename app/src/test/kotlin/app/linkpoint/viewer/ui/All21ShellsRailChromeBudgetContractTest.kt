@@ -40,6 +40,7 @@ class All21ShellsRailChromeBudgetContractTest(
     private fun resolveSpec(
         mergeHeaderIntoRail: Boolean,
         fontScale: Float,
+        highContrast: Boolean = false,
     ): ShellRailBudgetSpec {
         val pack = LayoutPacks.ALL.first { it.navChrome == chrome }
         val packGeometry = LpLayoutModel.geometryFor(pack.key)
@@ -221,7 +222,10 @@ class All21ShellsRailChromeBudgetContractTest(
 
             NavChrome.COMPACT_DOCK -> {
                 val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
-                val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 0.75.dp)
+                val divider = maxOf(
+                    resolveShellRuleWidth(pack.borderWidth, fallback = 0.75.dp),
+                    if (highContrast) 2.dp else 1.dp,
+                )
                 val budget = resolveCompactDockRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = mergeHeaderIntoRail,
@@ -893,6 +897,51 @@ class All21ShellsRailChromeBudgetContractTest(
                 assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, nonFiniteDp.baseHeaderHeight)
                 assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, nonFiniteDp.minHeaderHeight)
                 assertEquals(0.dp, nonFiniteDp.extraFixedHeight)
+            }
+
+            NavChrome.COMPACT_DOCK -> {
+                val standardUnmerged = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f, highContrast = false)
+                val highContrastUnmerged = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f, highContrast = true)
+                assertEquals(0.dp, standardUnmerged.baseHeaderHeight)
+                assertEquals(0.dp, standardUnmerged.extraFixedHeight)
+                assertEquals(0.dp, highContrastUnmerged.baseHeaderHeight)
+                assertEquals(0.dp, highContrastUnmerged.extraFixedHeight)
+
+                val standardMerged = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f, highContrast = false)
+                val highContrastMerged = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f, highContrast = true)
+                assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, standardMerged.baseHeaderHeight)
+                assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, highContrastMerged.baseHeaderHeight)
+                assertEquals(1.dp + standardMerged.baseGap, standardMerged.extraFixedHeight)
+                assertEquals(2.dp + highContrastMerged.baseGap, highContrastMerged.extraFixedHeight)
+                assertEquals(standardMerged.extraFixedHeight + 1.dp, highContrastMerged.extraFixedHeight)
+                assertEquals(
+                    SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 2.dp + highContrastMerged.baseGap,
+                    highContrastMerged.expectedMinChromeHeight,
+                )
+
+                val hcCompactMetrics = computeFitRailMetrics(
+                    availableHeight = 440.dp - highContrastMerged.verticalPadding,
+                    itemCount = highContrastMerged.itemCount,
+                    baseItemHeight = highContrastMerged.baseItemHeight,
+                    baseHeaderHeight = highContrastMerged.baseHeaderHeight,
+                    baseGap = highContrastMerged.baseGap,
+                    minHeaderHeight = highContrastMerged.minHeaderHeight,
+                    extraFixedHeight = highContrastMerged.extraFixedHeight,
+                )
+                assertTrue(
+                    "CompactDock high-contrast merged rail at 440dp must require scroll",
+                    hcCompactMetrics.requiresScroll,
+                )
+                assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, hcCompactMetrics.headerHeight)
+                assertTrue(
+                    "CompactDock high-contrast merged rail must preserve 48dp touch target floor",
+                    hcCompactMetrics.itemHeight >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                )
+                assertTrue(
+                    "CompactDock high-contrast budgeted chrome must cover 48dp + 2dp divider + gap",
+                    hcCompactMetrics.headerHeight + highContrastMerged.extraFixedHeight >=
+                        highContrastMerged.expectedMinChromeHeight - 0.01.dp,
+                )
             }
 
             else -> Unit
