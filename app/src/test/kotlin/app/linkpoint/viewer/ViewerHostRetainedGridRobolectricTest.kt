@@ -61,9 +61,15 @@ class ViewerHostRetainedGridRobolectricTest {
     }
 
     private fun canAutoReconnect(host: ViewerHost): Boolean {
-        val method = ViewerHost::class.java.getDeclaredMethod("canAutoReconnect")
-        method.isAccessible = true
-        return method.invoke(host) as Boolean
+        // canAutoReconnect is an internal ViewerHost extension: static,
+        // name-mangled, on the file class.
+        val method = Class.forName(
+            "app.linkpoint.viewer.ViewerHostReconnectExtensionsKt",
+        ).declaredMethods.first {
+            it.name.startsWith("canAutoReconnect") &&
+                it.parameterTypes.contentEquals(arrayOf(ViewerHost::class.java))
+        }.apply { isAccessible = true }
+        return method.invoke(null, host) as Boolean
     }
 
     private fun autoReconnectController(host: ViewerHost): AutoReconnectController {

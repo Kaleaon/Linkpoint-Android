@@ -25,6 +25,7 @@ import app.linkpoint.viewer.ui.asString
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
  * Root-level self-update UI: runs the throttled automatic check once per
@@ -372,7 +373,9 @@ fun UpdateSettingsRow(host: ViewerHost) {
                 stringResource(R.string.shell_update_up_to_date, s.versionName),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("settings_up_to_date"),
+                modifier = Modifier
+                    .linkpointPoliteStatus(mergeDescendants = true)
+                    .testTag("settings_up_to_date"),
             )
 
             else -> Unit

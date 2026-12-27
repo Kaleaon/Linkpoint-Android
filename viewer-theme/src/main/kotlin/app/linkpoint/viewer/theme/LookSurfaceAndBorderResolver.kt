@@ -245,7 +245,9 @@ fun resolveSurfaceAndBorderTokens(
     }
 
     val borderWidth = layout.borderWidth.coerceAtLeast(
-        if (look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED)) {
+        if (highContrast && look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET)) {
+            2.dp
+        } else if (look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED)) {
             1.dp
         } else {
             0.dp

@@ -409,6 +409,7 @@
     <string name="core_notice_rlva_edit_restricted">Editar objetos está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_environment_restricted">Restrição RLVa ativa: não é possível alterar as configurações de ambiente</string>
     <string name="core_notice_rlva_flying_restricted">Restrição RLVa ativa: voar está desativado</string>
+    <string name="core_notice_rlva_gesture_restricted">Reproduzir gestos está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sentar no chão está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_im_restricted">Restrição RLVa ativa: mensagens instantâneas estão bloqueadas</string>
     <string name="core_notice_rlva_outfit_restricted">Trocar de traje está bloqueado por restrições de RLVa.</string>
@@ -2599,7 +2600,7 @@
     <string name="snapshot_preview_flickr_token_expired">A autorização do Flickr expirou. Reconecte sua conta.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Não retornou automaticamente? Digite o código de verificação de 9 dígitos do Flickr.</string>
     <string name="snapshot_preview_flickr_verifier_label">Código de verificação</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Digite o código de verificação do Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Concluir login</string>
     <string name="snapshot_preview_freeze_frame_label">Congelar quadro</string>
@@ -2660,8 +2661,11 @@
     <string name="snapshot_preview_uploading">Enviando fotos para o álbum de fotos…</string>
     <string name="social_identity_alt_of_badge">Alt de %1$s</string>
     <string name="social_identity_alt_single_badge">1 alt vinculado</string>
-    <string name="social_identity_alts_count_badge">%1$d alts vinculados</string>
-    <string name="social_identity_encounter_history_section">Histórico de encontros</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d alt vinculado</item>
+        <item quantity="many">%1$d alts vinculados</item>
+        <item quantity="other">%1$d alts vinculados</item>
+    </plurals>
     <string name="social_identity_link_alt_action">Vincular alt</string>
     <string name="social_identity_link_alt_dialog_title">Vincular alt a %1$s</string>
     <string name="social_identity_link_alt_empty">Nenhum residente correspondente disponível para vincular.</string>
@@ -2674,11 +2678,23 @@
     <string name="social_identity_shared_note_label">Compartilhada de um alt vinculado: %1$s</string>
     <string name="social_identity_unlink_alt_action">Desvincular</string>
     <string name="social_identity_unlink_alt_cd">Desvincular %1$s</string>
-    <string name="social_recent_encounter_count_only">Encontrado %1$d vezes</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Encontrado %1$d vez</item>
+        <item quantity="many">Encontrado %1$d vezes</item>
+        <item quantity="other">Encontrado %1$d vezes</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Encontrado em %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Encontrado em %1$s, %2$s · %3$d vezes</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Encontrado em %1$s, %2$s · %3$d vez</item>
+        <item quantity="many">Encontrado em %1$s, %2$s · %3$d vezes</item>
+        <item quantity="other">Encontrado em %1$s, %2$s · %3$d vezes</item>
+    </plurals>
     <string name="social_recent_encounter_region">Encontrado em %1$s</string>
-    <string name="social_recent_encounter_region_count">Encontrado em %1$s · %2$d vezes</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Encontrado em %1$s · %2$d vez</item>
+        <item quantity="many">Encontrado em %1$s · %2$d vezes</item>
+        <item quantity="other">Encontrado em %1$s · %2$d vezes</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Chegadas e saídas de avatares detectadas pelo radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Presença do radar</string>
     <string name="sound_spoken_readout_channel_group_chat">Grupos e conferências</string>
@@ -3256,7 +3272,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Fixe controles selecionados do visualizador no topo das Preferências rápidas.</string>
     <string name="world_quick_prefs_catalog_title">Adicionar configuração</string>
     <string name="world_quick_prefs_catalog_type_choice">Escolha</string>
-    <string name="world_quick_prefs_catalog_type_slider">Controle deslizante</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Controle deslizante · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Alternador</string>
     <string name="world_quick_prefs_edit_add_setting">Adicionar configuração</string>
@@ -3281,7 +3296,11 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">Redefinir layout das Preferências rápidas?</string>
     <string name="world_quick_prefs_edit_sections_header">SEÇÕES</string>
     <string name="world_quick_prefs_edit_show_section_cd">Mostrar seção %1$s</string>
-    <string name="world_quick_prefs_edit_subtitle">Editando layout · %1$d fixados</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="one">Editando layout · %1$d fixado</item>
+        <item quantity="many">Editando layout · %1$d fixados</item>
+        <item quantity="other">Editando layout · %1$d fixados</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">Todas as seções das Preferências rápidas estão ocultas. Toque em Editar para personalizar ou restaurar os padrões.</string>
     <string name="world_quick_prefs_section_audio">Áudio e toques</string>
     <string name="world_quick_prefs_section_beacons">Sinalizadores e destaques</string>

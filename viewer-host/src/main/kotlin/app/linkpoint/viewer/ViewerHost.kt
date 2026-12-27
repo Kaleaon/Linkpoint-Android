@@ -2668,7 +2668,7 @@ class ViewerHost(
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearRetainedChat()
-        clearSessionTransientState(userInitiated = false)
+        clearSessionTransientState(userInitiated = false, clearTransientUserStores = true)
         activeWorldGrid = grid
         prefs.gridKey = grid.key
         refreshActiveGrid()
@@ -6158,6 +6158,8 @@ class ViewerHost(
         releaseResources()
     }
 
+    private val pendingGridCacheJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
+
     init {
         wireSessionAndRegionCollectors()
         wirePresenceAndNotificationCollectors()
@@ -6438,7 +6440,7 @@ class ViewerHost(
                     (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
                         (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
                 if (sessionChanged) {
-                    clearSessionTransientState(userInitiated = false)
+                    clearSessionTransientState(userInitiated = false, clearTransientUserStores = true)
                 }
                 val clearTransientForRelog = shouldClearSessionAudioAndSnoozesOnLogin(
                     isAutoReconnect = isAutoReconnect,
@@ -6716,14 +6718,12 @@ class ViewerHost(
     /** Runs [action] while holding [gridCacheMutex] to serialize cache configuration and transitions. */
     suspend fun <T> withGridCacheLock(action: suspend () -> T): T = gridCacheMutex.withLock { action() }
 
-    /** Suspends until any in-flight serialized grid cache operation releases [gridCacheMutex]. */
-    private val pendingGridCacheJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
-
     fun trackGridCacheJob(job: Job) {
         val _ = pendingGridCacheJobs.add(job)
         val _ = job.invokeOnCompletion { val _ = pendingGridCacheJobs.remove(job) }
     }
 
+    /** Suspends until any in-flight serialized grid cache operation releases [gridCacheMutex]. */
     suspend fun awaitGridCacheIdle() {
         while (true) {
             val jobs = pendingGridCacheJobs.toList()
@@ -7487,18 +7487,31 @@ class ViewerHost(
         }
     }
 
-    internal fun clearSessionTransientStateBridge(userInitiated: Boolean) = clearSessionTransientState(userInitiated)
+    internal fun clearSessionTransientStateBridge(
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean = userInitiated,
+    ) = clearSessionTransientState(
+        userInitiated = userInitiated,
+        clearTransientUserStores = clearTransientUserStores,
+    )
 
-    private fun clearSessionTransientState(userInitiated: Boolean) {
+    private fun clearSessionTransientState(
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean = userInitiated,
+    ) {
         if (userInitiated) {
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
+        }
+        if (clearTransientUserStores) {
             chatDrafts.clearAll()
             scriptEditorDrafts.clear()
             chatSentHistory.clearAll()
             dismissedImThreads.clearAll()
             chatNavigationState.clearAll()
-            pendingInboundTextShare.value = null
+            if (userInitiated || pendingInboundTextShare.value?.isSessionScoped == true) {
+                pendingInboundTextShare.value = null
+            }
         }
         quickRoutineRunner.stop("Session ended")
         shutdownLocalHandoffSourceServer()
@@ -8417,12 +8430,15 @@ class ViewerHost(
         val clean = text.trim()
         if (clean.isEmpty()) return
         bugReporter.recordBreadcrumb("share", "Inbound shared text queued for destination sheet")
+        val sessionGridScope = activeChatSessionGridKey()
+            .takeIf { session.state.value == ConnectionState.CONNECTED || canQueueOutboundChat() }
         pendingInboundTextShare.value =
             PendingInboundTextShare(
                 text = clean,
                 subject = subject,
                 sourceAppLabel = sourceAppLabel,
                 directShareTarget = null,
+                gridScope = sessionGridScope,
             )
     }
 
@@ -8448,6 +8464,7 @@ class ViewerHost(
                     subject = subject,
                     sourceAppLabel = sourceAppLabel,
                     directShareTarget = target,
+                    gridScope = activeChatSessionGridKey(),
                 )
         }
     }
@@ -8678,9 +8695,24 @@ class ViewerHost(
     internal fun flushPendingInboundActionsOnConnect() {
         val pendingText = pendingInboundTextShare.value
         val directTarget = pendingText?.directShareTarget
+        val connectedGridScope = activeChatSessionGridKey()
         if (pendingText != null && directTarget != null) {
             pendingInboundTextShare.value = null
-            applyDirectShareText(target = directTarget, text = pendingText.text)
+            val shareGridScope = OutboundChatQueue.normalizeGridKey(pendingText.gridScope)
+            if (shareGridScope != null && connectedGridScope != null && shareGridScope == connectedGridScope) {
+                applyDirectShareText(target = directTarget, text = pendingText.text)
+            } else {
+                bugReporter.recordBreadcrumb(
+                    "share",
+                    "Discarded Direct Share target on connect due to grid mismatch " +
+                        "(queued=${shareGridScope ?: "none"}, connected=${connectedGridScope ?: "none"})",
+                )
+            }
+        } else if (pendingText != null && !pendingText.gridScope.isNullOrBlank()) {
+            val shareGridScope = OutboundChatQueue.normalizeGridKey(pendingText.gridScope)
+            if (shareGridScope != null && connectedGridScope != null && shareGridScope != connectedGridScope) {
+                pendingInboundTextShare.value = null
+            }
         }
         val pendingPass = pendingDisconnectedPassPayload.value
         if (pendingPass != null) {

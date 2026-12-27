@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -329,6 +330,7 @@ fun TextureConsoleSheet(
                         style = MaterialTheme.typography.labelLarge,
                         color = contentColor,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -429,6 +431,7 @@ fun TextureConsoleSheet(
                                 style = monoLabelMedium,
                                 color = sortContentColor,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Icon(
                                 imageVector = LinkpointIcons.Nav.ExpandMore,
@@ -505,6 +508,7 @@ fun TextureConsoleSheet(
                                 text = filterLabel(filter),
                                 style = monoLabelMedium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         modifier = Modifier
@@ -519,8 +523,9 @@ fun TextureConsoleSheet(
 
         if (displayedSnapshot.truncated) {
             Text(
-                text = stringResource(
-                    R.string.texture_console_truncated_notice,
+                text = pluralStringResource(
+                    R.plurals.texture_console_truncated_notice,
+                    displayedSnapshot.totalTrackedCount,
                     displayedSnapshot.entries.size,
                     displayedSnapshot.totalTrackedCount,
                 ),
@@ -758,6 +763,7 @@ private fun TextureConsoleRowCard(
                         style = MaterialTheme.typography.titleSmall.withTelemetryTabularMono(),
                         color = cs.onSurface,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("texture_console_row_uuid_${entry.id}"),
                     )
                     ThemedStatusBadge(
@@ -775,6 +781,7 @@ private fun TextureConsoleRowCard(
                         .copy(fontWeight = FontWeight.SemiBold),
                     color = cs.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("texture_console_row_vram_${entry.id}"),
                 )
             }
@@ -810,6 +817,7 @@ private fun TextureConsoleRowCard(
                             style = monoLabelMedium,
                             color = cs.primary,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Box(
@@ -826,6 +834,7 @@ private fun TextureConsoleRowCard(
                             style = monoLabelMedium,
                             color = cs.error,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },

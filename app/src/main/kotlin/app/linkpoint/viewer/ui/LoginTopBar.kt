@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -120,7 +121,7 @@ internal fun LoginTopBar(
             onClick = onOpenAppearance,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = btnMod
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("login_appearance_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
@@ -146,7 +147,8 @@ internal fun LoginTopBar(
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("login_proxy_button"),
+                .testTag("login_proxy_button")
+                .semantics { selected = proxyConfig.isAnyProxyEnabled },
         ) {
             Icon(
                 imageVector = LinkpointIcons.World.GridNetwork,
@@ -184,7 +186,9 @@ internal fun LoginTopBar(
             )
         }
     }
-    if (wrapTopBar) {
+    // Six chips need ~640dp single-row; below that the weighted
+    // appearance chip collapses under the 48dp touch minimum.
+    if (wrapTopBar || maxWidth < LOGIN_TOP_BAR_SINGLE_ROW_MIN_WIDTH) {
         FlowRow(
             modifier = topBarModifier,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),

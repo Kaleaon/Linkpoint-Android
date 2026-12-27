@@ -1588,7 +1588,7 @@ internal fun ViewerSession.touchObjectImpl(
 /** Request names for a batch of group UUIDs (nil and already-cached UUIDs skipped). */
 internal fun ViewerSession.requestGroupNamesImpl(ids: Collection<UUID>) {
     if (_state.value != ConnectionState.CONNECTED || ids.isEmpty()) return
-    requestGroupNames(ids.toList())
+    requestGroupNamesImpl(ids.toList())
 }
 
 /** Request an agent's display/legacy name via `UUIDNameRequest` if not yet cached. */

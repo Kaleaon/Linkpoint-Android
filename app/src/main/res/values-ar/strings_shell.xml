@@ -2495,7 +2495,6 @@
     <string name="split_detail_object_sit_failed">تعذر الجلوس على \"%1$s\"</string>
     <string name="split_detail_object_take_failed">تعذر أخذ \"%1$s\"</string>
     <string name="split_detail_object_take_requested_notice">تم طلب أخذ \"%1$s\" إلى المخزون</string>
-    <string name="split_detail_object_taken_notice">تم أخذ \"%1$s\" إلى المخزون</string>
     <string name="split_detail_object_task_inventory_empty">لا توجد محتويات في هذا الكائن.</string>
     <string name="split_detail_object_task_inventory_loading">جارٍ تحميل محتويات الكائن…</string>
     <string name="split_detail_object_task_inventory_refresh">تحديث</string>
