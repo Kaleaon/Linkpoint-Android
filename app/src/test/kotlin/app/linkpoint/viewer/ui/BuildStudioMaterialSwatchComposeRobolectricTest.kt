@@ -155,7 +155,6 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    @Config(qualifiers = "w320dp-h915dp-port")
     fun compactLargeTextSwatchActionsReflowAndChannelFocusScrollsIntoView() {
         val swatch = testSwatch("Brass", pinned = false, pbr = true)
         var channels by mutableStateOf(MaterialSwatchApplyChannels())

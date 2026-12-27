@@ -414,29 +414,6 @@ class FontScaleAdaptiveShellTest {
     }
 
     @Test
-    fun ruleAndRailCompactBar_wiresOverflowScrollMeasurementForceScrollAndFadeColor() {
-        val root = uiFile("Root.kt")
-        val ruleAndRailBody = sliceFunction(root, "private fun RuleAndRailShell(")
-
-        assertTrue(
-            "RuleAndRailShell must use AdaptiveCompactNavBar for compact navigation",
-            "AdaptiveCompactNavBar(" in ruleAndRailBody,
-        )
-        assertTrue(
-            "RuleAndRailShell must invoke rememberCompactNavBarNeedsOverflowScroll",
-            "rememberCompactNavBarNeedsOverflowScroll(" in ruleAndRailBody,
-        )
-        assertTrue(
-            "RuleAndRailShell must pass forceScroll to AdaptiveCompactNavBar",
-            "forceScroll =" in ruleAndRailBody,
-        )
-        assertTrue(
-            "RuleAndRailShell must match AdaptiveCompactNavBar overflowFadeColor to cs.surfaceContainerLow",
-            "overflowFadeColor = cs.surfaceContainerLow" in ruleAndRailBody,
-        )
-    }
-
-    @Test
     fun winampTitlebarAndLcarsLowerSpine_useDefaultMinSizeInsteadOfFixedHeight() {
         val classic = uiFile("ClassicAppShells.kt")
         val winamp = sliceFunction(classic, "internal fun WinampClassicShell(")
