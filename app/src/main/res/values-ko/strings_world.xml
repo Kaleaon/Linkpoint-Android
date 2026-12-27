@@ -1583,10 +1583,15 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">추정 랜드 임팩트(참고): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">참고 가중치 — 다운로드: %1$s · 물리: %2$s · 서버: %3$s</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">일치하는 로컬 빌드와 동기화</string>
+    <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">새 복사본을 레즈하는 대신 이 가져온 파일을 이 리전의 기존 빌드 \"%1$s\"에 연결합니다.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">프림 용량이 부족합니다: 플랜에 %1$d개가 필요하지만 구획에 %2$d개 남아 있습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">이 구획에서는 오브젝트를 생성할 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">스튜디오 플랜을 레즈하기 전에 리전에 다시 연결하세요.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">이 스튜디오 플랜에는 레즈할 프림이 없습니다.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
+        <item quantity="other">계속하기 전에 인월드 라이브 프림 %1$d개의 업데이트를 승인하세요.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">링크셋 거리(%1$.1f m)가 허용된 최대치(%2$.0f m)를 초과했습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">링크셋 프림 수(%1$d)가 허용된 최대치(%2$d)를 초과했습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">레즈하기 전에 지역 내 현재 위치를 기다리는 중입니다.</string>
@@ -1641,6 +1646,8 @@
     <plurals name="world_build_rez_studio_plan_completed_untracked">
         <item quantity="other">제거된 프림 %1$d개를 동기화 매니페스트에서 추적 해제했습니다.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle">라이브 제자리 업데이트 승인</string>
+    <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">시작하기 전에 이 구획의 기존 라이브 프림 수정을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">원격 덮어쓰기</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">충돌 건너뛰기</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1652,6 +1659,7 @@
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
+    <string name="world_build_rez_studio_plan_external_import_isolated_notice">가져온 .pfs 파일은 기존 라이브 빌드를 덮어쓰지 않도록 기본적으로 새 복사본으로 레즈됩니다.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">프림 \"%1$s\" 레즈가 뷰어 세션에 의해 차단되었습니다.</string>
     <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
         <item quantity="other">업로드나 프림 생성 전에 레즈가 중단되었습니다. 참조된 번들 자산 데이터 %1$d개가 없습니다. 자산을 포함해 플랜을 다시 내보내거나 번들 자산 업로드를 끄세요.</item>
@@ -1686,6 +1694,7 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs 스튜디오 프로젝트 아카이브가 잘못되었거나 읽을 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">잘못된 .pfs 스튜디오 플랜 JSON입니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">로컬 텍스처 항목에 유효한 localTextureId UUID가 없습니다.</string>
+    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">스튜디오 플랜에 프림 %1$d개가 포함되어 허용된 최대 한도(%2$d개)를 초과합니다.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">루트 프림 인덱스 %1$d이(가) %2$d개 프림 범위를 벗어났습니다.</item>
     </plurals>
@@ -1721,12 +1730,17 @@
         <item quantity="other">마지막 동기화 이후 이 계획에서 프림 %1$d개가 제거되었습니다.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
+    <string name="world_build_rez_studio_plan_section_external_import">가져온 프로젝트 ID</string>
     <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>
     <string name="world_build_rez_studio_plan_section_preflight">구획 사전 점검</string>
     <string name="world_build_rez_studio_plan_section_removed_prims">제거된 프림</string>
     <string name="world_build_rez_studio_plan_section_textures">로컬 텍스처</string>
+    <string name="world_build_rez_studio_plan_section_update_in_place">라이브 오브젝트 업데이트</string>
     <string name="world_build_rez_studio_plan_subtitle">로컬 .pfs 플랜을 이 구획으로 직접 스트리밍</string>
     <string name="world_build_rez_studio_plan_title">여기에 스튜디오 플랜 레즈</string>
+    <plurals name="world_build_rez_studio_plan_update_in_place_count">
+        <item quantity="other">인월드 라이브 프림 %1$d개가 제자리에서 업데이트됩니다.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">참조된 로컬 텍스처 업로드</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">레즈 전에 로컬 텍스처를 그리드 에셋으로 승격합니다. 끄면 합성 로컬 UUID가 제거됩니다.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
@@ -1841,6 +1855,7 @@
     <string name="world_build_studio_custom_uuid">관례 UUID</string>
     <string name="world_build_studio_delink">팟캐스트</string>
     <string name="world_build_studio_description">의 특징</string>
+    <string name="world_build_studio_discard_body">저장되지 않은 오브젝트 변경 사항이 있습니다. 변경 사항을 버리고 스튜디오를 닫으시겠습니까?</string>
     <string name="world_build_studio_edit">편집</string>
     <string name="world_build_studio_edit_linked">링크된 파트 편집</string>
     <string name="world_build_studio_edit_permissions">편집 권한</string>
@@ -2644,6 +2659,7 @@
     <string name="world_eep_editor_confirm_region_body">지역 \"%1$s\"의 EEP 환경을 덮어? 이 지역의 모든 거주자는 즉시이 변경 사항을 볼 수 있습니다.</string>
     <string name="world_eep_editor_confirm_region_title">지역에 적용?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 환경</string>
+    <string name="world_eep_editor_discard_body">저장되지 않은 환경 변경 사항이 있습니다. 변경 사항을 버리고 스튜디오를 닫으시겠습니까?</string>
     <string name="world_eep_editor_eep_environment_studio">EEP 환경 스튜디오</string>
     <string name="world_eep_editor_fixed_sky_water">고정 스카이 + 물</string>
     <string name="world_eep_editor_peek_collapse">붕괴 EEP 편집기는 3D 장면을 검사</string>
@@ -4712,6 +4728,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d 프레임/초)%3$s</string>
     <string name="world_stats_simple_loading">장면 세부 정보 불러오는 중…</string>
     <string name="world_stats_simple_shadows_suffix">" · 그림자 켜짐"</string>
+    <string name="world_studio_discard_edits_title">저장되지 않은 변경 사항을 버리시겠습니까?</string>
+    <string name="world_studio_unsaved_edits">저장되지 않은 변경 사항</string>
     <string name="world_target_picker_close_cd">대상 선택기 닫기</string>
     <string name="world_target_picker_empty_all">%1$s 이내에 주변 아바타나 오브젝트가 없습니다.</string>
     <string name="world_target_picker_empty_avatars">%1$s 이내에 주변 아바타가 없습니다.</string>

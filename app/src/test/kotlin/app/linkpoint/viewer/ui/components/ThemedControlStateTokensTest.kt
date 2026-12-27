@@ -1039,10 +1039,9 @@ class ThemedControlStateTokensTest {
                     "surfaceContainerHigh" to surfaceContainerHighOpaque,
                 )
 
-                val expectedDragElevationDelta = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
-                    0.dp
-                } else {
-                    ThemedControlStateTokens.DRAG_ELEVATION_DELTA
+                val expectedDragElevationDelta = when (look.overlayShadowPolicy) {
+                    ShadowPolicy.ELEVATED -> ThemedControlStateTokens.DRAG_ELEVATION_DELTA
+                    ShadowPolicy.BEVEL, ShadowPolicy.NONE -> 0.dp
                 }
                 if (tokens.dragElevationDelta != expectedDragElevationDelta) {
                     failures += "$ctx dragElevationDelta must be $expectedDragElevationDelta for overlayShadowPolicy=${look.overlayShadowPolicy} (got ${tokens.dragElevationDelta})"
@@ -1273,6 +1272,37 @@ class ThemedControlStateTokensTest {
     }
 
     @Test
+    fun dragElevationDeltaRespectsShadowPolicyForBevelFlatAndElevatedPacks() {
+        val palette = Palettes.ALL.first()
+
+        for (bevelPack in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            val cs = buildLinkpointColorScheme(palette, bevelPack)
+            val lp = buildLinkpointExtraColors(palette, bevelPack)
+            val look = LookResolver.resolve(bevelPack, cs, lp)
+            val tokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+            assertEquals("Expected ${bevelPack.key} to use ShadowPolicy.BEVEL", ShadowPolicy.BEVEL, look.overlayShadowPolicy)
+            assertEquals("Expected ${bevelPack.key} dragElevationDelta to be 0.dp", 0.dp, tokens.dragElevationDelta)
+        }
+
+        val nonePacks = LayoutPacks.ALL.filter { LookResolver.overlayShadowPolicyFor(it) == ShadowPolicy.NONE }
+        assertTrue("Expected at least one ShadowPolicy.NONE layout pack", nonePacks.isNotEmpty())
+        for (nonePack in nonePacks) {
+            val cs = buildLinkpointColorScheme(palette, nonePack)
+            val lp = buildLinkpointExtraColors(palette, nonePack)
+            val look = LookResolver.resolve(nonePack, cs, lp)
+            val tokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+            assertEquals("Expected ${nonePack.key} dragElevationDelta to be 0.dp", 0.dp, tokens.dragElevationDelta)
+        }
+
+        val elevatedCs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val elevatedLp = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val elevatedLook = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, elevatedCs, elevatedLp)
+        val elevatedTokens = ThemedControlStateTokens.resolve(elevatedLook, elevatedCs, elevatedLp.trackFill)
+        assertEquals(ShadowPolicy.ELEVATED, elevatedLook.overlayShadowPolicy)
+        assertEquals(ThemedControlStateTokens.DRAG_ELEVATION_DELTA, elevatedTokens.dragElevationDelta)
+    }
+
+    @Test
     fun frostedControlStateTokensMeetWcagAaAcrossAll64PalettesInStandardAndHighContrastModes() {
         assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
         val frostedPacks = listOf(
@@ -1339,6 +1369,7 @@ class ThemedControlStateTokensTest {
                         overlayColor = overlayColor,
                         overlayOpacity = overlayOpacity,
                         overlayBlendMode = overlayBlendMode,
+                        minTextContrast = ColorContrast.textFloor(highContrast),
                     )
 
                     val errorFloor = ColorContrast.WCAG_AA_TEXT

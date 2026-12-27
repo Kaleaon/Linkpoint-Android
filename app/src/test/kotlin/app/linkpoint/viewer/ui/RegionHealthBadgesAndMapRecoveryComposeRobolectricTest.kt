@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +38,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -464,7 +464,7 @@ class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
         composeRule.setContent {
             val snack = remember { SnackbarHostState() }
             val ctx = LocalContext.current
-            val recentLocations by host.recentTeleportLocations.collectAsState()
+            val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
                     SearchableTeleportHistoryDropdown(

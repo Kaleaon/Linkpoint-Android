@@ -1455,6 +1455,51 @@ internal fun worldChatUnreadBadgeLabel(
 ): String? = if (showFeed) null else formatShellBadgeCount(localUnreadCount)
 
 @Composable
+internal fun WorldChatDictationStatusBanner(
+    listeningState: DictationState.Listening,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val listeningLabel = if (listeningState.voiceMicTemporarilyMuted) {
+        stringResource(R.string.world_world_chat_bar_dictate_listening_voice_muted)
+    } else {
+        stringResource(R.string.world_world_chat_bar_dictate_listening)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        shape = MaterialTheme.shapes.small,
+        containerColor = cs.primaryContainer,
+        contentColor = cs.onPrimaryContainer,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("world_chat_dictate_status")
+            .linkpointPoliteStatus(listeningLabel),
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.listSpacing,
+                vertical = LocalLinkpointDensity.current.microSpacing,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Media.VoiceMic,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = listeningLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDictationController {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1985,43 +2030,7 @@ fun WorldChatBar(
 
         val listeningState = dictationState as? DictationState.Listening
         if (listeningState != null) {
-            val listeningLabel = if (listeningState.voiceMicTemporarilyMuted) {
-                stringResource(R.string.world_world_chat_bar_dictate_listening_voice_muted)
-            } else {
-                stringResource(R.string.world_world_chat_bar_dictate_listening)
-            }
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.primaryContainer,
-                contentColor = cs.onPrimaryContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("world_chat_dictate_status")
-                    .linkpointPoliteStatus(listeningLabel),
-            ) {
-                Row(
-                    modifier = Modifier.padding(
-                        horizontal = LocalLinkpointDensity.current.listSpacing,
-                        vertical = LocalLinkpointDensity.current.microSpacing,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Media.VoiceMic,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = listeningLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            WorldChatDictationStatusBanner(listeningState = listeningState)
         }
 
         WorldQuickSoundboardStripHost(host = host)

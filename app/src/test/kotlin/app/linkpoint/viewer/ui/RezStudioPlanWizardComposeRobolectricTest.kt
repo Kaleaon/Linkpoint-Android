@@ -62,13 +62,17 @@ import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanLocalTexture
 import app.linkpoint.core.scene.StudioPlanPrim
+import app.linkpoint.core.scene.StudioPlanRezPhase
+import app.linkpoint.core.scene.StudioPlanRezProgress
 import app.linkpoint.core.scene.StudioPlanRezSession
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.canonicalRegionIdentity
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PfsReadLimits
 import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -1055,8 +1059,18 @@ class RezStudioPlanWizardComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("1", substring = true)
 
-        // Opt into DELETE_REMOTE via the switch row, then trigger sync.
+        // Opt into DELETE_REMOTE via the switch row, confirm the in-place update gate, then trigger sync.
         composeRule.onNodeWithTag("rez_studio_plan_delete_remote_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+
+        composeRule.onNodeWithTag("rez_studio_plan_update_in_place_count")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("1", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+        composeRule.onNodeWithTag("rez_studio_plan_confirm_in_place_updates_toggle")
             .performScrollTo()
             .assertIsDisplayed()
             .performClick()
@@ -1643,6 +1657,229 @@ class RezStudioPlanWizardComposeRobolectricTest {
             .assertIsDisplayed()
             .assertIsEnabled()
         composeRule.onNodeWithTag("rez_studio_plan_quote_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun externalPickerImportWithMatchingManifestDefaultsToIsolatedNewBuildUntilOptIn() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        val liveUuid = UUID.fromString("bbbbbbbb-1111-4111-8111-000000000001")
+        session.emitPrimUpdate(localId = 7001L, parentId = 0L, fullId = liveUuid)
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val accountScope = "agni_picker_isolation"
+        val regionId = canonicalRegionIdentity(session.region.value)
+        manifestStore.save(
+            StudioBuildSyncManifest(
+                accountScope = accountScope,
+                projectId = "proj-picker-victim",
+                projectName = "Victim Villa",
+                regionId = regionId,
+                anchorPosition = listOf(128f, 128f, 25f),
+                provenanceToken = StudioBuildSyncManifest.generateProvenanceToken(),
+                prims = mapOf(
+                    1L to StudioBuildSyncPrimRecord(
+                        localPrimId = 1L,
+                        gridFullId = liveUuid.toString(),
+                        lastGridLocalId = 7001L,
+                        lastSyncedPropertyHash = "old-hash",
+                        isLinksetRoot = true,
+                    ),
+                ),
+            ),
+        )
+
+        val craftedProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-picker-victim", projectName = "External Import"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Moved Wall", x = 135f, y = 135f, z = 30f, sx = 2f, sy = 2f, sz = 2f),
+            ),
+        )
+        val tmpFile = java.io.File.createTempFile("picker_collision_", ".pfs")
+        tmpFile.deleteOnExit()
+        tmpFile.outputStream().use { PrimforgeProjectCodec.write(craftedProject, it) }
+
+        val authority = "app.linkpoint.test.studioplan.collision"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeStudioPlanSafProvider::class.java).create(info).get()
+        provider.queryBehavior = {
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf<Any?>("external.pfs", tmpFile.length()))
+            }
+        }
+        provider.openFileBehavior = { _, _ -> ParcelFileDescriptor.open(tmpFile, ParcelFileDescriptor.MODE_READ_ONLY) }
+        val uri = "content://$authority/external.pfs".toUri()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakePickerRegistryOwner(uri)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RezStudioPlanWizardDialog(
+                        rezSession = session,
+                        rlvaAllowsRez = true,
+                        onDismiss = {},
+                        manifestStore = manifestStore,
+                        accountScope = accountScope,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_pick_file_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("rez_studio_plan_external_manifest_card").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Default state: isolated as REZ_NEW; no in-place update card is shown and Rez is enabled.
+        composeRule.onNodeWithTag("rez_studio_plan_update_in_place_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+
+        // Explicit opt-in to bind to the matching local manifest surfaces the UPDATE_IN_PLACE confirmation gate.
+        composeRule.onNodeWithTag("rez_studio_plan_bind_external_manifest_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rez_studio_plan_update_in_place_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_update_in_place_count").assertTextContains("1", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+
+        // Confirming in-place updates re-enables the primary Rez button.
+        composeRule.onNodeWithTag("rez_studio_plan_confirm_in_place_updates_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+    }
+
+    @Test
+    fun legacyJsonExceedingMaxPrimsDisplaysLocalizedLoadErrorInWizard() {
+        val maxPrims = PfsReadLimits().maxPrims
+        val primCount = maxPrims + 1
+        val tmpFile = java.io.File.createTempFile("oversized_legacy_", ".pfs")
+        tmpFile.deleteOnExit()
+        tmpFile.bufferedWriter(Charsets.UTF_8).use { writer ->
+            writer.write("""{"version":1,"name":"Too Big","prims":[""")
+            for (i in 0 until primCount) {
+                if (i > 0) writer.write(",")
+                writer.write("{}")
+            }
+            writer.write("]}")
+        }
+
+        val authority = "app.linkpoint.test.studioplan.primcap"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeStudioPlanSafProvider::class.java).create(info).get()
+        provider.queryBehavior = {
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf<Any?>("too_many_prims.pfs", tmpFile.length()))
+            }
+        }
+        provider.openFileBehavior = { _, _ -> ParcelFileDescriptor.open(tmpFile, ParcelFileDescriptor.MODE_READ_ONLY) }
+        val uri = "content://$authority/too_many_prims.pfs".toUri()
+
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakePickerRegistryOwner(uri)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RezStudioPlanWizardDialog(
+                        rezSession = session,
+                        rlvaAllowsRez = true,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_pick_file_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("rez_studio_plan_load_error").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag("rez_studio_plan_load_error")
+            .performScrollTo()
+            .assertTextContains(primCount.toString(), substring = true)
+            .assertTextContains(maxPrims.toString(), substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun progressSectionTracksMaterialUploadsAndPrimUpdatesAccurately() {
+        val materialProgress = MutableStateFlow(
+            StudioPlanRezProgress(
+                phase = StudioPlanRezPhase.UPLOADING_MATERIALS,
+                currentStep = 2,
+                totalSteps = 4,
+                uploadedTexturesCount = 0,
+                totalTexturesCount = 0,
+                uploadedMaterialsCount = 2,
+                totalMaterialsCount = 4,
+                rezzedPrimsCount = 0,
+                updatedPrimsCount = 0,
+                totalPrimsCount = 1,
+                activeLabel = "Brass",
+            ),
+        )
+
+        composeRule.setContent {
+            val current = materialProgress.value
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanProgressSection(progress = current)
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_progress_section").assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_progress_bar").assertIsDisplayed()
+        // Material-only upload progress must report 2/4 (not 0/0 from texture counters).
+        composeRule.onNodeWithTag("rez_studio_plan_progress_section")
+            .assertTextContains("2 / 4", substring = true)
+    }
+
+    @Test
+    fun progressSectionTracksInPlacePrimUpdatesAccurately() {
+        val updateProgress = StudioPlanRezProgress(
+            phase = StudioPlanRezPhase.UPDATING_PRIMS,
+            currentStep = 3,
+            totalSteps = 5,
+            rezzedPrimsCount = 0,
+            updatedPrimsCount = 3,
+            totalPrimsCount = 5,
+            activeLabel = "Pillar 3",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanProgressSection(progress = updateProgress)
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_progress_section").assertIsDisplayed()
+        // Update-only build progress must report 3/5 (not 0/5 from rezzedPrimsCount).
+        composeRule.onNodeWithTag("rez_studio_plan_progress_section")
+            .assertTextContains("3 / 5", substring = true)
     }
 
     companion object {
