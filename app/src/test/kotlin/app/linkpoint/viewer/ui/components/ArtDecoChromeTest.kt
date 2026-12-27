@@ -890,6 +890,7 @@ class ArtDecoChromeTest {
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
                 border = sampleBorder,
+                highContrast = false,
             )
             assertTrue(
                 "Expected frameOwnsOuterBorder=true for ${frameOwnedPack.key}",
@@ -922,6 +923,7 @@ class ArtDecoChromeTest {
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
                 border = sampleBorder,
+                highContrast = false,
             )
             assertFalse(
                 "Expected frameOwnsOuterBorder=false for ${pack.key}",
