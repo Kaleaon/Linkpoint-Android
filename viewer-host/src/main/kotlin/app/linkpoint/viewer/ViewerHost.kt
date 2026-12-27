@@ -13902,7 +13902,8 @@ class ViewerHost(
         if (aggressive && (!_worldTabActive.value || !appInForeground.value)) {
             _releaseParkedWorldSignal.value += 1L
         }
-        streamingCache.clearMemoryCache()
+        evictAllHttpIdleConnections()
+        streamingCache.trimMemory(tier)
         mapTileLoader.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
@@ -13957,6 +13958,9 @@ class ViewerHost(
         chatIntelligenceController.trimMemory(tier)
         voiceLiveCaptions.trimMemory(tier)
         bugReporter.trimMemory(tier)
+        if (updatesDelegate.isInitialized()) {
+            updatesDelegate.value.trimMemory(tier)
+        }
         companionSessionManager.trimMemory(tier)
         uiSounds.trimMemory(aggressive = aggressive)
         meshes.clearPhysicsGeometryCache()

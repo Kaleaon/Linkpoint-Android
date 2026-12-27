@@ -13,6 +13,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.cache.PurgeResult
@@ -23,6 +24,8 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.Cache
 import okhttp3.Call
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
@@ -333,6 +336,8 @@ class StreamingCacheController(
         private set
 
     private var imageHostPolicy: CoilImageHttpGuard.ImageHostPolicy = initialImageHostPolicy
+    private val imageConnectionPool: ConnectionPool = ConnectionPool()
+    private val imageDispatcher: Dispatcher = Dispatcher()
 
     /**
      * Dedicated HTTPS-first OkHttp client for Coil web images and map tiles.
@@ -341,12 +346,17 @@ class StreamingCacheController(
      * hook for local or OpenSim map tile hosts when required by the active grid.
      */
     @Volatile
-    var imageOkHttpClient: OkHttpClient = CoilImageHttpGuard.newImageOkHttpClientBuilder(initialImageHostPolicy).build()
+    var imageOkHttpClient: OkHttpClient = buildImageOkHttpClient(initialImageHostPolicy)
         private set
 
     init {
         val _ = installDownloadClientsLocked()
     }
+
+    private fun buildImageOkHttpClient(policy: CoilImageHttpGuard.ImageHostPolicy): OkHttpClient = CoilImageHttpGuard.newImageOkHttpClientBuilder(policy)
+        .connectionPool(imageConnectionPool)
+        .dispatcher(imageDispatcher)
+        .build()
 
     /** Current narrow host policy applied to [imageOkHttpClient]. */
     fun currentImageHostPolicy(): CoilImageHttpGuard.ImageHostPolicy = lock.withLock { imageHostPolicy }
@@ -360,13 +370,14 @@ class StreamingCacheController(
         val previousLoader = lock.withLock {
             if (imageHostPolicy == policy) return
             imageHostPolicy = policy
-            imageOkHttpClient = CoilImageHttpGuard.newImageOkHttpClientBuilder(policy).build()
+            imageOkHttpClient = buildImageOkHttpClient(policy)
             if (coilInstalled && !downloadsTeardownInProgress) {
                 swapCoilImageLoaderLocked()
             } else {
                 null
             }
         }
+        val _ = runCatching { imageConnectionPool.evictAll() }
         shutdownCoilImageLoader(previousLoader)
     }
 
@@ -612,6 +623,17 @@ class StreamingCacheController(
         val _ = runCatching {
             SingletonImageLoader.get(context.applicationContext).memoryCache?.clear()
         }
+    }
+
+    /**
+     * Releases evictable in-memory image caches and idle OkHttp connections under memory pressure
+     * without closing persistent disk caches or interrupting active transfers.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        val _ = tier
+        clearMemoryCache()
+        val _ = runCatching { directOkHttpClient.connectionPool.evictAll() }
+        val _ = runCatching { imageConnectionPool.evictAll() }
     }
 
     fun buildImageLoaderForTesting(appCtx: Context): ImageLoader = lock.withLock {
@@ -1165,6 +1187,11 @@ class StreamingCacheController(
                 val _ = runCatching { cache.shutdown() }
             }
         }
+
+        val _ = runCatching { directOkHttpClient.connectionPool.evictAll() }
+        val _ = runCatching { directOkHttpClient.dispatcher.executorService.shutdown() }
+        val _ = runCatching { imageConnectionPool.evictAll() }
+        val _ = runCatching { imageDispatcher.executorService.shutdown() }
     }
 
     private fun purgeLegacyCoilDiskCache() {
