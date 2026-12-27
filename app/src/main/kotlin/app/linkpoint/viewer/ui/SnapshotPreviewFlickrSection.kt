@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -560,7 +563,7 @@ internal fun SnapshotPreviewFlickrSection(
                                     testTag = "snapshot_preview_flickr_verify_button",
                                 ),
                                 AdaptiveCardButtonAction(
-                                    label = stringResource(R.string.common_cancel),
+                                    label = stringResource(R.string.action_cancel),
                                     onClick = {
                                         pendingRequestToken = null
                                         manualVerifier = ""
@@ -742,9 +745,14 @@ internal fun SnapshotPreviewFlickrSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("snapshot_preview_flickr_copy_link"),
                 variant = ThemedButtonVariant.TONAL,
-                icon = LinkpointIcons.Action.Copy,
                 enabled = controlsEnabled,
             ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Copy,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                 Text(stringResource(R.string.snapshot_preview_flickr_copy_link_action))
             }
         }

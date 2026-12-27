@@ -1,12 +1,15 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.BulkContentAssetType
 import app.linkpoint.core.model.BulkContentPermissionScope
@@ -37,6 +41,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -269,5 +274,68 @@ class BuildStudioBulkContentPermissionsSheetComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("bulk_content_result_summary")
             .assertIsDisplayed()
             .assertTextContains("Updated 7 · Skipped 2 · Failed 1", substring = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscape2xFontScaleUnpinsChromeAndKeepsSwitchesAndFooterReachable() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    BuildStudioBulkContentPermissionsSheet(
+                        objectName = "Vendor Booth",
+                        totalLinksetPrims = 4,
+                        modifiableLinksetPrimCount = 4,
+                        canMutate = true,
+                        applying = false,
+                        progress = null,
+                        result = null,
+                        onApply = {},
+                        onCancelApply = {},
+                        onDismiss = {},
+                        modifier = Modifier.heightIn(max = 260.dp),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("build_bulk_content_permissions_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("bulk_content_header_subtitle").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("bulk_content_perm_next_copy").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("bulk_content_cancel")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("bulk_content_apply")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun closeButtonIsDisabledWhileApplying() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BuildStudioBulkContentPermissionsSheet(
+                    objectName = "Vendor Booth",
+                    totalLinksetPrims = 4,
+                    modifiableLinksetPrimCount = 4,
+                    canMutate = true,
+                    applying = true,
+                    progress = null,
+                    result = null,
+                    onApply = {},
+                    onCancelApply = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("bulk_content_close").assertIsNotEnabled()
     }
 }

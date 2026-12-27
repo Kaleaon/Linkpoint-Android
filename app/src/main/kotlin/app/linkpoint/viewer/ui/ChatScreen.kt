@@ -3,20 +3,16 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,21 +51,16 @@ import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
-import app.linkpoint.viewer.ui.components.ImInboxEmptyFilterState
-import app.linkpoint.viewer.ui.components.ImInboxFilterBar
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
-import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
-import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -84,11 +75,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.matchesConferenceInboxQuery
-import app.linkpoint.viewer.ui.components.matchesConferenceInviteInboxQuery
-import app.linkpoint.viewer.ui.components.matchesImInboxQuery
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
@@ -343,6 +330,8 @@ fun ChatScreen(host: ViewerHost) {
     ) {
         val foldTopChromeIntoLocalTranscript =
             shouldFoldChatTopChromeIntoTranscript(maxHeight) && activeSubView == "local" && !isThreadOpen
+        val foldTopChromeIntoImInbox =
+            shouldFoldChatTopChromeIntoTranscript(maxHeight) && activeSubView == "im" && !isThreadOpen
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             ChatScreenTopBanners(
@@ -442,7 +431,7 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
             }
-            if (!isThreadOpen && !foldTopChromeIntoLocalTranscript) {
+            if (!isThreadOpen && !foldTopChromeIntoLocalTranscript && !foldTopChromeIntoImInbox) {
                 topChromeBar()
             }
             if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
@@ -499,6 +488,7 @@ fun ChatScreen(host: ViewerHost) {
                             onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
                             onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
                             onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
+                            compactHeaderContent = if (foldTopChromeIntoImInbox) topChromeBar else null,
                         )
                     }
                 }
@@ -1434,6 +1424,7 @@ private fun Messages(
     onActiveImRecipientChanged: ((Pair<UUID, String>?) -> Unit)? = null,
     onActiveConferenceIdChanged: ((UUID?) -> Unit)? = null,
     onThreadOpenChanged: ((Boolean) -> Unit)? = null,
+    compactHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
@@ -1847,6 +1838,7 @@ private fun Messages(
 
         if (id == null) {
             if (endedConferenceId != null) {
+                compactHeaderContent?.invoke()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LinkpointStateBlock(
                         message = stringResource(R.string.chat_conference_session_ended),
@@ -1860,6 +1852,7 @@ private fun Messages(
                 return
             }
             if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty()) {
+                compactHeaderContent?.invoke()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LinkpointStateBlock(
                         message = stringResource(R.string.chat_im_empty_message),
@@ -1874,229 +1867,29 @@ private fun Messages(
                 }
                 return
             }
-            Column(
+            ChatImInboxSection(
+                host = host,
+                chatNavigationState = chatNavigationState,
+                imInboxSearchQuery = imInboxSearchQuery,
+                conferenceInvites = conferenceInvites,
+                sortedConferences = sortedConferences,
+                conferenceChat = conferenceChat,
+                unreadConferences = unreadConferences,
+                threads = threads,
+                imsBySession = imsBySession,
+                unreadIms = unreadIms,
+                me = me,
+                knownNames = knownNames,
+                friends = friends,
+                mutedIds = mutedIds,
+                hideNames = hideNames,
+                residentFallback = residentFallback,
+                onComposeNewMessage = { showComposeSheet = true },
+                onOpenImThread = ::openImThread,
+                onCloseImThread = ::closeImThread,
+                compactHeaderContent = compactHeaderContent,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_im_inbox_heading),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.linkpointHeading(),
-                    )
-                    val newMessageCd = stringResource(R.string.chat_im_new_message_cd)
-                    ThemedButton(
-                        onClick = { showComposeSheet = true },
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = newMessageCd }
-                            .testTag("im_inbox_new_message_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.chat_im_new_message),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                ImInboxFilterBar(
-                    query = imInboxSearchQuery,
-                    onQueryChange = chatNavigationState::setImInboxSearchQuery,
-                    worldInput = host.worldInput,
-                    modifier = Modifier.widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)),
-                )
-                val filteredConferenceInvites = remember(conferenceInvites, imInboxSearchQuery) {
-                    conferenceInvites.filter { matchesConferenceInviteInboxQuery(imInboxSearchQuery, it) }
-                }
-                val filteredConferences = remember(sortedConferences, conferenceChat, knownNames, imInboxSearchQuery, hideNames, residentFallback, me) {
-                    sortedConferences.filter { conf ->
-                        val preview = conferenceChat[conf.sessionId]?.lastOrNull()?.let { formatRedactedChatPreview(it.fromName, it.fromId, it.outgoing, it.text, me, hideNames, residentFallback) }
-                        matchesConferenceInboxQuery(imInboxSearchQuery, conf, knownNames, preview)
-                    }
-                }
-                val filteredThreads = remember(threads, imsBySession, me, knownNames, friends, imInboxSearchQuery) {
-                    threads.filter { thread ->
-                        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
-                        val displayName = resolveImThreadTitle(imsBySession[sessionKey].orEmpty(), thread.peerId, knownNames, friends)
-                            .takeUnless { it == "—" } ?: thread.peerName
-                        matchesImInboxQuery(imInboxSearchQuery, displayName, thread.peerName, thread.preview)
-                    }
-                }
-                if (imInboxSearchQuery.isNotBlank() &&
-                    filteredConferenceInvites.isEmpty() &&
-                    filteredConferences.isEmpty() &&
-                    filteredThreads.isEmpty()
-                ) {
-                    ImInboxEmptyFilterState(
-                        query = imInboxSearchQuery,
-                        onReset = { chatNavigationState.setImInboxSearchQuery("") },
-                        modifier = Modifier.weight(1f),
-                    )
-                    return
-                }
-                LazyColumn(
-                    modifier = Modifier
-                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("im_inbox_list"),
-                    contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                ) {
-                    items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
-                        ConferenceInvitationBanner(
-                            invite = invite,
-                            onJoin = {
-                                host.session.acceptConferenceInvitation(invite)
-                                chatNavigationState.openConference(invite.sessionId)
-                            },
-                            onDecline = { host.session.declineConferenceInvitation(invite) },
-                            hideNames = hideNames,
-                            residentFallback = residentFallback,
-                        )
-                    }
-                    items(filteredConferences, key = { "conf_${it.sessionId}" }) { conf ->
-                        val confLines = conferenceChat[conf.sessionId].orEmpty()
-                        val lastLine = confLines.lastOrNull()
-                        val unreadCount = unreadConferences[conf.sessionId] ?: 0
-                        val participantLabel = pluralStringResource(
-                            R.plurals.chat_conference_participant_count,
-                            conf.participantIds.size,
-                            conf.participantIds.size,
-                        )
-                        val previewText = lastLine?.let { formatRedactedChatPreview(it.fromName, it.fromId, it.outgoing, it.text, me, hideNames, residentFallback) }
-                            ?: stringResource(R.string.chat_conference_tap_to_open)
-                        ThemedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("conference_thread_row_${conf.sessionId}"),
-                            onClick = {
-                                host.session.markConferenceRead(conf.sessionId)
-                                chatNavigationState.openConference(conf.sessionId)
-                            },
-                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
-                        ) {
-                            SafeListItem(
-                                containerColor = Color.Transparent,
-                                leadingContent = {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Avatar.NearbyGroup,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                headlineContent = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                    ) {
-                                        Text(
-                                            text = conf.title,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        LinkpointBadge(count = unreadCount)
-                                    }
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = "$participantLabel · $previewText",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                    items(filteredThreads, key = { it.peerId }) { thread ->
-                        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
-                        val threadEntries = imsBySession[sessionKey].orEmpty()
-                        val displayName = resolveImThreadTitle(
-                            threadEntries = threadEntries,
-                            otherId = thread.peerId,
-                            knownNames = knownNames,
-                            friends = friends,
-                        ).takeUnless { it == "—" } ?: thread.peerName
-                        val visibleName = redactPeerDisplayName(displayName, thread.peerId, me, hideNames, residentFallback)
-                        val unreadCount = unreadIms[sessionKey] ?: 0
-                        val blocked = thread.peerId in mutedIds
-                        ThemedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("im_thread_row_${thread.peerId}"),
-                            onClick = {
-                                openImThread(thread.peerId, displayName)
-                            },
-                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
-                        ) {
-                            SafeListItem(
-                                containerColor = Color.Transparent,
-                                headlineContent = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                    ) {
-                                        Text(
-                                            text = if (blocked) {
-                                                stringResource(R.string.social_chat_peer_blocked_label, LocaleFormatters.isolateBidi(visibleName))
-                                            } else {
-                                                visibleName
-                                            },
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        LinkpointBadge(count = unreadCount)
-                                    }
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = thread.preview.ifBlank {
-                                            stringResource(R.string.social_chat_tap_to_open_conversation)
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                trailingContent = {
-                                    ThemedIconButton(
-                                        onClick = { closeImThread(thread.peerId) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("im_thread_close_row_${thread.peerId}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Close,
-                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(visibleName)),
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+            )
             return
         }
 

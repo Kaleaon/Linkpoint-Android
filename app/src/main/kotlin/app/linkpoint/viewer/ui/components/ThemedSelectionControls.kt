@@ -38,7 +38,6 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -797,92 +796,6 @@ fun ThemedCheckbox(
                 enabled = enabled,
                 hovered = isHovered,
                 pressed = isPressed,
-            )
-        }
-    }
-}
-
-/**
- * Visual rule style for [ThemedHorizontalDivider] and [ThemedVerticalDivider].
- *
- * - [SINGLE]: Standard structural separator using the active pack's resolved `controlBorderWidth`
- *   (`1.dp` or `1.5.dp`) and WCAG-verified `headerDividerColor`.
- * - [DOUBLE_EDITORIAL]: Dual-rule editorial separator pairing a primary heavy rule with a
- *   secondary hairline rule (`0.5.dp`) separated by a `2.dp` gap, matching editorial headers.
- * - [SUBTLE]: Hairline-weight subtle divider preserving WCAG AA chrome contrast (`>= 3.0:1`)
- *   while stepping thickness down proportionally to the active pack's border weight.
- */
-enum class ThemedDividerStyle {
-    SINGLE,
-    DOUBLE_EDITORIAL,
-    SUBTLE,
-}
-
-@Immutable
-internal data class ResolvedThemedDividerStyle(
-    val color: Color,
-    val thickness: Dp,
-    val secondaryColor: Color,
-    val secondaryThickness: Dp,
-    val doubleRuleGap: Dp = 2.dp,
-    val isEtchedBevel: Boolean = false,
-)
-
-private const val HIGH_CONTRAST_DIVIDER_CHROME_FLOOR = 4.5
-
-internal fun resolveThemedDividerStyle(
-    look: ResolvedLook,
-    style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
-    surfaceColor: Color = look.cardSurface,
-    highContrast: Boolean = false,
-): ResolvedThemedDividerStyle {
-    val chromeFloor = if (highContrast) HIGH_CONTRAST_DIVIDER_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
-    val bgRef = when {
-        surfaceColor == Color.Transparent || surfaceColor == Color.Unspecified || surfaceColor.alpha <= 0f ->
-            look.cardContrastSurface.copy(alpha = 1f)
-
-        surfaceColor.alpha < 1f ->
-            ColorContrast.blend(look.panelSurface.copy(alpha = 1f), surfaceColor, surfaceColor.alpha)
-
-        else -> surfaceColor
-    }
-    val verifiedColor = ColorContrast.ensureMinContrast(
-        look.headerDividerColor,
-        bgRef,
-        chromeFloor,
-    )
-    val baseThickness = look.controlBorderWidth
-    return when (style) {
-        ThemedDividerStyle.SINGLE -> ResolvedThemedDividerStyle(
-            color = verifiedColor,
-            thickness = baseThickness,
-            secondaryColor = verifiedColor,
-            secondaryThickness = baseThickness,
-            isEtchedBevel = look.usesRetroBevelChrome(),
-        )
-
-        ThemedDividerStyle.DOUBLE_EDITORIAL -> {
-            val primaryColor = ColorContrast.ensureMinContrast(
-                look.cardContentColor,
-                bgRef,
-                chromeFloor,
-            )
-            ResolvedThemedDividerStyle(
-                color = primaryColor,
-                thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),
-                secondaryColor = verifiedColor,
-                secondaryThickness = 0.5.dp,
-                doubleRuleGap = 2.dp,
-            )
-        }
-
-        ThemedDividerStyle.SUBTLE -> {
-            val subtleThickness = (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
-            ResolvedThemedDividerStyle(
-                color = verifiedColor,
-                thickness = subtleThickness,
-                secondaryColor = verifiedColor,
-                secondaryThickness = subtleThickness,
             )
         }
     }

@@ -258,6 +258,18 @@ def _find_slim_sdk_skip_native_build_violations(workflows: dict[str, dict]) -> l
                             f"{workflow_name} (job {job_id}, step {step_label!r}): "
                             "include-ndk: false job must pass -Plinkpoint.skipNativeBuild=true to ./gradlew"
                         )
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                uses = str(step.get("uses") or "")
+                if uses.startswith("gradle/actions/dependency-submission@"):
+                    additional = str((step.get("with") or {}).get("additional-arguments") or "")
+                    gradlew_lines_found += 1
+                    if "-Plinkpoint.skipNativeBuild=true" not in additional:
+                        violations.append(
+                            f"{workflow_name} (job {job_id}): include-ndk: false job must pass "
+                            "-Plinkpoint.skipNativeBuild=true via dependency-submission additional-arguments"
+                        )
             if gradlew_lines_found == 0:
                 violations.append(
                     f"{workflow_name} (job {job_id}): include-ndk: false job has no ./gradlew build invocation"
@@ -1831,6 +1843,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ("reusable-verify.yml", "benchmarks"),
             ("benchmark-baseline-refresh.yml", "refresh-baseline"),
             ("publish.yml", "build-wear"),
+            ("dependency-submission.yml", "submit-gradle-dependencies"),
         ):
             self.assertIn(expected_job, slim_sdk_jobs)
         self.assertEqual(

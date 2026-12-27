@@ -692,6 +692,7 @@ class MacAquaChromeComposeRobolectricTest {
                         specularHighlight = lp.specularHighlight,
                         switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
                         checked = checked,
+                        glassEnabled = glassEnabled,
                         policy = policy,
                     )
                     capturedCheckbox = resolveMacAquaCheckboxColors(

@@ -48,7 +48,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.core.rlva.RlvaRestriction
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -551,7 +551,7 @@ class PipBoyInventoryParityComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val linkLabel = app.getString(R.string.shell_design_pack_link)
-        val onlineLabel = app.getString(R.string.social_presence_status_online).uppercase(Locale.getDefault())
+        val onlineLabel = app.getString(R.string.presence_status_online).uppercase(Locale.getDefault())
         val inStartRail = hasAnyAncestor(hasTestTag("shell_pipboy_start_rail"))
         val linkBounds = composeRule.onNode(inStartRail and hasText(linkLabel), useUnmergedTree = true)
             .getUnclippedBoundsInRoot()

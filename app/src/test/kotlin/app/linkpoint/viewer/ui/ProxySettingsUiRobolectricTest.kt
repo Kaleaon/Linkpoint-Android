@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.net.OtherHttpProxyMode
@@ -29,6 +34,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -43,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class ProxySettingsUiRobolectricTest {
@@ -56,12 +63,12 @@ class ProxySettingsUiRobolectricTest {
         val host = ViewerHost(app)
         try {
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.defaultPalette()) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
                     LoginTopBar(
                         host = host,
                         maxWidth = 600.dp,
                         wrapTopBar = false,
-                        paletteKey = Palettes.defaultPalette().key,
+                        paletteKey = Palettes.ALL.first().key,
                         layoutKey = "default",
                         appLanguageTag = "",
                         onOpenLanguagePicker = {},
@@ -90,13 +97,13 @@ class ProxySettingsUiRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(app)
         try {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
 
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.defaultPalette()) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
                     ConnectionSettingsPanel(
                         host = host,
-                        prefs = host.prefs,
+                        presetGroup = PaletteFamily.ALL,
                         onOpenCacheManager = {},
                     )
                 }
@@ -149,7 +156,7 @@ class ProxySettingsUiRobolectricTest {
             val reloaded = Prefs(app).loadProxyConfig()
             assertEquals(active, reloaded)
         } finally {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
             host.close()
         }
     }
@@ -159,11 +166,11 @@ class ProxySettingsUiRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(app)
         try {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
             var dismissed = false
 
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.defaultPalette()) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
                     ProxySettingsSheet(
                         host = host,
                         onDismiss = { dismissed = true },
@@ -180,7 +187,7 @@ class ProxySettingsUiRobolectricTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("proxy_status_banner").performScrollTo().assertIsDisplayed()
-            assertEquals(ProxyConfig.DIRECT, host.proxyConfig.value)
+            assertEquals(ProxyConfig.DISABLED, host.proxyConfig.value)
             assertEquals(false, dismissed)
         } finally {
             host.close()
@@ -189,15 +196,15 @@ class ProxySettingsUiRobolectricTest {
 
     @Test
     fun proxySettingsSheetShowsRebindErrorWhenActiveSessionCannotReachSocks5() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val testApp = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(
-            app = app,
+            app = testApp,
             initialEndpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
         )
         val mockGrid = app.linkpoint.core.mock.MockGrid().start()
         val closedSocksPort = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
         try {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
             val loginGrid = app.linkpoint.core.login.Grid("local", "MockGrid", mockGrid.loginUrl)
             kotlinx.coroutines.runBlocking {
                 val login = app.linkpoint.core.login.LoginClient.login(
@@ -215,7 +222,7 @@ class ProxySettingsUiRobolectricTest {
             assertEquals(app.linkpoint.core.model.ConnectionState.CONNECTED, host.session.state.value)
 
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.defaultPalette()) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
                     ProxySettingsSheet(
                         host = host,
                         onDismiss = {},
@@ -230,7 +237,7 @@ class ProxySettingsUiRobolectricTest {
 
             composeRule.onNodeWithTag("proxy_save_button").performClick()
 
-            val expectedError = app.getString(app.linkpoint.viewer.R.string.settings_proxy_rebind_failed_banner)
+            val expectedError = testApp.getString(app.linkpoint.viewer.R.string.settings_proxy_rebind_failed_banner)
             composeRule.waitUntil(timeoutMillis = 10_000L) {
                 composeRule.onAllNodes(androidx.compose.ui.test.hasText(expectedError)).fetchSemanticsNodes().isNotEmpty()
             }
@@ -240,7 +247,7 @@ class ProxySettingsUiRobolectricTest {
             assertEquals(closedSocksPort, host.proxyConfig.value.socks5Port)
             assertEquals(app.linkpoint.core.model.ConnectionState.CONNECTED, host.session.state.value)
         } finally {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
             host.close()
             mockGrid.close()
         }
@@ -252,11 +259,11 @@ class ProxySettingsUiRobolectricTest {
         val host = ViewerHost(app)
         var observedLook: ResolvedLook? = null
         try {
-            host.updateProxyConfig(ProxyConfig.DIRECT)
+            host.updateProxyConfig(ProxyConfig.DISABLED)
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.Dark,
+                    palette = Palettes.byKey("material_design_dark"),
                     layout = LayoutPacks.CYBERPUNK,
                     highContrastOverride = true,
                 ) {
@@ -365,5 +372,52 @@ class ProxySettingsUiRobolectricTest {
             "ProxySettingsSheet status banner contrast failures:\n${failures.joinToString("\n")}",
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscapeImeAnd2xFontScaleUnpinsChromeAndKeepsFormAndActionsReachable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = ViewerHost(app)
+        var dismissed = false
+        try {
+            host.updateProxyConfig(ProxyConfig())
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val baseDensity = LocalDensity.current
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                    ) {
+                        ProxySettingsSheet(
+                            host = host,
+                            onDismiss = { dismissed = true },
+                            modifier = Modifier.heightIn(max = 240.dp),
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("proxy_settings_sheet").assertIsDisplayed()
+            composeRule.onNodeWithTag("proxy_socks5_card").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("proxy_http_card").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("proxy_test_button")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("proxy_save_button")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("proxy_settings_close_button")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertTrue("Expected ProxySettingsSheet close button to invoke onDismiss", dismissed)
+        } finally {
+            host.close()
+        }
     }
 }

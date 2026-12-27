@@ -301,10 +301,10 @@ internal fun resolveViewportHoverTooltipFrameStyle(
         } else {
             colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f, glassEnabled = glassEnabled)
         },
-        borderWidthDp = if (look.look.card == CardStyle.TONAL) {
-            if (look.highContrast) look.controlBorderWidth else 0.dp
-        } else {
-            1.dp
+        borderWidthDp = when {
+            look.highContrast -> look.controlBorderWidth
+            look.look.card == CardStyle.TONAL -> 0.dp
+            else -> 1.dp
         },
         cornerSizeDp = 0.dp,
         textColor = colorScheme.onSurface,
@@ -422,10 +422,10 @@ internal fun resolveViewportHoverTooltipFrameStyle(
         } else {
             colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f, glassEnabled = glassEnabled)
         },
-        borderWidthDp = if (look.look.card == CardStyle.TONAL) {
-            if (look.highContrast) look.controlBorderWidth else 0.dp
-        } else {
-            1.dp
+        borderWidthDp = when {
+            look.highContrast -> look.controlBorderWidth
+            look.look.card == CardStyle.TONAL -> 0.dp
+            else -> 1.dp
         },
         cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
         textColor = colorScheme.onSurface,

@@ -2,6 +2,9 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -1320,5 +1323,51 @@ class SettingsSearchAndRoutingTest {
         val _ = composeRule.onNodeWithTag("${SETTINGS_CHAT_BEHAVIOR_PANEL_KEY}_header").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("settings_prefs_section").performScrollToNode(hasTestTag("settings_chat_auto_replace_toggle"))
         val _ = composeRule.onNodeWithTag("settings_chat_auto_replace_toggle").assertIsDisplayed()
+    }
+
+    @Test
+    fun resolveSettingsLazyListIndexAppliesFoldedHeaderOffset() {
+        val baseIndex = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY)
+        assertTrue(baseIndex >= 0)
+        assertEquals(
+            baseIndex,
+            resolveSettingsLazyListIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY, headerFoldedInList = false),
+        )
+        assertEquals(
+            baseIndex + 1,
+            resolveSettingsLazyListIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY, headerFoldedInList = true),
+        )
+        assertEquals(
+            -1,
+            resolveSettingsLazyListIndex(SETTINGS_PANEL_DESCRIPTORS, "settings_unknown_panel", headerFoldedInList = true),
+        )
+    }
+
+    @Test
+    fun settingsScreenFoldsHeaderInCompactLandscapeAndDeepLinksWithoutOffByOne() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(width = 640.dp, height = 240.dp)) {
+                    SettingsScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_search_and_category_header").assertIsDisplayed()
+
+        // Deep-link to a bottom niche panel while header is folded inside LazyColumn.
+        app.host.openSettingsTargetKey.value = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY
+        composeRule.waitForIdle()
+
+        assertNull(app.host.openSettingsTargetKey.value)
+        val _ = composeRule.onNodeWithTag("${SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY}_header").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_backup_export_button").assertExists()
+        // Header scrolled off-screen with the LazyColumn, confirming it folded into the list.
+        composeRule.onNodeWithTag("settings_search_and_category_header").assertDoesNotExist()
     }
 }

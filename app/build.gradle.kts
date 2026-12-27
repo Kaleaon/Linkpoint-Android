@@ -277,7 +277,7 @@ val skipNativeBuild =
 if (skipNativeBuild) {
     val blockedSkipNativeTaskPattern =
         Regex(
-            """^(?:assemble|bundle|package|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
+            """^(?:assemble|bundle(?!.*ClassesTo(?:Compile|Runtime)Jar$)|package(?!(?:.*Resources$|.*UnitTestForUnitTest$))|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
         )
     tasks.configureEach {
         if (blockedSkipNativeTaskPattern.containsMatchIn(name)) {
@@ -862,6 +862,8 @@ dependencies {
     implementation(project(":viewer-data"))
     implementation(project(":media-audio"))
     implementation(project(":viewer-host"))
+    implementation(project(":viewer-theme"))
+    implementation(project(":viewer-ui-state"))
     add("appFunctionsGeneratorClasspath", project(path = ":core", configuration = "mcpSchemaRuntimeElements"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -888,6 +890,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
+    implementation(libs.media3.cast)
     implementation(libs.androidx.mediarouter)
     implementation(libs.okhttp)
     implementation(libs.mediapipe.tasks.vision)
@@ -976,16 +979,16 @@ val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-toke
 val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
 val iconRegistrySnapshot = layout.projectDirectory.file("src/main/design-tokens/icon-registry.v1.json")
 val generatedLayoutPacksKt =
-    layout.projectDirectory.file(
-        "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
     )
 val generatedPalettesKt =
-    layout.projectDirectory.file(
-        "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
     )
 val generatedIconsKt =
-    layout.projectDirectory.file(
-        "src/main/kotlin/app/linkpoint/viewer/theme/LinkpointIcons.kt",
+    isolated.rootProject.projectDirectory.file(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LinkpointIcons.kt",
     )
 
 val generateDesignTokens =
