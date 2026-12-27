@@ -2216,46 +2216,12 @@ internal fun OfflineBuildStudioScreen(
                 )
             }
 
-            // Local scene prim selector strip
-            if (prims.isEmpty()) {
-                ThemedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("offline_build_empty_scene"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.offline_build_studio_empty_scene),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            } else {
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("offline_build_prim_list"),
-                    horizontalSpacing = 6.dp,
-                ) {
-                    for (prim in prims) {
-                        val isSelected = prim.localId in state.selectedLocalIds
-                        val presetLabel = stringResource(OfflinePrimShapePreset.fromParams(prim.params).labelRes)
-                        ThemedChip(
-                            selected = isSelected,
-                            onClick = { state.toggleSelectPrim(prim.localId) },
-                            label = {
-                                Text(
-                                    text = "#${prim.localId} · $presetLabel",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_prim_chip_${prim.localId}"),
-                        )
-                    }
-                }
-            }
+            // Local scene prim selector strip + Edit Linked bar for multi-prim linksets
+            OfflineBuildStudioSelectionBar(
+                state = state,
+                prims = prims,
+                selectedPrim = selectedPrim,
+            )
 
             // Sub-tabs: all 8 BuildStudioTab tabs backed by OfflineSceneBuildBackend
             ThemedFlowActionRow(

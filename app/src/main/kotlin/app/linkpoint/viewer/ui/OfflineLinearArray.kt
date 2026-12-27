@@ -4,7 +4,6 @@ import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PrimforgeProjectCodec
-import java.util.UUID
 
 // Bound the size of a single synchronous edit and its undo snapshot on mobile.
 private const val MAX_NEW_PARTS = 512
@@ -41,34 +40,21 @@ internal fun OfflineBuildStudioState.createLinearArray(copies: Int, step: Vec3):
     return commitMutation(
         kind = OfflineSceneEditKind.CREATE,
         affectedLocalIds = batches.flatMap { it.values },
+        beforeObjectsOverride = emptyMap(),
+        beforeOverridesOverride = emptyMap(),
+        beforeLegacyMaterialsOverride = emptyMap(),
     ) {
         val newRoots = mutableListOf<Long>()
         batches.forEachIndexed { index, ids ->
-            for (source in sources) {
-                val id = ids.getValue(source.localId)
-                val fullId = UUID.randomUUID()
-                val root = source.parentId == 0L
-                val part = source.copy(
-                    localId = id,
-                    fullId = fullId,
-                    parentId = if (root) 0L else ids.getValue(source.parentId),
-                    position = if (root) source.position + step * (index + 1).toFloat() else source.position,
-                )
-                scene.putObject(part)
-                if (root) {
-                    val _ = newRoots.add(id)
-                }
-                scene.overridesFor(source.localId)?.forEach { (face, value) ->
-                    scene.setLocalFaceOverride(id, face, value)
-                }
-                inspectInfoFor(source.localId)?.let { info ->
-                    setInspectInfoInternal(id, info.copy(objectId = fullId))
-                }
-                val items = taskInventoryFor(source.localId)
-                if (items.isNotEmpty()) {
-                    setTaskInventoryInternal(id, items.map { it.copy(itemId = UUID.randomUUID(), parentId = fullId) })
-                }
-            }
+            val _ = newRoots.addAll(
+                clonePrimBatch(
+                    sources = sources,
+                    idMap = ids,
+                    rootTransformFor = { root ->
+                        (root.position + step * (index + 1).toFloat()) to root.rotation
+                    },
+                ),
+            )
         }
         updateSelectionInternal(newRoots, nextSelectedFaceIndex = OfflineBuildStudioState.ALL_FACES_INDEX)
     }

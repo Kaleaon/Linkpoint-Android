@@ -38,6 +38,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.UUID
 
@@ -112,53 +113,40 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         val source = scene.get(localId) ?: return false
-        val newLocalId = state.allocateLocalId()
+        val sources = if (source.parentId == 0L) {
+            scene.linksetMembers(source).ifEmpty { listOf(source) }
+        } else {
+            listOf(source)
+        }
+        if (scene.size + sources.size > PrimforgeProjectCodec.MAX_PRIMS) {
+            onError(
+                "Cannot duplicate ${sources.size} prim(s): scene limit is ${PrimforgeProjectCodec.MAX_PRIMS} prims.",
+            )
+            return false
+        }
+        val idMap = sources.associate { it.localId to state.allocateLocalId() }
         val (worldPos, worldRot) = scene.worldTransform(source) ?: (source.position to source.rotation)
         val copyPos = Vec3(
             x = (worldPos.x + 0.5f).coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
             y = worldPos.y,
             z = worldPos.z,
         )
-        val duplicate = source.copy(
-            localId = newLocalId,
-            fullId = UUID(0L, newLocalId),
-            parentId = 0L,
-            position = copyPos,
-            rotation = worldRot,
-        )
-        val sourceOverrides = scene.overridesFor(localId)?.toMap().orEmpty()
-        val sourceLegacyMaterials = scene.localLegacyMaterialsFor(localId)?.toMap().orEmpty()
-        val sourceInspect = state.inspectInfoFor(localId)
-        val sourceInventory = state.taskInventoryFor(localId)
         return state.commitMutation(
             kind = OfflineSceneEditKind.CREATE,
-            affectedLocalIds = listOf(newLocalId),
+            affectedLocalIds = idMap.values,
             label = "Duplicate #$localId",
             beforeObjectsOverride = emptyMap(),
             beforeOverridesOverride = emptyMap(),
             beforeLegacyMaterialsOverride = emptyMap(),
         ) {
-            scene.putObject(duplicate)
-            for ((face, ov) in sourceOverrides) {
-                scene.setLocalFaceOverride(newLocalId, face, ov)
-            }
-            for ((face, mat) in sourceLegacyMaterials) {
-                scene.setLocalLegacyMaterial(newLocalId, face, mat)
-            }
-            if (sourceInspect != null) {
-                state.setInspectInfoInternal(
-                    newLocalId,
-                    sourceInspect.copy(objectId = duplicate.fullId ?: UUID(0L, newLocalId)),
-                )
-            }
-            if (sourceInventory.isNotEmpty()) {
-                val parentUuid = duplicate.fullId ?: UUID(0L, newLocalId)
-                state.setTaskInventoryInternal(
-                    newLocalId,
-                    sourceInventory.map { it.copy(itemId = UUID.randomUUID(), parentId = parentUuid) },
-                )
-            }
-            state.updateSelectionInternal(nextSelectedLocalIds = listOf(newLocalId))
+            val newRoots = state.clonePrimBatch(
+                sources = sources,
+                idMap = idMap,
+                rootTransformFor = { copyPos to worldRot },
+                fullIdFor = { newId -> UUID(0L, newId) },
+            )
+            val newPrimaryId = newRoots.firstOrNull() ?: idMap.getValue(source.localId)
+            state.updateSelectionInternal(nextSelectedLocalIds = listOf(newPrimaryId))
         }
     }
 

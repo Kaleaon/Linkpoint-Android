@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class OfflineLinearArrayTest {
     @Test
@@ -37,6 +41,55 @@ class OfflineLinearArrayTest {
         assertNotNull(state.redo())
         assertEquals(copies, state.selectedLocalIds)
         assertEquals(9, state.scene.size)
+    }
+
+    @Test
+    fun linearArrayCopiesLegacyMaterialsOverridesInspectInfoAndInventory() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val child = state.createPrim(OfflinePrimShapePreset.SPHERE, Vec3(12f, 10f, 10f))
+        val root = state.createPrim(position = Vec3(10f, 10f, 10f))
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+
+        val override = MaterialOverride(metallicFactor = 0.75f)
+        val legacyMaterial = LegacyMaterial(normMap = UUID.randomUUID(), specColorB = 0.5f)
+        state.scene.setLocalFaceOverride(child.localId, 0, override)
+        state.scene.setLocalLegacyMaterial(child.localId, 0, legacyMaterial)
+        assertTrue(backend.renameObject(child.localId, name = "Array Child", description = "Part"))
+        val itemId = UUID.randomUUID()
+        state.setTaskInventoryInternal(
+            child.localId,
+            listOf(
+                TaskInventoryItem(
+                    itemId = itemId,
+                    parentId = child.fullId!!,
+                    assetId = UUID.randomUUID(),
+                    name = "PartScript",
+                    description = "Part script",
+                    assetType = 10,
+                    invType = 10,
+                ),
+            ),
+        )
+
+        state.selectPrim(root.localId)
+        assertTrue(state.createLinearArray(1, Vec3(3f, 0f, 0f)))
+
+        val clonedRootId = state.selectedLocalIds.single()
+        val clonedChild = state.primsSnapshot().single { it.parentId == clonedRootId }
+        assertEquals(override, state.scene.overridesFor(clonedChild.localId)?.get(0))
+        assertEquals(legacyMaterial, state.scene.localLegacyMaterialsFor(clonedChild.localId)?.get(0))
+        assertEquals("Array Child", state.inspectInfoFor(clonedChild.localId)?.name)
+        val clonedInv = state.taskInventoryFor(clonedChild.localId)
+        assertEquals(1, clonedInv.size)
+        assertEquals("PartScript", clonedInv[0].name)
+        assertTrue(clonedInv[0].itemId != itemId)
+        assertEquals(clonedChild.fullId, clonedInv[0].parentId)
+
+        assertNotNull(state.undo())
+        assertEquals(2, state.scene.size)
+        assertNotNull(state.redo())
+        assertEquals(legacyMaterial, state.scene.localLegacyMaterialsFor(clonedChild.localId)?.get(0))
     }
 
     @Test

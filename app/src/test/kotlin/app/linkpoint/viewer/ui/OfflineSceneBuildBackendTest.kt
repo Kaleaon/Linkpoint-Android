@@ -11,6 +11,7 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
@@ -21,9 +22,11 @@ import app.linkpoint.core.scene.GeometrySnapKind
 import app.linkpoint.core.scene.GeometrySnapTarget
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.InMemoryStudioBuildSyncManifestStore
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PhysicalMaterial
@@ -41,6 +44,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -1600,9 +1604,9 @@ class OfflineSceneBuildBackendTest {
         assertEquals(listOf(seededItem), state.taskInventoryFor(child.localId))
         assertEquals(historyBefore, state.nextUndoEntry?.id)
 
-        // Duplicating a locked prim still succeeds.
+        // Duplicating a locked linkset root still succeeds and clones the full linkset (root + child).
         assertTrue(backend.duplicateObject(root.localId))
-        assertEquals(4, state.primsSnapshot().size)
+        assertEquals(5, state.primsSnapshot().size)
 
         // Unlocking the root succeeds and restores subsequent edits on both root and child.
         assertTrue(
@@ -1617,5 +1621,181 @@ class OfflineSceneBuildBackendTest {
         assertFalse(backend.isObjectLocked(child.localId))
         assertTrue(backend.renameObject(child.localId, name = "Unlocked Child", description = "OK"))
         assertEquals("Unlocked Child", state.inspectInfoFor(child.localId)?.name)
+    }
+
+    @Test
+    fun duplicateLinksetRootClonesAllChildrenMaterialsMetadataInventoryAndUndoesAtomically() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.SPHERE))
+        assertTrue(backend.rezPrim(PrimPreset.CYLINDER))
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prims = state.primsSnapshot()
+        val childAId = prims[0].localId
+        val childBId = prims[1].localId
+        val rootId = prims[2].localId
+
+        val rootPos = Vec3(120f, 130f, 25f)
+        val rootRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 45f))
+        assertTrue(backend.editObjectTransform(rootId, position = rootPos, rotation = rootRot))
+        assertTrue(backend.editObjectTransform(childAId, position = Vec3(122f, 130f, 25f)))
+        assertTrue(backend.editObjectTransform(childBId, position = Vec3(120f, 133f, 26f)))
+        assertTrue(backend.linkObjects(listOf(childAId, childBId, rootId)))
+
+        val linkedRoot = state.scene.get(rootId)!!
+        val linkedChildA = state.scene.get(childAId)!!
+        val linkedChildB = state.scene.get(childBId)!!
+        assertEquals(rootId, linkedChildA.parentId)
+        assertEquals(rootId, linkedChildB.parentId)
+
+        val rootOverride = MaterialOverride(metallicFactor = 0.8f, roughnessFactor = 0.2f)
+        val childAOverride = MaterialOverride(metallicFactor = 0.3f, roughnessFactor = 0.6f)
+        val rootLegacy = LegacyMaterial(normMap = UUID.randomUUID(), specColorR = 0.4f)
+        val childBLegacy = LegacyMaterial(specMap = UUID.randomUUID(), specColorG = 0.7f)
+        state.scene.setLocalFaceOverride(rootId, 0, rootOverride)
+        state.scene.setLocalFaceOverride(childAId, 1, childAOverride)
+        state.scene.setLocalLegacyMaterial(rootId, 0, rootLegacy)
+        state.scene.setLocalLegacyMaterial(childBId, 2, childBLegacy)
+
+        assertTrue(backend.renameObject(rootId, name = "Assembly Root", description = "Main"))
+        assertTrue(backend.renameObject(childAId, name = "Left Wing", description = "Wing A"))
+        assertTrue(backend.renameObject(childBId, name = "Right Wing", description = "Wing B"))
+
+        val rootScriptId = UUID.randomUUID()
+        val childScriptId = UUID.randomUUID()
+        state.setTaskInventoryInternal(
+            rootId,
+            listOf(
+                TaskInventoryItem(
+                    itemId = rootScriptId,
+                    parentId = linkedRoot.fullId!!,
+                    assetId = UUID.randomUUID(),
+                    name = "RootScript",
+                    description = "Root script",
+                    assetType = 10,
+                    invType = 10,
+                ),
+            ),
+        )
+        state.setTaskInventoryInternal(
+            childBId,
+            listOf(
+                TaskInventoryItem(
+                    itemId = childScriptId,
+                    parentId = linkedChildB.fullId!!,
+                    assetId = UUID.randomUUID(),
+                    name = "ChildScript",
+                    description = "Child script",
+                    assetType = 10,
+                    invType = 10,
+                ),
+            ),
+        )
+
+        state.selectPrim(rootId)
+        val selectionBeforeDup = state.selectedLocalIds
+
+        assertTrue(backend.duplicateObject(rootId))
+        assertEquals(6, state.primsSnapshot().size)
+
+        val dupRootId = state.primarySelectedId!!
+        assertTrue(dupRootId != rootId && dupRootId != childAId && dupRootId != childBId)
+        assertEquals(listOf(dupRootId), state.selectedLocalIds)
+
+        val dupRoot = state.scene.get(dupRootId)!!
+        assertEquals(0L, dupRoot.parentId)
+        assertEquals(rootPos.x + 0.5f, dupRoot.position.x, 1e-4f)
+        assertEquals(rootPos.y, dupRoot.position.y, 1e-4f)
+        assertEquals(rootPos.z, dupRoot.position.z, 1e-4f)
+        assertEquals(linkedRoot.rotation, dupRoot.rotation)
+
+        val dupMembers = state.scene.linksetMembers(dupRoot)
+        assertEquals(3, dupMembers.size)
+        val dupChildren = dupMembers.drop(1)
+        assertTrue(dupChildren.all { it.parentId == dupRootId })
+
+        val dupChildA = dupChildren.single { it.params == linkedChildA.params }
+        val dupChildB = dupChildren.single { it.params == linkedChildB.params }
+        assertEquals(linkedChildA.position, dupChildA.position)
+        assertEquals(linkedChildA.rotation, dupChildA.rotation)
+        assertEquals(linkedChildB.position, dupChildB.position)
+        assertEquals(linkedChildB.rotation, dupChildB.rotation)
+
+        // Face overrides and local legacy materials copied for root and children.
+        assertEquals(rootOverride, state.scene.overridesFor(dupRootId)?.get(0))
+        assertEquals(childAOverride, state.scene.overridesFor(dupChildA.localId)?.get(1))
+        assertEquals(rootLegacy, state.scene.localLegacyMaterialsFor(dupRootId)?.get(0))
+        assertEquals(childBLegacy, state.scene.localLegacyMaterialsFor(dupChildB.localId)?.get(2))
+
+        // Inspect info copied with updated object UUIDs.
+        val dupRootInfo = state.inspectInfoFor(dupRootId)!!
+        assertEquals("Assembly Root", dupRootInfo.name)
+        assertEquals(dupRoot.fullId, dupRootInfo.objectId)
+        assertEquals("Left Wing", state.inspectInfoFor(dupChildA.localId)?.name)
+        assertEquals("Right Wing", state.inspectInfoFor(dupChildB.localId)?.name)
+
+        // Task inventory copied with fresh item UUIDs and remapped parent UUIDs.
+        val dupRootInv = state.taskInventoryFor(dupRootId)
+        assertEquals(1, dupRootInv.size)
+        assertEquals("RootScript", dupRootInv[0].name)
+        assertTrue(dupRootInv[0].itemId != rootScriptId)
+        assertEquals(dupRoot.fullId, dupRootInv[0].parentId)
+
+        val dupChildBInv = state.taskInventoryFor(dupChildB.localId)
+        assertEquals(1, dupChildBInv.size)
+        assertEquals("ChildScript", dupChildBInv[0].name)
+        assertTrue(dupChildBInv[0].itemId != childScriptId)
+        assertEquals(dupChildB.fullId, dupChildBInv[0].parentId)
+
+        // One undo removes all 3 cloned prims and restores selection; redo restores everything.
+        assertNotNull(state.undo())
+        assertEquals(3, state.primsSnapshot().size)
+        assertEquals(selectionBeforeDup, state.selectedLocalIds)
+        assertNull(state.scene.get(dupRootId))
+        assertNull(state.scene.get(dupChildA.localId))
+        assertNull(state.scene.get(dupChildB.localId))
+
+        assertNotNull(state.redo())
+        assertEquals(6, state.primsSnapshot().size)
+        assertEquals(listOf(dupRootId), state.selectedLocalIds)
+        assertEquals(rootOverride, state.scene.overridesFor(dupRootId)?.get(0))
+        assertEquals(childAOverride, state.scene.overridesFor(dupChildA.localId)?.get(1))
+        assertEquals(rootLegacy, state.scene.localLegacyMaterialsFor(dupRootId)?.get(0))
+        assertEquals(childBLegacy, state.scene.localLegacyMaterialsFor(dupChildB.localId)?.get(2))
+        assertEquals("Right Wing", state.inspectInfoFor(dupChildB.localId)?.name)
+        assertEquals(1, state.taskInventoryFor(dupChildB.localId).size)
+    }
+
+    @Test
+    fun duplicateLinksetRejectsWhenExceedingMaxPrimsLimit() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.SPHERE))
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val initial = state.primsSnapshot()
+        val childId = initial[0].localId
+        val rootId = initial[1].localId
+        assertTrue(backend.linkObjects(listOf(childId, rootId)))
+
+        // Fill scene to MAX_PRIMS - 1 so duplicating the 2-prim linkset exceeds MAX_PRIMS.
+        while (state.scene.size < PrimforgeProjectCodec.MAX_PRIMS - 1) {
+            val id = state.allocateLocalId()
+            state.scene.putObject(
+                SimObject(
+                    localId = id,
+                    fullId = UUID(0L, id),
+                    position = Vec3(128f, 128f, 25f),
+                ),
+            )
+        }
+        val sizeBefore = state.scene.size
+        val historyBefore = state.nextUndoEntry?.id
+
+        var errorMessage: String? = null
+        assertFalse(backend.duplicateObject(rootId) { errorMessage = it })
+        assertNotNull(errorMessage)
+        assertTrue(errorMessage!!.contains(PrimforgeProjectCodec.MAX_PRIMS.toString()))
+        assertEquals(sizeBefore, state.scene.size)
+        assertEquals(historyBefore, state.nextUndoEntry?.id)
     }
 }

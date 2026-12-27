@@ -1828,4 +1828,87 @@ class OfflineBuildStudioComposeRobolectricTest {
         composeRule.onNodeWithTag("build_texture_readonly_notice").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("build_apply_texture").performScrollTo().assertIsEnabled()
     }
+
+    @Test
+    fun editLinkedBarAndPrimChipSelectionMatchViewportModes() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val solo = state.createPrim(OfflinePrimShapePreset.CYLINDER, position = Vec3(105f, 100f, 25f))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Single unlinked prim hides BuildStudioEditLinkedBar.
+        composeRule.onNodeWithTag("build_edit_linked_bar").assertDoesNotExist()
+
+        // Create a 3-prim linkset (root + 2 children) and select root.
+        lateinit var childA: app.linkpoint.core.scene.SimObject
+        lateinit var childB: app.linkpoint.core.scene.SimObject
+        lateinit var root: app.linkpoint.core.scene.SimObject
+        composeRule.runOnUiThread {
+            childA = state.createPrim(OfflinePrimShapePreset.SPHERE, position = Vec3(102f, 100f, 25f))
+            childB = state.createPrim(OfflinePrimShapePreset.TORUS, position = Vec3(104f, 100f, 25f))
+            root = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(100f, 100f, 25f))
+            assertTrue(backend.linkObjects(listOf(childA.localId, childB.localId, root.localId)))
+            state.selectPrim(root.localId)
+        }
+        composeRule.waitForIdle()
+
+        // Multi-prim linkset shows BuildStudioEditLinkedBar.
+        val _ = composeRule.onNodeWithTag("build_edit_linked_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("build_edit_linked_next").assertDoesNotExist()
+
+        // Tapping child chip with Edit Linked off promotes selection to linkset root.
+        composeRule.runOnUiThread { state.selectPrim(solo.localId) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childA.localId}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(root.localId), state.selectedLocalIds)
+
+        // Enabling Edit Linked via BuildStudioEditLinkedBar reveals Previous/Next stepping.
+        val _ = composeRule.onNodeWithTag("build_edit_linked_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(state.editLinkedEnabled)
+        val _ = composeRule.onNodeWithTag("build_edit_linked_badge").performScrollTo().assertIsDisplayed()
+
+        // Next button steps root -> childA -> childB -> wraps to root; Previous steps back to childB.
+        val _ = composeRule.onNodeWithTag("build_edit_linked_next").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(childA.localId), state.selectedLocalIds)
+
+        val _ = composeRule.onNodeWithTag("build_edit_linked_next").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(childB.localId), state.selectedLocalIds)
+
+        val _ = composeRule.onNodeWithTag("build_edit_linked_prev").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(childA.localId), state.selectedLocalIds)
+
+        // With Edit Linked on, tapping childB chip selects childB directly.
+        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childB.localId}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(childB.localId), state.selectedLocalIds)
+
+        // With Multi-Select on, tapping childA chip toggles root membership alongside solo prim.
+        composeRule.runOnUiThread {
+            state.toggleMultiSelect(true)
+            state.selectPrim(solo.localId)
+        }
+        composeRule.waitForIdle()
+        assertTrue(state.multiSelectEnabled)
+        assertFalse(state.editLinkedEnabled)
+
+        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childA.localId}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(solo.localId, root.localId), state.selectedLocalIds)
+
+        // Tapping childB chip (same linkset) toggles root back out of selection.
+        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childB.localId}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(solo.localId), state.selectedLocalIds)
+    }
 }
