@@ -2418,6 +2418,7 @@ enum class TopCenterBannerKind {
     GRIEF_GUARD,
     SAFE_ARRIVAL,
     CROWD_DIET,
+    FRIENDS_ONLY,
     RENDER_FALLBACK,
     LAND_WATCHDOG,
     AUTOPILOT,
@@ -2438,6 +2439,7 @@ object WorldHudBannerQueue {
         griefGuardBannerVisible: Boolean = false,
         safeArrivalActive: Boolean = false,
         crowdDietActive: Boolean = false,
+        friendsOnlyActive: Boolean = false,
         renderFallbackVisible: Boolean = false,
         landQuotaBannerVisible: Boolean = false,
         autopilotActive: Boolean = false,
@@ -2454,6 +2456,7 @@ object WorldHudBannerQueue {
         griefGuardBannerVisible -> TopCenterBannerKind.GRIEF_GUARD
         safeArrivalActive -> TopCenterBannerKind.SAFE_ARRIVAL
         crowdDietActive -> TopCenterBannerKind.CROWD_DIET
+        friendsOnlyActive -> TopCenterBannerKind.FRIENDS_ONLY
         renderFallbackVisible -> TopCenterBannerKind.RENDER_FALLBACK
         landQuotaBannerVisible -> TopCenterBannerKind.LAND_WATCHDOG
         autopilotActive -> TopCenterBannerKind.AUTOPILOT

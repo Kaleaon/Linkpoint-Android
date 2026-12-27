@@ -365,6 +365,10 @@ abstract class BaseWorldRenderEngine internal constructor(
     internal val blacklistVersion = AtomicLong(0L)
 
     @Volatile
+    internal var friendAvatarIds: Set<UUID> = emptySet()
+    internal val friendIdsVersion = AtomicLong(0L)
+
+    @Volatile
     internal var griefGuard: GriefGuardCoordinator? = null
 
     @Volatile
@@ -395,6 +399,10 @@ abstract class BaseWorldRenderEngine internal constructor(
         alwaysShowFriends: Boolean,
         friendIds: Set<UUID>,
     ) {
+        if (friendAvatarIds != friendIds) {
+            friendAvatarIds = if (friendIds.isEmpty()) emptySet() else HashSet(friendIds)
+            friendIdsVersion.incrementAndGet()
+        }
         applyAvatarComplexitySettings(
             maxArc = maxArc,
             overrides = overrides,

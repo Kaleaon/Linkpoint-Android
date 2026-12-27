@@ -45,6 +45,8 @@
     <string name="avatar_render_settings_open_button">Avatar Render Settings</string>
     <string name="avatar_render_settings_open_button_with_count">Avatar Render Settings (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Search resident name or UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Hide non-friend avatars and their attachments while keeping self, friends, and the world visible.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Show Friends Only</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Updated %1$d day ago</item>
         <item quantity="other">Updated %1$d days ago</item>

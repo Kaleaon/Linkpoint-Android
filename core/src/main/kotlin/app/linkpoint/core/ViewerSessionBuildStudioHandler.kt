@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.put
 import java.util.UUID
+import kotlin.random.Random
 
 internal fun ViewerSession.clearPendingPostRezPermissions() {
     synchronized(worldState.pendingPostRezLock) {
@@ -259,6 +260,46 @@ internal fun ViewerSession.rezPrimImpl(preset: PrimPreset, addFlags: Long): Vec3
         ),
     )
     system("Rezzed ${preset.label}")
+    return rezTarget
+}
+
+internal fun ViewerSession.rezFoliageImpl(
+    pcode: Int,
+    speciesId: Int?,
+    addFlags: Long = 0L,
+    random: Random = Random.Default,
+): Vec3? {
+    val spec = resolveFoliageRezSpec(pcode, speciesId, random)
+    requireConnected()
+    if (!rlva.canRez()) {
+        _notices.tryEmit(
+            ViewerNotice.Error(
+                "Rezzing objects is blocked by RLVa restrictions.",
+                typedReason = SessionNoticeReason.RlvaRezRestricted,
+            ),
+        )
+        return null
+    }
+    val p = _agentPosition.value
+    val ox = p?.x ?: 128f
+    val oy = p?.y ?: 128f
+    val oz = p?.z ?: 30f
+    val rezTarget = Vec3(ox + kotlin.math.cos(bodyYaw) * 2.0f, oy + kotlin.math.sin(bodyYaw) * 2.0f, oz)
+    circuit!!.send(
+        Messages.objectAdd(
+            agentId = agentId,
+            sessionId = sessionId,
+            groupId = _activeGroupId.value ?: UUID(0, 0),
+            pcode = spec.wirePcode,
+            addFlags = addFlags,
+            bypassRaycast = true,
+            rayStartX = ox, rayStartY = oy, rayStartZ = oz + 0.5f,
+            rayEndX = rezTarget.x, rayEndY = rezTarget.y, rayEndZ = rezTarget.z,
+            scaleX = spec.scaleX, scaleY = spec.scaleY, scaleZ = spec.scaleZ,
+            state = spec.speciesId,
+        ),
+    )
+    system("Rezzed ${spec.speciesName}")
     return rezTarget
 }
 
@@ -487,6 +528,7 @@ internal fun ViewerSession.updateObjectSaleImpl(localId: Long, saleType: Int, sa
 }
 
 internal fun ViewerSession.updateObjectShapeImpl(localId: Long, params: PrimParams) {
+    if (scene.get(localId)?.let { PCode.isFoliage(it.pcode) } == true) return
     if (tryLocalPlaceholderObjectEdit(localId) { it.copy(params = params) }) return
     requireConnected()
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return

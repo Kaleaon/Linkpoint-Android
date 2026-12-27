@@ -43,6 +43,8 @@
     <string name="avatar_render_settings_open_button">アバター描画設定</string>
     <string name="avatar_render_settings_open_button_with_count">アバター描画設定 (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">住人名または UUID を検索</string>
+    <string name="avatar_render_settings_show_friends_only_summary">自分・フレンド・ワールドを表示したまま、フレンド以外のアバターと装着物を非表示にします。</string>
+    <string name="avatar_render_settings_show_friends_only_title">フレンドのみ表示</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="other">%1$d 日前に更新</item>
     </plurals>

@@ -49,6 +49,8 @@
     <string name="avatar_render_settings_open_button">Configurações de renderização de avatar</string>
     <string name="avatar_render_settings_open_button_with_count">Configurações de renderização de avatar (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Pesquisar nome de residente ou UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Oculta avatares que não são amigos e seus anexos, mantendo você, seus amigos e o mundo visíveis.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Mostrar apenas amigos</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Atualizado há %1$d dia</item>
         <item quantity="many">Atualizado há %1$d dias</item>

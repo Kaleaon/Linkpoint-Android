@@ -2247,6 +2247,7 @@ internal fun OfflineBuildStudioScreen(
 
             ThemedHorizontalDivider()
 
+            val foliageSelection = remember { FoliageRezzerSelectionState() }
             when (activeTab) {
                 BuildStudioTab.CREATE -> BuildStudioCreateTab(
                     backend = backend,
@@ -2295,6 +2296,7 @@ internal fun OfflineBuildStudioScreen(
                     },
                     onOpenRezStudioPlan = openQueueOutboxDialog,
                     canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
+                    foliageSelection = foliageSelection,
                     onStatus = setStatus,
                 )
 

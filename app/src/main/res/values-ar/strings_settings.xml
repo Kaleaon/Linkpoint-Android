@@ -58,6 +58,8 @@
     <string name="avatar_render_settings_open_button">إعدادات عرض الأفاتار</string>
     <string name="avatar_render_settings_open_button_with_count">إعدادات عرض الأفاتار (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">البحث باسم المقيم أو معرّف UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">إخفاء الصور الرمزية لغير الأصدقاء وملحقاتها مع إبقاء صورتك والأصدقاء والعالم مرئيين.</string>
+    <string name="avatar_render_settings_show_friends_only_title">إظهار الأصدقاء فقط</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="zero">تم التحديث قبل %1$d يوم</item>
         <item quantity="one">تم التحديث قبل يوم واحد (%1$d)</item>

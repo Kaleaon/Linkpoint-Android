@@ -1624,6 +1624,14 @@
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">テクスチャ</string>
     <string name="world_build_edit_kind_transform">変形</string>
+    <string name="world_build_foliage_grass">草</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 種類の草またはランダム</string>
+    <string name="world_build_foliage_rez_grass">草をレズ (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">木をレズ (%1$s)</string>
+    <string name="world_build_foliage_species_label">種類</string>
+    <string name="world_build_foliage_species_random">ランダム</string>
+    <string name="world_build_foliage_tree">木</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 種類の木またはランダム</string>
     <string name="world_build_import_oxp_linkset">リンクセットをインポート (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">アイテムをインベントリへ移動</string>
     <string name="world_build_redo_kind_applied">%1$s の編集をやり直しました</string>
@@ -1802,6 +1810,7 @@
     <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
         <item quantity="other">シミュレーターで %1$d 個のリンクセットのリンクが確認されませんでした。</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">リンデン植物 (2m 前方)</string>
     <string name="world_build_section_multiselect_linking">複数選択とリンク</string>
     <string name="world_build_section_prim_flags">プリムフラグ</string>
     <string name="world_build_section_prim_type_preset">プリム形状プリセット</string>
@@ -2451,6 +2460,18 @@
     <string name="world_build_studio_shape_copied_status">シェイプパラメーターをコピーしました</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">スカルプトシェイプをコピーする前に有効なスカルプトマップ UUID を入力してください</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">アップロードされたメッシュオブジェクトからシェイプパラメーターはコピーできません</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">水生植物</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">低木</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">針葉樹</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">広葉樹</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">地被植物</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">樹冠スタイル</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">ヤシ</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">リンデンの草</string>
+    <string name="world_build_studio_shape_foliage_kind_label">オブジェクト種別</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">リンデンの木</string>
+    <string name="world_build_studio_shape_foliage_read_only">リンデン植物の種類は作成時に設定されます。プリム形状パラメータは適用されません。</string>
+    <string name="world_build_studio_shape_foliage_title">リンデン植物</string>
     <string name="world_build_studio_shape_mesh_read_only">アップロードされたメッシュオブジェクトの形状ジオメトリは読み取り専用で、ここでは変更できません。</string>
     <string name="world_build_studio_shape_pasted_status">シェイプパラメーターを貼り付けました</string>
     <string name="world_build_studio_shininess">光沢</string>
@@ -2503,7 +2524,10 @@
     <string name="world_build_studio_status_multi_select_on">複数選択オン：ビューポートでプリムをタップ（最後にタップしたものがルート）</string>
     <string name="world_build_studio_status_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
     <string name="world_build_studio_status_removed_item">%1$sを削除しました</string>
+    <string name="world_build_studio_status_rezzed_foliage">%1$s をレズしました</string>
     <string name="world_build_studio_status_rezzed_preset">2m前方に%1$sをレズしました</string>
+    <string name="world_build_studio_status_rezzed_random_grass">ランダムな草をレズしました</string>
+    <string name="world_build_studio_status_rezzed_random_tree">ランダムな木をレズしました</string>
     <string name="world_build_studio_status_saved_object_info">オブジェクト情報を保存しました</string>
     <string name="world_build_studio_status_sent_shape_update">形状の更新を送信しました</string>
     <string name="world_build_studio_status_updated_everyone_perms">全員の権限を更新しました</string>
@@ -2796,6 +2820,8 @@
     <string name="world_fly_parcel_restricted_cd">飛行（区画で飛行が制限されています）</string>
     <string name="world_focus_mode_hint_hud">HUDモード・メニューで移動</string>
     <string name="world_focus_mode_hint_move">移動モード・メニュー/戻るでHUD</string>
+    <string name="world_friends_only_banner_show_all">すべて表示</string>
+    <string name="world_friends_only_banner_title">フレンドのみ表示が有効</string>
     <string name="world_gesture_editor_action_create">作成</string>
     <string name="world_gesture_editor_action_preview">プレビュー</string>
     <string name="world_gesture_editor_action_reload">再読み込み</string>
