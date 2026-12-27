@@ -16,8 +16,10 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -170,10 +172,26 @@ class CompanionWifiLockPauseRobolectricTest {
         return session
     }
 
+    /**
+     * Stops the host's init collectors (session state, agent-paused, voice
+     * continuity, auto-reconnect; all on Dispatchers.Default) and waits for
+     * them to finish. Their initial emissions call syncPowerWifiLock() with
+     * live defaults (primary DISCONNECTED, no companions), which releases
+     * the Wi-Fi lock; without quiescing, such an emission can land between
+     * a synthetic-input syncPowerWifiLock call below and its assertion and
+     * release the lock the synthetic inputs just acquired. Live collector
+     * behaviour stays covered by the companion-transition and ViewerService
+     * tests, which do not quiesce.
+     */
+    private fun quiesceHostCollectors(host: ViewerHost) {
+        runBlocking { host.scope.coroutineContext[Job]?.cancelAndJoin() }
+    }
+
     @Test
     fun `host syncPowerWifiLock releases Wi-Fi lock for idle paused companion-only session and holds while active or reconnecting`() {
         val host = createHost("host_sync")
         assertTrue(host.keepWifiOn.value)
+        quiesceHostCollectors(host)
 
         // Primary DISCONNECTED, companion CONNECTED and paused -> Wi-Fi lock released.
         host.syncPowerWifiLock(
@@ -257,6 +275,7 @@ class CompanionWifiLockPauseRobolectricTest {
     @Test
     fun `host syncPowerWifiLock releases only when both primary and connected companions are paused`() {
         val host = createHost("both_connected")
+        quiesceHostCollectors(host)
 
         // Primary unpaused, companion paused -> held.
         host.syncPowerWifiLock(

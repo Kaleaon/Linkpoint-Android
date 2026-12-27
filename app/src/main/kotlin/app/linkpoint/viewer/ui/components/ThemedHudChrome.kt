@@ -1124,6 +1124,9 @@ fun ThemedHudChip(
     shape: Shape? = null,
     recessed: Boolean = false,
     allowHairlineTab: Boolean = true,
+    showLabel: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1145,7 +1148,7 @@ fun ThemedHudChip(
     }
     val effectiveContentDescription = contentDescription
         ?: accessibilityLabel?.takeIf { it.isNotBlank() }
-        ?: label.takeIf { resolvedLook.isCommandPromptChrome && isActive && it.isNotBlank() }
+        ?: label.takeIf { (!showLabel || (resolvedLook.isCommandPromptChrome && isActive)) && it.isNotBlank() }
     val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
         Modifier.semantics(mergeDescendants = true) {
             if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription
@@ -1154,7 +1157,7 @@ fun ThemedHudChip(
     } else {
         Modifier
     }
-    if (!resolvedLook.chipsEnabled && !recessed && allowHairlineTab && checked == null && (role == Role.Tab || role == Role.RadioButton || selected != null)) {
+    if (showLabel && onLongClick == null && !resolvedLook.chipsEnabled && !recessed && allowHairlineTab && checked == null && (role == Role.Tab || role == Role.RadioButton || selected != null)) {
         val hairlineTokens = resolveHairlineChipTabTokens(
             selected = isActive,
             enabled = enabled,
@@ -1353,6 +1356,16 @@ fun ThemedHudChip(
     }
     val interactionIndication = LocalIndication.current
     val interactionModifier = when {
+        onLongClick != null -> Modifier.audioCombinedClickable(
+            onClickLabel = contentDescription?.takeIf { it.isNotBlank() } ?: label,
+            enabled = enabled,
+            role = role,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = onLongClick,
+            sound = null,
+            onClick = hapticClick,
+        )
+
         checked != null -> Modifier.audioToggleable(
             value = checked,
             interactionSource = chipInteractionSource,
@@ -1551,7 +1564,7 @@ fun ThemedHudChip(
                         ),
                 )
             }
-            if (showStatefulActiveCue) {
+            if (showStatefulActiveCue && showLabel) {
                 Icon(
                     imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
@@ -1559,22 +1572,36 @@ fun ThemedHudChip(
                     modifier = Modifier.size(14.dp),
                 )
             } else if (icon != null) {
-                Icon(icon, contentDescription = null, tint = effectiveFg, modifier = Modifier.size(16.dp))
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = effectiveFg,
+                    modifier = Modifier.size(if (showLabel) 16.dp else 20.dp),
+                )
+            } else if (showStatefulActiveCue) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Confirm,
+                    contentDescription = null,
+                    tint = effectiveFg,
+                    modifier = Modifier.size(14.dp),
+                )
             }
-            Text(
-                text = displayLabel,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = resolvedLook.hudChipLabelFontFamily,
-                    fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
-                    letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
-                ),
-                color = effectiveFg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .then(if (trailingContent != null) Modifier.weight(1f, fill = false) else Modifier)
-                    .then(if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier),
-            )
+            if (showLabel) {
+                Text(
+                    text = displayLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = resolvedLook.hudChipLabelFontFamily,
+                        fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
+                        letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
+                    ),
+                    color = effectiveFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .then(if (trailingContent != null) Modifier.weight(1f, fill = false) else Modifier)
+                        .then(if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier),
+                )
+            }
             if (trailingContent != null) {
                 CompositionLocalProvider(LocalContentColor provides effectiveFg) {
                     trailingContent()

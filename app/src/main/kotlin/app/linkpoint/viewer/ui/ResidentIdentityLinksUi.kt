@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,19 +65,19 @@ internal fun formatEncounterContextSubtitle(person: RecentPerson): String? {
     val count = person.encounterCount.coerceAtLeast(1)
     return when {
         parcel != null && region != null && count > 1 ->
-            stringResource(R.string.social_recent_encounter_parcel_region_count, parcel, region, count)
+            pluralStringResource(R.plurals.social_recent_encounter_parcel_region_count, count, parcel, region, count)
 
         parcel != null && region != null ->
             stringResource(R.string.social_recent_encounter_parcel_region, parcel, region)
 
         region != null && count > 1 ->
-            stringResource(R.string.social_recent_encounter_region_count, region, count)
+            pluralStringResource(R.plurals.social_recent_encounter_region_count, count, region, count)
 
         region != null ->
             stringResource(R.string.social_recent_encounter_region, region)
 
         count > 1 ->
-            stringResource(R.string.social_recent_encounter_count_only, count)
+            pluralStringResource(R.plurals.social_recent_encounter_count_only, count, count)
 
         else -> null
     }
@@ -118,7 +119,7 @@ internal fun LinkedAltBadge(
     } else if (resolved.linkedAlts.size == 1) {
         stringResource(R.string.social_identity_alt_single_badge)
     } else {
-        stringResource(R.string.social_identity_alts_count_badge, resolved.linkedAlts.size)
+        pluralStringResource(R.plurals.social_identity_alts_count_badge, resolved.linkedAlts.size, resolved.linkedAlts.size)
     }
 
     ThemedSurface(

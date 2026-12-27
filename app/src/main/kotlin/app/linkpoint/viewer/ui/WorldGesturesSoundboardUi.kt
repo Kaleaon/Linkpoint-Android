@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -559,7 +560,8 @@ private fun GestureTileCustomizeDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_gesture_customize_toggle_favorite"),
+                    .testTag("world_gesture_customize_toggle_favorite")
+                    .semantics { selected = isFavorite },
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Favorite,
