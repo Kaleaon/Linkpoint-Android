@@ -107,6 +107,14 @@ object UiInteractionAudioScanner {
                         "Use audioCustomAccessibilityAction(...) or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
                 }
 
+            modifierName == SILENT_SEMANTICS_CLICK_VIOLATION || modifierName == SILENT_SEMANTICS_LONG_CLICK_VIOLATION -> {
+                val actionName = if (modifierName == SILENT_SEMANTICS_LONG_CLICK_VIOLATION) "onLongClick" else "onClick"
+                val dispatcher = if (isWear) "LocalWearUiAudioFeedback" else "LocalUiAudioFeedback/LinkpointUiAudio"
+                "$filePath:$lineNumber: semantics $actionName action lambda does not dispatch UI interaction audio. " +
+                    "Use $actionName(label = ..., action = null) to preserve the underlying audio-wired click handler, " +
+                    "dispatch $dispatcher, or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
+            }
+
             isWear && modifierName in WEAR_CONTROL_GUIDANCE ->
                 "$filePath:$lineNumber: raw Wear $modifierName(...) bypasses Wear UI interaction audio. " +
                     "Use ${WEAR_CONTROL_GUIDANCE.getValue(modifierName)} -> ${line.trim()}"
@@ -137,6 +145,8 @@ object UiInteractionAudioScanner {
     const val CLICKABLE_WEAR_TITLE_CARD_VIOLATION = "TitleCard(onClick)"
     const val CLICKABLE_WEAR_CARD_VIOLATION = "WearCard(onClick)"
     const val RAW_CUSTOM_ACCESSIBILITY_ACTION_VIOLATION = "CustomAccessibilityAction"
+    const val SILENT_SEMANTICS_CLICK_VIOLATION = "semantics.onClick"
+    const val SILENT_SEMANTICS_LONG_CLICK_VIOLATION = "semantics.onLongClick"
 
     val RAW_CONTROL_GUIDANCE: Map<String, String> = mapOf(
         "Button" to "ThemedButton",
@@ -246,6 +256,9 @@ object UiInteractionAudioScanner {
     private val ON_KEY_EVENT_MODIFIER_REGEX = Regex("""\.(?:onKeyEvent|onPreviewKeyEvent)\s*[\(\{]""")
     private val POINTER_INPUT_MODIFIER_REGEX = Regex("""\.pointerInput\s*[\(\{]""")
     private val RAW_CUSTOM_ACCESSIBILITY_ACTION_REGEX = Regex("""(?<![A-Za-z0-9_])CustomAccessibilityAction\s*\(""")
+    private val SEMANTICS_BLOCK_REGEX = Regex("""(?<![A-Za-z0-9_])(?:semantics|clearAndSetSemantics)\s*[\(\{]""")
+    private val SEMANTICS_CLICK_ACTION_REGEX = Regex("""(?<![A-Za-z0-9_])(onClick|onLongClick)\s*[\(\{]""")
+    private val NAMED_ACTION_ARG_REGEX = Regex("""^\s*action\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
 
     fun resolveViewerRoot(): File {
         val candidates = listOf(
@@ -568,6 +581,45 @@ object UiInteractionAudioScanner {
                 isWear = isWear,
             )
         }
+
+        val reportedSemanticsClickOffsets = mutableSetOf<Int>()
+        for (match in SEMANTICS_BLOCK_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            val (blockBody, _) = extractCallBody(sanitized, match.range.last) ?: continue
+            val blockStartOffset = match.range.last
+            var searchFrom = 0
+            while (searchFrom < blockBody.length) {
+                val clickMatch = SEMANTICS_CLICK_ACTION_REGEX.find(blockBody, searchFrom) ?: break
+                val absoluteStart = blockStartOffset + clickMatch.range.first
+                val absoluteOpenDelimiter = blockStartOffset + clickMatch.range.last
+                if (isDeclarationKeywordBefore(sanitized, absoluteStart) || isNonThisDotQualifiedBefore(sanitized, absoluteStart)) {
+                    searchFrom = clickMatch.range.last + 1
+                    continue
+                }
+                val (actionText, callEndAbsolute) = extractSemanticsActionText(sanitized, absoluteOpenDelimiter) ?: run {
+                    searchFrom = clickMatch.range.last + 1
+                    continue
+                }
+                searchFrom = (callEndAbsolute - blockStartOffset + 1).coerceAtLeast(clickMatch.range.last + 1)
+                if (actionText == null || !reportedSemanticsClickOffsets.add(absoluteStart)) continue
+                if (hasKeyHandlerAudioDispatch(actionText)) continue
+                val lineNumber = countNewlinesBefore(source, absoluteStart) + 1
+                if (hasQuietMarker(markers, lineNumber)) continue
+                if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
+                val violationKind = if (clickMatch.groupValues[1] == "onLongClick") {
+                    SILENT_SEMANTICS_LONG_CLICK_VIOLATION
+                } else {
+                    SILENT_SEMANTICS_CLICK_VIOLATION
+                }
+                indexedViolations += absoluteStart to Violation(
+                    filePath = normalizedPath,
+                    lineNumber = lineNumber,
+                    modifierName = violationKind,
+                    line = rawLines.getOrElse(lineNumber - 1) { "" },
+                    isWear = isWear,
+                )
+            }
+        }
     }
 
     private data class SourceMarker(val comment: String, val standalone: Boolean)
@@ -700,6 +752,101 @@ object UiInteractionAudioScanner {
             i--
         }
         return -1
+    }
+
+    private fun extractSemanticsActionText(
+        sanitized: String,
+        openDelimiterIndex: Int,
+    ): Pair<String?, Int>? {
+        if (openDelimiterIndex !in sanitized.indices) return null
+        return when (sanitized[openDelimiterIndex]) {
+            '{' -> {
+                val closeBrace = findMatchingCloseDelimiter(sanitized, openDelimiterIndex) ?: return null
+                sanitized.substring(openDelimiterIndex, closeBrace + 1) to closeBrace
+            }
+
+            '(' -> {
+                val closeParen = findMatchingCloseDelimiter(sanitized, openDelimiterIndex) ?: return null
+                var next = closeParen + 1
+                while (next < sanitized.length && sanitized[next].isWhitespace()) next++
+                if (next < sanitized.length && sanitized[next] == '{') {
+                    val closeBrace = findMatchingCloseDelimiter(sanitized, next) ?: return null
+                    sanitized.substring(next, closeBrace + 1) to closeBrace
+                } else {
+                    val args = splitTopLevelArguments(sanitized, openDelimiterIndex, closeParen)
+                    val namedAction = args.firstNotNullOfOrNull { arg ->
+                        NAMED_ACTION_ARG_REGEX.matchEntire(arg)?.groupValues?.get(1)?.trim()
+                    }
+                    if (namedAction != null) {
+                        (if (namedAction == "null") null else namedAction) to closeParen
+                    } else if (args.size >= 2) {
+                        val secondArg = args[1].trim()
+                        if (!secondArg.contains('=') || secondArg.startsWith("{")) {
+                            (if (secondArg == "null") null else secondArg) to closeParen
+                        } else {
+                            null to closeParen
+                        }
+                    } else {
+                        null to closeParen
+                    }
+                }
+            }
+
+            else -> null
+        }
+    }
+
+    private fun splitTopLevelArguments(
+        sanitized: String,
+        openParenIndex: Int,
+        closeParenIndex: Int,
+    ): List<String> {
+        val args = mutableListOf<String>()
+        var parenDepth = 0
+        var braceDepth = 0
+        var bracketDepth = 0
+        var argStart = openParenIndex + 1
+        for (i in (openParenIndex + 1) until closeParenIndex) {
+            when (sanitized[i]) {
+                '(' -> parenDepth++
+
+                ')' -> if (parenDepth > 0) parenDepth--
+
+                '{' -> braceDepth++
+
+                '}' -> if (braceDepth > 0) braceDepth--
+
+                '[' -> bracketDepth++
+
+                ']' -> if (bracketDepth > 0) bracketDepth--
+
+                ',' -> if (parenDepth == 0 && braceDepth == 0 && bracketDepth == 0) {
+                    val candidate = sanitized.substring(argStart, i).trim()
+                    if (candidate.isNotEmpty()) args += candidate
+                    argStart = i + 1
+                }
+            }
+        }
+        val tail = sanitized.substring(argStart, closeParenIndex).trim()
+        if (tail.isNotEmpty()) args += tail
+        return args
+    }
+
+    private fun isNonThisDotQualifiedBefore(
+        sanitized: String,
+        startIndex: Int,
+    ): Boolean {
+        var i = startIndex - 1
+        while (i >= 0 && sanitized[i].isWhitespace()) i--
+        if (i < 0 || sanitized[i] != '.') return false
+        if (i > 0 && sanitized[i - 1] == '.') return false
+        var cursor = i - 1
+        while (cursor >= 0 && sanitized[cursor].isWhitespace()) cursor--
+        if (cursor < 0 || (!sanitized[cursor].isLetterOrDigit() && sanitized[cursor] != '_')) return true
+        val identEnd = cursor + 1
+        while (cursor >= 0 && (sanitized[cursor].isLetterOrDigit() || sanitized[cursor] == '_')) cursor--
+        val qualifier = sanitized.substring(cursor + 1, identEnd)
+        return qualifier != "this"
     }
 
     private fun extractCallBody(
