@@ -246,6 +246,7 @@ fun WorldTouchCockpit(
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = cs.background,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -657,6 +658,7 @@ private fun TouchCockpitHeader(
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = look.viewportOverlaySurface,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -918,6 +920,7 @@ private fun CameraTrackpadPane(
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = cs.surfaceContainerLow,
+            highContrast = look.highContrast,
         )
     } else {
         cs.primary

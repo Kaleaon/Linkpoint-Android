@@ -14,6 +14,7 @@ import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardColors
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.TitleCard
 
 /**
@@ -49,6 +50,7 @@ fun WearAudioButton(
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     icon: (@Composable BoxScope.() -> Unit)? = null,
     secondaryLabel: (@Composable RowScope.() -> Unit)? = null,
+    transformation: SurfaceTransformation? = null,
     label: @Composable RowScope.() -> Unit,
 ) {
     val performClickAudio = rememberWearUiAudioFeedback()
@@ -63,6 +65,7 @@ fun WearAudioButton(
         colors = colors,
         icon = icon,
         secondaryLabel = secondaryLabel,
+        transformation = transformation,
         label = label,
     )
 }
@@ -78,6 +81,7 @@ fun WearAudioCompactButton(
     enabled: Boolean = true,
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     icon: (@Composable BoxScope.() -> Unit)? = null,
+    transformation: SurfaceTransformation? = null,
     label: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val performClickAudio = rememberWearUiAudioFeedback()
@@ -91,6 +95,7 @@ fun WearAudioCompactButton(
         enabled = enabled,
         colors = colors,
         icon = icon,
+        transformation = transformation,
         label = label,
     )
 }
@@ -109,6 +114,7 @@ fun WearAudioTitleCard(
     subtitle: (@Composable ColumnScope.() -> Unit)? = null,
     time: (@Composable () -> Unit)? = null,
     colors: CardColors = CardDefaults.cardColors(),
+    transformation: SurfaceTransformation? = null,
     content: (@Composable () -> Unit)? = null,
 ) {
     val performClickAudio = rememberWearUiAudioFeedback()
@@ -124,6 +130,7 @@ fun WearAudioTitleCard(
         subtitle = subtitle,
         time = time,
         colors = colors,
+        transformation = transformation,
         content = content,
     )
 }

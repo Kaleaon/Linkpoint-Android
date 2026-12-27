@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -424,6 +425,7 @@ fun VisualLensCropOverlay(
             modifier = Modifier.fillMaxSize(),
         ) {
             ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
                 modifier = Modifier
@@ -462,6 +464,7 @@ fun VisualLensCropOverlay(
             modifier = Modifier.fillMaxSize(),
         ) {
             ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
                 modifier = Modifier
