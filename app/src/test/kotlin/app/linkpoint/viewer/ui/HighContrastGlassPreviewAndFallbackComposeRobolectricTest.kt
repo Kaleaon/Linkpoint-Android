@@ -483,10 +483,7 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
                 highContrastOverride = true,
             ) {
                 controlBorderWidthDp = LocalLinkpointLook.current.controlBorderWidth
-                LinkpointNavChromeShell(
-                    navChrome = LayoutPacks.LIQUID_GLASS.navChrome,
-                    state = makeShellState(isWide = false),
-                ) {
+                LinkpointNavChromeShell(navChrome = LayoutPacks.LIQUID_GLASS.navChrome, state = makeShellState(isWide = false)) {
                     Box(Modifier.fillMaxSize()) {
                         Text("World Content")
                     }

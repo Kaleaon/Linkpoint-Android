@@ -336,7 +336,7 @@ class DockedStudioDismissGuardRobolectricTest {
             scale = Vec3(1f, 1f, 1f),
             rotation = Quat.IDENTITY,
         )
-        app.host.session.scene.putForTest(testObj)
+        app.host.session.scene.putObject(testObj)
         val harness = DockedStudioHarness(ActiveWorldTool.BUILD_STUDIO, DockedViewportDetent.PEEK)
 
         composeRule.setContent {

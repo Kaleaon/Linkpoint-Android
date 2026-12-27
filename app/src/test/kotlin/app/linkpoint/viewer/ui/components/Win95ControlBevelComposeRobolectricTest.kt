@@ -2762,7 +2762,7 @@ class Win95ControlBevelComposeRobolectricTest {
                 val hubChrome = resolveMoreHubChromeConfig(
                     layout = layout,
                     look = look,
-                    glassEnabled = false,
+                    glassEnabled = LocalGlassEffectsEnabled.current,
                 )
                 Column(modifier = Modifier.padding(12.dp)) {
                     ThemedCard(
