@@ -818,6 +818,120 @@ internal suspend fun ViewerSession.findExperiencesByNameImpl(
     return Result.success(enriched)
 }
 
+/**
+ * Fetches the list of Second Life Experiences the local resident is authorized to compile
+ * scripts for via `GetCreatorExperiences`, resolving Experience names and metadata via the
+ * shared `GetExperienceInfo` cache.
+ */
+internal suspend fun ViewerSession.fetchCreatorExperiencesImpl(): Result<List<ExperienceSummary>> {
+    if (_state.value != ConnectionState.CONNECTED) {
+        return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
+    }
+    val caps = awaitSettledCapabilities(listOf("GetCreatorExperiences", "GetExperienceInfo"))
+    val capUrl = caps["GetCreatorExperiences"]?.takeIf { it.isNotBlank() }
+        ?: return Result.failure(IllegalStateException("This grid does not advertise GetCreatorExperiences."))
+
+    val response = try {
+        endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+        withContext(Dispatchers.IO) {
+            http.get(
+                url = capUrl,
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to load creator Experiences."
+        return Result.failure(IllegalStateException(msg, e))
+    }
+
+    if (!response.ok) {
+        return Result.failure(
+            HttpStatusException(
+                response.status,
+                "Failed to load creator Experiences (HTTP ${response.status}).",
+            ),
+        )
+    }
+
+    val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+    val ids = ExperienceProtocol.parseCreatorExperiences(parsed)
+        ?: return Result.failure(IllegalStateException("Simulator returned an unreadable GetCreatorExperiences response."))
+
+    if (ids.isEmpty()) {
+        return Result.success(emptyList())
+    }
+
+    fetchUncachedExperienceSummaries(ids)
+    val summaries = ids.map { id ->
+        experienceSummaryCache[id] ?: ExperienceSummary(experienceId = id, name = "")
+    }
+    return Result.success(summaries)
+}
+
+/**
+ * Queries the `GetMetadata` capability for the Experience UUID currently bound to an in-world
+ * task script ([taskId], [itemId]). Returns `Result.success(null)` when the script is not bound
+ * to any Experience, or `Result.failure(...)` on network, HTTP, or malformed payload errors.
+ */
+internal suspend fun ViewerSession.fetchTaskScriptExperienceImpl(
+    taskId: UUID,
+    itemId: UUID,
+): Result<UUID?> {
+    if (_state.value != ConnectionState.CONNECTED) {
+        return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
+    }
+    val caps = awaitSettledCapabilities(listOf("GetMetadata", "GetExperienceInfo"))
+    val capUrl = caps["GetMetadata"]?.takeIf { it.isNotBlank() }
+        ?: return Result.failure(IllegalStateException("This grid does not advertise GetMetadata."))
+
+    val payload = ExperienceProtocol.encodeGetMetadataPayload(
+        objectId = taskId,
+        itemId = itemId,
+        fields = listOf("experience"),
+    )
+    val response = try {
+        endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+        withContext(Dispatchers.IO) {
+            http.post(
+                url = capUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to load script Experience metadata."
+        return Result.failure(IllegalStateException(msg, e))
+    }
+
+    if (!response.ok) {
+        return Result.failure(
+            HttpStatusException(
+                response.status,
+                "Failed to load script Experience metadata (HTTP ${response.status}).",
+            ),
+        )
+    }
+
+    val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+    val metadata = ExperienceProtocol.parseTaskScriptMetadata(parsed)
+        ?: return Result.failure(IllegalStateException("Simulator returned an unreadable GetMetadata response."))
+
+    val experienceId = metadata.experienceId
+    if (experienceId != null) {
+        fetchUncachedExperienceSummaries(listOf(experienceId))
+    }
+    return Result.success(experienceId)
+}
+
 private fun ViewerSession.applyCachedSummariesToPrompts(summaries: Map<UUID, ExperienceSummary>) {
     if (summaries.isEmpty()) return
     val updatedPrompts = ArrayList<ExperiencePermissionPrompt>()

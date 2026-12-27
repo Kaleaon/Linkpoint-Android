@@ -2554,6 +2554,8 @@ class ViewerSession(
         page: Int = 1,
         pageSize: Int = 20,
     ): Result<List<ExperienceSummary>> = findExperiencesByNameImpl(query, page, pageSize)
+    suspend fun fetchCreatorExperiences(): Result<List<ExperienceSummary>> = fetchCreatorExperiencesImpl()
+    suspend fun fetchTaskScriptExperience(taskId: UUID, itemId: UUID): Result<UUID?> = fetchTaskScriptExperienceImpl(taskId, itemId)
     fun releaseScriptControls() = releaseScriptControlsImpl()
 
     // ---- Avatar Health Recovery ----------------------------------------------------------------
@@ -3001,20 +3003,15 @@ class ViewerSession(
         scriptName: String? = null,
         preprocess: Boolean = true,
         preprocessorConfig: LslPreprocessorConfig? = null,
-    ): ScriptCompileResult = saveTaskScriptImpl(taskId, itemId, source, target, running, scriptName, preprocess, preprocessorConfig)
+        experienceId: UUID? = null,
+    ): ScriptCompileResult = saveTaskScriptImpl(taskId, itemId, source, target, running, scriptName, preprocess, preprocessorConfig, experienceId)
     suspend fun recompileTaskScripts(
         taskId: UUID,
         scripts: List<TaskInventoryItem>,
         target: ScriptTarget,
         onProgress: (BulkScriptRecompileProgress) -> Unit = {},
     ): BulkScriptRecompileProgress = recompileTaskScriptsImpl(taskId, scripts, target, onProgress)
-    suspend fun saveTaskScript(
-        taskId: UUID,
-        itemId: UUID,
-        source: String,
-        isMono: Boolean,
-        running: Boolean = true,
-    ): ScriptCompileResult = saveTaskScriptImpl(taskId, itemId, source, isMono, running)
+    suspend fun saveTaskScript(taskId: UUID, itemId: UUID, source: String, isMono: Boolean, running: Boolean = true): ScriptCompileResult = saveTaskScriptImpl(taskId, itemId, source, isMono, running)
     suspend fun saveAgentScript(
         itemId: UUID,
         source: String,
@@ -3023,11 +3020,7 @@ class ViewerSession(
         preprocess: Boolean = true,
         preprocessorConfig: LslPreprocessorConfig? = null,
     ): ScriptCompileResult = saveAgentScriptImpl(itemId, source, target, scriptName, preprocess, preprocessorConfig)
-    suspend fun saveAgentScript(
-        itemId: UUID,
-        source: String,
-        isMono: Boolean,
-    ): ScriptCompileResult = saveAgentScriptImpl(itemId, source, isMono)
+    suspend fun saveAgentScript(itemId: UUID, source: String, isMono: Boolean): ScriptCompileResult = saveAgentScriptImpl(itemId, source, isMono)
     // ---- Outfits & Bakes on Mesh (Rebake & Save Outfit) ----------------------------------------
 
     fun rebakeAvatarTextures() = rebakeAvatarTexturesImpl()
