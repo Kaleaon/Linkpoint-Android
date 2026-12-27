@@ -38,7 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
@@ -279,7 +279,7 @@ fun TextureConsoleSheet(
 
     val monoLabelMedium = MaterialTheme.typography.labelMedium.withTelemetryTabularMono()
     val monoLabelSmall = MaterialTheme.typography.labelSmall.withTelemetryTabularMono()
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
     val compactHeaderReserve = if (fontScale >= 1.5f) 320.dp else 160.dp
 
     ThemedBottomSheet(
@@ -353,7 +353,7 @@ fun TextureConsoleSheet(
                 .padding(vertical = density.listSpacing),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            val fontScale = LocalDensity.current.fontScale
+            val fontScale = currentEffectiveFontScale()
             val searchField: @Composable (Modifier) -> Unit = { searchModifier ->
                 ThemedTextField(
                     value = uuidQuery,
@@ -464,7 +464,10 @@ fun TextureConsoleSheet(
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val stackSearchAndSort = maxWidth < 400.dp || fontScale >= 1.5f
+                val stackSearchAndSort = shouldStackTextureConsoleSearchAndSort(
+                    availableWidth = maxWidth,
+                    effectiveFontScale = fontScale,
+                )
                 if (stackSearchAndSort) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
