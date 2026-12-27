@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -48,16 +49,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
-import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
-import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -70,7 +69,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -231,6 +229,7 @@ fun FriendsScreen(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val cs = MaterialTheme.colorScheme
+                val friendsListState = rememberLazyListState()
                 val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
                     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
                     val defaultLocale = Locale.getDefault()
@@ -273,6 +272,7 @@ fun FriendsScreen(
                             contentAlignment = Alignment.TopCenter,
                         ) {
                             LazyColumn(
+                                state = friendsListState,
                                 modifier = Modifier
                                     .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                                     .fillMaxSize()
@@ -523,63 +523,48 @@ fun FriendsScreen(
                     }
                 }
 
-                if (isExpanded) {
-                    val activeFriend = selectedFriend
-                    if (activeFriend != null) {
-                        val detailPaneWidth = computeAdaptiveSidePaneWidth(
-                            containerWidth = availableWidth,
-                            fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
-                            minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
-                            maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
-                            minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
-                        )
-                        Row(Modifier.fillMaxSize()) {
-                            friendListColumn(Modifier.weight(1f).fillMaxHeight().testTag("friends_primary_pane"))
-                            ThemedVerticalDivider()
-                            Box(
-                                modifier = Modifier
-                                    .width(detailPaneWidth)
-                                    .fillMaxHeight()
-                                    .testTag("friends_detail_pane")
-                                    .padding(LocalLinkpointDensity.current.listSpacing),
-                            ) {
-                                friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
-                            }
+                val activeFriend = selectedFriend
+                val detailPaneWidth = computeAdaptiveSidePaneWidth(
+                    containerWidth = availableWidth,
+                    fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
+                    minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
+                    maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
+                    minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
+                )
+                val friendPaneTitle = activeFriend?.let { friend ->
+                    ContactSets.resolve(
+                        contactSetState,
+                        friend.id,
+                        isBlocked = friend.id in mutedIds,
+                    ).displayName(friend.name)
+                }.orEmpty()
+                val density = LocalLinkpointDensity.current
+                MovableListDetailContainer(
+                    useTwoPane = isExpanded,
+                    showDetail = activeFriend != null,
+                    onDismissDetail = { selectedFriendId = null },
+                    detailSheetTitle = friendPaneTitle,
+                    primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight().testTag("friends_primary_pane") },
+                    detailTwoPaneModifier = {
+                        Modifier
+                            .width(detailPaneWidth)
+                            .fillMaxHeight()
+                            .testTag("friends_detail_pane")
+                            .padding(density.listSpacing)
+                    },
+                    detailSheetContentModifier = Modifier.padding(
+                        horizontal = density.screenPadding,
+                        vertical = density.menuItemVerticalPadding,
+                    ),
+                    wrapExpandedEmptyListInResponsiveContainer = true,
+                    expandedEmptyListContentModifier = Modifier.testTag("friends_screen_content"),
+                    primaryContent = friendListColumn,
+                    detailContent = { detailMod ->
+                        selectedFriend?.let { friend ->
+                            friendDetailContent(friend, { selectedFriendId = null }, detailMod)
                         }
-                    } else {
-                        ResponsiveScreenContainer(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: friendListColumn applies section and list padding
-                            contentModifier = Modifier.testTag("friends_screen_content"),
-                        ) {
-                            friendListColumn(Modifier.fillMaxSize())
-                        }
-                    }
-                } else {
-                    friendListColumn(Modifier.fillMaxSize())
-                    selectedFriend?.let { activeFriend ->
-                        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                        val friendPaneTitle = ContactSets.resolve(
-                            contactSetState,
-                            activeFriend.id,
-                            isBlocked = activeFriend.id in mutedIds,
-                        ).displayName(activeFriend.name)
-                        ThemedBottomSheet(
-                            onDismissRequest = { selectedFriendId = null },
-                            paneTitleText = friendPaneTitle,
-                            sheetState = sheetState,
-                            delegateHeaderFocus = true,
-                            compactHeightScrollAdaptive = false,
-                            archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                        ) {
-                            friendDetailContent(
-                                activeFriend,
-                                { selectedFriendId = null },
-                                Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                            )
-                        }
-                    }
-                }
+                    },
+                )
             }
         }
     }

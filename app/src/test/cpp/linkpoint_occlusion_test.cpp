@@ -191,6 +191,49 @@ void test_dense_scene_128_occluders_1000_boxes_correctness() {
     CHECK(flagged == occluded, "returned occluded count must match flagged output entries");
 }
 
+void test_terrain_heightfield_occludes_behind_hill_and_keeps_crest_visible() {
+    const int32_t w = linkpoint::occlusion::kDefaultWidth;
+    const int32_t h = linkpoint::occlusion::kDefaultHeight;
+    const int32_t count = linkpoint::occlusion::hiz_pyramid_float_count(w, h);
+    float vp[16];
+    build_z_up_view_proj(128.0f, 80.0f, 25.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 60.0f, 16.0f / 9.0f, 0.1f, 256.0f, vp);
+
+    const int32_t grid_dim = 32;
+    const float cell_size = 8.0f;
+    const float skirt_depth = 64.0f;
+    std::vector<float> terrain(static_cast<size_t>(grid_dim * grid_dim), 19.5f);
+    // Ridge spanning y in [120..136], x in [96..160] at conservative height 44.5m.
+    for (int32_t gy = 15; gy <= 16; ++gy) {
+        for (int32_t gx = 12; gx <= 19; ++gx) {
+            terrain[static_cast<size_t>(gy * grid_dim + gx)] = 44.5f;
+        }
+    }
+
+    std::vector<float> hiz(static_cast<size_t>(count), 1.0f);
+    const int32_t rasterized = linkpoint::occlusion::rasterize_terrain_and_occluders_and_build_hiz(
+        w, h, vp, nullptr, 0, terrain.data(), grid_dim, cell_size, skirt_depth, hiz.data(), count);
+    CHECK(rasterized > 0, "terrain alone should rasterize into Hi-Z pyramid");
+
+    float boxes[2 * 12];
+    // 0: Hidden behind hill at y = 165, z = 23 -> OCCLUDED
+    write_aabb(boxes + 0 * 12, 128.0f, 165.0f, 23.0f, 1.0f, 1.0f, 1.0f);
+    // 1: Resting on hill crest at y = 128, z = 46.5 -> VISIBLE
+    write_aabb(boxes + 1 * 12, 128.0f, 128.0f, 46.5f, 1.0f, 1.0f, 1.0f);
+
+    uint8_t out[2] = {0, 0};
+    const int32_t occluded = linkpoint::occlusion::test_boxes_against_hiz(
+        w, h, vp, hiz.data(), count, boxes, 2, out);
+    CHECK(occluded == 1, "only box behind terrain hill should be occluded");
+    CHECK(out[0] == 1, "box behind terrain hill must be occluded");
+    CHECK(out[1] == 0, "box resting on terrain hill crest must stay visible");
+
+    // Unloaded terrain (all NaN) must not occlude anything.
+    std::vector<float> unloaded(static_cast<size_t>(grid_dim * grid_dim), NAN);
+    const int32_t rast_unloaded = linkpoint::occlusion::rasterize_terrain_and_occluders_and_build_hiz(
+        w, h, vp, nullptr, 0, unloaded.data(), grid_dim, cell_size, skirt_depth, hiz.data(), count);
+    CHECK(rast_unloaded == 0, "unloaded NaN terrain cells must not rasterize");
+}
+
 }  // namespace
 
 int main() {
@@ -198,6 +241,7 @@ int main() {
     test_occluded_vs_visible_and_near_clip();
     test_inner_conservative_thin_sliver_never_over_occludes();
     test_dense_scene_128_occluders_1000_boxes_correctness();
+    test_terrain_heightfield_occludes_behind_hill_and_keeps_crest_visible();
     std::printf("linkpoint_occlusion_test: ALL PASSED\n");
     return 0;
 }

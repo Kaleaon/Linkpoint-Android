@@ -2486,6 +2486,137 @@ class RlvaSharedFolderAndVisionTest {
     }
 
     @Test
+    fun `shared detach bounds stalled COF link removal with rlvaCofSyncTimeoutMs, releases outfit lock, replies to next query, and clears layer-order guards`(): Unit = runBlocking {
+        val cofId = UUID(0, 224)
+        val rlvRootId = UUID(0, 225)
+        val outfitsId = UUID(0, 226)
+        val timeoutFolderId = UUID(0, 227)
+
+        val shapeId = UUID(104, 1)
+        val shapeAssetId = UUID(105, 1)
+        val baseShirtId = UUID(104, 2)
+        val baseShirtAssetId = UUID(105, 2)
+        val outerShirtId = UUID(104, 3)
+        val outerShirtAssetId = UUID(105, 3)
+
+        val grid = MockGrid().apply {
+            suppressAgentWearablesUpdate = true
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(timeoutFolderId, outfitsId, "DetachTimeout", typeDefault = -1),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(106, 1), cofId, "Base Shape", assetType = 24, invType = 18, assetId = shapeId, flags = WearableType.SHAPE.code),
+                MockGrid.MockInventoryItemSpec(UUID(106, 2), cofId, "Base Shirt", assetType = 24, invType = 18, assetId = baseShirtId, flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(UUID(106, 3), cofId, "Outer Shirt", assetType = 24, invType = 18, assetId = outerShirtId, flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[timeoutFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(outerShirtId, timeoutFolderId, "Outer Shirt", assetType = 5, invType = 18, assetId = outerShirtAssetId, flags = WearableType.SHIRT.code),
+            )
+        }
+
+        val enteredCofRemoval = kotlinx.coroutines.CompletableDeferred<String>()
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun purgeFolder(folderId: String): Boolean = true
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean {
+                val _ = enteredCofRemoval.complete(itemId)
+                kotlinx.coroutines.awaitCancellation()
+            }
+
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(
+                folderId: String,
+                targetId: String,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String = UUID.randomUUID().toString()
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-detach-cof-timeout-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.rlvaCofSyncTimeoutMs = 150L
+                session.connect(login)
+                session.setRlvaEnabled(true)
+
+                // Sync two shirts so removing Outer Shirt leaves Base Shirt in a stackable slot,
+                // engaging the pendingLayerOrderMutations guard during COF link removal.
+                grid.sendAgentWearablesUpdate(
+                    listOf(
+                        WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape"),
+                        WornWearable(WearableType.SHIRT, baseShirtId, baseShirtAssetId, "Base Shirt"),
+                        WornWearable(WearableType.SHIRT, outerShirtId, outerShirtAssetId, "Outer Shirt"),
+                    ),
+                )
+                grid.awaitState(timeoutMs = 5_000L, what = "wearables synced with two shirts") {
+                    session.wornWearables.value[WearableType.SHIRT]?.size == 2
+                }
+
+                // Override inventory repository so COF link deletion stalls indefinitely unless bounded by timeoutMs.
+                val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource())
+                ViewerSession::class.java.getDeclaredField("inventoryRepoOverrideForTest").apply { isAccessible = true }.set(session, repo)
+
+                val relayId = UUID.randomUUID()
+                suspend fun awaitReply(channel: Int): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == channel }?.second
+                }
+
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/DetachTimeout=force,getinvworn:Outfits=501")
+                val stalledLinkId = kotlinx.coroutines.withTimeout(5_000L) { enteredCofRemoval.await() }
+                assertEquals(UUID(106, 3).toString(), stalledLinkId)
+                assertTrue(
+                    "Layer-order mutation guard must be held while COF link removal is in flight",
+                    session.pendingLayerOrderMutations.isNotEmpty(),
+                )
+
+                // Subsequent RLVa query on the sequential effects loop must reply promptly after rlvaCofSyncTimeoutMs.
+                // Because remote COF link deletion timed out, the stale COF link remains until a later sync (reporting |30),
+                // while local wornWearables has already removed Outer Shirt.
+                val reply = awaitReply(501)
+                assertEquals("|03,DetachTimeout|30", reply)
+
+                // Outfit mutation lock must be released after timeout.
+                val acquiredLock = kotlinx.coroutines.withTimeout(2_000L) {
+                    session.withOutfitMutationLock { true }
+                }
+                assertTrue("withOutfitMutationLock must be released after COF sync timeout", acquiredLock)
+
+                // Layer-order guard must be cleared in finally after timeout.
+                assertTrue(
+                    "pendingLayerOrderMutations must clear after rlvaCofSyncTimeoutMs timeout",
+                    session.pendingLayerOrderMutations.isEmpty(),
+                )
+                assertEquals(
+                    listOf(baseShirtId),
+                    session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId },
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun `shared detach prefetches unloaded zero-flag AT_LINK wearables and fails closed on broken zero-flag links`(): Unit = runBlocking {
         val cofId = UUID(0, 230)
         val clothingId = UUID(0, 231)

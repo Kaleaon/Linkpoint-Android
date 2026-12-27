@@ -1,0 +1,977 @@
+package app.linkpoint.viewer
+
+import android.content.Context
+import android.graphics.Bitmap
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.chat.SupportedTranslationLanguages
+import app.linkpoint.core.chat.UnreadSliceCapture
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.MiniMapMarkColor
+import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.ResolvedContactSetInfo
+import app.linkpoint.viewer.data.ChatHistoryHydrator
+import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.ChatLogWindow
+import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
+import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.data.OutfitColorPalette
+import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.ui.PlacesFavoriteReorderLogic
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+// ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
+
+internal fun ViewerHost.setPresenceStatusImpl(status: PresenceStatus) {
+    dndPresenceSyncController.onManualPresenceSelected(status)
+    session.setPresence(status)
+}
+
+internal fun ViewerHost.setSyncAndroidDndToBusyImpl(enabled: Boolean) {
+    prefs.syncAndroidDndToBusy = enabled
+    syncAndroidDndToBusy.value = enabled
+    syncSystemAudioPolicyObservation(dndPresenceSyncEnabled = enabled)
+}
+
+internal fun ViewerHost.reloadVipFriendIdsImpl() {
+    val loaded = prefs.loadVipFriendIds(activeAccountKey())
+    vipFriendIds.value = loaded
+    session.setVipFriendIds(loaded)
+    companionAlertFilterPolicy.invalidateVipFriends()
+}
+
+internal fun ViewerHost.setVipFriendImpl(friendId: UUID, isVip: Boolean) {
+    val current = vipFriendIds.value
+    val updated = if (isVip) current + friendId else current - friendId
+    if (updated == current) return
+    vipFriendIds.value = updated
+    prefs.saveVipFriendIds(activeAccountKey(), updated)
+    session.setVipFriendIds(updated)
+    companionAlertFilterPolicy.invalidateVipFriends()
+}
+
+internal fun ViewerHost.toggleVipFriendImpl(friendId: UUID) {
+    setVipFriend(friendId, friendId !in vipFriendIds.value)
+}
+
+internal fun ViewerHost.recordUserActivityImpl() {
+    session.recordUserActivity()
+}
+
+internal fun ViewerHost.refreshPresenceConfigForLocaleImpl(refreshContext: Context = app) {
+    session.updatePresenceConfig(
+        session.presenceConfig.value.copy(
+            awayMessage = prefs.awayMessage(refreshContext),
+            busyMessage = prefs.busyMessage(refreshContext),
+            autoResponseMessage = prefs.autoResponseMessage(refreshContext),
+            autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage(refreshContext),
+            autoResponseMutedMessage = prefs.autoResponseMutedMessage(refreshContext),
+        ),
+    )
+}
+
+internal fun ViewerHost.setAutoResponseEnabledImpl(enabled: Boolean) {
+    prefs.autoResponseEnabled = enabled
+    session.updatePresenceConfig(
+        session.presenceConfig.value.copy(
+            autoResponseEnabled = prefs.autoResponseEnabled,
+        ),
+    )
+}
+
+internal fun ViewerHost.updateFriendTeleportPolicyImpl(
+    autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp,
+    busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline,
+) {
+    prefs.autoAcceptFriendTp = autoAcceptFriendTp
+    prefs.busyExemptFriendsFromTpDecline = busyExemptFriendsFromTpDecline
+    session.updatePresenceConfig(
+        session.presenceConfig.value.copy(
+            autoAcceptFriendTp = prefs.autoAcceptFriendTp,
+            busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
+        ),
+    )
+}
+
+internal fun ViewerHost.updatePresenceSettingsImpl(
+    awayMessage: String,
+    busyMessage: String,
+    busyAutoDeclineTp: Boolean,
+    busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventory,
+    autoAwayTimeoutSeconds: Int = prefs.autoAwayTimeoutSeconds,
+    autoAwayOnBackground: Boolean = prefs.autoAwayOnBackground,
+    autoResponseEnabled: Boolean = prefs.autoResponseEnabled,
+    autoResponseMessage: String = prefs.autoResponseMessage,
+    autoResponseNonFriendsEnabled: Boolean = prefs.autoResponseNonFriendsEnabled,
+    autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessage,
+    autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabled,
+    autoResponseMutedMessage: String = prefs.autoResponseMutedMessage,
+    autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp,
+    busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline,
+    syncAndroidDndToBusy: Boolean = prefs.syncAndroidDndToBusy,
+    vipFriendsSkipAutoReply: Boolean = prefs.vipFriendsSkipAutoReply,
+) {
+    prefs.awayMessage = awayMessage
+    prefs.busyMessage = busyMessage
+    prefs.busyAutoDeclineTp = busyAutoDeclineTp
+    prefs.autoAcceptFriendTp = autoAcceptFriendTp
+    prefs.busyExemptFriendsFromTpDecline = busyExemptFriendsFromTpDecline
+    prefs.busyAutoDeclineInventory = busyAutoDeclineInventory
+    prefs.autoAwayTimeoutSeconds = autoAwayTimeoutSeconds
+    prefs.autoAwayOnBackground = autoAwayOnBackground
+    prefs.autoResponseEnabled = autoResponseEnabled
+    prefs.autoResponseMessage = autoResponseMessage
+    prefs.autoResponseNonFriendsEnabled = autoResponseNonFriendsEnabled
+    prefs.autoResponseNonFriendsMessage = autoResponseNonFriendsMessage
+    prefs.autoResponseMutedEnabled = autoResponseMutedEnabled
+    prefs.autoResponseMutedMessage = autoResponseMutedMessage
+    prefs.vipFriendsSkipAutoReply = vipFriendsSkipAutoReply
+    setSyncAndroidDndToBusy(syncAndroidDndToBusy)
+    session.updatePresenceConfig(
+        session.presenceConfig.value.copy(
+            awayMessage = prefs.awayMessage,
+            busyMessage = prefs.busyMessage,
+            busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+            autoAcceptFriendTp = prefs.autoAcceptFriendTp,
+            busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
+            busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+            autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
+            autoAwayOnBackground = prefs.autoAwayOnBackground,
+            autoResponseEnabled = prefs.autoResponseEnabled,
+            autoResponseMessage = prefs.autoResponseMessage,
+            autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
+            autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+            autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
+            autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+            vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
+        ),
+    )
+}
+
+// ---- Per-Account Chat & IM Logs (Zero-Permission App-Private Storage) ----------------------
+
+internal fun ViewerHost.connectedSelfName(): String? = if (session.state.value == ConnectionState.CONNECTED) {
+    session.selfName?.takeIf { it.isNotBlank() }
+} else {
+    null
+}
+
+internal fun ViewerHost.activeGridAndResidentImpl(): Pair<String, String> {
+    val connectedOrConnecting = session.state.value != ConnectionState.DISCONNECTED
+    val grid = if (connectedOrConnecting && activeSessionGridKey.isNotBlank()) {
+        activeSessionGridKey.trim()
+    } else {
+        prefs.gridKey.ifBlank { Grid.AGNI.key }
+    }
+    val name = connectedSelfName()
+        ?: (if (connectedOrConnecting) activeSessionResidentName.trim().takeIf { it.isNotEmpty() } else null)
+        ?: prefs.rememberedName.ifBlank { "resident" }
+    return grid to name
+}
+
+internal fun ViewerHost.activeAccountKeyImpl(): String {
+    val (grid, name) = activeGridAndResident()
+    return prefs.canonicalAccountScope(grid, name)
+}
+
+internal fun ViewerHost.syncFavoriteLandmarkOrderFromPrefsImpl() {
+    val (grid, name) = activeGridAndResident()
+    val persisted = prefs.loadFavoriteLandmarkOrder(grid, name)
+    session.setFavoriteLandmarkOrder(persisted)
+}
+
+internal fun ViewerHost.syncUserProtectedFoldersFromPrefsImpl() {
+    val accountScope = activeAccountKey()
+    val persisted = prefs.loadProtectedFolderIds(accountScope)
+    session.setUserProtectedFolderIds(persisted)
+}
+
+internal fun ViewerHost.setFolderProtectedImpl(folderId: UUID, protected: Boolean): Boolean {
+    val inv = session.inventory.value
+    if (protected && !inv.canToggleUserProtection(folderId)) {
+        return inv.isUserProtectedFolder(folderId)
+    }
+    val accountScope = activeAccountKey()
+    val updated = LinkedHashSet(prefs.loadProtectedFolderIds(accountScope))
+    if (protected) {
+        val _ = updated.add(folderId)
+    } else {
+        val _ = updated.remove(folderId)
+    }
+    val normalized = updated.filterTo(LinkedHashSet()) { id ->
+        !inv.isSystemProtectedFolder(id)
+    }
+    prefs.saveProtectedFolderIds(accountScope, normalized)
+    session.setUserProtectedFolderIds(normalized)
+    return folderId in normalized
+}
+
+internal fun ViewerHost.saveFavoriteLandmarkOrderImpl(orderedIds: List<UUID>) {
+    val (grid, name) = activeGridAndResident()
+    val normalized = orderedIds.distinct()
+    prefs.saveFavoriteLandmarkOrder(grid, name, normalized)
+    session.setFavoriteLandmarkOrder(normalized)
+}
+
+internal fun ViewerHost.moveFavoriteLandmarkImpl(itemId: UUID, delta: Int): Boolean {
+    val currentIds = session.favoriteLandmarks.value.map { it.id }
+    val updated = PlacesFavoriteReorderLogic.reorderFavoriteIds(currentIds, itemId, delta)
+    if (updated == currentIds) return false
+    saveFavoriteLandmarkOrder(updated)
+    return true
+}
+
+internal fun ViewerHost.refreshOutfitLookbookStateImpl(syncAppSearch: Boolean = true) {
+    val accountScope = activeAccountKey()
+    pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountScope)
+    outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountScope)
+    outfitColorsByFolder.value = outfitLookbookStore.loadOutfitDominantColors(accountScope)
+    outfitWearHistoryByFolder.value = outfitLookbookStore.loadOutfitWearHistory(accountScope)
+    outfitThumbnailRevision.value += 1L
+    if (syncAppSearch) {
+        scheduleAppSearchOutfitsSync(accountScope)
+    }
+}
+
+internal fun ViewerHost.togglePinnedOutfitImpl(folderId: UUID): Boolean {
+    val accountScope = activeAccountKey()
+    val updated = outfitLookbookStore.togglePinned(accountScope, folderId)
+    pinnedOutfitIds.value = updated
+    scheduleAppSearchOutfitsSync(accountScope)
+    return folderId in updated
+}
+
+internal fun ViewerHost.saveOutfitTagsImpl(
+    folderId: UUID,
+    tags: List<OutfitTag>,
+    fallbackName: String? = null,
+) {
+    val accountScope = activeAccountKey()
+    val saved = outfitLookbookStore.saveOutfitTags(
+        accountScope = accountScope,
+        folderId = folderId,
+        tags = tags,
+        fallbackName = fallbackName,
+    )
+    outfitTagsByFolder.value = if (saved.isEmpty()) {
+        outfitTagsByFolder.value - folderId
+    } else {
+        outfitTagsByFolder.value + (folderId to saved)
+    }
+    scheduleAppSearchOutfitsSync(accountScope)
+}
+
+internal fun ViewerHost.updateOutfitDominantColorsInMemoryImpl(
+    folderId: UUID,
+    colors: List<Int>,
+) {
+    val normalized = OutfitColorPalette.normalizeSwatches(colors)
+    if (normalized.isEmpty()) return
+    if (outfitColorsByFolder.value[folderId] == normalized) return
+    outfitColorsByFolder.value = outfitColorsByFolder.value + (folderId to normalized)
+}
+
+internal fun ViewerHost.recordOutfitWearImpl(
+    folderId: UUID,
+    fallbackName: String? = null,
+    wornAtMs: Long = System.currentTimeMillis(),
+) {
+    val accountScope = activeAccountKey()
+    val resolvedName = fallbackName?.trim()?.takeIf { it.isNotEmpty() }
+        ?: session.inventory.value.folders[folderId]?.name
+    val updated = outfitLookbookStore.recordOutfitWear(
+        accountScope = accountScope,
+        folderId = folderId,
+        fallbackName = resolvedName,
+        wornAtMs = wornAtMs,
+    )
+    outfitWearHistoryByFolder.value = outfitWearHistoryByFolder.value + (folderId to updated)
+}
+
+internal fun ViewerHost.saveOutfitThumbnailImpl(
+    folderId: UUID,
+    bitmap: android.graphics.Bitmap,
+    overriddenRemoteAssetId: UUID? = null,
+): Boolean {
+    val accountScope = activeAccountKey()
+    val fallbackName = session.inventory.value.folders[folderId]?.name
+    val ok = outfitLookbookStore.saveThumbnail(
+        accountScope = accountScope,
+        folderId = folderId,
+        source = bitmap,
+        overriddenRemoteAssetId = overriddenRemoteAssetId,
+        fallbackName = fallbackName,
+    )
+    if (ok) {
+        val colors = outfitLookbookStore.loadOutfitDominantColors(accountScope)[folderId]
+        if (!colors.isNullOrEmpty()) {
+            outfitColorsByFolder.value = outfitColorsByFolder.value + (folderId to colors)
+        }
+        outfitThumbnailRevision.value += 1L
+    }
+    return ok
+}
+
+internal fun ViewerHost.saveSyncedOutfitThumbnailImpl(
+    folderId: UUID,
+    assetId: UUID,
+    bitmap: android.graphics.Bitmap,
+): Boolean {
+    val accountScope = activeAccountKey()
+    val fallbackName = session.inventory.value.folders[folderId]?.name
+    val ok = outfitLookbookStore.saveSyncedThumbnail(
+        accountScope = accountScope,
+        folderId = folderId,
+        assetId = assetId,
+        source = bitmap,
+        fallbackName = fallbackName,
+    )
+    if (ok) {
+        val colors = outfitLookbookStore.loadOutfitDominantColors(accountScope)[folderId]
+        if (!colors.isNullOrEmpty()) {
+            outfitColorsByFolder.value = outfitColorsByFolder.value + (folderId to colors)
+        }
+        outfitThumbnailRevision.value += 1L
+    }
+    return ok
+}
+
+internal fun ViewerHost.deleteOutfitThumbnailImpl(folderId: UUID): Boolean {
+    val deleted = outfitLookbookStore.deleteThumbnail(activeAccountKey(), folderId)
+    outfitThumbnailRevision.value += 1L
+    return deleted
+}
+
+internal fun ViewerHost.captureOutfitAppearanceSnapshotImpl(
+    folderId: UUID,
+    accountScope: String? = null,
+    canonicalGridKey: String? = null,
+    expectedEpoch: OutfitLookbookStore.WriteEpoch? = null,
+): Boolean {
+    val selfId = session.selfId ?: return false
+    val selfAvatar = session.scene.findByFullId(selfId) ?: return false
+    val appearance = session.scene.avatarAppearance(selfId)
+    val resolvedScope: String
+    val resolvedGridKey: String
+    val explicitScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
+    val explicitGridKey = canonicalGridKey?.trim()?.takeIf { it.isNotEmpty() }
+    if (explicitScope != null && explicitGridKey != null) {
+        resolvedScope = explicitScope
+        resolvedGridKey = explicitGridKey
+    } else {
+        val activeScope = resolveActiveLookbookScopeOrNull() ?: return false
+        resolvedScope = explicitScope ?: activeScope.first
+        resolvedGridKey = explicitGridKey ?: activeScope.second
+    }
+    val snapshot = OutfitAppearanceSnapshot.captureFromScene(
+        folderId = folderId,
+        gridKey = resolvedGridKey,
+        selfAvatar = selfAvatar,
+        appearance = appearance,
+        scene = session.scene,
+        legacyMaterialLookup = legacyMaterials::peek,
+    ) ?: return false
+    val ok = outfitLookbookStore.saveAppearanceSnapshot(
+        accountScope = resolvedScope,
+        snapshot = snapshot,
+        expectedEpoch = expectedEpoch,
+    )
+    if (ok) {
+        outfitThumbnailRevision.value += 1L
+    }
+    return ok
+}
+
+internal fun ViewerHost.deleteOutfitLookbookEntryImpl(folderId: UUID) {
+    val accountScope = activeAccountKey()
+    pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(accountScope, folderId)
+    outfitTagsByFolder.value = outfitTagsByFolder.value - folderId
+    outfitColorsByFolder.value = outfitColorsByFolder.value - folderId
+    outfitWearHistoryByFolder.value = outfitWearHistoryByFolder.value - folderId
+    outfitThumbnailRevision.value += 1L
+    scheduleAppSearchOutfitsSync(accountScope)
+}
+
+internal fun ViewerHost.scheduleAppSearchFullAccountSync() = appSearchSyncController.scheduleFullAccountSync()
+
+internal fun ViewerHost.cancelAppSearchFriendsSync(resetCache: Boolean) = appSearchSyncController.cancelAll(resetCache)
+
+internal suspend fun ViewerHost.cancelAllPendingAppSearchSyncsAndJoin() = appSearchSyncController.cancelAllAndJoin()
+
+internal suspend fun ViewerHost.cancelPendingAppSearchSyncsForGrid(gridCacheKey: String) = appSearchSyncController.cancelForGrid(gridCacheKey)
+
+internal suspend fun ViewerHost.cancelPendingAppSearchSyncsForAccount(accountScope: String) = appSearchSyncController.cancelForAccount(accountScope)
+
+internal fun ViewerHost.scheduleAppSearchClearAccount(accountScope: String) = appSearchSyncController.scheduleClearAccount(accountScope)
+
+internal fun ViewerHost.reloadContactSetsImpl() {
+    contactSetState.value = prefs.loadContactSets(activeAccountKey())
+}
+
+internal fun ViewerHost.setAvatarMarkColorImpl(avatarId: UUID, color: MiniMapMarkColor) {
+    avatarMarkColors.value = avatarMarkColors.value + (avatarId to color)
+}
+
+internal fun ViewerHost.clearAvatarMarkColorImpl(avatarId: UUID) {
+    if (avatarId !in avatarMarkColors.value) return
+    avatarMarkColors.value = avatarMarkColors.value - avatarId
+}
+
+internal fun ViewerHost.clearAllAvatarMarkColorsImpl() {
+    if (avatarMarkColors.value.isEmpty()) return
+    avatarMarkColors.value = emptyMap()
+}
+
+internal fun ViewerHost.reloadRecentPeopleImpl() {
+    hydrateRecentPeopleForAccount(activeAccountKey())
+}
+
+internal fun ViewerHost.hydrateRecentPeopleForAccount(accountScope: String) {
+    val loaded = prefs.loadRecentPeople(accountScope)
+    synchronized(recentPeoplePersistenceLock) {
+        recentPeopleBoundAccountScope = accountScope
+        lastPersistedRecentAccountScope = accountScope
+        lastPersistedRecentPeople = loaded
+    }
+    session.hydrateRecentPeople(loaded)
+}
+
+internal fun ViewerHost.persistRecentPeopleIfChanged(
+    accountScope: String,
+    entries: List<app.linkpoint.core.RecentPerson>,
+) {
+    if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) {
+        return
+    }
+    val shouldPersist = synchronized(recentPeoplePersistenceLock) {
+        if (recentPeopleBoundAccountScope != accountScope) {
+            false
+        } else if (lastPersistedRecentAccountScope == accountScope && lastPersistedRecentPeople == entries) {
+            false
+        } else {
+            lastPersistedRecentAccountScope = accountScope
+            lastPersistedRecentPeople = entries
+            true
+        }
+    }
+    if (shouldPersist) {
+        prefs.saveRecentPeople(accountScope, entries)
+    }
+}
+
+internal fun ViewerHost.clearInMemoryRecentPeopleForPurgedStorage() {
+    synchronized(recentPeoplePersistenceLock) {
+        val boundScope = recentPeopleBoundAccountScope
+        if (boundScope != null) {
+            lastPersistedRecentAccountScope = boundScope
+            lastPersistedRecentPeople = emptyList()
+        } else {
+            lastPersistedRecentAccountScope = null
+            lastPersistedRecentPeople = null
+        }
+    }
+    session.clearRecentPeople()
+}
+
+internal fun ViewerHost.clearRecentPeopleImpl() {
+    val accountScope = activeAccountKey()
+    synchronized(recentPeoplePersistenceLock) {
+        if (recentPeopleBoundAccountScope == accountScope) {
+            lastPersistedRecentAccountScope = accountScope
+            lastPersistedRecentPeople = emptyList()
+        } else {
+            lastPersistedRecentAccountScope = null
+            lastPersistedRecentPeople = null
+        }
+    }
+    session.clearRecentPeople()
+    prefs.clearRecentPeople(accountScope)
+}
+
+internal fun ViewerHost.resolveContactSetImpl(
+    residentId: UUID?,
+    isBlocked: Boolean = false,
+): ResolvedContactSetInfo = ContactSets.resolve(
+    state = contactSetState.value,
+    residentId = residentId,
+    isBlocked = isBlocked,
+)
+
+internal fun ViewerHost.updateContactSetsStateImpl(transform: (ContactSetState) -> ContactSetState) {
+    val current = contactSetState.value
+    val updated = transform(current)
+    if (updated == current) return
+    contactSetState.value = updated
+    prefs.saveContactSets(activeAccountKey(), updated)
+}
+
+internal fun ViewerHost.createContactSetImpl(
+    name: String,
+    colorArgb: Long = ContactSets.DEFAULT_COLOR_ARGB,
+    notifyPresence: Boolean = true,
+    sortByOnline: Boolean = true,
+    memberIds: Collection<UUID> = emptyList(),
+) {
+    updateContactSetsState { state ->
+        ContactSets.createSet(
+            state = state,
+            name = name,
+            colorArgb = colorArgb,
+            notifyPresence = notifyPresence,
+            sortByOnline = sortByOnline,
+            memberIds = memberIds,
+        )
+    }
+}
+
+internal fun ViewerHost.updateContactSetImpl(
+    setId: String,
+    name: String,
+    colorArgb: Long,
+    notifyPresence: Boolean,
+    sortByOnline: Boolean,
+) {
+    updateContactSetsState { state ->
+        ContactSets.updateSet(
+            state = state,
+            setId = setId,
+            name = name,
+            colorArgb = colorArgb,
+            notifyPresence = notifyPresence,
+            sortByOnline = sortByOnline,
+        )
+    }
+}
+
+internal fun ViewerHost.deleteContactSetImpl(setId: String) {
+    updateContactSetsState { state -> ContactSets.deleteSet(state, setId) }
+}
+
+internal fun ViewerHost.setContactSetMembershipImpl(
+    setId: String,
+    residentId: UUID,
+    isMember: Boolean,
+) {
+    updateContactSetsState { state ->
+        ContactSets.setMembership(state, setId, residentId, isMember)
+    }
+}
+
+internal fun ViewerHost.setContactSetMembersImpl(
+    setId: String,
+    memberIds: Collection<UUID>,
+) {
+    updateContactSetsState { state ->
+        ContactSets.setMembers(state, setId, memberIds)
+    }
+}
+
+internal fun ViewerHost.setContactAliasImpl(
+    residentId: UUID,
+    alias: String?,
+) {
+    updateContactSetsState { state ->
+        ContactSets.setAlias(state, residentId, alias)
+    }
+}
+
+internal fun ViewerHost.startTeleportRallyImpl(
+    title: String,
+    onlineTargets: List<Pair<UUID, String>>,
+    offlineTargets: List<Pair<UUID, String>> = emptyList(),
+    message: String = "Join me",
+    sendOfflineSlurl: Boolean = false,
+    onComplete: ((sentCount: Int) -> Unit)? = null,
+) = teleportRallyController.startTeleportRally(
+    title = title,
+    onlineTargets = onlineTargets,
+    offlineTargets = offlineTargets,
+    message = message,
+    sendOfflineSlurl = sendOfflineSlurl,
+    onComplete = onComplete,
+)
+
+internal suspend fun ViewerHost.captureOutfitCandidateBitmapImpl(): android.graphics.Bitmap? {
+    val liveSnap = try {
+        activeWorldCaptureHook?.invoke(false, true, false)?.snapshot
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        val _ = runCatching {
+            android.util.Log.w(
+                "ViewerHost",
+                "Failed to capture live outfit candidate snapshot; falling back to cached snapshot: ${t.message ?: t::class.java.simpleName}",
+                t,
+            )
+        }
+        null
+    }
+    if (liveSnap != null) {
+        lastCapturedSnapshot.value = liveSnap
+    }
+    val snapshot = liveSnap ?: lastCapturedSnapshot.value ?: return null
+    return withContext(Dispatchers.Default) {
+        val decoded = BoundedBitmapDecoder.decodeByteArray(
+            bytes = snapshot.jpegBytes,
+            maxWidthPx = OutfitLookbookStore.MAX_THUMB_WIDTH,
+            maxHeightPx = OutfitLookbookStore.MAX_THUMB_HEIGHT,
+            preserveMinimumResolution = true,
+        ) ?: return@withContext null
+        val scaled = OutfitLookbookStore.downscaleThumbnail(decoded)
+        if (scaled !== decoded && !decoded.isRecycled) {
+            decoded.recycle()
+        }
+        scaled
+    }
+}
+
+internal fun ViewerHost.legacyActiveAccountKeyImpl(): String {
+    val (grid, name) = activeGridAndResident()
+    return "${grid}_$name"
+}
+
+internal fun ViewerHost.activeAccountLabelImpl(): String = connectedSelfName() ?: prefs.rememberedName.ifBlank { "Resident" }
+
+internal fun ViewerHost.setChatLogsEnabledImpl(enabled: Boolean) {
+    prefs.chatLogsEnabled = enabled
+    chatLogsEnabled.value = enabled
+}
+
+internal fun ViewerHost.launchLocalChatHistoryHydration(
+    accountKey: String,
+    legacyAccount: String?,
+    selfId: UUID,
+    includeGroupChat: Boolean = true,
+) {
+    chatHydrationJob?.cancel()
+    chatHydrationJob = scope.launch(Dispatchers.IO) {
+        chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
+        val recent = chatLogStore.loadRecentByChannel(accountKey)
+        if (session.state.value != ConnectionState.CONNECTED ||
+            session.selfId != selfId ||
+            activeAccountKey() != accountKey
+        ) {
+            return@launch
+        }
+        if (recent.isEmpty()) {
+            if (includeGroupChat) {
+                groupChatHydratedForSession.set(true)
+            }
+            return@launch
+        }
+        // Pass liveEntries = emptyList() here so session.hydrateChatHistory performs the single
+        // atomic one-for-one live deduplication pass inside _chat.update (avoiding double
+        // consumption of repeated historical IMs within the 120s window).
+        val hydrated = ChatHistoryHydrator.hydrate(
+            recordsByChannel = recent,
+            selfId = selfId,
+            knownNames = session.knownNames.value,
+            friends = session.friends.value,
+            serverDmByPeer = emptyMap(),
+            liveEntries = emptyList(),
+        )
+        if (coroutineContext[Job]?.isActive != true ||
+            session.state.value != ConnectionState.CONNECTED ||
+            session.selfId != selfId ||
+            activeAccountKey() != accountKey
+        ) {
+            return@launch
+        }
+        if (hydrated.chatEntries.isNotEmpty()) {
+            session.hydrateChatHistory(hydrated.chatEntries)
+        }
+        if (includeGroupChat && groupChatHydratedForSession.compareAndSet(false, true)) {
+            if (hydrated.groupEntries.isNotEmpty()) {
+                session.hydrateGroupChatHistory(hydrated.groupEntries)
+            }
+        }
+    }
+}
+
+internal fun ViewerHost.setServerDmHistorySyncEnabledImpl(enabled: Boolean) {
+    prefs.serverDmHistorySyncEnabled = enabled
+    serverDmHistorySyncEnabled.value = enabled
+    session.setServerDmSyncEnabled(enabled)
+    if (!enabled && chatLogsEnabled.value && session.state.value == ConnectionState.CONNECTED) {
+        val selfId = session.selfId
+        if (selfId != null) {
+            launchLocalChatHistoryHydration(
+                accountKey = activeAccountKey(),
+                legacyAccount = legacyActiveAccountKey(),
+                selfId = selfId,
+                includeGroupChat = !groupChatHydratedForSession.get(),
+            )
+        }
+    }
+}
+
+// ---- On-Device ML Kit Chat Translation -----------------------------------------------------
+
+internal fun ViewerHost.setChatTranslationTargetLanguageImpl(languageCode: String) {
+    val normalized = SupportedTranslationLanguages.normalizeCode(languageCode) ?: "en"
+    prefs.chatTranslationTargetLanguage = normalized
+    chatTranslationFollowsAppLanguage.value = false
+    chatTranslationTargetLanguage.value = normalized
+}
+
+internal fun ViewerHost.setChatTranslationTargetLanguageFollowAppImpl() {
+    prefs.clearChatTranslationTargetLanguageOverride()
+    chatTranslationFollowsAppLanguage.value = true
+    chatTranslationTargetLanguage.value = prefs.resolveChatTranslationTargetLanguage(app)
+}
+
+internal fun ViewerHost.setChatTranslationLocalAutoImpl(enabled: Boolean) {
+    prefs.chatTranslationLocalAuto = enabled
+    chatTranslationLocalAuto.value = enabled
+}
+
+internal fun ViewerHost.setChatTranslationThreadAutoImpl(
+    threadId: String,
+    enabled: Boolean,
+) {
+    val updated = if (enabled) {
+        chatTranslationAutoThreadIds.value + threadId
+    } else {
+        chatTranslationAutoThreadIds.value - threadId
+    }
+    prefs.chatTranslationAutoThreadIds = updated
+    chatTranslationAutoThreadIds.value = updated
+}
+
+internal fun ViewerHost.toggleChatTranslationThreadAutoImpl(threadId: String) {
+    setChatTranslationThreadAuto(threadId, threadId !in chatTranslationAutoThreadIds.value)
+}
+
+// ---- On-Device AI Catch-Up Digests & Smart Replies -----------------------------------------
+
+internal fun ViewerHost.setChatAiDigestEnabledImpl(enabled: Boolean) {
+    prefs.chatAiDigestEnabled = enabled
+    chatAiDigestEnabled.value = enabled
+    if (!enabled) {
+        chatIntelligenceController.resetSessionState()
+    }
+}
+
+internal fun ViewerHost.setChatAiSmartReplyEnabledImpl(enabled: Boolean) {
+    prefs.chatAiSmartReplyEnabled = enabled
+    chatAiSmartReplyEnabled.value = enabled
+}
+
+internal fun ViewerHost.setChatAiSmartReplyAutoSendImpl(autoSend: Boolean) {
+    prefs.chatAiSmartReplyAutoSend = autoSend
+    chatAiSmartReplyAutoSend.value = autoSend
+}
+
+internal fun ViewerHost.setChatAiDigestUnreadThresholdImpl(threshold: Int) {
+    val clamped = threshold.coerceIn(
+        UnreadSliceCapture.MIN_UNREAD_THRESHOLD,
+        UnreadSliceCapture.MAX_UNREAD_THRESHOLD,
+    )
+    prefs.chatAiDigestUnreadThreshold = clamped
+    chatAiDigestUnreadThreshold.value = clamped
+}
+
+internal fun ViewerHost.setChatAiWifiOnlyImpl(wifiOnly: Boolean) {
+    prefs.chatAiWifiOnly = wifiOnly
+    chatAiWifiOnly.value = wifiOnly
+}
+
+internal fun ViewerHost.setChatAiThreadOptOutImpl(threadKey: String, optedOut: Boolean) {
+    val updated = if (optedOut) {
+        chatAiOptOutThreadIds.value + threadKey
+    } else {
+        chatAiOptOutThreadIds.value - threadKey
+    }
+    prefs.chatAiOptOutThreadIds = updated
+    chatAiOptOutThreadIds.value = updated
+    if (optedOut) {
+        chatIntelligenceController.cancelThreadJobs(threadKey, clearState = true)
+    }
+}
+
+internal fun ViewerHost.toggleChatAiThreadOptOutImpl(threadKey: String) {
+    setChatAiThreadOptOut(threadKey, threadKey !in chatAiOptOutThreadIds.value)
+}
+
+internal fun ViewerHost.clearAllChatAiThreadOptOutsImpl() {
+    prefs.chatAiOptOutThreadIds = emptySet()
+    chatAiOptOutThreadIds.value = emptySet()
+}
+
+internal fun ViewerHost.silenceGroupImpl(
+    groupId: UUID,
+    duration: GroupSilenceDuration,
+    nowMs: Long = System.currentTimeMillis(),
+) {
+    synchronized(groupChatSilenceLock) {
+        val pruned = _groupChatSilence.value.pruneExpired(nowMs)
+        val next = when (duration) {
+            GroupSilenceDuration.UNTIL_RELOG -> {
+                val nextPersisted = pruned.persisted - groupId
+                prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+                GroupChatSilenceState(
+                    persisted = nextPersisted,
+                    untilRelog = pruned.untilRelog + groupId,
+                )
+            }
+
+            GroupSilenceDuration.INDEFINITE -> {
+                val nextPersisted = pruned.persisted + (groupId to PersistedGroupSilence.Indefinite)
+                prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+                GroupChatSilenceState(
+                    persisted = nextPersisted,
+                    untilRelog = pruned.untilRelog - groupId,
+                )
+            }
+
+            GroupSilenceDuration.FIFTEEN_MINUTES,
+            GroupSilenceDuration.ONE_HOUR,
+            -> {
+                val durationMs = duration.durationMs ?: 0L
+                val nextPersisted = pruned.persisted + (groupId to PersistedGroupSilence.SnoozedUntil(nowMs + durationMs))
+                prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+                GroupChatSilenceState(
+                    persisted = nextPersisted,
+                    untilRelog = pruned.untilRelog - groupId,
+                )
+            }
+        }
+        _groupChatSilence.value = next
+    }
+    companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(activeGridCacheKey.value))
+    backgroundNotifications.clearGroupChat(groupId)
+    session.refreshChatUnreadState()
+}
+
+internal fun ViewerHost.unmuteGroupImpl(
+    groupId: UUID,
+    nowMs: Long = System.currentTimeMillis(),
+) {
+    synchronized(groupChatSilenceLock) {
+        val pruned = _groupChatSilence.value.pruneExpired(nowMs)
+        val nextPersisted = pruned.persisted - groupId
+        prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+        _groupChatSilence.value = GroupChatSilenceState(
+            persisted = nextPersisted,
+            untilRelog = pruned.untilRelog - groupId,
+        )
+    }
+    companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(activeGridCacheKey.value))
+    session.refreshChatUnreadState()
+}
+
+internal fun ViewerHost.clearUntilRelogGroupSnoozesImpl() {
+    val cleared = synchronized(groupChatSilenceLock) {
+        val current = _groupChatSilence.value
+        if (current.untilRelog.isEmpty()) {
+            false
+        } else {
+            _groupChatSilence.value = current.copy(untilRelog = emptySet())
+            true
+        }
+    }
+    if (cleared) {
+        session.refreshChatUnreadState()
+    }
+}
+
+internal fun ViewerHost.reloadPersistedGroupChatSilenceImpl(
+    gridScope: String,
+    clearUntilRelog: Boolean,
+    nowMs: Long = System.currentTimeMillis(),
+) {
+    synchronized(groupChatSilenceLock) {
+        val reloaded = prefs.loadGroupChatMuteRules(gridScope = gridScope, nowMs = nowMs)
+        val currentUntilRelog = if (clearUntilRelog) emptySet() else _groupChatSilence.value.untilRelog
+        _groupChatSilence.value = GroupChatSilenceState(
+            persisted = reloaded,
+            untilRelog = currentUntilRelog,
+        )
+    }
+    companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(gridScope))
+    session.refreshChatUnreadState()
+}
+
+internal fun ViewerHost.setChatTranslationWifiOnlyImpl(wifiOnly: Boolean) {
+    prefs.chatTranslationWifiOnly = wifiOnly
+    chatTranslationWifiOnly.value = wifiOnly
+}
+
+internal fun ViewerHost.defaultChatLogDisplayWindowImpl(): Int = if (deviceTier == DeviceTier.CONSTRAINED) {
+    ChatLogStore.CONSTRAINED_DISPLAY_WINDOW
+} else {
+    ChatLogStore.DEFAULT_DISPLAY_WINDOW
+}
+
+internal suspend fun ViewerHost.loadChatLogWindowImpl(
+    query: String = "",
+    channelKey: String = ChatLogStore.CHANNEL_ALL,
+    limit: Int = defaultChatLogDisplayWindow(),
+    icOnly: Boolean = false,
+    startTimestampMs: Long? = null,
+    endTimestampMs: Long? = null,
+): ChatLogWindow = withContext(Dispatchers.IO) {
+    chatLogStore.loadWindow(
+        accountKey = activeAccountKey(),
+        query = query,
+        channelKey = channelKey,
+        limit = limit,
+        legacyAccountKey = legacyActiveAccountKey(),
+        icOnly = icOnly,
+        startTimestampMs = startTimestampMs,
+        endTimestampMs = endTimestampMs,
+    )
+}
+
+internal suspend fun ViewerHost.exportChatLogsToStreamImpl(
+    output: java.io.OutputStream,
+    query: String = "",
+    channelKey: String = ChatLogStore.CHANNEL_ALL,
+    channelLabel: String = "All Channels",
+    icOnly: Boolean = false,
+    startTimestampMs: Long? = null,
+    endTimestampMs: Long? = null,
+): Int = withContext(Dispatchers.IO) {
+    chatLogStore.exportPlainText(
+        accountKey = activeAccountKey(),
+        output = output,
+        accountLabel = activeAccountLabel(),
+        query = query,
+        channelKey = channelKey,
+        channelLabel = channelLabel,
+        legacyAccountKey = legacyActiveAccountKey(),
+        icOnly = icOnly,
+        startTimestampMs = startTimestampMs,
+        endTimestampMs = endTimestampMs,
+    )
+}
+
+internal suspend fun ViewerHost.clearChatLogsImpl() = withContext(Dispatchers.IO) {
+    chatHydrationJob?.cancel()
+    chatHydrationJob = null
+    groupChatHydratedForSession.set(false)
+    chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
+    session.clearHistoricalChat()
+}
+
+internal fun ViewerHost.updateLindenSpendGuardrailsImpl(config: LindenSpendGuardrailConfig) {
+    lindenLedger.updateSpendGuardrails(activeAccountKey(), config)
+}
+
+internal suspend fun ViewerHost.clearLindenLedgerImpl() {
+    lindenLedger.clearHistory(activeAccountKey())
+}

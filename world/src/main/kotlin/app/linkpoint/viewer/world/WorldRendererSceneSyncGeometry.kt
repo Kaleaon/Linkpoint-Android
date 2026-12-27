@@ -117,7 +117,7 @@ private fun WorldRendererSceneSyncDelegate.retainReadyFlexGeometry(key: SharedGe
     }
 }
 
-private fun WorldRendererSceneSyncDelegate.snapshotHeightmapForFoliage(): HeightmapSnapshot? {
+internal fun WorldRendererSceneSyncDelegate.snapshotHeightmapForFoliage(): HeightmapSnapshot? {
     with(host) {
         val hm = session.heightmap
         val ver = hm.version

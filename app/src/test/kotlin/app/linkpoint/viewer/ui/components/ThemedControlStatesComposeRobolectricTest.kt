@@ -98,6 +98,7 @@ import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.ChangeThumbnailActionRow
+import app.linkpoint.viewer.ui.LoginAddCustomGridAction
 import app.linkpoint.viewer.ui.ReplaceAffectedRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -1213,6 +1214,177 @@ class ThemedControlStatesComposeRobolectricTest {
         assertTrue("Non-tab button chip must retain non-transparent container fill", buttonBg != Color.Transparent)
         val _ = composeRule.onNodeWithTag("swiss_hud_button").performClick()
         assertEquals(1, buttonClicks)
+    }
+
+    @Test
+    fun swissGridThemedHudChipRoutesRadioAndSelectableToHairlineAndPreservesCheckedOptOutAndLoginAction() {
+        var selectedRadio by mutableStateOf("adaptive")
+        var selectedFilter by mutableStateOf("all")
+        var toggleChecked by mutableStateOf(false)
+        var hudOptOutSelected by mutableStateOf(false)
+        var addCustomClicks = 0
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalUiAudioFeedback provides { sound -> capturedSounds.add(sound) },
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first { it.light },
+                    layout = LayoutPacks.SWISS,
+                ) {
+                    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        ThemedHudChip(
+                            label = "Adaptive",
+                            selected = selectedRadio == "adaptive",
+                            role = Role.RadioButton,
+                            onClick = { selectedRadio = "adaptive" },
+                            modifier = Modifier.testTag("swiss_hud_radio_adaptive"),
+                        )
+                        ThemedHudChip(
+                            label = "Locked",
+                            selected = selectedRadio == "locked",
+                            role = Role.RadioButton,
+                            onClick = { selectedRadio = "locked" },
+                            modifier = Modifier.testTag("swiss_hud_radio_locked"),
+                        )
+                        ThemedHudChip(
+                            label = "All Items",
+                            selected = selectedFilter == "all",
+                            onClick = { selectedFilter = "all" },
+                            modifier = Modifier.testTag("swiss_hud_selectable_all"),
+                        )
+                        ThemedHudChip(
+                            label = "Recent",
+                            selected = selectedFilter == "recent",
+                            onClick = { selectedFilter = "recent" },
+                            modifier = Modifier.testTag("swiss_hud_selectable_recent"),
+                        )
+                        ThemedHudChip(
+                            label = "Toggle Filter",
+                            checked = toggleChecked,
+                            onClick = { toggleChecked = !toggleChecked },
+                            modifier = Modifier.testTag("swiss_hud_checked_toggle"),
+                        )
+                        ThemedHudChip(
+                            label = "Camera HUD",
+                            selected = hudOptOutSelected,
+                            allowHairlineTab = false,
+                            onClick = { hudOptOutSelected = !hudOptOutSelected },
+                            modifier = Modifier.testTag("swiss_hud_optout_overlay"),
+                        )
+                        LoginAddCustomGridAction(
+                            enabled = true,
+                            onClick = { addCustomClicks++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Role.RadioButton routes to hairline tab with preserved Role.RadioButton and Bold/Medium typography.
+        val radioSelectedNode = composeRule.onNodeWithTag("swiss_hud_radio_adaptive")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.RadioButton, radioSelectedNode.config.getOrNull(SemanticsProperties.Role))
+        val radioSelectedLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("Adaptive", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(radioSelectedLayouts) == true,
+        )
+        assertEquals(FontWeight.Bold, radioSelectedLayouts.first().layoutInput.style.fontWeight)
+
+        val radioUnselectedLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("Locked", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(radioUnselectedLayouts) == true,
+        )
+        assertEquals(FontWeight.Medium, radioUnselectedLayouts.first().layoutInput.style.fontWeight)
+
+        // RadioButton uses SELECTION_TICK and does not suppress sound when already selected.
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("swiss_hud_radio_adaptive").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("swiss_hud_radio_locked").performClick()
+        composeRule.waitForIdle()
+        assertEquals("locked", selectedRadio)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        // Selectable chip without Role.Tab/RadioButton routes to hairline tab and preserves Role.Button + SELECTION_TICK.
+        val selectableNode = composeRule.onNodeWithTag("swiss_hud_selectable_all")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Button, selectableNode.config.getOrNull(SemanticsProperties.Role))
+        val selectableUnselectedLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("Recent", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(selectableUnselectedLayouts) == true,
+        )
+        assertEquals(FontWeight.Medium, selectableUnselectedLayouts.first().layoutInput.style.fontWeight)
+
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("swiss_hud_selectable_recent").performClick()
+        composeRule.waitForIdle()
+        assertEquals("recent", selectedFilter)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        // checked != null toggle chip stays on boxed path (SemiBold inactive text, Checkbox role).
+        val checkedNode = composeRule.onNodeWithTag("swiss_hud_checked_toggle")
+            .assertIsDisplayed()
+            .assertIsOff()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Checkbox, checkedNode.config.getOrNull(SemanticsProperties.Role))
+        val checkedLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("Toggle Filter", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(checkedLayouts) == true,
+        )
+        assertEquals(FontWeight.SemiBold, checkedLayouts.first().layoutInput.style.fontWeight)
+
+        // allowHairlineTab = false keeps 3D viewport HUD chips on boxed path (SemiBold inactive text).
+        val optOutLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("Camera HUD", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(optOutLayouts) == true,
+        )
+        assertEquals(FontWeight.SemiBold, optOutLayouts.first().layoutInput.style.fontWeight)
+        val _ = composeRule.onNodeWithTag("swiss_hud_optout_overlay")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(hudOptOutSelected)
+
+        // LoginAddCustomGridAction in Swiss Grid renders borderless with Role.Button and >= 48dp target.
+        val addCustomNode = composeRule.onNodeWithTag("login_add_custom_grid")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Button, addCustomNode.config.getOrNull(SemanticsProperties.Role))
+        val addCustomLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("+ Custom", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(addCustomLayouts) == true,
+        )
+        assertEquals(FontWeight.Medium, addCustomLayouts.first().layoutInput.style.fontWeight)
+        val _ = composeRule.onNodeWithTag("login_add_custom_grid").performClick()
+        assertEquals(1, addCustomClicks)
     }
 
     @Test

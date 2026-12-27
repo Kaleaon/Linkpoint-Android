@@ -611,10 +611,15 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
                     hingePaneTestTag = "world_voice_captions_hinge_pane",
                     defaultModeModifierProvider = {
+                        val measuredChatChromeHeightDp = with(density) { chatInputBarHeightPxState.intValue.toDp() }
                         Modifier.padding(
                             start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
                             end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
-                            bottom = chatBarMinHeight + 12.dp + extraHudPadBottom,
+                            bottom = computeVoiceLiveCaptionBottomPadding(
+                                measuredChatChromeHeightDp = measuredChatChromeHeightDp,
+                                chatBarMinHeight = chatBarMinHeight,
+                                extraHudPadBottom = extraHudPadBottom,
+                            ),
                         )
                     },
                 ) {
@@ -751,6 +756,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                     activeTool = ActiveWorldTool.COMMAND_PALETTE
                                 },
                                 recessed = hudEditLayoutMode,
+                                suppressAccessoryStrips = hud2dEditLayoutMode || isOneHandedActive,
                                 modifier = Modifier
                                     .then(
                                         if (chatMiniFeedExpanded) {
