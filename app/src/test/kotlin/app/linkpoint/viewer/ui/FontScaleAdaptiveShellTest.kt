@@ -326,13 +326,17 @@ class FontScaleAdaptiveShellTest {
         val primitives = uiFile("ShellChromePrimitives.kt")
         val navBarFn = sliceFunction(primitives, "internal fun <T> AdaptiveCompactNavBar(")
 
-        assertTrue("rememberShouldScrollCompactNavBar(" in navBarFn)
-        assertTrue("BringIntoViewRequester()" in navBarFn)
-        assertTrue("LaunchedEffect(isSelected, isScrollable)" in navBarFn)
-        assertTrue(".bringIntoViewRequester(bringIntoViewRequester)" in navBarFn)
-        assertTrue(".onFocusChanged" in navBarFn)
-        assertTrue(".selectableGroup()" in navBarFn)
-        assertTrue("minHeight = 48.dp" in navBarFn)
+        listOf(
+            "rememberShouldScrollCompactNavBar(",
+            "BringIntoViewRequester()",
+            "LaunchedEffect(isSelected, isScrollable)",
+            ".bringIntoViewRequester(bringIntoViewRequester)",
+            ".onFocusChanged",
+            ".selectableGroup()",
+            "minHeight = 48.dp",
+        ).forEach { expected ->
+            assertTrue("Expected $expected in AdaptiveCompactNavBar", expected in navBarFn)
+        }
     }
 
     @Test
