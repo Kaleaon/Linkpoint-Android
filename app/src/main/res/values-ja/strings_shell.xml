@@ -866,6 +866,8 @@
     <string name="parcel_prim_usage_label">プライム %1$s/%2$s</string>
     <string name="parcel_prim_usage_meter_cd">パーセルのプリム使用量</string>
     <string name="parcel_shared_media_title">共有メディア</string>
+    <string name="parcel_traffic_label">トラフィック: %1$s</string>
+    <string name="parcel_traffic_loading">トラフィック: 読み込み中…</string>
     <string name="persistent_map_mini_footer">北上表示 · 描画距離 %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">プライバシー保護の有効中は非表示です</string>
     <string name="privacy_shield_redacted_notification_title">非公開の通知</string>

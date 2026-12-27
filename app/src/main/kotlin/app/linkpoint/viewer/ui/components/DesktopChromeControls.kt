@@ -1630,6 +1630,7 @@ internal fun DesktopTaskbarToggleButton(
             selectedOrActive = active,
             enabled = enabled,
         ),
+        enabled = enabled,
     ) {
         Row(
             modifier = Modifier.padding(contentPadding),

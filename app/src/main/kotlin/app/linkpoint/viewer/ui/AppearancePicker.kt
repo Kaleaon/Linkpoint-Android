@@ -109,6 +109,7 @@ import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -1328,10 +1329,18 @@ internal fun LiveDesignPreviewCard(
                 )
         }
 
+        PreviewCardChrome.SKEUOMORPH_TACTILE ->
+            Modifier
+                .fillMaxWidth()
+                .roundedTactileBevel(
+                    cornerRadius = activeLayout.cornerMedium,
+                    raised = true,
+                    drawRim = false,
+                )
+
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         PreviewCardChrome.PSP_XMB_FROSTED,
         PreviewCardChrome.BRUTALIST_FRAME,
-        PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.LCARS_CAP,
         PreviewCardChrome.CRT_TERMINAL,
         PreviewCardChrome.METRO_FLAT,
@@ -1378,6 +1387,7 @@ internal fun LiveDesignPreviewCard(
                     border = cardBorder,
                     useDefaultBorder = false,
                     tonalElevation = cardElevation,
+                    shadowElevation = cardElevation,
                     applySurfaceTreatment = false,
                     modifier = cardModifier.testTag("appearance_live_preview_card"),
                 ) {

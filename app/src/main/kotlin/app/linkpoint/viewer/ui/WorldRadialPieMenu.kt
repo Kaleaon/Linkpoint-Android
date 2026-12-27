@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.radialPieMenuEnabled
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -1752,11 +1753,15 @@ internal fun isPipBoyRadialPieLook(look: ResolvedLook): Boolean = look.navChrome
 
 /**
  * Resolves the focus ring shape for individual radial pie slice targets: uses
- * [ResolvedLook.buttonShape] for Pip-Boy and Cyberpunk (`RadialHudStyle.CYBERPUNK_OCTAGON`),
- * preserving [CircleShape] for Stargate and all other sibling layout packs.
+ * [ResolvedLook.buttonShape] for Pip-Boy, Cyberpunk (`RadialHudStyle.CYBERPUNK_OCTAGON`),
+ * and Brutalist chrome ([NavChrome.BRUTALIST] or [ChromeProfile.BRUTALIST]), preserving
+ * [CircleShape] for Stargate and all other sibling layout packs.
  */
 internal fun resolveRadialPieSliceFocusRingShape(look: ResolvedLook): Shape = if (
-    isPipBoyRadialPieLook(look) || look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+    isPipBoyRadialPieLook(look) ||
+    look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON ||
+    look.navChrome == NavChrome.BRUTALIST ||
+    look.chromeProfile == ChromeProfile.BRUTALIST
 ) {
     look.buttonShape
 } else {
@@ -1994,24 +1999,76 @@ internal fun resolveRadialPieSliceColors(
     } else {
         emptyList()
     }
-    return RadialPieSliceColors(
-        activeFill = colorScheme.primaryContainer,
-        activeStroke = colorScheme.onPrimaryContainer.copy(alpha = 0.28f),
-        activeText = colorScheme.onPrimaryContainer,
-        inactiveFill = if (isFrostedSurface && !glassEnabled) {
-            colorScheme.hudOverlaySurface(look).copy(alpha = 1f)
-        } else {
-            colorScheme.hudOverlaySurface(look)
-        },
-        inactiveStroke = if (useFrostedGlass) {
+    val isBrutalist = look.navChrome == NavChrome.BRUTALIST || look.chromeProfile == ChromeProfile.BRUTALIST
+    val useOpaqueHudBorders = isBrutalist || (!isFrostedSurface && look.hudOverlayBorderAlpha >= 1f)
+    val activeFill = colorScheme.primaryContainer
+    val inactiveFill = if (isFrostedSurface && !glassEnabled) {
+        colorScheme.hudOverlaySurface(look).copy(alpha = 1f)
+    } else {
+        colorScheme.hudOverlaySurface(look)
+    }
+    val activeStroke = if (useOpaqueHudBorders) {
+        val border = colorScheme.hudOverlayBorderColor(
+            look = look,
+            baseColor = colorScheme.onPrimaryContainer,
+            minAlpha = 1f,
+            surfaceBackground = activeFill,
+            glassEnabled = glassEnabled,
+        )
+        if (effectiveHighContrast && !look.highContrast) {
             ColorContrast.ensureMinContrastAgainstAll(
-                fg = look.liquidGlassRimBorder,
-                backgrounds = frostedEnvelope,
+                fg = border,
+                backgrounds = listOf(activeFill.copy(alpha = 1f)),
                 minRatio = chromeFloor,
-            )
+            ).copy(alpha = 1f)
         } else {
-            colorScheme.onSurface.copy(alpha = 0.16f)
-        },
+            border
+        }
+    } else {
+        colorScheme.onPrimaryContainer.copy(alpha = 0.28f)
+    }
+    val inactiveStroke = when {
+        useFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = look.liquidGlassRimBorder,
+            backgrounds = frostedEnvelope,
+            minRatio = chromeFloor,
+        )
+
+        useOpaqueHudBorders -> {
+            val border = colorScheme.hudOverlayBorderColor(
+                look = look,
+                baseColor = colorScheme.outlineVariant,
+                minAlpha = 1f,
+                surfaceBackground = inactiveFill,
+                glassEnabled = glassEnabled,
+            )
+            if (effectiveHighContrast && !look.highContrast) {
+                val inactiveBackdrops = if (inactiveFill.alpha >= 1f) {
+                    listOf(inactiveFill.copy(alpha = 1f))
+                } else {
+                    listOf(
+                        ColorContrast.compositeOver(inactiveFill, ColorContrast.BLACK),
+                        ColorContrast.compositeOver(inactiveFill, ColorContrast.WHITE),
+                    )
+                }
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = border,
+                    backgrounds = inactiveBackdrops,
+                    minRatio = chromeFloor,
+                ).copy(alpha = 1f)
+            } else {
+                border
+            }
+        }
+
+        else -> colorScheme.onSurface.copy(alpha = 0.16f)
+    }
+    return RadialPieSliceColors(
+        activeFill = activeFill,
+        activeStroke = activeStroke,
+        activeText = colorScheme.onPrimaryContainer,
+        inactiveFill = inactiveFill,
+        inactiveStroke = inactiveStroke,
         inactiveText = if (useFrostedGlass) {
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = look.liquidGlassForeground,

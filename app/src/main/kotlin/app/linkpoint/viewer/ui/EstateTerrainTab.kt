@@ -1141,6 +1141,7 @@ private fun TerrainSurfaceSwatch(
     ThemedCard(
         onClick = if (enabled || mode == TerrainSurfaceMode.PBR) onSelectOrEdit else null,
         borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+        allowRuleBorderRouting = !isSelected,
         // guardrail-allow-zero-padding: full-bleed terrain preview swatch tile
         contentPadding = PaddingValues(0.dp),
         modifier = modifier.aspectRatio(1f),

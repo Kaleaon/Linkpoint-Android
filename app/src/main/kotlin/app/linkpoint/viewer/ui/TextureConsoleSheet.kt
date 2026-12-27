@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -56,10 +59,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.evictSingleTexture
 import app.linkpoint.viewer.textureConsoleSnapshot
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -77,12 +83,22 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.delay
 import java.util.UUID
 import kotlin.math.roundToInt
 
 internal const val TEXTURE_CONSOLE_POLL_INTERVAL_MS: Long = 500L
+
+internal fun resolveTextureConsoleControlBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(color = borderColor)
+}
 
 /**
  * Formats resident GPU byte count cleanly for Texture Console rows (`0 KB`, `256 KB`, `4.0 MB`).
@@ -285,7 +301,7 @@ fun TextureConsoleSheet(
                 onClick = onToggleFreeze,
                 shape = look.chipShape,
                 color = containerColor,
-                border = look.borderStroke(color = borderColor),
+                border = resolveTextureConsoleControlBorder(look = look, borderColor = borderColor),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics(mergeDescendants = true) { contentDescription = freezeCd }
@@ -383,13 +399,18 @@ fun TextureConsoleSheet(
 
                 val currentSortLabel = sortOrderLabel(sortOrder)
                 val sortMenuCd = stringResource(R.string.texture_console_sort_menu_cd, currentSortLabel)
+                val tonalSortExpanded = sortMenuExpanded && look.look.card == CardStyle.TONAL && !look.highContrast
+                val sortContainerColor = if (tonalSortExpanded) cs.secondaryContainer else cs.surfaceContainer
+                val sortContentColor = if (tonalSortExpanded) cs.onSecondaryContainer else cs.onSurface
+                val sortIconTint = if (tonalSortExpanded) cs.onSecondaryContainer else cs.onSurfaceVariant
                 Box {
                     ThemedClickableSurface(
                         onClick = { sortMenuExpanded = true },
                         shape = look.inputShape,
-                        color = cs.surfaceContainer,
-                        border = look.borderStroke(
-                            color = if (sortMenuExpanded) cs.primary else cs.outlineVariant,
+                        color = sortContainerColor,
+                        border = resolveTextureConsoleControlBorder(
+                            look = look,
+                            borderColor = if (sortMenuExpanded) cs.primary else cs.outlineVariant,
                         ),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -404,13 +425,13 @@ fun TextureConsoleSheet(
                             Text(
                                 text = stringResource(R.string.texture_console_sort_label, currentSortLabel),
                                 style = monoLabelMedium,
-                                color = cs.onSurface,
+                                color = sortContentColor,
                                 maxLines = 1,
                             )
                             Icon(
                                 imageVector = LinkpointIcons.Nav.ExpandMore,
                                 contentDescription = null,
-                                tint = cs.onSurfaceVariant,
+                                tint = sortIconTint,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -558,10 +579,22 @@ private fun TextureConsoleSummaryStrip(
     val queuedText = streamerStats?.let { LocaleFormatters.formatInteger(it.queuedCount) } ?: "—"
     val activeText = streamerStats?.let { LocaleFormatters.formatInteger(it.activeCount) } ?: "—"
 
-    val barBrush = when {
-        ratio >= 0.85f -> Brush.horizontalGradient(listOf(lp.warn, cs.error))
-        ratio >= 0.6f -> Brush.horizontalGradient(listOf(lp.ok, lp.warn))
-        else -> Brush.horizontalGradient(listOf(lp.ok, lp.ok))
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
+    val barFillModifier = if (useFlatWireframeChrome) {
+        Modifier.background(
+            resolveTextureConsoleVramSolidColor(
+                ratio = ratio,
+                colorScheme = cs,
+                extra = lp,
+            ),
+        )
+    } else {
+        val barBrush = when {
+            ratio >= 0.85f -> Brush.horizontalGradient(listOf(lp.warn, cs.error))
+            ratio >= 0.6f -> Brush.horizontalGradient(listOf(lp.ok, lp.warn))
+            else -> Brush.horizontalGradient(listOf(lp.ok, lp.ok))
+        }
+        Modifier.background(barBrush)
     }
 
     Column(
@@ -583,6 +616,16 @@ private fun TextureConsoleSummaryStrip(
                 .height(8.dp)
                 .clip(look.progressTrackShape)
                 .background(cs.surfaceContainerHighest)
+                .then(
+                    if (useFlatWireframeChrome) {
+                        Modifier.themedBorder(
+                            border = look.borderStroke(color = cs.outlineVariant),
+                            shape = look.progressTrackShape,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .testTag("texture_console_vram_bar"),
         ) {
             if (ratio > 0f) {
@@ -591,7 +634,8 @@ private fun TextureConsoleSummaryStrip(
                         .fillMaxWidth(ratio)
                         .height(8.dp)
                         .clip(look.progressTrackShape)
-                        .background(barBrush),
+                        .then(barFillModifier)
+                        .testTag("texture_console_vram_fill"),
                 )
             }
         }
@@ -608,6 +652,16 @@ private fun TextureConsoleSummaryStrip(
             modifier = Modifier.testTag("texture_console_cache_text"),
         )
     }
+}
+
+internal fun resolveTextureConsoleVramSolidColor(
+    ratio: Float,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+): Color = when {
+    ratio >= 0.85f -> colorScheme.error
+    ratio >= 0.6f -> extra.warn
+    else -> extra.ok
 }
 
 internal fun textureConsoleStateBadgeTone(state: TextureConsoleStreamState): StatusBadgeTone = when (state) {
