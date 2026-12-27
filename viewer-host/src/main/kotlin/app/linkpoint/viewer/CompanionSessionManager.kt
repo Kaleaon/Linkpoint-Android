@@ -1050,20 +1050,44 @@ class CompanionSessionManager(
         }
 
         if (scopesToDisconnect.isNotEmpty()) {
-            synchronized(lock) {
-                for (scopeKey in scopesToDisconnect) {
-                    companions[scopeKey]?.let { entry ->
-                        entry.userDisconnected = true
-                        entry.armedForAutoReconnect = false
-                        entry.autoReconnectController.cancel()
-                    }
+            disconnectExcessScopes(scopesToDisconnect)
+        }
+    }
+
+    /**
+     * Enforces the current [maxCompanionSessions] cap (e.g., after a runtime device-tier
+     * downgrade). Actively viewed companion sessions are retained first; excess companions are
+     * marked user-disconnected with auto-reconnect cancelled and cleanly disconnected on
+     * [parentScope].
+     */
+    fun enforceSessionLimit() {
+        val cap = maxCompanionSessions()
+        val snapshot = synchronized(lock) { companions.values.toList() }
+        if (snapshot.size <= cap) return
+        val prioritized = snapshot.sortedByDescending { isAltActivelyViewed(it.accountScope) }
+        val scopesToDisconnect = LinkedHashSet<String>()
+        for (index in cap until prioritized.size) {
+            val _ = scopesToDisconnect.add(prioritized[index].accountScope)
+        }
+        if (scopesToDisconnect.isNotEmpty()) {
+            disconnectExcessScopes(scopesToDisconnect)
+        }
+    }
+
+    private fun disconnectExcessScopes(scopesToDisconnect: Set<String>) {
+        synchronized(lock) {
+            for (scopeKey in scopesToDisconnect) {
+                companions[scopeKey]?.let { entry ->
+                    entry.userDisconnected = true
+                    entry.armedForAutoReconnect = false
+                    entry.autoReconnectController.cancel()
                 }
             }
-            updateAggregateAutoReconnectState()
-            val _ = parentScope.launch {
-                for (scopeKey in scopesToDisconnect) {
-                    disconnectCompanion(scopeKey)
-                }
+        }
+        updateAggregateAutoReconnectState()
+        val _ = parentScope.launch {
+            for (scopeKey in scopesToDisconnect) {
+                disconnectCompanion(scopeKey)
             }
         }
     }

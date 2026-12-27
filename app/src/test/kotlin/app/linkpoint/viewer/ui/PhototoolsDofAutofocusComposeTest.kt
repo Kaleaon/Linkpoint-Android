@@ -50,7 +50,7 @@ class PhototoolsDofAutofocusComposeTest {
                 detectedGlesMinor = 2,
             ),
         )
-        host.updateCinematicLook(CinematicLookSettings.DEFAULT)
+        host.auroraWeather.updateCinematicLook(CinematicLookSettings.DEFAULT)
 
         var liveDistance by mutableFloatStateOf(3.4f)
 
@@ -128,7 +128,7 @@ class PhototoolsDofAutofocusComposeTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setBatterySaverEnabled(true)
-        host.updateCinematicLook(
+        host.auroraWeather.updateCinematicLook(
             CinematicLookSettings(
                 dofEnabled = true,
                 dofFocusMode = DofFocusMode.AUTO,
