@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.BulkContentPermissionsProgress
+import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -985,6 +987,20 @@ internal class OfflineSceneBuildBackend(
     ): Boolean {
         onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
         return false
+    }
+
+    override suspend fun bulkUpdateTaskInventoryPermissions(
+        selectedLocalId: Long,
+        includeLinkset: Boolean,
+        assetTypes: Set<Int>,
+        desiredNextOwnerMask: Long,
+        shareWithGroup: Boolean,
+        allowEveryoneCopy: Boolean,
+        onProgress: (BulkContentPermissionsProgress) -> Unit,
+        onError: (String) -> Unit,
+    ): BulkContentPermissionsResult? {
+        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        return null
     }
 
     companion object {

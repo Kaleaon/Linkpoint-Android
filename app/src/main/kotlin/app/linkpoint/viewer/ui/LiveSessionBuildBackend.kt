@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.model.BulkContentPermissionsProgress
+import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -39,6 +41,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 /**
@@ -736,6 +739,41 @@ class LiveSessionBuildBackend(
         onError: (String) -> Unit,
     ): Boolean = runConnectedTaskAction(onError = onError) {
         session.updateTaskInventoryItemPermissions(localId, objectId, item, desiredNextOwnerMask)
+    }
+
+    override suspend fun bulkUpdateTaskInventoryPermissions(
+        selectedLocalId: Long,
+        includeLinkset: Boolean,
+        assetTypes: Set<Int>,
+        desiredNextOwnerMask: Long,
+        shareWithGroup: Boolean,
+        allowEveryoneCopy: Boolean,
+        onProgress: (BulkContentPermissionsProgress) -> Unit,
+        onError: (String) -> Unit,
+    ): BulkContentPermissionsResult? {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return null
+        }
+        return try {
+            session.bulkUpdateTaskInventoryPermissions(
+                selectedLocalId = selectedLocalId,
+                includeLinkset = includeLinkset,
+                assetTypes = assetTypes,
+                desiredNextOwnerMask = desiredNextOwnerMask,
+                shareWithGroup = shareWithGroup,
+                allowEveryoneCopy = allowEveryoneCopy,
+                onProgress = onProgress,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            onError(e.message?.takeIf { it.isNotBlank() } ?: DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
+            null
+        } catch (e: IllegalStateException) {
+            onError(e.message?.takeIf { it.isNotBlank() } ?: disconnectedMessage)
+            null
+        }
     }
 
     companion object {

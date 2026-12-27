@@ -96,6 +96,7 @@ internal fun BuildStudioContentsTab(
     onEditScript: (TaskInventoryItem) -> Unit = {},
     onViewNotecard: (TaskInventoryItem) -> Unit = {},
     onRequestDeleteItem: (TaskInventoryItem) -> Unit = {},
+    onOpenBulkContentPermissions: (() -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val cs = MaterialTheme.colorScheme
@@ -517,6 +518,7 @@ internal fun BuildStudioContentsTab(
             onSelectPreset = { selectedPreset = it },
             canFixPermissions = canFixPermissions,
             onRequestFixAll = { showFixAllConfirm = true },
+            onOpenBulkContentPermissions = onOpenBulkContentPermissions,
         )
     }
     when {
@@ -1245,6 +1247,7 @@ private fun BuildStudioPreflightSummaryStrip(
     onSelectPreset: (BoxPermissionPreset) -> Unit,
     canFixPermissions: Boolean,
     onRequestFixAll: () -> Unit,
+    onOpenBulkContentPermissions: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1414,16 +1417,35 @@ private fun BuildStudioPreflightSummaryStrip(
                         }
                     }
                 }
-                if (report.mismatchCount > 0) {
-                    ThemedButton(
-                        enabled = canFixPermissions && report.fixableItems.isNotEmpty(),
-                        onClick = onRequestFixAll,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("contents_preflight_fix_all"),
-                        variant = ThemedButtonVariant.OUTLINED,
+                if (report.mismatchCount > 0 || onOpenBulkContentPermissions != null) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
                     ) {
-                        Text(stringResource(R.string.world_build_studio_preflight_fix_all))
+                        if (report.mismatchCount > 0) {
+                            ThemedButton(
+                                enabled = canFixPermissions && report.fixableItems.isNotEmpty(),
+                                onClick = onRequestFixAll,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("contents_preflight_fix_all"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(stringResource(R.string.world_build_studio_preflight_fix_all))
+                            }
+                        }
+                        if (onOpenBulkContentPermissions != null) {
+                            ThemedButton(
+                                onClick = onOpenBulkContentPermissions,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("contents_preflight_bulk_perms"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(stringResource(R.string.world_build_studio_bulk_content_perms_short))
+                            }
+                        }
                     }
                 }
             }
