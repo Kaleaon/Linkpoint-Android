@@ -622,6 +622,7 @@ fun BuildStudioSheet(
     var showBackupObjectDialog by remember(selectedObjectId) { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
     val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
+    var showBulkContentPermissions by remember(selectedObjectId) { mutableStateOf(false) }
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val objectCostController = rememberObjectCostUiController(
         session = session,
@@ -1523,6 +1524,7 @@ fun BuildStudioSheet(
                             isConnected = isConnected && rlvaAllowsEdit,
                             onOpenGroupPicker = { showGroupPickerState.value = true },
                             onOpenDeedConfirm = { showDeedConfirmState.value = true },
+                            onOpenBulkContentPermissions = { showBulkContentPermissions = true },
                             onStatus = ::setStatus,
                         )
                     }
@@ -1682,6 +1684,7 @@ fun BuildStudioSheet(
                             onEditScript = { editingScript = it },
                             onViewNotecard = { readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
+                            onOpenBulkContentPermissions = { showBulkContentPermissions = true },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
                         )
                     }
@@ -1988,5 +1991,8 @@ fun BuildStudioSheet(
         ) {
             Text(stringResource(R.string.world_build_studio_move_no_copy_body, noCopyTarget.name))
         }
+    }
+    if (showBulkContentPermissions && selectedObject != null) {
+        BuildStudioBulkContentPermissionsHost(backend, selectedObject, linksetMembers, inspectInfo, propsMap, canMutateContents && backend.isLiveSession, if (!isConnected) stringResource(R.string.shell_reconnecting_action_unavailable) else readOnlyObjectMsg, onDismiss = { showBulkContentPermissions = false }, onStatus = ::setStatus)
     }
 }
