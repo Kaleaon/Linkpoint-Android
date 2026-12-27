@@ -10401,7 +10401,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_flickr_token_expired">Autorizzazione Flickr scaduta. Riconnetti il tuo account.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Non sei tornato automaticamente? Inserisci il codice di verifica Flickr a 9 cifre.</string>
     <string name="snapshot_preview_flickr_verifier_label">Codice di verifica</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Inserisci il codice di verifica di Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Completa accesso</string>
     <string name="snapshot_preview_freeze_frame_label">Fermo immagine</string>
@@ -10784,8 +10784,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_groups_grid_sent_no_groups">La griglia non ha (ancora) inviato i tuoi gruppi.</string>
     <string name="social_identity_alt_of_badge">Alt di %1$s</string>
     <string name="social_identity_alt_single_badge">1 alt collegato</string>
-    <string name="social_identity_alts_count_badge">%1$d alt collegati</string>
-    <string name="social_identity_encounter_history_section">Cronologia incontri</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d alt collegato</item>
+        <item quantity="many">%1$d alt collegati</item>
+        <item quantity="other">%1$d alt collegati</item>
+    </plurals>
     <string name="social_identity_link_alt_action">Collega alt</string>
     <string name="social_identity_link_alt_dialog_title">Collega alt a %1$s</string>
     <string name="social_identity_link_alt_empty">Nessun residente corrispondente disponibile da collegare.</string>
@@ -11474,11 +11477,23 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_recent_clear_confirm_message">Rimuove tutti i residenti incontrati di recente da questo account su questo dispositivo.</string>
     <string name="social_recent_clear_confirm_title">Cancellare i residenti recenti?</string>
     <string name="social_recent_empty">I residenti incontrati nella chat locale, in IM o nel radar appariranno qui.</string>
-    <string name="social_recent_encounter_count_only">Incontrato %1$d volte</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Incontrato %1$d volta</item>
+        <item quantity="many">Incontrato %1$d volte</item>
+        <item quantity="other">Incontrato %1$d volte</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Incontrato a %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Incontrato a %1$s, %2$s · %3$d volte</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Incontrato a %1$s, %2$s · %3$d volta</item>
+        <item quantity="many">Incontrato a %1$s, %2$s · %3$d volte</item>
+        <item quantity="other">Incontrato a %1$s, %2$s · %3$d volte</item>
+    </plurals>
     <string name="social_recent_encounter_region">Incontrato in %1$s</string>
-    <string name="social_recent_encounter_region_count">Incontrato in %1$s · %2$d volte</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Incontrato in %1$s · %2$d volta</item>
+        <item quantity="many">Incontrato in %1$s · %2$d volte</item>
+        <item quantity="other">Incontrato in %1$s · %2$d volte</item>
+    </plurals>
     <string name="social_recent_filter_all">Tutti</string>
     <string name="social_recent_filter_chat">Chat</string>
     <string name="social_recent_filter_im">IM</string>
@@ -12018,7 +12033,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sit_failed">Impossibile sedersi su \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Impossibile prendere \"%1$s\"</string>
     <string name="split_detail_object_take_requested_notice">Richiesta inviata per prendere \"%1$s\" nell\'inventario</string>
-    <string name="split_detail_object_taken_notice">\"%1$s\" spostato nell’inventario</string>
     <string name="split_detail_object_task_inventory_empty">Nessun contenuto in questo oggetto.</string>
     <string name="split_detail_object_task_inventory_loading">Caricamento contenuto dell\'oggetto…</string>
     <string name="split_detail_object_task_inventory_refresh">Aggiorna</string>
@@ -16956,7 +16970,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_catalog_subtitle">Fissa i controlli del viewer selezionati in cima alle Preferenze rapide.</string>
     <string name="world_quick_prefs_catalog_title">Aggiungi impostazione</string>
     <string name="world_quick_prefs_catalog_type_choice">Scelta</string>
-    <string name="world_quick_prefs_catalog_type_slider">Cursore</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Cursore · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Interruttore</string>
     <string name="world_quick_prefs_disable_camera_constraints_summary">Zoom fino a 496 m ignorando i limiti del simulatore. I blocchi RLVa restano attivi.</string>
@@ -16985,7 +16998,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_edit_reset_confirm_title">Ripristinare layout Preferenze rapide?</string>
     <string name="world_quick_prefs_edit_sections_header">SEZIONI</string>
     <string name="world_quick_prefs_edit_show_section_cd">Mostra sezione %1$s</string>
-    <string name="world_quick_prefs_edit_subtitle">Modifica layout · %1$d fissati</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="one">Modifica layout · %1$d fissato</item>
+        <item quantity="many">Modifica layout · %1$d fissati</item>
+        <item quantity="other">Modifica layout · %1$d fissati</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">Tutte le sezioni di Preferenze rapide sono nascoste. Tocca Modifica per personalizzare o ripristinare i valori predefiniti.</string>
     <string name="world_quick_prefs_graphics_perf">Grafica e prestazioni</string>
     <string name="world_quick_prefs_gyro_look_summary">Inclina il telefono per guardarti intorno in modalità portatile</string>

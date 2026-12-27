@@ -9829,7 +9829,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr 授权已过期。请重新连接您的账号。</string>
     <string name="snapshot_preview_flickr_verifier_hint">未自动返回？请输入 9 位 Flickr 验证码。</string>
     <string name="snapshot_preview_flickr_verifier_label">验证码</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">请输入来自 Flickr 的验证码。</string>
     <string name="snapshot_preview_flickr_verify_action">完成登录</string>
     <string name="snapshot_preview_freeze_frame_label">定格画面</string>
@@ -10178,8 +10178,9 @@
     <string name="social_groups_grid_sent_no_groups">网格（尚）未发送您的群组。</string>
     <string name="social_identity_alt_of_badge">%1$s 的小号</string>
     <string name="social_identity_alt_single_badge">1 个关联小号</string>
-    <string name="social_identity_alts_count_badge">%1$d 个关联小号</string>
-    <string name="social_identity_encounter_history_section">相遇记录</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="other">%1$d 个关联小号</item>
+    </plurals>
     <string name="social_identity_link_alt_action">关联小号</string>
     <string name="social_identity_link_alt_dialog_title">为 %1$s 关联小号</string>
     <string name="social_identity_link_alt_empty">没有可关联的匹配居民。</string>
@@ -10822,11 +10823,17 @@
     <string name="social_recent_clear_confirm_message">这将从此设备上的当前账号中移除所有最近遇到的居民。</string>
     <string name="social_recent_clear_confirm_title">清除最近居民？</string>
     <string name="social_recent_empty">你在本地聊天、私聊或附近雷达中遇到的居民会显示在这里。</string>
-    <string name="social_recent_encounter_count_only">相遇 %1$d 次</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="other">相遇 %1$d 次</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">相遇于 %1$s，%2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">相遇于 %1$s，%2$s · %3$d 次</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="other">相遇于 %1$s，%2$s · %3$d 次</item>
+    </plurals>
     <string name="social_recent_encounter_region">相遇于 %1$s</string>
-    <string name="social_recent_encounter_region_count">相遇于 %1$s · %2$d 次</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="other">相遇于 %1$s · %2$d 次</item>
+    </plurals>
     <string name="social_recent_filter_all">全部</string>
     <string name="social_recent_filter_chat">聊天</string>
     <string name="social_recent_filter_im">私聊</string>
@@ -11354,7 +11361,6 @@
     <string name="split_detail_object_sit_failed">无法坐到“%1$s”上</string>
     <string name="split_detail_object_take_failed">无法收取“%1$s”</string>
     <string name="split_detail_object_take_requested_notice">已请求将“%1$s”收入库存</string>
-    <string name="split_detail_object_taken_notice">已将“%1$s”收到物品栏</string>
     <string name="split_detail_object_task_inventory_empty">此对象中没有内容。</string>
     <string name="split_detail_object_task_inventory_loading">正在加载对象内容…</string>
     <string name="split_detail_object_task_inventory_refresh">刷新</string>
@@ -15898,7 +15904,6 @@
     <string name="world_quick_prefs_catalog_subtitle">将精选的查看器控件固定到快捷偏好顶部。</string>
     <string name="world_quick_prefs_catalog_title">添加设置</string>
     <string name="world_quick_prefs_catalog_type_choice">选项</string>
-    <string name="world_quick_prefs_catalog_type_slider">滑块</string>
     <string name="world_quick_prefs_catalog_type_slider_range">滑块 · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">开关</string>
     <string name="world_quick_prefs_disable_camera_constraints_summary">可缩放至 496 米并绕过模拟器边界限制。RLVa 锁定仍然有效。</string>
@@ -15927,7 +15932,9 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">重置快捷偏好布局？</string>
     <string name="world_quick_prefs_edit_sections_header">分区</string>
     <string name="world_quick_prefs_edit_show_section_cd">显示 %1$s 分区</string>
-    <string name="world_quick_prefs_edit_subtitle">编辑布局 · 已固定 %1$d 项</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="other">编辑布局 · 已固定 %1$d 项</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">所有快捷偏好分区均已隐藏。点击“编辑”以自定义或恢复默认设置。</string>
     <string name="world_quick_prefs_graphics_perf">图形与性能</string>
     <string name="world_quick_prefs_gyro_look_summary">在手持模式下倾斜手机环顾四周</string>

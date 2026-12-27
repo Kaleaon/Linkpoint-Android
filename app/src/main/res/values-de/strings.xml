@@ -10115,7 +10115,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_flickr_token_expired">Flickr-Autorisierung abgelaufen. Bitte verbinde dein Konto erneut.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Nicht automatisch zurückgekehrt? Gib den 9-stelligen Flickr-Bestätigungscode ein.</string>
     <string name="snapshot_preview_flickr_verifier_label">Bestätigungscode</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Gib den Bestätigungscode von Flickr ein.</string>
     <string name="snapshot_preview_flickr_verify_action">Anmeldung abschließen</string>
     <string name="snapshot_preview_freeze_frame_label">Standbild</string>
@@ -10481,8 +10481,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_groups_grid_sent_no_groups">Das Grid hat deine Gruppen (noch) nicht gesendet.</string>
     <string name="social_identity_alt_of_badge">Alt von %1$s</string>
     <string name="social_identity_alt_single_badge">1 verknüpfter Alt</string>
-    <string name="social_identity_alts_count_badge">%1$d verknüpfte Alts</string>
-    <string name="social_identity_encounter_history_section">Begegnungsverlauf</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d verknüpfter Alt</item>
+        <item quantity="other">%1$d verknüpfte Alts</item>
+    </plurals>
     <string name="social_identity_link_alt_action">Alt verknüpfen</string>
     <string name="social_identity_link_alt_dialog_title">Alt mit %1$s verknüpfen</string>
     <string name="social_identity_link_alt_empty">Keine passenden Bewohner zum Verknüpfen gefunden.</string>
@@ -11148,11 +11150,20 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_recent_clear_confirm_message">Dadurch werden alle kürzlich getroffenen Einwohner für dieses Konto auf diesem Gerät entfernt.</string>
     <string name="social_recent_clear_confirm_title">Kürzliche Einwohner leeren?</string>
     <string name="social_recent_empty">Einwohner, denen du im lokalen Chat, per IM oder im Radar begegnest, erscheinen hier.</string>
-    <string name="social_recent_encounter_count_only">%1$d-mal getroffen</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">%1$d-mal getroffen</item>
+        <item quantity="other">%1$d-mal getroffen</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Getroffen in %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Getroffen in %1$s, %2$s · %3$d-mal</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Getroffen in %1$s, %2$s · %3$d-mal</item>
+        <item quantity="other">Getroffen in %1$s, %2$s · %3$d-mal</item>
+    </plurals>
     <string name="social_recent_encounter_region">Getroffen in %1$s</string>
-    <string name="social_recent_encounter_region_count">Getroffen in %1$s · %2$d-mal</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Getroffen in %1$s · %2$d-mal</item>
+        <item quantity="other">Getroffen in %1$s · %2$d-mal</item>
+    </plurals>
     <string name="social_recent_filter_all">Alle</string>
     <string name="social_recent_filter_chat">Chat</string>
     <string name="social_recent_filter_im">IM</string>
@@ -11686,7 +11697,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sit_failed">Konnte nicht auf „%1$s“ sitzen</string>
     <string name="split_detail_object_take_failed">„%1$s“ konnte nicht genommen werden</string>
     <string name="split_detail_object_take_requested_notice">Anfrage gesendet, \"%1$s\" ins Inventar aufzunehmen</string>
-    <string name="split_detail_object_taken_notice">„%1$s“ ins Inventar genommen</string>
     <string name="split_detail_object_task_inventory_empty">Keine Inhalte in diesem Objekt.</string>
     <string name="split_detail_object_task_inventory_loading">Objektinhalte werden geladen…</string>
     <string name="split_detail_object_task_inventory_refresh">Aktualisieren</string>
@@ -16427,7 +16437,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_catalog_subtitle">Ausgewählte Viewer-Steuerelemente oben in den Schnelleinstellungen anpinnen.</string>
     <string name="world_quick_prefs_catalog_title">Einstellung hinzufügen</string>
     <string name="world_quick_prefs_catalog_type_choice">Auswahl</string>
-    <string name="world_quick_prefs_catalog_type_slider">Schieberegler</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Schieberegler · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Schalter</string>
     <string name="world_quick_prefs_disable_camera_constraints_summary">Bis zu 496 m zoomen und Simulatorbarrieren umgehen. RLVa-Sperren gelten weiterhin.</string>
@@ -16456,7 +16465,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_edit_reset_confirm_title">Layout der Schnelleinstellungen zurücksetzen?</string>
     <string name="world_quick_prefs_edit_sections_header">ABSCHNITTE</string>
     <string name="world_quick_prefs_edit_show_section_cd">Abschnitt %1$s einblenden</string>
-    <string name="world_quick_prefs_edit_subtitle">Layout bearbeiten · %1$d angepinnt</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="one">Layout bearbeiten · %1$d angepinnt</item>
+        <item quantity="other">Layout bearbeiten · %1$d angepinnt</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">Alle Schnelleinstellungs-Abschnitte sind ausgeblendet. Tippe auf Bearbeiten, um sie anzupassen oder Standards wiederherzustellen.</string>
     <string name="world_quick_prefs_graphics_perf">Grafik &amp; Leistung</string>
     <string name="world_quick_prefs_gyro_look_summary">Telefon im Handheld-Modus neigen, um sich umzusehen</string>

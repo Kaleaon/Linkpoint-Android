@@ -10156,7 +10156,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_flickr_token_expired">Flickr authorization expired. Please reconnect your account.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Did not return automatically? Enter the 9-digit Flickr verification code.</string>
     <string name="snapshot_preview_flickr_verifier_label">Verification Code</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Enter the verification code from Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Complete sign-in</string>
     <string name="snapshot_preview_freeze_frame_label">Freeze Frame</string>
@@ -10522,8 +10522,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_groups_grid_sent_no_groups">The grid has not sent your groups (yet).</string>
     <string name="social_identity_alt_of_badge">Alt of %1$s</string>
     <string name="social_identity_alt_single_badge">1 linked alt</string>
-    <string name="social_identity_alts_count_badge">%1$d linked alts</string>
-    <string name="social_identity_encounter_history_section">Encounter history</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d linked alt</item>
+        <item quantity="other">%1$d linked alts</item>
+    </plurals>
     <string name="social_identity_link_alt_action">Link Alt</string>
     <string name="social_identity_link_alt_dialog_title">Link Alt to %1$s</string>
     <string name="social_identity_link_alt_empty">No matching residents available to link.</string>
@@ -11190,11 +11192,20 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_recent_clear_confirm_message">This removes all recently encountered residents from this account on this device.</string>
     <string name="social_recent_clear_confirm_title">Clear recent residents?</string>
     <string name="social_recent_empty">Residents you meet in local chat, IM, or nearby radar will appear here.</string>
-    <string name="social_recent_encounter_count_only">Met %1$d times</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Met %1$d time</item>
+        <item quantity="other">Met %1$d times</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Met at %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Met at %1$s, %2$s · %3$d times</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Met at %1$s, %2$s · %3$d time</item>
+        <item quantity="other">Met at %1$s, %2$s · %3$d times</item>
+    </plurals>
     <string name="social_recent_encounter_region">Met in %1$s</string>
-    <string name="social_recent_encounter_region_count">Met in %1$s · %2$d times</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Met in %1$s · %2$d time</item>
+        <item quantity="other">Met in %1$s · %2$d times</item>
+    </plurals>
     <string name="social_recent_filter_all">All</string>
     <string name="social_recent_filter_chat">Chat</string>
     <string name="social_recent_filter_im">IM</string>
@@ -11736,7 +11747,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sit_failed">Could not sit on \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Could not take \"%1$s\"</string>
     <string name="split_detail_object_take_requested_notice">Requested to take \"%1$s\" into inventory</string>
-    <string name="split_detail_object_taken_notice">Took \"%1$s\" into inventory</string>
     <string name="split_detail_object_task_inventory_empty">No contents in this object.</string>
     <string name="split_detail_object_task_inventory_loading">Loading object contents…</string>
     <string name="split_detail_object_task_inventory_refresh">Refresh</string>
@@ -16503,7 +16513,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_catalog_subtitle">Pin curated viewer controls to the top of Quick-Prefs.</string>
     <string name="world_quick_prefs_catalog_title">Add Setting</string>
     <string name="world_quick_prefs_catalog_type_choice">Choice</string>
-    <string name="world_quick_prefs_catalog_type_slider">Slider</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Slider · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Toggle</string>
     <string name="world_quick_prefs_disable_camera_constraints_summary">Zoom up to 496m and bypass simulator barriers. RLVa locks still apply.</string>
@@ -16532,7 +16541,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_edit_reset_confirm_title">Reset Quick-Prefs Layout?</string>
     <string name="world_quick_prefs_edit_sections_header">SECTIONS</string>
     <string name="world_quick_prefs_edit_show_section_cd">Show %1$s section</string>
-    <string name="world_quick_prefs_edit_subtitle">Editing layout · %1$d pinned</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="one">Editing layout · %1$d pinned</item>
+        <item quantity="other">Editing layout · %1$d pinned</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">All Quick-Prefs sections are hidden. Tap Edit to customize or restore defaults.</string>
     <string name="world_quick_prefs_graphics_perf">Graphics &amp; Performance</string>
     <string name="world_quick_prefs_gyro_look_summary">Tilt phone to look around in handheld mode</string>

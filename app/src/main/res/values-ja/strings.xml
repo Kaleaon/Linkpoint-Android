@@ -9829,7 +9829,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr の認証期限が切れました。アカウントを再接続してください。</string>
     <string name="snapshot_preview_flickr_verifier_hint">自動で戻りませんでしたか？9 桁の Flickr 確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verifier_label">確認コード</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Flickr の確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
@@ -10178,8 +10178,9 @@
     <string name="social_groups_grid_sent_no_groups">グリッドからグループ一覧がまだ送信されていません。</string>
     <string name="social_identity_alt_of_badge">%1$s のサブ垢</string>
     <string name="social_identity_alt_single_badge">リンク済みサブ垢 1件</string>
-    <string name="social_identity_alts_count_badge">リンク済みサブ垢 %1$d件</string>
-    <string name="social_identity_encounter_history_section">遭遇履歴</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="other">リンク済みサブ垢 %1$d件</item>
+    </plurals>
     <string name="social_identity_link_alt_action">サブ垢をリンク</string>
     <string name="social_identity_link_alt_dialog_title">%1$s にサブ垢をリンク</string>
     <string name="social_identity_link_alt_empty">リンク可能な一致する住人がいません。</string>
@@ -10822,11 +10823,17 @@
     <string name="social_recent_clear_confirm_message">このデバイスのこのアカウントから、最近出会った住人をすべて削除します。</string>
     <string name="social_recent_clear_confirm_title">最近の住人をクリアしますか？</string>
     <string name="social_recent_empty">ローカルチャット、IM、または付近レーダーで出会った住人がここに表示されます。</string>
-    <string name="social_recent_encounter_count_only">%1$d回遭遇</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="other">%1$d回遭遇</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">%1$s（%2$s）で遭遇</string>
-    <string name="social_recent_encounter_parcel_region_count">%1$s（%2$s）で遭遇 · %3$d回</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="other">%1$s（%2$s）で遭遇 · %3$d回</item>
+    </plurals>
     <string name="social_recent_encounter_region">%1$sで遭遇</string>
-    <string name="social_recent_encounter_region_count">%1$sで遭遇 · %2$d回</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="other">%1$sで遭遇 · %2$d回</item>
+    </plurals>
     <string name="social_recent_filter_all">すべて</string>
     <string name="social_recent_filter_chat">チャット</string>
     <string name="social_recent_filter_im">IM</string>
@@ -11354,7 +11361,6 @@
     <string name="split_detail_object_sit_failed">「%1$s」に座れませんでした</string>
     <string name="split_detail_object_take_failed">「%1$s」を取得できませんでした</string>
     <string name="split_detail_object_take_requested_notice">「%1$s」をインベントリに取得するよう要求しました</string>
-    <string name="split_detail_object_taken_notice">「%1$s」をインベントリに取得しました</string>
     <string name="split_detail_object_task_inventory_empty">このオブジェクトにコンテンツはありません。</string>
     <string name="split_detail_object_task_inventory_loading">オブジェクトのコンテンツを読み込み中…</string>
     <string name="split_detail_object_task_inventory_refresh">更新</string>
@@ -15898,7 +15904,6 @@
     <string name="world_quick_prefs_catalog_subtitle">厳選されたビューアー操作をクイック設定の上部にピン留めします。</string>
     <string name="world_quick_prefs_catalog_title">設定を追加</string>
     <string name="world_quick_prefs_catalog_type_choice">選択</string>
-    <string name="world_quick_prefs_catalog_type_slider">スライダー</string>
     <string name="world_quick_prefs_catalog_type_slider_range">スライダー · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">トグル</string>
     <string name="world_quick_prefs_disable_camera_constraints_summary">最大496mまでズームし、シミュレーターの制限を解除します。RLVaロックは引き続き有効です。</string>
@@ -15927,7 +15932,9 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">クイック設定のレイアウトをリセットしますか？</string>
     <string name="world_quick_prefs_edit_sections_header">セクション</string>
     <string name="world_quick_prefs_edit_show_section_cd">%1$s セクションを表示</string>
-    <string name="world_quick_prefs_edit_subtitle">レイアウト編集中 · %1$d 件ピン留め</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="other">レイアウト編集中 · %1$d 件ピン留め</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">すべてのクイック設定セクションが非表示です。「編集」をタップしてカスタマイズするか既定値に戻してください。</string>
     <string name="world_quick_prefs_graphics_perf">グラフィックスとパフォーマンス</string>
     <string name="world_quick_prefs_gyro_look_summary">ハンドヘルドモードで端末を傾けて周囲を見渡す</string>
