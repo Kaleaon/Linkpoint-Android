@@ -75,6 +75,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -1675,21 +1676,24 @@ internal fun resolveStargateTabChromeColors(
 internal val LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET: Dp = 10.dp
 
 /**
- * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) divider color for [LiquidGlassShell]'s
- * landscape start rail, using [ResolvedLook.liquidGlassRimBorder] under active frosted glass and
- * a contrast-verified divider over opaque `surfaceContainerHigh` when glass effects are disabled.
+ * Resolves a WCAG 2.2 AA non-text contrast (>= [minRatio], defaulting to [ResolvedLook.chromeFloor])
+ * divider color for frosted/glass start rails, using [ResolvedLook.liquidGlassRimBorder] under
+ * active frosted glass and a contrast-verified divider over opaque [surfaceColor] when glass
+ * effects are disabled or downgraded (such as in High Contrast mode).
  */
 internal fun resolveLiquidGlassRailDividerColor(
     colorScheme: ColorScheme,
     look: ResolvedLook,
     glassEnabled: Boolean,
-): Color = if (glassEnabled) {
+    surfaceColor: Color = colorScheme.surfaceContainerHigh,
+    minRatio: Double = look.chromeFloor,
+): Color = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
     look.liquidGlassRimBorder
 } else {
     ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
-        bg = colorScheme.surfaceContainerHigh.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        bg = surfaceColor.copy(alpha = 1f),
+        minRatio = minRatio,
     )
 }
 

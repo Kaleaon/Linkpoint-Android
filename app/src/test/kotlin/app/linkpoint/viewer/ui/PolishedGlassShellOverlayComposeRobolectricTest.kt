@@ -71,6 +71,7 @@ import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -2728,6 +2729,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                         colorScheme = scheme,
                         look = look,
                         glassEnabled = false,
+                        surfaceColor = scheme.surfaceContainer,
                     )
                     val dividerBitmap = captureNodeBitmap(rootView, "shell_polished_rail_header_divider")
                     val dividerSample = Color(
@@ -2757,6 +2759,138 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun polishedGlassShellHighContrastAndGlassDisabledDividersAndTopBarRule() {
+        val palette = Palettes.ALL.first { !it.light }
+        var highContrast by mutableStateOf(false)
+        var glassEnabled by mutableStateOf(true)
+        var isWide by mutableStateOf(false)
+        var isCompactHeight by mutableStateOf(false)
+        var hasSubscreen by mutableStateOf(false)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            val boxWidth = if (isWide) 640.dp else 411.dp
+            val boxHeight = if (isCompactHeight) 360.dp else 800.dp
+            LinkpointTheme(
+                palette = palette,
+                layout = polishedPack,
+                glassEffectsEnabled = glassEnabled,
+                highContrastOverride = highContrast,
+            ) {
+                Box(Modifier.size(width = boxWidth, height = boxHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = boxWidth,
+                            selected = NavDestination.WORLD,
+                            subscreenHeader = if (hasSubscreen) {
+                                ShellSubscreenHeader(
+                                    title = "Settings",
+                                    onBack = {},
+                                )
+                            } else {
+                                null
+                            },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                    }
+                }
+            }
+        }
+
+        val scheme = buildLinkpointColorScheme(palette, polishedPack, highContrast = false)
+        val extra = buildLinkpointExtraColors(palette, polishedPack, highContrast = false)
+        val hcScheme = buildLinkpointColorScheme(palette, polishedPack, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(palette, polishedPack, highContrast = true)
+        val standardLook = LookResolver.resolve(polishedPack, scheme, extra, palette.effects, highContrast = false)
+        val highContrastLook = LookResolver.resolve(polishedPack, hcScheme, hcExtra, palette.effects, highContrast = true)
+
+        // 1. Standard frosted portrait: top bar omits bottom rule.
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_polished_top_bar_divider").assertDoesNotExist()
+
+        // 2. Standard glass-disabled portrait: 1dp contrast-verified top bar bottom rule is visible.
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        val glassOffTopDivider = composeRule.onNodeWithTag("shell_polished_top_bar_divider")
+        val _ = glassOffTopDivider.assertIsDisplayed()
+        assertEquals(1f, glassOffTopDivider.getUnclippedBoundsInRoot().height.value, 0.25f)
+        val expectedGlassOffTopColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = scheme.outlineVariant,
+            backgrounds = listOf(scheme.surfaceContainer, scheme.background),
+            minRatio = standardLook.chromeFloor,
+        )
+        val glassOffTopBitmap = captureNodeBitmap(rootView, "shell_polished_top_bar_divider")
+        val glassOffTopSample = Color(glassOffTopBitmap.getPixel(glassOffTopBitmap.width / 2, glassOffTopBitmap.height / 2))
+        assertTrue(
+            "Glass-disabled top bar divider ($glassOffTopSample) must match calibrated color ($expectedGlassOffTopColor)",
+            colorDistance(glassOffTopSample, expectedGlassOffTopColor) <= 0.08f,
+        )
+
+        // 3. High Contrast portrait (even with glassEnabled = true): 2dp 4.5:1 top bar bottom rule.
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            highContrast = true
+        }
+        composeRule.waitForIdle()
+        val hcTopDivider = composeRule.onNodeWithTag("shell_polished_top_bar_divider")
+        val _ = hcTopDivider.assertIsDisplayed()
+        assertEquals(2f, hcTopDivider.getUnclippedBoundsInRoot().height.value, 0.25f)
+        val expectedHcTopColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = hcScheme.outlineVariant,
+            backgrounds = listOf(hcScheme.surfaceContainer, hcScheme.background),
+            minRatio = highContrastLook.chromeFloor,
+        )
+        val hcTopBitmap = captureNodeBitmap(rootView, "shell_polished_top_bar_divider")
+        val hcTopSample = Color(hcTopBitmap.getPixel(hcTopBitmap.width / 2, hcTopBitmap.height / 2))
+        assertTrue(
+            "High Contrast top bar divider ($hcTopSample) must match calibrated 4.5:1 color ($expectedHcTopColor)",
+            colorDistance(hcTopSample, expectedHcTopColor) <= 0.08f,
+        )
+
+        // 4. Compact-height portrait with High Contrast bottom rule preserves 48dp interactive targets.
+        composeRule.runOnUiThread {
+            isWide = false
+            isCompactHeight = true
+            hasSubscreen = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shell_polished_top_bar_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_back_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // 5. Compact-height landscape merged rail: 2dp dividers in High Contrast, 1dp in standard mode.
+        composeRule.runOnUiThread {
+            hasSubscreen = false
+            isWide = true
+            isCompactHeight = true
+            highContrast = true
+            glassEnabled = true
+        }
+        composeRule.waitForIdle()
+        val hcRailHeaderDivider = composeRule.onNodeWithTag("shell_polished_rail_header_divider")
+        val hcRailEdgeDivider = composeRule.onNodeWithTag("shell_polished_rail_edge_divider")
+        val _ = hcRailHeaderDivider.assertIsDisplayed()
+        val _ = hcRailEdgeDivider.assertIsDisplayed()
+        assertEquals(2f, hcRailHeaderDivider.getUnclippedBoundsInRoot().height.value, 0.25f)
+        assertEquals(2f, hcRailEdgeDivider.getUnclippedBoundsInRoot().width.value, 0.25f)
+
+        composeRule.runOnUiThread {
+            highContrast = false
+            glassEnabled = true
+        }
+        composeRule.waitForIdle()
+        assertEquals(1f, composeRule.onNodeWithTag("shell_polished_rail_header_divider").getUnclippedBoundsInRoot().height.value, 0.25f)
+        assertEquals(1f, composeRule.onNodeWithTag("shell_polished_rail_edge_divider").getUnclippedBoundsInRoot().width.value, 0.25f)
     }
 
     private fun rectsIntersect(a: DpRect, b: DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
