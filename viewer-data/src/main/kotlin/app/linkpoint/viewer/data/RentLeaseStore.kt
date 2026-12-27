@@ -147,6 +147,13 @@ class RentLeaseStore(
         loadAllLocked(dirForAccount(accountKey))
     }
 
+    /** Loads all persisted rent leases across canonical grid folders and legacy flat folders. */
+    fun loadAllPersisted(): List<RentLeaseRecord> = synchronized(lock) {
+        collectAllAccountDirsLocked()
+            .flatMap(::loadAllLocked)
+            .sortedWith(compareBy<RentLeaseRecord> { it.expiryTimeUtcMs }.thenBy { it.id })
+    }
+
     fun upsert(
         accountKey: String,
         lease: RentLeaseRecord,

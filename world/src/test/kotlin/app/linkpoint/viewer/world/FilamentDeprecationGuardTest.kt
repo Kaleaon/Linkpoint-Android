@@ -30,7 +30,7 @@ class FilamentDeprecationGuardTest {
     fun worldRendererUsesLinearToneMapperAndDestroysColorGradingWithoutSetToneMapping() {
         val src = (File(worldDir(), "WorldRenderer.kt")).let { f ->
             val parent = f.parentFile
-            listOf(f, File(parent, "WorldRendererPolicies.kt"), File(parent, "WorldRendererHelpers.kt"), File(parent, "WorldRendererHudDelegate.kt"), File(parent, "WorldRendererFrameLoopDelegate.kt"), File(parent, "WorldRendererSceneSyncDelegate.kt"), File(parent, "WorldRendererAvatarEffectsDelegate.kt"), File(parent, "WorldRendererMaterialTextureDelegate.kt"), File(parent, "WorldRendererEnvironmentDelegate.kt"), File(parent, "WorldRendererParticleDelegate.kt"), File(parent, "WorldRendererDiagnosticsDelegate.kt")).joinToString("\n") { it.readText() }
+            (parent?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)).joinToString("\n") { it.readText() }
         }
 
         assertTrue("WorldRenderer must use ToneMapper.Linear", src.contains("ToneMapper.Linear"))
@@ -41,7 +41,7 @@ class FilamentDeprecationGuardTest {
             src.contains(".toneMapping("),
         )
 
-        val destroyStart = src.indexOf("fun destroy()")
+        val destroyStart = src.indexOf("fun WorldRenderer.destroyWorldRenderer()")
         assertTrue("WorldRenderer.destroy() located", destroyStart >= 0)
         val destroyBody = src.substring(destroyStart)
         val clearGradingAt = destroyBody.indexOf("view.colorGrading = null")

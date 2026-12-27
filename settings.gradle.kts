@@ -37,6 +37,7 @@ val hasLocalTestSuites =
         file("viewer-data/src/test").isDirectory ||
         file("media-audio/src/test").isDirectory ||
         file("viewer-host/src/test").isDirectory ||
+        file("wear-contract/src/test").isDirectory ||
         file("core/src/test").isDirectory ||
         file("mockgrid").isDirectory
 val isImportBuild =
