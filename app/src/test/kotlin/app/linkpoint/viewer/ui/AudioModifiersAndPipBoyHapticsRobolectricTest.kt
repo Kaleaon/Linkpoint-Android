@@ -1267,7 +1267,7 @@ class AudioModifiersAndPipBoyHapticsRobolectricTest {
             sounds,
         )
         assertEquals(
-            listOf(LinkpointHaptics.androidConstantFor(HapticEffect.CHIP_TAP)),
+            listOf(LinkpointHaptics.resolveConstant(HapticEffect.CHIP_TAP)),
             recordingView.performedConstants,
         )
 
@@ -1289,7 +1289,7 @@ class AudioModifiersAndPipBoyHapticsRobolectricTest {
             sounds,
         )
         assertEquals(
-            listOf(LinkpointHaptics.androidConstantFor(HapticEffect.CHIP_TAP)),
+            listOf(LinkpointHaptics.resolveConstant(HapticEffect.CHIP_TAP)),
             recordingView.performedConstants,
         )
     }

@@ -93,7 +93,7 @@ class WorldChatBarBottomClearanceComposeRobolectricTest {
                     densityProfile = activeProfile,
                 )
             }
-            LinkpointTheme(palette = Palettes.ALL.first(), layoutPack = layoutPack) {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layoutPack) {
                 WorldChatBar(
                     host = app.host,
                     focusRequester = remember { FocusRequester() },

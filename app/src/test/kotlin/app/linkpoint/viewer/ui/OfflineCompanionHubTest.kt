@@ -977,8 +977,8 @@ class OfflineCompanionHubTest {
         host.savedAccounts.value = emptyList()
         host.prefs.rememberedName = ""
 
-        val regularLayout = classifyWindowLayout(widthDp = 412f, heightDp = 800f, posture = WindowPosture.NORMAL)
-        val compactHeightLayout = classifyWindowLayout(widthDp = 412f, heightDp = 420f, posture = WindowPosture.NORMAL)
+        val regularLayout = classifyWindowLayout(widthDp = 412f, heightDp = 800f, posture = WindowPostureState.FLAT)
+        val compactHeightLayout = classifyWindowLayout(widthDp = 412f, heightDp = 420f, posture = WindowPostureState.FLAT)
         assertFalse(regularLayout.isCompactHeight)
         assertTrue(compactHeightLayout.isCompactHeight)
 

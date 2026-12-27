@@ -53,6 +53,8 @@ class InventoryRefreshUiTest {
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
+    private fun readAppSource(relativePath: String): String = KotlinPackageSourceLookup.readAppSource(relativePath)
+
     @Test
     fun inventoryScreenToolbarExposesAccessibleManualRefreshForLoadedFolders() {
         // InventoryHeaderAndBreadcrumbs lives in its own file; join it so
