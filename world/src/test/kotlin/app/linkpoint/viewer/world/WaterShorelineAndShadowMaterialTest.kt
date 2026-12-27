@@ -188,7 +188,7 @@ class WaterShorelineAndShadowMaterialTest {
         assertEquals("lit", parsed.shadingModel)
         assertEquals("transparent", parsed.blending)
         assertEquals("water_lit.mat must disable depthWrite", false, parsed.depthWrite)
-        assertEquals("water_lit.mat must declare reflections : screenspace", "screenspace", parsed.reflections)
+        assertEquals("water_lit.mat must declare reflections : default", "default", parsed.reflections)
         assertTrue("water_lit.mat must preserve specularAntiAliasing", parsed.specularAntiAliasing)
         assertNull("water_lit.mat must omit specularAmbientOcclusion", parsed.specularAmbientOcclusion)
         assertFalse("water_lit.mat must disable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)

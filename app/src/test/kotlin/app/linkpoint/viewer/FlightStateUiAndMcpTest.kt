@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
@@ -21,7 +22,6 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -92,15 +92,6 @@ class FlightStateUiAndMcpTest {
             socket.close()
             thread.join(500)
         }
-    }
-
-    private fun appSourceFile(relativePath: String): File {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
     }
 
     @Test
@@ -194,15 +185,8 @@ class FlightStateUiAndMcpTest {
 
     @Test
     fun worldScreenAndQuickPrefsDrawerDriveFlightExclusivelyFromViewerSession() {
-        val worldSrc = listOf(
-            "WorldScreen.kt",
-            "WorldScreenStateHost.kt",
-            "WorldOverlaySheetHost.kt",
-            "WorldCamFlyActionCluster.kt",
-            "WorldInputHandlerEffects.kt",
-            "WorldTheaterAndSnapshotOverlays.kt",
-        ).joinToString("\n") { appSourceFile("app/linkpoint/viewer/ui/$it").readText() }
-        val quickPrefsSrc = appSourceFile("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt").readText()
+        val worldSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val quickPrefsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         assertFalse(
             "WorldScreen must not keep a composable-local fly boolean",

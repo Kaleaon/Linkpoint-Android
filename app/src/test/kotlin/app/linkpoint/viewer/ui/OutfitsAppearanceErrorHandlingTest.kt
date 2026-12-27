@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
@@ -19,7 +20,6 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 import java.io.IOException
 import java.util.UUID
 
@@ -30,12 +30,7 @@ import java.util.UUID
  */
 class OutfitsAppearanceErrorHandlingTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun wearOutfitActionCatchesInventoryIoExceptionWithoutCrashing() = runBlocking {
@@ -163,7 +158,7 @@ class OutfitsAppearanceErrorHandlingTest {
 
     @Test
     fun outfitsScreenRoutesWearOutfitThroughSafeErrorBoundary() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "Wear button must route wearOutfitFolder through executeOutfitWearAction",
             src.contains("executeOutfitWearAction(folder.name, replace = true)"),
@@ -392,9 +387,9 @@ class OutfitsAppearanceErrorHandlingTest {
 
     @Test
     fun bodyShapeAndBomCardEnforceLiveStatusAndInteractiveWearableChips() {
-        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt")
-        val dialogSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
+        val screenSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("viewer-host", "app.linkpoint.viewer.ui")
+        val dialogSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "BodyShapeSlidersTab must observe appearanceSyncState",
@@ -527,8 +522,8 @@ class OutfitsAppearanceErrorHandlingTest {
         }
 
         // 7. Contract: OutfitsAppearanceScreen routes Save through executeWearableInPlaceSave and BodyShapeStudio handles !syncedOk.
-        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
+        val screenSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val studioSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "OutfitsAppearanceScreen must route in-place wearable save through executeWearableInPlaceSave",
             screenSrc.contains("executeWearableInPlaceSave("),

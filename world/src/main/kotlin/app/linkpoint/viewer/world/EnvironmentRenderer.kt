@@ -201,6 +201,8 @@ class EnvironmentRenderer(
     private var godRaysIndexCount = 0
     private var godRaysGeometryBytes = 0L
     private var godRaysInScene = false
+    private var godRaysDepthBound = false
+    private var boundGodRaysDepthTexture: Texture? = null
 
     @Volatile private var destroyed = false
 
@@ -242,6 +244,9 @@ class EnvironmentRenderer(
     val isAuroraSkyActive: Boolean get() = auroraSkyInScene
     val isGodRaysActive: Boolean get() = godRaysInScene
     val activeGodRaysStrength: Float get() = if (godRaysInScene) lastAppliedGodRaysStrength else 0f
+    val hasBoundGodRaysSceneDepth: Boolean get() = boundGodRaysDepthTexture != null
+
+    fun isGodRaysSceneDepthBoundTo(texture: Texture?): Boolean = texture != null && boundGodRaysDepthTexture === texture
 
     /** Resident GPU texture bytes owned directly by [EnvironmentRenderer] (e.g. water ripple field). */
     val estimatedGpuTextureBytes: Long
@@ -700,6 +705,43 @@ class EnvironmentRenderer(
         godRaysIb = ib
         godRaysIndexCount = idx.size
         godRaysGeometryBytes = verts.size.toLong() * 4L + uvs.size.toLong() * 4L + idx.size.toLong() * 2L
+        godRaysDepthBound = false
+        boundGodRaysDepthTexture = null
+        bindGodRaysSceneDepthMap(null, force = true)
+    }
+
+    /**
+     * Bind or unbind the shared mono half-resolution scene depth map on the god-rays material
+     * instance. Passing `null` binds the white placeholder with `uUseSceneDepth = 0` so no
+     * offscreen pass or target release encounters a depth read-write feedback hazard.
+     */
+    fun bindGodRaysSceneDepthMap(
+        depthTexture: Texture?,
+        near: Float = 0.1f,
+        far: Float = 1100f,
+        force: Boolean = false,
+    ) {
+        val mi = godRaysMi ?: run {
+            godRaysDepthBound = false
+            boundGodRaysDepthTexture = null
+            return
+        }
+        if (!force && godRaysDepthBound && boundGodRaysDepthTexture === depthTexture) {
+            return
+        }
+        if (depthTexture != null) {
+            val safeNear = near.coerceAtLeast(0.01f)
+            val safeFar = far.coerceAtLeast(safeNear + 1f)
+            mi.setParameter("uSceneDepthMap", depthTexture, materials.shadowMapSampler)
+            mi.setParameter("uUseSceneDepth", 1f)
+            mi.setParameter("uDepthNear", safeNear)
+            mi.setParameter("uDepthFar", safeFar)
+        } else {
+            mi.setParameter("uSceneDepthMap", materials.white, materials.shadowMapSampler)
+            mi.setParameter("uUseSceneDepth", 0f)
+        }
+        godRaysDepthBound = true
+        boundGodRaysDepthTexture = depthTexture
     }
 
     private fun ensureAuroraSkyReady(): MaterialInstance? {
@@ -1102,6 +1144,8 @@ class EnvironmentRenderer(
                 godRaysEntity = 0
             }
             godRaysInScene = false
+            godRaysDepthBound = false
+            boundGodRaysDepthTexture = null
             lastAppliedGodRaysStrength = 0f
             godRaysVb?.let { engine.destroyVertexBuffer(it) }
             godRaysIb?.let { engine.destroyIndexBuffer(it) }
@@ -1626,6 +1670,8 @@ class EnvironmentRenderer(
         engine.destroyMaterialInstance(starsMi)
         auroraSkyMi?.let { engine.destroyMaterialInstance(it) }
         godRaysMi?.let { engine.destroyMaterialInstance(it) }
+        godRaysDepthBound = false
+        boundGodRaysDepthTexture = null
     }
 
     companion object {

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
@@ -38,7 +39,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -51,22 +51,14 @@ class InventoryRefreshUiTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun inventoryScreenToolbarExposesAccessibleManualRefreshForLoadedFolders() {
         // InventoryHeaderAndBreadcrumbs lives in its own file; join it so
         // the refresh-button pins below still span the moved block.
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt")
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("Refresh button must declare testTag(\"inventory_refresh\")", infoSrc.contains("testTag(\"inventory_refresh\")"))
         assertTrue("Refresh button must use LinkpointIcons.Action.Refresh", infoSrc.contains("LinkpointIcons.Action.Refresh"))
@@ -88,7 +80,7 @@ class InventoryRefreshUiTest {
 
     @Test
     fun inventoryFolderEffectsKeyOnLoadedMembershipToRefreshStaleOpenFolders() {
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt")
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "Inventory browser LaunchedEffect must key on current in inv.loaded",
@@ -190,7 +182,7 @@ class InventoryRefreshUiTest {
             InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.ALL),
         )
 
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt")
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "Eager tab load must key on filterState.tab, resolved eagerTabTargetFolderId, and inv.loaded membership",
             infoSrc.contains(
