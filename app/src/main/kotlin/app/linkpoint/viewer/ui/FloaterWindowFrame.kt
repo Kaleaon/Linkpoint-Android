@@ -1757,6 +1757,7 @@ internal fun FloaterCaptionButton(
                                 raised = !isPressed,
                                 drawRim = visualBorder == null,
                                 rimColor = cs.outlineVariant,
+                                enabled = enabled,
                             )
 
                             else -> Modifier
