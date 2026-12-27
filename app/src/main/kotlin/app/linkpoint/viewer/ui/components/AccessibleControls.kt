@@ -3669,7 +3669,7 @@ internal fun resolveLinkpointInlineTextFieldBorder(
     look: ResolvedLook,
     outlineColor: Color,
     explicitBorder: BorderStroke? = null,
-): BorderStroke? = explicitBorder ?: if (look.look.card == CardStyle.TONAL) {
+): BorderStroke? = explicitBorder ?: if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
     look.borderStroke(outlineColor)
@@ -3678,7 +3678,7 @@ internal fun resolveLinkpointInlineTextFieldBorder(
 internal fun resolveSliderResetButtonBorder(
     look: ResolvedLook,
     outlineColor: Color,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
     look.borderStroke(outlineColor)
@@ -3687,7 +3687,7 @@ internal fun resolveSliderResetButtonBorder(
 internal fun resolveSliderNumericValueChipBorder(
     look: ResolvedLook,
     outlineColor: Color,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
     look.borderStroke(outlineColor)

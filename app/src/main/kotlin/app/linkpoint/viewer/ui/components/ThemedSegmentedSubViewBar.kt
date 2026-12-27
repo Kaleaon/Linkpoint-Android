@@ -96,7 +96,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 internal fun resolveSegmentedSubViewBarBorder(look: ResolvedLook): BorderStroke? = when (look.look.seg) {
-    SegStyle.FILL -> if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
+    SegStyle.FILL -> if (look.usesRetroBevelChrome() || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
         null
     } else {
         look.cardBorder ?: look.borderStroke(color = look.headerDividerColor)
@@ -120,7 +120,10 @@ internal fun resolveSegmentedSubViewBarContainerBorder(
 
     nestedInFrostedHost -> resolveFrostedInsetBorder(look = look, colorScheme = colorScheme)
 
-    useHudScrim && segStyle == SegStyle.FILL -> if (look.look.card == CardStyle.TONAL || look.usesRetroBevelChrome()) {
+    useHudScrim && segStyle == SegStyle.FILL -> if (
+        (look.look.card == CardStyle.TONAL && !look.highContrast) ||
+        look.usesRetroBevelChrome()
+    ) {
         null
     } else {
         resolveSegmentedSubViewBarBorder(look) ?: look.borderStroke(colorScheme.hudOverlayBorderColor(look))

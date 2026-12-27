@@ -428,7 +428,7 @@ internal fun modalChromeTokens(
 
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
 
-        pack.look.card == CardStyle.TONAL -> null
+        pack.look.card == CardStyle.TONAL -> resolved.panelBorder
 
         else -> BorderStroke(borderWidth, borderColor)
     }
