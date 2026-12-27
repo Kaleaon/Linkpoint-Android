@@ -88,6 +88,7 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.PresetColorSwatch
 import app.linkpoint.viewer.data.RoleplayPersona
@@ -3318,7 +3319,7 @@ class BrutalistLayoutContractRobolectricTest {
             ) {
                 observedCaptureShape = resolveJoystickCaptureShape(LocalLinkpointLook.current)
                 VirtualTouchJoystick(
-                    horizontalMode = app.linkpoint.viewer.data.JoystickHorizontalMode.TURN,
+                    horizontalMode = JoystickHorizontalMode.STRAFE,
                     onStateChanged = {},
                 )
             }

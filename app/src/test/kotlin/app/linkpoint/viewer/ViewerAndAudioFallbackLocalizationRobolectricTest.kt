@@ -115,7 +115,7 @@ class ViewerAndAudioFallbackLocalizationRobolectricTest {
 
         host.startTeleportRally(
             title = "Club",
-            onlineTargets = listOf(friendId to (friend.name ?: "Alice")),
+            onlineTargets = listOf(friend.id to (friend.name ?: "Alice")),
             offlineTargets = emptyList(),
             message = "   ",
             sendOfflineSlurl = false,

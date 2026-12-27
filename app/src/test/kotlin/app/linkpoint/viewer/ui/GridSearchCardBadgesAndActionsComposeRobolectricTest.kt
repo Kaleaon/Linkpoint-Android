@@ -56,6 +56,7 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
         seedGridSearchState(app.host.session, GridSearchState())
         app.host.groupTarget.value = null
         app.host.dismissProfile()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -211,6 +212,7 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "events")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 GridSearchScreen(host = app.host)
@@ -254,6 +256,7 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "groups")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 GridSearchScreen(host = app.host)
@@ -292,6 +295,7 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "groups")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 GridSearchScreen(host = app.host)
@@ -329,6 +333,7 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "classifieds")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 GridSearchScreen(host = app.host)

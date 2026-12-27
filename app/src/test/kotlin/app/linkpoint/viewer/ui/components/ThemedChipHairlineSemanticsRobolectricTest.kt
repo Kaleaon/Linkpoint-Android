@@ -110,7 +110,7 @@ class ThemedChipHairlineSemanticsRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
-                layout = LayoutPacks.DEFAULT,
+                layout = LayoutPacks.M3_EXPRESSIVE,
             ) {
                 Column {
                     ThemedChip(
