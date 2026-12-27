@@ -2324,6 +2324,17 @@
     <string name="settings_outfits_appearance_syncing_outfit_folders">Синхронизация папок нарядов…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">UUID текстуры</string>
     <string name="settings_outfits_appearance_textures_section">Текстуры: %1$s</string>
+    <string name="settings_outfits_appearance_tint_apply">Применить</string>
+    <string name="settings_outfits_appearance_tint_hex_invalid">Введите 3- или 6-значный HEX-цвет (например, #FF8800)</string>
+    <string name="settings_outfits_appearance_tint_hex_label">HEX-цвет</string>
+    <string name="settings_outfits_appearance_tint_pick">Выбрать цвет</string>
+    <string name="settings_outfits_appearance_tint_picker_title">Оттенок цвета: %1$s</string>
+    <string name="settings_outfits_appearance_tint_reset">Сбросить</string>
+    <string name="settings_outfits_appearance_tint_reset_status">Оттенок цвета для %1$s сброшен</string>
+    <string name="settings_outfits_appearance_tint_reset_undo">Оттенок цвета для %1$s сброшен</string>
+    <string name="settings_outfits_appearance_tint_restored_status">Оттенок цвета для %1$s восстановлен</string>
+    <string name="settings_outfits_appearance_tint_section">Оттенок цвета</string>
+    <string name="settings_outfits_appearance_tint_swatch_cd">Выбрать оттенок цвета, текущий %1$s</string>
     <string name="settings_outfits_appearance_undid_edit">Последняя правка формы отменена</string>
     <string name="settings_outfits_appearance_undo">Отменить</string>
     <string name="settings_outfits_appearance_undo_available_state">Отмена доступна (%1$d)</string>
