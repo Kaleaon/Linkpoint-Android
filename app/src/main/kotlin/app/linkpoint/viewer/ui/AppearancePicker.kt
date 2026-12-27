@@ -74,7 +74,9 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.PanelChromeHeader
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -83,7 +85,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
@@ -103,7 +104,9 @@ import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -441,7 +444,8 @@ fun AppearanceBottomSheet(
     }
 
     val subtitlePaletteName = savedCustomTheme?.name ?: activePalette.name
-    val sheetTitle = SettingsThemeStyle.formatTitle(stringResource(R.string.theme_studio_sheet_title), activeLayout)
+    val sheetTitleRaw = stringResource(R.string.theme_studio_sheet_title)
+    val sheetTitle = SettingsThemeStyle.formatTitle(sheetTitleRaw, activeLayout)
     val resolvedErrorMessage = errorMessage ?: validationErrors
         .takeIf { it.isNotEmpty() }
         ?.map { it.formatLocalized() }
@@ -455,10 +459,21 @@ fun AppearanceBottomSheet(
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
+        delegateHeaderFocus = true,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
+        val headerFocusRequester = LocalPanelHeaderFocusRequester.current
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
+        val chromeStyle = panelChromeStyle(
+            pack = activeLayout,
+            accentColor = MaterialTheme.colorScheme.primary,
+            colorScheme = MaterialTheme.colorScheme,
+            typography = MaterialTheme.typography,
+            extra = LocalLinkpoint.current,
+            resolvedLook = LocalLinkpointLook.current,
+            glassEnabled = LocalGlassEffectsEnabled.current,
+        )
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
@@ -469,52 +484,36 @@ fun AppearanceBottomSheet(
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
                 val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.35f))
-                        .padding(horizontal = sheetPad, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LinkpointCrystal(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("appearance_sheet_crystal"),
-                        animated = true,
-                        contentDescription = null,
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = sheetTitle,
-                            style = MaterialTheme.typography.titleMedium,
+                PanelChromeHeader(
+                    title = sheetTitleRaw,
+                    style = chromeStyle,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    titleModifier = if (headerFocusRequester != null) {
+                        Modifier.linkpointFocusableHeader(headerFocusRequester)
+                    } else {
+                        Modifier
+                    },
+                    hasFocusableHeaderPadding = headerFocusRequester != null,
+                    subtitle = "${activeLayout.name} · $subtitlePaletteName",
+                    onClose = {
+                        if (!latestIsDirty) {
+                            emitModalCloseAudio?.invoke()
+                        }
+                        requestDismiss()
+                    },
+                    closeTestTag = "appearance_sheet_close",
+                    closeContentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
+                    playCloseSound = false,
+                    leadingHeaderContent = {
+                        LinkpointCrystal(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("appearance_sheet_crystal"),
+                            animated = true,
+                            contentDescription = null,
                         )
-                        Text(
-                            text = "${activeLayout.name} · $subtitlePaletteName",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = {
-                            if (!latestIsDirty) {
-                                emitModalCloseAudio?.invoke()
-                            }
-                            requestDismiss()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("appearance_sheet_close"),
-                        playInteractionSound = false,
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
-                        )
-                    }
-                }
+                    },
+                )
                 val isCompactStudioViewport = rememberIsCompactViewport()
                 val density = LocalDensity.current
                 val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
