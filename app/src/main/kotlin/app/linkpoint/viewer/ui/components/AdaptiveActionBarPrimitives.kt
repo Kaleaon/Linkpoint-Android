@@ -121,6 +121,11 @@ data class AdaptiveCardButtonAction(
     val stateDescription: String? = null,
     val testTag: String? = null,
     val overflowTestTag: String? = null,
+    val playInteractionSound: Boolean = true,
+    val selected: Boolean = false,
+    val modifier: Modifier = Modifier,
+    val weight: Float? = 1f,
+    val customContent: (@Composable RowScope.() -> Unit)? = null,
 )
 
 /**
@@ -540,7 +545,7 @@ fun AdaptiveCardActionBar(
                 for (action in actions) {
                     AdaptiveCardButton(
                         action = action,
-                        modifier = Modifier.weight(1f),
+                        modifier = action.weight?.let { Modifier.weight(it) } ?: Modifier,
                     )
                 }
             }
@@ -553,6 +558,8 @@ fun AdaptiveCardActionBar(
                     icon = btn.icon,
                     enabled = btn.enabled,
                     destructive = btn.destructive,
+                    stateDescription = btn.stateDescription,
+                    playInteractionSound = btn.playInteractionSound,
                     testTag = btn.testTag,
                     overflowTestTag = btn.overflowTestTag,
                 )
@@ -608,7 +615,7 @@ fun AdaptiveCardActionBar(
                         for (action in actions.take(2)) {
                             AdaptiveCardButton(
                                 action = action,
-                                modifier = Modifier.weight(1f),
+                                modifier = action.weight?.let { Modifier.weight(it) } ?: Modifier,
                             )
                         }
                     }
@@ -631,8 +638,9 @@ private fun AdaptiveCardButton(
 ) {
     val buttonModifier = modifier
         .defaultMinSize(minHeight = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+        .then(action.modifier)
         .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier)
-    val content: @Composable RowScope.() -> Unit = {
+    val content: @Composable RowScope.() -> Unit = action.customContent ?: {
         if (action.icon != null) {
             Icon(
                 imageVector = action.icon,
@@ -652,10 +660,12 @@ private fun AdaptiveCardButton(
             onClick = action.onClick,
             enabled = action.enabled,
             variant = action.variant,
+            selected = action.selected,
             border = action.border,
             colors = action.colors,
             contentPadding = action.contentPadding,
             stateDescription = action.stateDescription,
+            playInteractionSound = action.playInteractionSound,
             modifier = buttonModifier,
             content = content,
         )
@@ -664,9 +674,11 @@ private fun AdaptiveCardButton(
             onClick = action.onClick,
             enabled = action.enabled,
             variant = action.variant,
+            selected = action.selected,
             border = action.border,
             colors = action.colors,
             stateDescription = action.stateDescription,
+            playInteractionSound = action.playInteractionSound,
             modifier = buttonModifier,
             content = content,
         )

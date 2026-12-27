@@ -1394,6 +1394,14 @@ fun WorldMinimapOverlay(
                             highContrast = highContrast,
                         )
                     }
+                    val pipBoyShoutRingColor = remember(radarColors, cs.background, highContrast) {
+                        resolvePipBoyMinimapShoutRingColor(
+                            shoutRingColor = radarColors.shoutRingColor,
+                            shoutRingHalo = radarColors.shoutRingHalo,
+                            minimapBackdrop = cs.background,
+                            highContrast = highContrast,
+                        )
+                    }
                     val forSaleFillColor = lp.warn.copy(alpha = 0.34f)
                     val auctionFillColor = cs.tertiary.copy(alpha = 0.34f)
                     val trackingColor = lp.warn
@@ -1569,7 +1577,7 @@ fun WorldMinimapOverlay(
                                 val shoutPx = MiniMapNavigation.metersToPixels(chatRanges.shoutMeters, canvasSpanPx, state.zoom)
                                 if (shoutPx > 1f) {
                                     val shoutColor = if (isPipBoyRings) {
-                                        radarColors.shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
+                                        pipBoyShoutRingColor
                                     } else {
                                         radarColors.shoutRingColor
                                     }
@@ -2400,6 +2408,23 @@ internal fun resolveMinimapRadarContrastColors(
         waypointLineHalo = haloFor(waypointLineColor),
     )
 }
+
+/**
+ * Resolves a contrast-verified Pip-Boy minimap shout ring color that preserves the dimmed
+ * phosphor alpha where headroom permits while guaranteeing at least [ColorContrast.chromeFloor]
+ * (`3.0:1` standard, `4.5:1` High Contrast) over both [shoutRingHalo] and [minimapBackdrop].
+ */
+internal fun resolvePipBoyMinimapShoutRingColor(
+    shoutRingColor: Color,
+    shoutRingHalo: Color,
+    minimapBackdrop: Color,
+    highContrast: Boolean,
+): Color = ColorContrast.resolveInteractiveBorderColor(
+    borderColor = shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA),
+    backgrounds = listOf(shoutRingHalo.copy(alpha = 1f), minimapBackdrop.copy(alpha = 1f)),
+    minRatio = ColorContrast.chromeFloor(highContrast),
+    clampOpaque = true,
+)
 
 private fun DrawScope.drawMiniMapAvatarPips(
     pips: List<MiniMapAvatarPip>,

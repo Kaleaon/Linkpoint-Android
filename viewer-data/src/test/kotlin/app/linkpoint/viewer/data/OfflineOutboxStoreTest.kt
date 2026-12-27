@@ -165,8 +165,9 @@ class OfflineOutboxStoreTest {
             approvedUploadFeeLinden = 20,
         )
         assertTrue(first is OfflineOutboxResult.Ok)
+        val firstItemId = (first as OfflineOutboxResult.Ok).value.id
 
-        // Re-queuing the same projectId replaces the prior entry instead of duplicating.
+        // Re-queuing with an explicit verified replaceExistingItemId replaces the prior entry.
         val second = store1.enqueueStudioBuildSync(
             accountScope = scope,
             projectId = "proj-tower-1",
@@ -176,6 +177,9 @@ class OfflineOutboxStoreTest {
             targetRegionHandle = 42L,
             uploadBundledAssets = true,
             approvedUploadFeeLinden = 30,
+            manifestProvenanceToken = "deadbeef01234567",
+            allowInPlaceUpdates = true,
+            replaceExistingItemId = firstItemId,
         )
         assertTrue(second is OfflineOutboxResult.Ok)
         val itemId = (second as OfflineOutboxResult.Ok).value.id
@@ -204,6 +208,8 @@ class OfflineOutboxStoreTest {
         assertEquals("proj-tower-1", payload.projectId)
         assertEquals("Clock Tower v2", payload.projectName)
         assertEquals(50, payload.approvedUploadFeeLinden)
+        assertEquals("deadbeef01234567", payload.manifestProvenanceToken)
+        assertTrue(payload.allowInPlaceUpdates)
         assertEquals(
             app.linkpoint.core.scene.StudioBuildConflictResolution.OVERWRITE_REMOTE,
             payload.conflictResolution,
@@ -801,6 +807,7 @@ class OfflineOutboxStoreTest {
             pfsFilePath = file1.absolutePath,
         )
         assertTrue(firstRes is OfflineOutboxResult.Ok)
+        val firstItemId = (firstRes as OfflineOutboxResult.Ok).value.id
 
         val file2 = store.stageStudioBuild(scope, projectId = "proj-1", enqueueId = "enq-2") { out ->
             out.write("pfs-v2-bytes-longer".toByteArray())
@@ -810,6 +817,7 @@ class OfflineOutboxStoreTest {
             projectId = "proj-1",
             projectName = "Tower v2",
             pfsFilePath = file2.absolutePath,
+            replaceExistingItemId = firstItemId,
         )
         assertTrue(secondRes is OfflineOutboxResult.Ok)
 
@@ -1298,5 +1306,60 @@ class OfflineOutboxStoreTest {
         assertEquals(OfflineOutboxLoadResult.EncryptionUnavailable, failedRegenStore.loadItemsResult(scope))
         assertTrue(outboxFile.isFile)
         assertTrue(peersFile.isFile)
+    }
+
+    @Test
+    fun enqueueStudioBuildSyncWithCollidingProjectIdDoesNotReplaceWithoutExplicitTarget() {
+        val rootDir = File(tempFolder.root, "offline_outbox_project_isolation")
+        val key = newAesKey()
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val scope = "agni_builder"
+
+        val victimFile = store.stageStudioBuild(scope, projectId = "proj-victim", enqueueId = "victim") { out ->
+            out.write("victim-pfs-bytes".toByteArray())
+        }
+        val victimRes = store.enqueueStudioBuildSync(
+            accountScope = scope,
+            projectId = "proj-victim",
+            projectName = "Victim Build",
+            pfsFilePath = victimFile.absolutePath,
+            approvedUploadFeeLinden = 20,
+            manifestProvenanceToken = "trusted-token",
+            allowInPlaceUpdates = true,
+        )
+        assertTrue(victimRes is OfflineOutboxResult.Ok)
+        val victimItem = (victimRes as OfflineOutboxResult.Ok).value
+
+        // An untrusted import with the same self-declared projectId must NOT replace or delete the victim's queued build.
+        val craftedFile = store.stageStudioBuild(scope, projectId = "proj-victim", enqueueId = "crafted") { out ->
+            out.write("crafted-pfs-bytes".toByteArray())
+        }
+        val craftedRes = store.enqueueStudioBuildSync(
+            accountScope = scope,
+            projectId = "proj-victim",
+            projectName = "Crafted Import",
+            pfsFilePath = craftedFile.absolutePath,
+            approvedUploadFeeLinden = 0,
+        )
+        assertTrue(craftedRes is OfflineOutboxResult.Ok)
+        val craftedItem = (craftedRes as OfflineOutboxResult.Ok).value
+
+        val loaded = store.loadItems(scope)
+        assertEquals(2, loaded.size)
+        assertTrue(victimFile.isFile)
+        assertEquals("victim-pfs-bytes", victimFile.readText())
+        assertTrue(craftedFile.isFile)
+
+        val preservedVictim = loaded.single { it.id == victimItem.id }
+        val victimPayload = preservedVictim.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("Victim Build", victimPayload.projectName)
+        assertEquals("trusted-token", victimPayload.manifestProvenanceToken)
+        assertTrue(victimPayload.allowInPlaceUpdates)
+
+        val isolatedCrafted = loaded.single { it.id == craftedItem.id }
+        val craftedPayload = isolatedCrafted.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("Crafted Import", craftedPayload.projectName)
+        assertEquals(null, craftedPayload.manifestProvenanceToken)
+        assertFalse(craftedPayload.allowInPlaceUpdates)
     }
 }
