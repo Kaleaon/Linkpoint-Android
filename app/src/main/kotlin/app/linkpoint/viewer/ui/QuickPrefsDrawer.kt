@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -171,7 +172,7 @@ fun QuickPrefsDrawer(
     ThemedToolPanel(
         title = stringResource(R.string.world_quick_prefs_panel_title),
         subtitle = if (isEditMode) {
-            stringResource(R.string.world_quick_prefs_edit_subtitle, normalizedLayout.pinnedControls.size)
+            pluralStringResource(R.plurals.world_quick_prefs_edit_subtitle, normalizedLayout.pinnedControls.size, normalizedLayout.pinnedControls.size)
         } else {
             stringResource(R.string.world_quick_prefs_subtitle)
         },

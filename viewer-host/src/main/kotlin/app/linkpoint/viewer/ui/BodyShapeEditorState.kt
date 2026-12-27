@@ -1088,6 +1088,66 @@ data class BodyShapeEditorState(
         )
     }
 
+    /**
+     * Update canonical worn layer ordering for stackable slots whose ordered item IDs changed,
+     * re-projecting [baselineParams] and [params] in the new order while preserving [dirtySlots],
+     * [draftWearables], and [activeLayerIds].
+     */
+    fun onWornLayerOrdersChanged(
+        updatedOrders: Map<WearableType, List<UUID?>>,
+    ): BodyShapeEditorState {
+        if (updatedOrders.isEmpty()) return this
+        val nextLayerOrder = LinkedHashMap(wornLayerOrder)
+        val changedSlots = LinkedHashSet<WearableType>()
+        for ((slot, rawOrder) in updatedOrders) {
+            if (!slot.allowsMultipleLayers) continue
+            val normalized = rawOrder.distinct()
+            val previous = wornLayerOrder[slot]
+            if (normalized.isEmpty()) {
+                if (previous != null) {
+                    val _ = nextLayerOrder.remove(slot)
+                    val _ = changedSlots.add(slot)
+                }
+            } else if (previous != normalized) {
+                nextLayerOrder[slot] = normalized
+                val _ = changedSlots.add(slot)
+            }
+        }
+        if (changedSlots.isEmpty()) return this
+
+        val baseParams = baselineParams?.let(::padVisualParams)
+        var nextBaseline = baseParams
+        var nextParams = padVisualParams(params)
+        for (slot in changedSlots) {
+            if (nextBaseline != null) {
+                nextBaseline = projectStackableBaseline(
+                    slot = slot,
+                    currentBaseline = nextBaseline,
+                    savedMap = savedWearables,
+                    orderMap = nextLayerOrder,
+                )
+            }
+            val hasLoadedLayer = savedWearables.keys.any { it.first == slot } ||
+                draftWearables.keys.any { it.first == slot }
+            if (hasLoadedLayer) {
+                nextParams = projectStackableParams(
+                    slot = slot,
+                    currentParams = nextParams,
+                    slotBaseParams = nextBaseline ?: baseParams,
+                    savedMap = savedWearables,
+                    draftMap = draftWearables,
+                    dirtyKeys = dirtySlots,
+                    orderMap = nextLayerOrder,
+                )
+            }
+        }
+        return copy(
+            baselineParams = nextBaseline,
+            params = nextParams,
+            wornLayerOrder = nextLayerOrder,
+        )
+    }
+
     fun onWearableLoading(slot: WearableType, itemId: UUID? = null): BodyShapeEditorState {
         val key = slot to itemId
         return copy(
