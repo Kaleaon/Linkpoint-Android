@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
@@ -74,6 +77,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
@@ -91,6 +96,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
+import app.linkpoint.viewer.voice.VoiceCaptionSegment
+import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldStats
@@ -2517,5 +2524,285 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_joystick_horizontal_mode_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("world_always_run_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun voiceCaptionsClearTwoRowWorldChatBarAcrossScalesAndAnchorFlushWhenChatHidden() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val focusRequester = FocusRequester()
+        var clusterScale by mutableFloatStateOf(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE)
+        var showChatBarContent by mutableStateOf(true)
+        var chatChromeHeightPx by mutableIntStateOf(0)
+        val captionState = VoiceCaptionState(
+            supported = true,
+            enabled = true,
+            active = true,
+            segments = listOf(
+                VoiceCaptionSegment(
+                    id = 1L,
+                    speakerId = UUID.randomUUID(),
+                    speakerName = "Alice",
+                    text = "Testing live captions above two-row compact chat bar.",
+                    timestampMs = 1_000L,
+                    isFinal = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val density = LocalDensity.current
+                val look = LocalLinkpointLook.current
+                val barMinHeight = computeScaledTouchTargetDp(scale = clusterScale)
+                val horizPad = look.densityTokens.textButtonHorizontalPadding
+                val captionsLayout = computeVoiceCaptionsBottomLayout(
+                    viewportWidthDp = 360.dp,
+                    showChatBarContent = showChatBarContent,
+                    measuredChatChromeHeightDp = with(density) { chatChromeHeightPx.toDp() },
+                    chatBarMinHeight = barMinHeight,
+                    voiceCaptionsScale = clusterScale,
+                    inlineBottomRow = false,
+                    horizontalEdgePaddingDp = horizPad,
+                    estimateTwoRowCompactChatBar = shouldEstimateTwoRowCompactChatBar(
+                        viewportWidthDp = 360.dp,
+                        chatBarMaxWidth = 360.dp,
+                        chatBarMinHeight = barMinHeight,
+                        isCompactChatBar = true,
+                        horizontalEdgePaddingDp = horizPad,
+                        microSpacing = look.densityTokens.microSpacing,
+                    ),
+                    compactSpacing = look.densityTokens.compactSpacing,
+                )
+                Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
+                    VoiceLiveCaptionOverlayContent(
+                        state = captionState,
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onHideCaptions = {},
+                        scale = clusterScale,
+                        maxWidth = captionsLayout.maxWidthDp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = captionsLayout.startPaddingDp,
+                                end = captionsLayout.endPaddingDp,
+                                bottom = captionsLayout.bottomPaddingDp,
+                            ),
+                    )
+                    if (showChatBarContent) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    start = horizPad,
+                                    end = horizPad,
+                                    top = 6.dp,
+                                    bottom = WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING,
+                                ),
+                        ) {
+                            WorldChatBar(
+                                host = host,
+                                focusRequester = focusRequester,
+                                onOpenFullChat = {},
+                                compactLayout = true,
+                                barMinHeight = barMinHeight,
+                                onInputBarHeightChanged = { chatChromeHeightPx = it },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Verify zero overlap at 1.0x and 1.4x (two-row compact reflow).
+        for (scale in listOf(1.0f, 1.4f)) {
+            composeRule.runOnUiThread {
+                showChatBarContent = true
+                clusterScale = scale
+            }
+            composeRule.waitForIdle()
+            val captionBounds = composeRule.onNodeWithTag("voice_live_caption_overlay")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val chatChromeBounds = composeRule.onNodeWithTag("world_chat_persistent_chrome")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "VOICE_CAPTIONS bottom (${captionBounds.bottom}) must clear WorldChatBar top (${chatChromeBounds.top}) by ~8dp at scale=$scale",
+                captionBounds.bottom <= chatChromeBounds.top - 7.dp,
+            )
+        }
+
+        // Verify hidden chat bar drops captions flush to 6dp from bottom (no dead floating gap).
+        composeRule.runOnUiThread {
+            showChatBarContent = false
+        }
+        composeRule.waitForIdle()
+        val hiddenCaptionBounds = composeRule.onNodeWithTag("voice_live_caption_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Hidden chat bar must anchor captions flush at 6dp from bottom",
+            (800.dp - WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING).value,
+            hiddenCaptionBounds.bottom.value,
+            1.5f,
+        )
+    }
+
+    @Test
+    fun worldChatBarPersistentChromeHeightExcludesTransientMiniFeed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val focusRequester = FocusRequester()
+        var feedExpanded by mutableStateOf(false)
+        var reportedHeightPx by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 600.dp)) {
+                    WorldChatBar(
+                        host = host,
+                        focusRequester = focusRequester,
+                        onOpenFullChat = {},
+                        compactLayout = true,
+                        barMinHeight = 48.dp,
+                        feedExpanded = feedExpanded,
+                        onFeedExpandedChange = { feedExpanded = it },
+                        onInputBarHeightChanged = { reportedHeightPx = it },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val baselineHeightPx = reportedHeightPx
+        assertTrue("Baseline persistent chrome height must be positive", baselineHeightPx > 0)
+
+        // Expanding transient WorldChatMiniFeed must NOT inflate persistent chrome height.
+        composeRule.runOnUiThread { feedExpanded = true }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Transient WorldChatMiniFeed must not change persistent chat chrome height",
+            baselineHeightPx,
+            reportedHeightPx,
+        )
+    }
+
+    @Test
+    fun voiceCaptionsShortLandscape740x360And800x360FitInlineCenterLaneAndMatchSolverBounds() {
+        val captionState = VoiceCaptionState(
+            supported = true,
+            enabled = true,
+            active = true,
+            segments = listOf(
+                VoiceCaptionSegment(
+                    id = 2L,
+                    speakerId = UUID.randomUUID(),
+                    speakerName = "Bob",
+                    text = "Short landscape inline center lane test caption text.",
+                    timestampMs = 2_000L,
+                    isFinal = true,
+                ),
+            ),
+        )
+        var viewportWidth by mutableStateOf(740.dp)
+        val viewportHeight = 360.dp
+        val leftClusterWidth = 128.dp
+        val rightClusterWidth = 174.dp
+        val edgePad = 12.dp
+        var resolvedLayout by mutableStateOf(
+            computeVoiceCaptionsBottomLayout(
+                viewportWidthDp = 740.dp,
+                showChatBarContent = true,
+                measuredChatChromeHeightDp = 52.dp,
+                chatBarMinHeight = 48.dp,
+                voiceCaptionsScale = 1.4f,
+                inlineBottomRow = true,
+                leftClusterWidthDp = leftClusterWidth,
+                rightClusterWidthDp = rightClusterWidth,
+                startEdgePaddingDp = edgePad,
+                endEdgePaddingDp = edgePad,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val layout = computeVoiceCaptionsBottomLayout(
+                    viewportWidthDp = viewportWidth,
+                    showChatBarContent = true,
+                    measuredChatChromeHeightDp = 52.dp,
+                    chatBarMinHeight = 48.dp,
+                    voiceCaptionsScale = 1.4f,
+                    inlineBottomRow = true,
+                    leftClusterWidthDp = leftClusterWidth,
+                    rightClusterWidthDp = rightClusterWidth,
+                    startEdgePaddingDp = edgePad,
+                    endEdgePaddingDp = edgePad,
+                )
+                resolvedLayout = layout
+                Box(modifier = Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = edgePad, bottom = HUD_HIDDEN_BOTTOM_CLEARANCE)
+                            .size(width = leftClusterWidth, height = 140.dp)
+                            .testTag("test_inline_left_cluster"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = edgePad, bottom = HUD_HIDDEN_BOTTOM_CLEARANCE)
+                            .size(width = rightClusterWidth, height = 140.dp)
+                            .testTag("test_inline_right_cluster"),
+                    )
+                    VoiceLiveCaptionOverlayContent(
+                        state = captionState,
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onHideCaptions = {},
+                        scale = 1.4f,
+                        maxWidth = layout.maxWidthDp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = layout.startPaddingDp,
+                                end = layout.endPaddingDp,
+                                bottom = layout.bottomPaddingDp,
+                            ),
+                    )
+                }
+            }
+        }
+
+        for (width in listOf(740.dp, 800.dp)) {
+            composeRule.runOnUiThread { viewportWidth = width }
+            composeRule.waitForIdle()
+            val captionBounds = composeRule.onNodeWithTag("voice_live_caption_overlay")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val leftBounds = composeRule.onNodeWithTag("test_inline_left_cluster").getUnclippedBoundsInRoot()
+            val rightBounds = composeRule.onNodeWithTag("test_inline_right_cluster").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Caption left (${captionBounds.left}) must clear left cluster right (${leftBounds.right}) on ${width}x$viewportHeight",
+                captionBounds.left >= leftBounds.right + 7.dp,
+            )
+            assertTrue(
+                "Caption right (${captionBounds.right}) must clear right cluster left (${rightBounds.left}) on ${width}x$viewportHeight",
+                captionBounds.right <= rightBounds.left - 7.dp,
+            )
+            val solverRect = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                viewportWidthDp = width.value,
+                viewportHeightDp = viewportHeight.value,
+                clusterWidthDp = captionBounds.width.value,
+                clusterHeightDp = captionBounds.height.value,
+                hudBottomClearanceDp = HUD_HIDDEN_BOTTOM_CLEARANCE.value,
+                voiceCaptionsBottomLayout = resolvedLayout,
+            )
+            assertEquals("Solver bottom must match rendered caption bottom on ${width}x$viewportHeight", captionBounds.bottom.value, solverRect.bottom, 1.0f)
+            assertEquals("Solver left must match rendered caption left on ${width}x$viewportHeight", captionBounds.left.value, solverRect.left, 1.0f)
+            assertEquals("Solver right must match rendered caption right on ${width}x$viewportHeight", captionBounds.right.value, solverRect.right, 1.0f)
+        }
     }
 }
