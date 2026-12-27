@@ -1816,7 +1816,7 @@ internal class ViewerSessionInventoryRlvaHandler(
         with(session) {
             synchronized(sitStateLock) {
                 pendingSitRequest = null
-                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                val parented = agentIdBacking?.let { scene.findByFullId(it) }?.let { it.parentId != 0L } == true
                 val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
                 if (!stillSeatedOnObject) {
                     if (pendingSitTarget == PendingSitTarget.OBJECT) {
@@ -1843,22 +1843,26 @@ internal class ViewerSessionInventoryRlvaHandler(
                     failPendingSitRequest()
                     return
                 }
-                var emitUnsitNotice = false
+                var blockedSitReach: ViewerSession.RlvaSitReach? = null
                 var failReRequestCap = false
+                var failAutoPilotStart = false
                 synchronized(sitStateLock) {
                     val now = monotonicClock()
                     val priorRequest = pendingSitRequest
                     val priorOffset = priorRequest?.offset ?: Vec3.ZERO
                     val isRlvaForced = priorRequest?.rlvaForced == true
                     val priorReRequestCount = priorRequest?.reRequestCount ?: 0
-                    val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                    val needsStandUp = _isSeated.value || parented
-                    if (needsStandUp) {
-                        if (!isRlvaForced && !rlva.canUnsit()) {
+                    if (!isRlvaForced) {
+                        val sitReach = queryRlvaSitReach(m.targetId)
+                        if (!sitReach.allowed) {
                             pendingSitRequest = null
-                            emitUnsitNotice = true
+                            blockedSitReach = sitReach
                             return@synchronized
                         }
+                    }
+                    val parented = agentIdBacking?.let { scene.findByFullId(it) }?.let { it.parentId != 0L } == true
+                    val needsStandUp = _isSeated.value || parented
+                    if (needsStandUp) {
                         if (priorReRequestCount >= MAX_SIT_AUTOPILOT_RE_REQUESTS) {
                             pendingSitRequest = null
                             failReRequestCap = true
@@ -1893,13 +1897,29 @@ internal class ViewerSessionInventoryRlvaHandler(
                     )
                     if (!started) {
                         pendingSitRequest = null
+                        failAutoPilotStart = true
                     }
                 }
-                if (emitUnsitNotice) {
-                    _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
-                } else if (failReRequestCap) {
+                if (blockedSitReach != null) {
+                    emitRlvaSitReachNotice(blockedSitReach)
+                } else if (failReRequestCap || failAutoPilotStart) {
                     failPendingSitRequest()
                 }
+                return
+            }
+            val blockedDirectSitReach = synchronized(sitStateLock) {
+                val isRlvaForced = pendingSitRequest?.rlvaForced == true
+                if (!isRlvaForced) {
+                    val sitReach = queryRlvaSitReach(m.targetId)
+                    if (!sitReach.allowed) {
+                        pendingSitRequest = null
+                        return@synchronized sitReach
+                    }
+                }
+                null
+            }
+            if (blockedDirectSitReach != null) {
+                emitRlvaSitReachNotice(blockedDirectSitReach)
                 return
             }
             confirmSit(m)
@@ -2122,6 +2142,46 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
+    fun emitRlvaSitReachNotice(sitReach: RlvaSitReach) {
+        with(session) {
+            when {
+                sitReach.blockedBySitRestriction -> {
+                    _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))
+                }
+
+                sitReach.blockedByDistance -> {
+                    val maxSit = sitReach.maxDistanceMeters ?: 0f
+                    _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit), typedReason = SessionNoticeReason.RlvaSitDistanceExceeded(maxSit)))
+                }
+
+                sitReach.blockedByUnsitRestriction -> {
+                    _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+                }
+            }
+        }
+    }
+
+    /**
+     * Immediately cancels any in-flight non-forced sit request (including walk-to-sit AutoPilot)
+     * when newly updated RLVa restrictions block sitting on the pending target.
+     */
+    fun enforceRlvaPendingSitRestrictions() {
+        with(session) {
+            val blockedReach = synchronized(sitStateLock) {
+                val current = pendingSitRequest ?: return
+                if (current.rlvaForced) return
+                val sitReach = queryRlvaSitReach(current.targetId)
+                if (sitReach.allowed) return
+                pendingSitRequest = null
+                if (current.awaitingAutoPilotArrival) {
+                    stopAutoPilot()
+                }
+                sitReach
+            }
+            emitRlvaSitReachNotice(blockedReach)
+        }
+    }
+
     /** Request to sit on an in-world object. Respects RLVa `@sit=n`, `@sittp`, and `@unsit=n` while seated. */
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
         with(session) {
@@ -2130,17 +2190,8 @@ internal class ViewerSessionInventoryRlvaHandler(
             val targetObj = scene.findByFullId(targetId)
             if (targetObj != null && !scene.canSitOn(targetObj)) return false
             val sitReach = queryRlvaSitReach(targetId)
-            if (sitReach.blockedBySitRestriction) {
-                _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))
-                return false
-            }
-            if (sitReach.blockedByDistance) {
-                val maxSit = sitReach.maxDistanceMeters ?: 0f
-                _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit), typedReason = SessionNoticeReason.RlvaSitDistanceExceeded(maxSit)))
-                return false
-            }
-            if (sitReach.blockedByUnsitRestriction) {
-                _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+            if (!sitReach.allowed) {
+                emitRlvaSitReachNotice(sitReach)
                 return false
             }
             requestSitInternal(targetId, offset)

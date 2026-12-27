@@ -3284,6 +3284,393 @@ class AvatarSitHandshakeTest {
         }
     }
 
+    @Test
+    fun midApproachRlvaSitRestrictionCancelsWalkToSitImmediately() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mid Approach SitN", "pw", deviceId = "mid-sit-n"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                val _ = session.agentPosition.awaitState(what = "agent position initialized") { it != null }
+                val distantId = UUID(0x1234, 2L)
+                val distantObj = session.scene.awaitObject(2L)
+                val distantPos = session.scene.worldTransform(distantObj)!!.first
+                val farStartPos = Vec3(distantPos.x - 15f, distantPos.y, distantPos.z)
+                moveOwnAvatarForTest(session, farStartPos)
+
+                grid.sitResponseProvider = { targetId, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = targetId,
+                        autoPilot = true,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                session.setRlvaEnabled(true)
+                assertTrue(session.sitOn(distantId))
+                val _ = session.autoPilot.awaitStateValue(what = "walk-to-sit autopilot active") {
+                    it as? AutoPilotState.WalkingTo
+                }
+                assertTrue(session.hasPendingSitRequestForTest())
+
+                val collarId = UUID.randomUUID()
+                grid.sendOwnerSay(collarId, "Collar", "@sit=n")
+
+                val _ = session.autoPilot.awaitState(what = "autopilot stopped on @sit=n") { it is AutoPilotState.Idle }
+                val notice = notices.awaitStateValue(what = "RlvaSittingRestricted notice emitted") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.RlvaSittingRestricted
+                    }
+                }
+                assertEquals(SessionNoticeReason.RlvaSittingRestricted, notice.typedReason)
+                assertFalse("pendingSitRequest must be cleared on mid-approach @sit=n", session.hasPendingSitRequestForTest())
+                assertEquals("AgentSit must not be sent after mid-approach @sit=n", 0, grid.agentSitCount.get())
+                assertFalse(session.isSeated.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun midApproachRlvaSittpRestrictionCancelsWalkToSitImmediately() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mid Approach SitTp", "pw", deviceId = "mid-sittp"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                val _ = session.agentPosition.awaitState(what = "agent position initialized") { it != null }
+                val distantId = UUID(0x1234, 2L)
+                val distantObj = session.scene.awaitObject(2L)
+                val distantPos = session.scene.worldTransform(distantObj)!!.first
+                val farStartPos = Vec3(distantPos.x - 15f, distantPos.y, distantPos.z)
+                moveOwnAvatarForTest(session, farStartPos)
+
+                grid.sitResponseProvider = { targetId, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = targetId,
+                        autoPilot = true,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                session.setRlvaEnabled(true)
+                assertTrue(session.sitOn(distantId))
+                val _ = session.autoPilot.awaitStateValue(what = "walk-to-sit autopilot active") {
+                    it as? AutoPilotState.WalkingTo
+                }
+                assertTrue(session.hasPendingSitRequestForTest())
+
+                val collarId = UUID.randomUUID()
+                grid.sendOwnerSay(collarId, "Collar", "@sittp:2.0=n")
+
+                val _ = session.autoPilot.awaitState(what = "autopilot stopped on @sittp") { it is AutoPilotState.Idle }
+                val notice = notices.awaitStateValue(what = "RlvaSitDistanceExceeded notice emitted") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason is SessionNoticeReason.RlvaSitDistanceExceeded
+                    }
+                }
+                assertEquals(SessionNoticeReason.RlvaSitDistanceExceeded(2.0f), notice.typedReason)
+                assertFalse("pendingSitRequest must be cleared on mid-approach @sittp", session.hasPendingSitRequestForTest())
+                assertEquals("AgentSit must not be sent after mid-approach @sittp", 0, grid.agentSitCount.get())
+                assertFalse(session.isSeated.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun sitResponseBlocksNonForcedDirectAndAutoPilotSitWhenRlvaRestrictedBeforeResponse() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Pre Response RLVa", "pw", deviceId = "pre-resp-rlva"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                val _ = session.agentPosition.awaitState(what = "agent position initialized") { it != null }
+                val distantId = UUID(0x1234, 2L)
+                val _ = session.scene.awaitObject(2L)
+
+                // Suppress automatic responses so we can apply @sit=n before delivering AvatarSitResponse.
+                grid.sitResponseProvider = { _, _ -> null }
+                session.setRlvaEnabled(true)
+                assertTrue(session.sitOn(distantId))
+                assertTrue(session.hasPendingSitRequestForTest())
+
+                val collarId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@sit=n")
+                assertFalse(session.rlva.canSit())
+
+                // 1. AutoPilot sit response must not start AutoPilot or send AgentSit.
+                session.onAvatarSitResponseForTest(
+                    Incoming.AvatarSitResponse(
+                        targetId = distantId,
+                        autoPilot = true,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    ),
+                )
+                val apNotice = notices.awaitStateValue(what = "AutoPilot response emits RlvaSittingRestricted") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.RlvaSittingRestricted
+                    }
+                }
+                assertEquals(SessionNoticeReason.RlvaSittingRestricted, apNotice.typedReason)
+                assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+                assertFalse(session.hasPendingSitRequestForTest())
+                assertEquals(0, grid.agentSitCount.get())
+
+                // 2. Direct sit response (autoPilot = false) must not call confirmSit or send AgentSit.
+                session.onAvatarSitResponseForTest(
+                    Incoming.AvatarSitResponse(
+                        targetId = distantId,
+                        autoPilot = false,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    ),
+                )
+                delay(100)
+                assertEquals("Direct sit response must not send AgentSit when @sit=n is active", 0, grid.agentSitCount.get())
+                assertFalse(session.isSeated.value)
+                assertFalse(session.hasPendingSitRequestForTest())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun autoPilotArrivalReRequestGatesNonForcedSitWhenRlvaRestrictedBeforeArrival() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Arrival ReRequest Gate", "pw", deviceId = "arrival-rereq-gate"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                val _ = session.agentPosition.awaitState(what = "agent position initialized") { it != null }
+
+                val benchId = UUID(0x1234, 1L)
+                val distantId = UUID(0x1234, 2L)
+                val distantObj = session.scene.awaitObject(2L)
+                val distantPos = session.scene.worldTransform(distantObj)!!.first
+
+                // Sit on bench 1 first so walking to distant seat 2 sets requiresFreshSitRequest = true.
+                assertTrue(session.sitOn(benchId))
+                grid.awaitCondition(what = "seated on bench 1") { it.agentSitCount.get() == 1 }
+                val _ = session.isSeated.awaitState(what = "avatar seated on bench 1") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench 1") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 1L }
+                }
+
+                grid.sitResponseProvider = { targetId, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = targetId,
+                        autoPilot = true,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                session.setRlvaEnabled(true)
+                assertTrue(session.sitOn(distantId))
+                val _ = session.autoPilot.awaitStateValue(what = "walk-to-sit active after standing") {
+                    it as? AutoPilotState.WalkingTo
+                }
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented during walk") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                val _ = session.standUpLatchActive.awaitState(what = "stand-up latch cleared") { !it }
+                val sitRequestsBeforeArrival = grid.sitRequestsReceived.count { it.first == distantId }
+                assertEquals(1, sitRequestsBeforeArrival)
+
+                // Activate @sit=n directly in RLVa engine (bypassing OwnerSay) right before arrival step.
+                val collarId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@sit=n")
+                moveOwnAvatarForTest(session, distantPos)
+                session.stepAutoPilot()
+
+                val notice = notices.awaitStateValue(what = "arrival emits RlvaSittingRestricted") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.RlvaSittingRestricted
+                    }
+                }
+                assertEquals(SessionNoticeReason.RlvaSittingRestricted, notice.typedReason)
+                assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+                assertFalse(session.hasPendingSitRequestForTest())
+                delay(100)
+                assertEquals(
+                    "Arrival re-request must not send fresh AgentRequestSit when @sit=n is active",
+                    sitRequestsBeforeArrival,
+                    grid.sitRequestsReceived.count { it.first == distantId },
+                )
+                assertEquals("Arrival must not send AgentSit when @sit=n is active", 1, grid.agentSitCount.get())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun sitResponseEmitsUnableToSitNoticeWhenStartAutoPilotFails() = runBlocking {
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val notices = session.notices.recordIn(scope)
+            val distantId = UUID(0x1234, 2L)
+            session.scene.putForTest(
+                SimObject(
+                    localId = 2L,
+                    fullId = distantId,
+                    pcode = PCode.PRIM,
+                    position = Vec3(140f, 128f, 25f),
+                ),
+            )
+            // Session is DISCONNECTED, so resolveSitTargetWorldPosition succeeds while startAutoPilotTo returns false.
+            session.onAvatarSitResponseForTest(
+                Incoming.AvatarSitResponse(
+                    targetId = distantId,
+                    autoPilot = true,
+                    sitPosition = Vec3.ZERO,
+                    sitRotation = Quat.IDENTITY,
+                    cameraEyeOffset = Vec3.ZERO,
+                    cameraAtOffset = Vec3.ZERO,
+                    forceMouselook = false,
+                ),
+            )
+            val notice = notices.awaitStateValue(what = "failed startAutoPilotTo emits UnableToSitOnObject") { list ->
+                list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                    it.typedReason == SessionNoticeReason.UnableToSitOnObject
+                }
+            }
+            assertEquals(SessionNoticeReason.UnableToSitOnObject, notice.typedReason)
+            assertFalse(session.hasPendingSitRequestForTest())
+            assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun rlvaForcedWalkToSitBypassesSitSittpAndUnsitRestrictions() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Forced Walk Bypass", "pw", deviceId = "forced-walk-bypass"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                val _ = session.agentPosition.awaitState(what = "agent position initialized") { it != null }
+
+                val distantId = UUID(0x1234, 2L)
+                val distantObj = session.scene.awaitObject(2L)
+                val distantPos = session.scene.worldTransform(distantObj)!!.first
+                val farStartPos = Vec3(distantPos.x - 15f, distantPos.y, distantPos.z)
+                moveOwnAvatarForTest(session, farStartPos)
+
+                grid.sitResponseProvider = { targetId, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = targetId,
+                        autoPilot = true,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                session.setRlvaEnabled(true)
+                val collarId = UUID.randomUUID()
+                grid.sendOwnerSay(collarId, "Collar", "@sit=n,sittp:1.0=n,unsit=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "all sit restrictions active") {
+                    !session.rlva.canSit() && session.rlva.maxSitDistanceMeters() == 1.0f && !session.rlva.canUnsit()
+                }
+
+                // Issue forced sit; walk-to-sit must start despite @sit=n, @sittp, and @unsit=n.
+                grid.sendOwnerSay(collarId, "Collar", "@sit:$distantId=force")
+                val _ = session.autoPilot.awaitStateValue(what = "forced walk-to-sit autopilot active") {
+                    it as? AutoPilotState.WalkingTo
+                }
+
+                // Re-applying restrictions mid-approach via OwnerSay must not cancel the forced sit.
+                grid.sendOwnerSay(collarId, "Collar", "@sit=n,sittp:0.5=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "tightened sittp active") {
+                    session.rlva.maxSitDistanceMeters() == 0.5f
+                }
+                assertTrue("Forced walk-to-sit must stay active", session.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue("Forced pendingSitRequest must stay active", session.hasPendingSitRequestForTest())
+
+                // Arrive at target and confirm AgentSit is sent.
+                moveOwnAvatarForTest(session, distantPos)
+                session.stepAutoPilot()
+                grid.awaitCondition(what = "AgentSit sent on forced walk-to-sit arrival") { it.agentSitCount.get() == 1 }
+                val _ = session.isSeated.awaitState(what = "avatar seated on forced walk-to-sit target") { it }
+                assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     /**
      * Moves both the own-avatar `SceneStore` entry (localId 40) and `ViewerSession._agentPosition`.
      * Updating only `_agentPosition` races with `agentUpdateLoop()` -> `followOwnAvatar()`, which

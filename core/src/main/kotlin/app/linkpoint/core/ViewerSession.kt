@@ -199,7 +199,7 @@ class ViewerSession(
     private val buildStudioHandler = ViewerSessionBuildStudioHandler(this)
     internal val groupNotecardHandler = ViewerSessionGroupNotecardHandler(this)
     private val inventoryMutationHandler = ViewerSessionInventoryMutationHandler(this)
-    private val inventoryRlvaHandler = ViewerSessionInventoryRlvaHandler(this)
+    internal val inventoryRlvaHandler = ViewerSessionInventoryRlvaHandler(this)
     internal val mapLandmarkHandler = ViewerSessionMapLandmarkHandler(this)
     private val mediaVoiceHandler = ViewerSessionMediaVoiceHandler(this)
     private val messageSyncHandler = ViewerSessionMessageSyncHandler(this)

@@ -137,6 +137,7 @@ internal class ViewerSessionMessageSyncHandler(
                             if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
                                 sendAgentUpdate()
                             }
+                            inventoryRlvaHandler.enforceRlvaPendingSitRestrictions()
                             dispatchRlvaEffects(effects)
                             return
                         }
