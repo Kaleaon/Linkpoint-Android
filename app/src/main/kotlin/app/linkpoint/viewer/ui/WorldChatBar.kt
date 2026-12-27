@@ -2037,7 +2037,12 @@ fun WorldChatBar(
                 WorldChatDictationStatusBanner(listeningState = listeningState)
             }
 
-            WorldQuickSoundboardStripHost(host, barMinHeight, recessed, suppressed = suppressAccessoryStrips)
+            WorldQuickSoundboardStripHost(
+                host = host,
+                barMinHeight = barMinHeight,
+                recessed = recessed,
+                suppressed = suppressAccessoryStrips,
+            )
 
             WorldChatBarBanners(
                 commandError = commandError,

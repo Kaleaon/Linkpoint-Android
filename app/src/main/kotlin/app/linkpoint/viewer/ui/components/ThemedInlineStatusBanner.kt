@@ -101,7 +101,7 @@ internal fun resolveThemedInlineStatusBannerStyle(
         else -> colors.contentColor
     }
     val isRuleCard = look.look.card == CardStyle.RULE
-    val borderColor = if (look.look.card == CardStyle.TONAL) null else colors.borderColor
+    val borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) null else colors.borderColor
     return ThemedInlineStatusBannerStyle(
         role = if (isRuleCard) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
         shape = if (isRuleCard) look.cardShape else look.tileShape,

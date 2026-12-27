@@ -151,7 +151,7 @@ internal fun DiagnosticPickModeBanner(
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = if (look.look.card == CardStyle.TONAL) {
+        border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             null
         } else {
             look.borderStroke(

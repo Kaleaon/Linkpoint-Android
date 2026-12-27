@@ -94,7 +94,7 @@ internal fun resolveNotificationCardSurfaceStyle(
 
         else -> colorScheme.surfaceContainerHigh
     }
-    if (look.look.card == CardStyle.TONAL) {
+    if (look.look.card == CardStyle.TONAL && !look.highContrast) {
         return NotificationCardSurfaceStyle(
             containerColor = cardBg,
             border = null,

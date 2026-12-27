@@ -51,7 +51,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.input.WorldInput
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -761,7 +761,7 @@ internal fun BuildStudioTextureTab(
                                 Modifier
                                     .weight(1f)
                                     .preserveBuildStudioFocus(focusKey = "build_repeat_u")
-                                    .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
+                                    .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
                                     .testTag("build_repeat_u"),
                             )
                             Spacer(Modifier.width(repeatSpacing))
@@ -786,7 +786,7 @@ internal fun BuildStudioTextureTab(
                                 Modifier
                                     .weight(1f)
                                     .preserveBuildStudioFocus(focusKey = "build_repeat_v")
-                                    .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
+                                    .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
                                     .testTag("build_repeat_v"),
                             )
                         },
@@ -1567,7 +1567,7 @@ private fun BuildStudioLocalTexturePickerHost(
 
 @Composable
 private fun BuildStudioLegacyTextureCard(
-    worldInput: WorldInput?,
+    worldInput: WorldInputController?,
     supportsUploadPromotion: Boolean,
     enabled: Boolean = true,
     supportsInventoryBrowse: Boolean,

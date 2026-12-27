@@ -1492,7 +1492,9 @@ internal fun resolveThemedTextFieldColors(
     } else {
         look.inputSupportingTextColor
     }
-    val suppressFlatOutline = look.retroControlBevel.enabled || useFrostedGlass || look.look.card == CardStyle.TONAL
+    val suppressFlatOutline = look.retroControlBevel.enabled ||
+        useFrostedGlass ||
+        (look.look.card == CardStyle.TONAL && !look.highContrast)
     val focusedContainer = when {
         useFrostedGlass -> Color.Transparent
         forceOpaqueContainer -> look.inputContainer.copy(alpha = 1f)

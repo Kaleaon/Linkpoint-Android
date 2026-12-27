@@ -136,6 +136,9 @@ internal fun rememberTaskScriptExperienceController(
     val capsAvailable = objectId != null && hasScriptExperienceCapabilities(capabilities)
     var state by remember(objectId, itemId) { mutableStateOf(LslScriptExperienceState()) }
     var profileExperienceId by remember(objectId, itemId) { mutableStateOf<UUID?>(null) }
+    // Localized fallback for metadata failures; raw exception text must
+    // not reach the UI (UiErrorMapping guardrail).
+    val metadataErrorFallback = stringResource(R.string.core_error_generic)
 
     LaunchedEffect(capsAvailable) {
         if (!capsAvailable) {
@@ -160,7 +163,7 @@ internal fun rememberTaskScriptExperienceController(
         val metadataResult = host.session.fetchTaskScriptExperience(objectId, itemId)
         val metadataErr = metadataResult.exceptionOrNull()
         if (metadataErr != null) {
-            val detail = metadataErr.message?.takeIf { it.isNotBlank() } ?: "Unknown error"
+            val detail = metadataErrorFallback
             state = state.copy(
                 capabilitiesAvailable = true,
                 loading = false,

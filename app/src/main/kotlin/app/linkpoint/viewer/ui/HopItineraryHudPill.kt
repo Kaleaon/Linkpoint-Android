@@ -110,7 +110,7 @@ fun HopItineraryHudPill(
         shape = look.panelShape,
         containerColor = pillContainerColor,
         contentColor = cs.onSurface,
-        border = if (look.look.card == CardStyle.TONAL) {
+        border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             null
         } else {
             look.borderStroke(
