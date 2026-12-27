@@ -336,7 +336,7 @@ class DebugSettingsScreenTest {
 
         val _ = composeRule.onNodeWithTag("debug_settings_screen").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("debug_settings_search_input").performTextInput("draw_distance_meters")
+        composeRule.onNodeWithTag("debug_settings_search_input").performTextInput("draw_distance_meters")
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("debug_setting_row_draw_distance_meters")

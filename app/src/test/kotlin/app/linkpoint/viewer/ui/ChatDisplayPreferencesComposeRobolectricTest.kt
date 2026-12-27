@@ -195,7 +195,7 @@ class ChatDisplayPreferencesComposeRobolectricTest {
 
         val bodyNode = composeRule.onNodeWithText("Meet by the fountain.").fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
-        bodyNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val _ = bodyNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         assertTrue("Expected text layout result for message body", layouts.isNotEmpty())
         assertEquals(baseBodySp * ChatFontSize.HUGE.scale, layouts.first().layoutInput.style.fontSize.value, 0.05f)
     }

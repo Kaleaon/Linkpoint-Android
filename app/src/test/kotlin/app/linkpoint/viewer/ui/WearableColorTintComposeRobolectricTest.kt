@@ -225,14 +225,14 @@ class WearableColorTintComposeRobolectricTest {
 
             // Invalid hex disables Apply.
             val _ = composeRule.onNodeWithTag("appearance_tint_picker_dialog").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
-            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("ZZZZZZ")
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("ZZZZZZ")
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_tint_picker_confirm").assertIsNotEnabled()
 
             // Valid hex enables Apply and commits all three tattoo tint params (1071..1073) atomically.
-            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
-            val _ = composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("#3366CC")
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("#3366CC")
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_tint_picker_confirm")
                 .assertIsEnabled()

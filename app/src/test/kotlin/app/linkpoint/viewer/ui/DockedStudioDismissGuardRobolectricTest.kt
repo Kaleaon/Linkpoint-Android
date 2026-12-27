@@ -276,7 +276,7 @@ class DockedStudioDismissGuardRobolectricTest {
         composeRule.waitForIdle()
         val baselineAzimuth = app.host.session.environment.value.sample(0.0).sky.sunRotation.copyOf()
         val _ = composeRule.onNodeWithTag("eep_sun_az")
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(123f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(123f) }
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("eep_unsaved_indicator")
@@ -366,7 +366,7 @@ class DockedStudioDismissGuardRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText("Name").performTextReplacement("Renamed Crate")
+        composeRule.onNodeWithText("Name").performTextReplacement("Renamed Crate")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_studio_unsaved_indicator")
             .assertIsDisplayed()
@@ -407,7 +407,7 @@ class DockedStudioDismissGuardRobolectricTest {
             harness.activeTool = ActiveWorldTool.BUILD_STUDIO
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("build_pos_x").performScrollTo().performTextReplacement("135.500")
+        composeRule.onNodeWithTag("build_pos_x").performScrollTo().performTextReplacement("135.500")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_studio_unsaved_indicator").assertIsDisplayed()
         pressBack(harness)
