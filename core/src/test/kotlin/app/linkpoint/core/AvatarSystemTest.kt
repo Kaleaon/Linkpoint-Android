@@ -183,6 +183,7 @@ class AvatarSystemTest {
         )
         assertTrue(AvatarAnimations.isGroundSitting(listOf(id("1c7600d6-661f-b87b-efe2-d7421eb93c86"))))
         assertTrue(AvatarAnimations.isGroundSitting(listOf(id("a2e76fcd-9360-4f6d-a924-000000000003"))))
+        assertTrue(AvatarAnimations.isGroundSitting(listOf(id("1a2bd58e-87ff-0df8-0b4c-53e047b0bb6e"))))
         assertFalse(AvatarAnimations.isGroundSitting(listOf(AvatarAnimations.PRIM_SIT_ID)))
         assertFalse(AvatarAnimations.isGroundSitting(emptyList()))
 
@@ -194,6 +195,10 @@ class AvatarSystemTest {
         assertEquals(
             AvatarMotionPose.SIT_GROUND,
             AvatarAnimations.classify(listOf(id("a2e76fcd-9360-4f6d-a924-000000000003")), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.SIT_GROUND,
+            AvatarAnimations.classify(listOf(id("1a2bd58e-87ff-0df8-0b4c-53e047b0bb6e")), 0f),
         )
         assertEquals(
             AvatarMotionPose.SIT,
