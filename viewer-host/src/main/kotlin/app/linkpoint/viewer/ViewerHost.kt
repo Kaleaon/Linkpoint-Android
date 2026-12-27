@@ -12359,50 +12359,17 @@ class ViewerHost(
         ViewerHostBridge.updateRuntimeDeviceTier(app, profile, newTier)
         _deviceHardwareProfile.value = profile
         _deviceTier.value = newTier
-        webViewStorage.updateMaxProfiles(nextDefaults.maxWebViewProfiles)
-        chatLogStore.updateMaxLogBytes(
-            newMaxLogBytes = nextDefaults.chatLogMaxBytes,
-            newMaxGlobalLogBytes = nextDefaults.chatLogGlobalMaxBytes,
-        )
-        outfitLookbookStore.updateLimits(
-            maxTotalBytes = nextDefaults.outfitLookbookMaxBytes,
-            maxFilesPerAccount = nextDefaults.outfitLookbookMaxFilesPerAccount,
-        )
-        snapshotJournalStore.updateLimits(
-            maxTotalBytes = nextDefaults.snapshotJournalMaxBytes,
-            maxEntriesPerAccount = nextDefaults.snapshotJournalMaxEntriesPerAccount,
-        )
-        lindenLedgerStore.updateLimits(
-            maxRecords = nextDefaults.lindenLedgerMaxRecordsPerAccount,
-            maxTotalBytes = nextDefaults.lindenLedgerMaxBytes,
-        )
-        notecardDraftStore.updateLimits(
-            maxDraftsPerAccount = nextDefaults.notecardDraftMaxDraftsPerAccount,
-            maxTotalBytes = nextDefaults.notecardDraftMaxBytes,
-        )
+        applyRuntimeDeviceTierStoreAndControllerLimits(nextDefaults)
         offlineOutboxStore.updateLimits(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
             maxStagedBuildBytes = nextDefaults.offlineOutboxStagedBuildsMaxBytes,
         )
-        studioBuildSyncManifestStore.updateLimits(
-            maxTotalBytes = nextDefaults.studioBuildSyncManifestMaxBytes,
-        )
-        offlineInventorySnapshotStore.updateLimits(
-            maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
-            maxTotalBytes = nextDefaults.inventorySnapshotMaxTotalBytes,
-            maxItemsPerAccount = nextDefaults.inventorySnapshotMaxItemsPerAccount,
-        )
-        bugReporter.updateMaxReportsDirBytes(nextDefaults.bugReportsMaxBytes)
         MobileMaterialCompiler.updateMaxCacheBytes(nextDefaults.filamatCacheMaxBytes, app)
         appSearchIndexManager.updateLimits(
             maxLandmarks = nextDefaults.appSearchMaxLandmarks,
             maxFriends = nextDefaults.appSearchMaxFriends,
         )
-        chatIntelligenceController.updateMaxTrackedThreads(nextDefaults.chatAiMaxTrackedThreads)
-        if (!nextDefaults.chatAiNativeMlKitEnabled) {
-            chatIntelligenceController.onNativeMlKitDisabled()
-        }
         appSearchSyncController.resetCachedSnapshots()
         session.applyDeviceTier(newTier)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
