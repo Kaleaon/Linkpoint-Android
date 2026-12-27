@@ -290,7 +290,6 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
-import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.DoubleTapLandAction
@@ -2547,6 +2546,7 @@ class ViewerHost(
             )
         },
         companionFilterPolicy = companionAlertFilterPolicy,
+        reconnectRestoreWatermark = session.reconnectRestoreWatermark,
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -7434,51 +7434,18 @@ class ViewerHost(
     internal fun startGroupNoticeChatLoggingBridge() = startGroupNoticeChatLogging()
 
     private fun startGroupNoticeChatLogging() {
-        scope.launch(Dispatchers.IO) {
-            val seenNoticeIds = HashSet<UUID>()
-            var firstEmission = true
-            session.groupNotices.collect { notices ->
-                if (notices.isEmpty()) {
-                    seenNoticeIds.clear()
-                    firstEmission = false
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for (n in notices) seenNoticeIds.add(n.id)
-                    return@collect
-                }
-                val account = activeAccountKey()
-                val legacyAccount = legacyActiveAccountKey()
-                for (notice in notices) {
-                    if (!seenNoticeIds.add(notice.id)) continue
-                    if (chatLogsEnabled.value) {
-                        val groupLabel = notice.groupName.takeIf { it.isNotBlank() && it != "—" } ?: "Group"
-                        val logText = buildString {
-                            if (notice.subject.isNotBlank()) append("[Notice] ").append(notice.subject.trim())
-                            if (notice.body.isNotBlank()) {
-                                if (isNotEmpty()) append(" — ")
-                                append(notice.body.trim())
-                            }
-                        }
-                        if (logText.isNotEmpty()) {
-                            chatLogStore.append(
-                                account,
-                                ChatLogRecord(
-                                    timestampMs = notice.timestampMs,
-                                    channelKey = "group_${notice.groupId}",
-                                    channelLabel = "Group · $groupLabel",
-                                    senderName = notice.senderName.ifBlank { groupLabel },
-                                    message = logText,
-                                    outgoing = false,
-                                ),
-                                legacyAccountKey = legacyAccount,
-                            )
-                        }
-                    }
-                    backgroundNotifications.onIncomingGroupNotice(notice)
-                }
-            }
+        val _ = scope.launch(Dispatchers.IO) {
+            collectGroupNoticeChatLogging(
+                groupNotices = session.groupNotices,
+                reconnectRestoreWatermark = session.reconnectRestoreWatermark,
+                chatLogsEnabled = { chatLogsEnabled.value },
+                activeAccountKey = ::activeAccountKey,
+                legacyActiveAccountKey = ::legacyActiveAccountKey,
+                appendChatLog = { account, record, legacyAccount ->
+                    chatLogStore.append(account, record, legacyAccountKey = legacyAccount)
+                },
+                onIncomingGroupNotice = backgroundNotifications::onIncomingGroupNotice,
+            )
         }
     }
 
