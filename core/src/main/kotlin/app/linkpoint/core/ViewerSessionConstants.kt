@@ -623,6 +623,9 @@ internal const val GESTURE_FETCH_CONCURRENCY = 6
 /** Maximum concurrent HTTP requests for multi-folder (`FetchInventoryDescendents2` / `FetchLibDescendents2`) and multi-item (`FetchInventory2` / `FetchLib2` / AISv3) fetches. */
 internal const val INVENTORY_FETCH_CONCURRENCY = 4
 
+/** Maximum concurrent `GetExperienceInfo` HTTP batch GETs when hydrating uncached Experience summaries. */
+internal const val EXPERIENCE_INFO_FETCH_CONCURRENCY = 4
+
 /** Maximum concurrent UDP `CopyInventoryItem` requests when materializing a starter/library outfit into My Inventory. */
 internal const val LIBRARY_OUTFIT_COPY_CONCURRENCY = 6
 

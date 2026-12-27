@@ -1070,6 +1070,7 @@ private fun RadarPlotCanvas(
                         onSelectNearestObject = { obj -> onSelectObject(obj.localId) },
                         onActivateCenter = if (isObjectMode) null else activateRegionCenter,
                         labels = radarSemanticsLabels,
+                        performUiAudio = performUiAudio,
                     ),
                 )
             }

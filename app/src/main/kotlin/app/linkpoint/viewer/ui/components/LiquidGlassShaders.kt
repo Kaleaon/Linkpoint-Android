@@ -83,6 +83,7 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.UiEffectsPolicy
@@ -1916,7 +1917,7 @@ private fun DrawScope.drawMacAquaPinstripe(
     var y = 0f
     while (y < size.height) {
         drawLine(
-            color = stripeColor.copy(alpha = 0.10f),
+            color = stripeColor.copy(alpha = ColorContrast.MAC_AQUA_PINSTRIPE_ALPHA),
             start = Offset(0f, y),
             end = Offset(size.width, y),
             strokeWidth = 1.dp.toPx().coerceAtLeast(1f),
@@ -1956,10 +1957,19 @@ private class ThemedMacAquaPinstripeNode(
 
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
-        drawMacAquaPinstripe(
-            base = base ?: cs.surfaceContainerHigh,
-            stripeColor = stripeColor ?: cs.onSurface,
+        val policy = MacAquaAccessibilityPolicy.from(
+            highContrast = currentValueOf(LocalHighContrastEnabled),
+            glassEnabled = currentValueOf(LocalGlassEffectsEnabled),
         )
+        val resolvedBase = base ?: cs.surfaceContainerHigh
+        if (policy.allowPinstripe) {
+            drawMacAquaPinstripe(
+                base = resolvedBase,
+                stripeColor = stripeColor ?: cs.onSurface,
+            )
+        } else {
+            drawRect(color = resolvedBase.copy(alpha = 1f))
+        }
         drawContent()
     }
 }
@@ -2025,9 +2035,10 @@ internal fun resolveMacAquaGelStyle(
     specularHighlight: Color,
     foreground: Color? = null,
     alternateForeground: Color? = null,
-    minContrastRatio: Double = ColorContrast.WCAG_AA_TEXT,
+    minContrastRatio: Double,
     pressed: Boolean = false,
     cornerRadius: Dp = 999.dp,
+    allowSpecular: Boolean = true,
 ): MacAquaGelStyle {
     val baseAlpha = containerColor.alpha.coerceIn(0f, 1f)
     val opaqueContainer = containerColor.copy(alpha = 1f)
@@ -2056,7 +2067,9 @@ internal fun resolveMacAquaGelStyle(
         pressedBase
     }
 
-    val baseHighlightAlpha = if (isLightContainer) {
+    val baseHighlightAlpha = if (!allowSpecular) {
+        0f
+    } else if (isLightContainer) {
         specularHighlight.alpha * 0.50f
     } else {
         specularHighlight.alpha
@@ -2072,7 +2085,7 @@ internal fun resolveMacAquaGelStyle(
         )
     }
 
-    val resolvedHighlightAlpha = if (resolvedForeground != null && initialHighlightAlpha > 0f) {
+    val resolvedHighlightAlpha = if (allowSpecular && resolvedForeground != null && initialHighlightAlpha > 0f) {
         val initialPeak = macAquaGelSpecularPeak(
             base = resolvedBase,
             highlight = specularHighlight.copy(alpha = initialHighlightAlpha),
@@ -2104,6 +2117,7 @@ internal fun resolveMacAquaGelStyle(
     val peakSurface = macAquaGelSpecularPeak(
         base = resolvedBase,
         highlight = adjustedHighlight,
+        glassEnabled = allowSpecular,
     )
 
     return MacAquaGelStyle(
@@ -2254,8 +2268,16 @@ internal fun resolveMacAquaPorcelainEnvelope(
     }
     val opaqueHighlight = highlight.copy(alpha = 1f)
     val opaqueShadow = shadow.copy(alpha = 1f)
-    val topHighlightAlpha = if (isLight) 0.16f else 0.08f
-    val bottomShadowAlpha = if (isLight) 0.04f else 0.08f
+    val topHighlightAlpha = if (isLight) {
+        ColorContrast.AQUA_PORCELAIN_LIGHT_HIGHLIGHT_ALPHA
+    } else {
+        ColorContrast.AQUA_PORCELAIN_DARK_HIGHLIGHT_ALPHA
+    }
+    val bottomShadowAlpha = if (isLight) {
+        ColorContrast.AQUA_PORCELAIN_LIGHT_SHADOW_ALPHA
+    } else {
+        ColorContrast.AQUA_PORCELAIN_DARK_SHADOW_ALPHA
+    }
     val baseAlpha = fill.alpha.coerceIn(0f, 1f)
     return buildList {
         add(opaqueBase)
@@ -2574,15 +2596,81 @@ private class ThemedMacAquaGelNode(
 
     override fun ContentDrawScope.draw() {
         val resolvedHighlight = highlight ?: currentValueOf(LocalLinkpoint).specularHighlight
-        val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
+        val policy = MacAquaAccessibilityPolicy.from(
+            highContrast = currentValueOf(LocalHighContrastEnabled),
+            glassEnabled = currentValueOf(LocalGlassEffectsEnabled),
+        )
+        val effectiveBase = if (policy.forceOpaqueContainer && tint != Color.Transparent) {
+            tint.copy(alpha = 1f)
+        } else {
+            tint
+        }
         drawMacAquaGel(
-            base = tint,
+            base = effectiveBase,
             highlight = resolvedHighlight,
             cornerRadius = cornerRadius,
-            glassEnabled = glassEnabled,
+            glassEnabled = policy.allowGelSpecular,
         )
         drawContent()
     }
+}
+
+/**
+ * Resolved sheen parameters for [Modifier.macAquaPorcelainSurface]. Extracted as an internal
+ * pure-value helper so unit tests can assert luminance-aware crown, falloff, and rim alphas
+ * directly against [ColorContrast.aquaPorcelainCompositeEnvelope].
+ */
+@Immutable
+internal data class MacAquaPorcelainSheenSpec(
+    val isLightBackdrop: Boolean,
+    val highlightColor: Color,
+    val shadowColor: Color,
+    val crownHighlightAlpha: Float,
+    val midHighlightAlpha: Float,
+    val bottomShadowAlpha: Float,
+    val topRimAlpha: Float,
+)
+
+internal fun resolveMacAquaPorcelainSheenSpec(
+    containerColor: Color,
+    fallbackIsLight: Boolean,
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+): MacAquaPorcelainSheenSpec {
+    val isLightBackdrop = if (containerColor != Color.Unspecified && containerColor != Color.Transparent) {
+        ColorContrast.isLightSurface(containerColor)
+    } else {
+        fallbackIsLight
+    }
+    return MacAquaPorcelainSheenSpec(
+        isLightBackdrop = isLightBackdrop,
+        highlightColor = ColorContrast.aquaPorcelainHighlightFor(
+            colorScheme = colorScheme,
+            isLightBackdrop = isLightBackdrop,
+            specularHighlight = specularHighlight,
+        ),
+        shadowColor = colorScheme.scrim,
+        crownHighlightAlpha = if (isLightBackdrop) {
+            ColorContrast.AQUA_PORCELAIN_LIGHT_HIGHLIGHT_ALPHA
+        } else {
+            ColorContrast.AQUA_PORCELAIN_DARK_HIGHLIGHT_ALPHA
+        },
+        midHighlightAlpha = if (isLightBackdrop) {
+            ColorContrast.AQUA_PORCELAIN_LIGHT_MID_HIGHLIGHT_ALPHA
+        } else {
+            ColorContrast.AQUA_PORCELAIN_DARK_MID_HIGHLIGHT_ALPHA
+        },
+        bottomShadowAlpha = if (isLightBackdrop) {
+            ColorContrast.AQUA_PORCELAIN_LIGHT_SHADOW_ALPHA
+        } else {
+            ColorContrast.AQUA_PORCELAIN_DARK_SHADOW_ALPHA
+        },
+        topRimAlpha = if (isLightBackdrop) {
+            ColorContrast.AQUA_PORCELAIN_LIGHT_RIM_ALPHA
+        } else {
+            ColorContrast.AQUA_PORCELAIN_DARK_RIM_ALPHA
+        },
+    )
 }
 
 /**
@@ -2591,28 +2679,33 @@ private class ThemedMacAquaGelNode(
  * identical rendering across API 26–35 (including when `LocalGlassEffectsEnabled` is `false`).
  *
  * Paints a soft top porcelain highlight, gentle vertical luminance gradient, and subtle inner
- * top hairline rim derived from the active theme tokens.
+ * top hairline rim derived from the active theme tokens and [containerColor] luminance (falling
+ * back to `LocalLinkpoint.current.isLight` when [containerColor] is [Color.Unspecified]).
  */
 fun Modifier.macAquaPorcelainSurface(
     cornerRadius: Dp = 14.dp,
     bottomCornerRadius: Dp = cornerRadius,
     cornerRadii: SurfaceCornerRadii? = null,
+    containerColor: Color = Color.Unspecified,
 ): Modifier = this then ThemedMacAquaPorcelainSurfaceElement(
     cornerRadius = cornerRadius,
     bottomCornerRadius = bottomCornerRadius,
     cornerRadii = cornerRadii,
+    containerColor = containerColor,
 )
 
 private data class ThemedMacAquaPorcelainSurfaceElement(
     val cornerRadius: Dp,
     val bottomCornerRadius: Dp,
     val cornerRadii: SurfaceCornerRadii?,
+    val containerColor: Color,
 ) : ModifierNodeElement<ThemedMacAquaPorcelainSurfaceNode>() {
 
     override fun create(): ThemedMacAquaPorcelainSurfaceNode = ThemedMacAquaPorcelainSurfaceNode(
         cornerRadius = cornerRadius,
         bottomCornerRadius = bottomCornerRadius,
         cornerRadii = cornerRadii,
+        containerColor = containerColor,
     )
 
     override fun update(node: ThemedMacAquaPorcelainSurfaceNode) {
@@ -2620,6 +2713,7 @@ private data class ThemedMacAquaPorcelainSurfaceElement(
             cornerRadius = cornerRadius,
             bottomCornerRadius = bottomCornerRadius,
             cornerRadii = cornerRadii,
+            containerColor = containerColor,
         )
     }
 
@@ -2630,6 +2724,9 @@ private data class ThemedMacAquaPorcelainSurfaceElement(
         if (cornerRadii != null) {
             properties["cornerRadii"] = cornerRadii
         }
+        if (containerColor != Color.Unspecified) {
+            properties["containerColor"] = containerColor
+        }
     }
 }
 
@@ -2637,6 +2734,7 @@ private class ThemedMacAquaPorcelainSurfaceNode(
     private var cornerRadius: Dp,
     private var bottomCornerRadius: Dp,
     private var cornerRadii: SurfaceCornerRadii?,
+    private var containerColor: Color,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -2652,13 +2750,16 @@ private class ThemedMacAquaPorcelainSurfaceNode(
         cornerRadius: Dp,
         bottomCornerRadius: Dp,
         cornerRadii: SurfaceCornerRadii?,
+        containerColor: Color,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.bottomCornerRadius != bottomCornerRadius ||
-            this.cornerRadii != cornerRadii
+            this.cornerRadii != cornerRadii ||
+            this.containerColor != containerColor
         this.cornerRadius = cornerRadius
         this.bottomCornerRadius = bottomCornerRadius
         this.cornerRadii = cornerRadii
+        this.containerColor = containerColor
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -2668,10 +2769,22 @@ private class ThemedMacAquaPorcelainSurfaceNode(
         drawContent()
         if (size.width <= 0f || size.height <= 0f) return
 
+        val policy = MacAquaAccessibilityPolicy.from(
+            highContrast = currentValueOf(LocalHighContrastEnabled),
+            glassEnabled = currentValueOf(LocalGlassEffectsEnabled),
+        )
+        if (!policy.allowPorcelainHighlights) return
+
         val lp = currentValueOf(LocalLinkpoint)
         val cs = currentValueOf(LocalLinkpointColorScheme)
-        val highlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
-        val shadow = cs.scrim
+        val sheen = resolveMacAquaPorcelainSheenSpec(
+            containerColor = containerColor,
+            fallbackIsLight = lp.isLight,
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+        )
+        val highlight = sheen.highlightColor
+        val shadow = sheen.shadowColor
 
         val maxRadius = minOf(size.width, size.height) * 0.5f
         val topLeftR = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadius)
@@ -2718,8 +2831,8 @@ private class ThemedMacAquaPorcelainSurfaceNode(
             drawRect(
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to highlight.copy(alpha = if (lp.isLight) 0.16f else 0.08f),
-                        0.65f to highlight.copy(alpha = if (lp.isLight) 0.04f else 0.02f),
+                        0.0f to highlight.copy(alpha = sheen.crownHighlightAlpha),
+                        0.65f to highlight.copy(alpha = sheen.midHighlightAlpha),
                         1.0f to Color.Transparent,
                     ),
                     startY = 0f,
@@ -2735,7 +2848,7 @@ private class ThemedMacAquaPorcelainSurfaceNode(
                     colorStops = arrayOf(
                         0.0f to Color.Transparent,
                         0.55f to Color.Transparent,
-                        1.0f to shadow.copy(alpha = if (lp.isLight) 0.04f else 0.08f),
+                        1.0f to shadow.copy(alpha = sheen.bottomShadowAlpha),
                     ),
                 ),
             )
@@ -2743,7 +2856,7 @@ private class ThemedMacAquaPorcelainSurfaceNode(
             // Subtle inner top hairline rim
             val rimPx = 1.dp.toPx().coerceAtLeast(1f)
             drawRect(
-                color = highlight.copy(alpha = if (lp.isLight) 0.55f else 0.22f),
+                color = highlight.copy(alpha = sheen.topRimAlpha),
                 topLeft = Offset.Zero,
                 size = Size(size.width, rimPx),
             )
@@ -4789,6 +4902,7 @@ internal fun Modifier.themedSurfaceTreatment(
             cornerRadius = cornerRadius,
             bottomCornerRadius = bottomCornerRadius,
             cornerRadii = cornerRadii,
+            containerColor = resolvedContainer,
         )
 
         surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> {

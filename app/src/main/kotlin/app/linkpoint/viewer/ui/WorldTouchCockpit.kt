@@ -62,7 +62,6 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -109,12 +108,14 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -912,6 +913,7 @@ private fun CameraTrackpadPane(
         cs.primary
     }
     val trackpadCd = stringResource(R.string.world_touch_cockpit_trackpad_cd)
+    val performUiAudio = rememberUiAudioPerformer()
     val orbitLeftLabel = stringResource(R.string.world_touch_cockpit_orbit_left)
     val orbitRightLabel = stringResource(R.string.world_touch_cockpit_orbit_right)
     val orbitUpLabel = stringResource(R.string.world_touch_cockpit_orbit_up)
@@ -1162,31 +1164,31 @@ private fun CameraTrackpadPane(
                         contentDescription = trackpadCd
                         if (driveState.inputEnabled) {
                             customActions = listOf(
-                                CustomAccessibilityAction(orbitLeftLabel) {
+                                audioCustomAccessibilityAction(orbitLeftLabel, performUiAudio) {
                                     orbitLeft()
                                     true
                                 },
-                                CustomAccessibilityAction(orbitRightLabel) {
+                                audioCustomAccessibilityAction(orbitRightLabel, performUiAudio) {
                                     orbitRight()
                                     true
                                 },
-                                CustomAccessibilityAction(orbitUpLabel) {
+                                audioCustomAccessibilityAction(orbitUpLabel, performUiAudio) {
                                     orbitUp()
                                     true
                                 },
-                                CustomAccessibilityAction(orbitDownLabel) {
+                                audioCustomAccessibilityAction(orbitDownLabel, performUiAudio) {
                                     orbitDown()
                                     true
                                 },
-                                CustomAccessibilityAction(zoomInLabel) {
+                                audioCustomAccessibilityAction(zoomInLabel, performUiAudio) {
                                     zoomIn()
                                     true
                                 },
-                                CustomAccessibilityAction(zoomOutLabel) {
+                                audioCustomAccessibilityAction(zoomOutLabel, performUiAudio) {
                                     zoomOut()
                                     true
                                 },
-                                CustomAccessibilityAction(resetCameraLabel) {
+                                audioCustomAccessibilityAction(resetCameraLabel, performUiAudio) {
                                     resetCamera()
                                     true
                                 },

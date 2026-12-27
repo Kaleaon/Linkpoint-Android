@@ -673,6 +673,7 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
                 shadowParamCapsCache.remove(mat)
                 localBoxProbeCapsCache.remove(mat)
                 iblDiffuseShCapsCache.remove(mat)
+                underwaterCausticsCapsCache.remove(mat)
             },
             onDestroy = { mat ->
                 try {
@@ -1110,8 +1111,9 @@ internal fun Materials.updateUnderwaterCausticsImpl(
     colorR: Float,
     colorG: Float,
     colorB: Float,
+    frozen: Boolean = false,
 ) {
-    if (!underwaterCausticsStateCache.updateIfChanged(strength, timeSeconds, colorR, colorG, colorB)) {
+    if (!underwaterCausticsStateCache.updateIfChanged(strength, timeSeconds, colorR, colorG, colorB, frozen)) {
         return
     }
     forEachLitPrimInstance { mi -> applyUnderwaterCausticsParams(mi) }
@@ -1124,7 +1126,7 @@ internal fun Materials.updateUnderwaterCausticsImpl(
 }
 
 internal fun Materials.applyUnderwaterCausticsParams(mi: MaterialInstance) {
-    if (!mi.material.hasParameter("uUnderwaterCausticsStrength")) return
+    if (!hasUnderwaterCausticsParam(mi.material)) return
     val strength = underwaterCausticsStateCache.strength
     mi.setParameter("uUnderwaterCausticsStrength", strength)
     if (strength > 0f) {
@@ -1926,6 +1928,7 @@ internal fun Materials.destroyImpl() {
     aerialFogOnlyInstances.clear()
     localBoxProbeBuckets.clearAll()
     mirrorParamCapsCache.clear()
+    underwaterCausticsCapsCache.clear()
     mirrorBindingState.clear()
     silhouetteParamCapsCache.clear()
     engine.destroyTexture(white)

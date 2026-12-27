@@ -43,7 +43,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -62,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -70,12 +70,15 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawMacAquaGelOrb
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import kotlinx.coroutines.Job
@@ -294,44 +297,45 @@ object VirtualJoystickAccessibility {
         labels: VirtualJoystickActionLabels,
         onStepDirection: (JoystickDirection) -> Unit,
         onSwitchToDpad: (() -> Unit)? = null,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         this.contentDescription = contentDescription
         this.stateDescription = stateDescription
         customActions = buildList {
             add(
-                CustomAccessibilityAction(labels.moveForward) {
+                audioCustomAccessibilityAction(labels.moveForward, performUiAudio) {
                     onStepDirection(JoystickDirection.FORWARD)
                     true
                 },
             )
             add(
-                CustomAccessibilityAction(labels.moveBackward) {
+                audioCustomAccessibilityAction(labels.moveBackward, performUiAudio) {
                     onStepDirection(JoystickDirection.BACKWARD)
                     true
                 },
             )
             if (horizontalMode == JoystickHorizontalMode.TURN) {
                 add(
-                    CustomAccessibilityAction(labels.turnLeft) {
+                    audioCustomAccessibilityAction(labels.turnLeft, performUiAudio) {
                         onStepDirection(JoystickDirection.LEFT)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.turnRight) {
+                    audioCustomAccessibilityAction(labels.turnRight, performUiAudio) {
                         onStepDirection(JoystickDirection.RIGHT)
                         true
                     },
                 )
             } else {
                 add(
-                    CustomAccessibilityAction(labels.strafeLeft) {
+                    audioCustomAccessibilityAction(labels.strafeLeft, performUiAudio) {
                         onStepDirection(JoystickDirection.LEFT)
                         true
                     },
                 )
                 add(
-                    CustomAccessibilityAction(labels.strafeRight) {
+                    audioCustomAccessibilityAction(labels.strafeRight, performUiAudio) {
                         onStepDirection(JoystickDirection.RIGHT)
                         true
                     },
@@ -339,7 +343,7 @@ object VirtualJoystickAccessibility {
             }
             if (onSwitchToDpad != null) {
                 add(
-                    CustomAccessibilityAction(labels.switchToDpad) {
+                    audioCustomAccessibilityAction(labels.switchToDpad, performUiAudio) {
                         onSwitchToDpad()
                         true
                     },
@@ -599,6 +603,7 @@ fun VirtualTouchJoystick(
                             callback()
                         }
                     },
+                    performUiAudio = rememberUiAudioPerformer(),
                 ),
             )
             .testTag("world_touch_joystick")
@@ -925,21 +930,23 @@ fun VirtualTouchJoystick(
                     drawOuterRim = true,
                 )
             } else if (isAquaPorcelain) {
+                val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
                 val aquaKnobGel = resolveMacAquaGelStyle(
                     containerColor = knobBaseColor,
                     primary = if (isRunDetent) cs.tertiary else cs.primary,
                     scrim = cs.scrim,
                     specularHighlight = lp.specularHighlight,
                     foreground = colors.knobCenterDot,
-                    minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+                    minContrastRatio = aquaPolicy.chromeFloor,
                     pressed = isPressed || isRunDetent,
+                    allowSpecular = aquaPolicy.allowGelSpecular,
                 )
                 drawMacAquaGelOrb(
                     center = knobCenter,
                     radius = knobRadius,
                     base = aquaKnobGel.base,
                     highlight = aquaKnobGel.highlight,
-                    glassEnabled = glassEnabled,
+                    glassEnabled = aquaPolicy.allowGelSpecular,
                     borderColor = knobBorderColor,
                     borderWidthPx = strokePx * 1.8f,
                     drawBase = true,
@@ -1099,10 +1106,11 @@ internal fun resolveJoystickContrastColors(
     )
     val isAquaPorcelain = !recessed && look?.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val knobCenterDot = if (isAquaPorcelain) {
+        val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = !opaqueBaseFill)
         val rawKnobBase = when {
             isRunDetent -> colorScheme.tertiaryContainer
             isPressed -> colorScheme.primaryContainer
-            opaqueBaseFill -> colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+            aquaPolicy.forceOpaqueContainer -> colorScheme.surfaceContainerHigh.copy(alpha = 1f)
             else -> colorScheme.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
         }
         val preferredDot = when {
@@ -1116,12 +1124,13 @@ internal fun resolveJoystickContrastColors(
             scrim = colorScheme.scrim,
             specularHighlight = extra.specularHighlight,
             foreground = preferredDot,
-            minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+            minContrastRatio = aquaPolicy.chromeFloor,
             pressed = isPressed || isRunDetent,
+            allowSpecular = aquaPolicy.allowGelSpecular,
         )
         val knobBackgrounds = buildList {
             add(aquaKnobGel.base.copy(alpha = 1f))
-            if (!opaqueBaseFill) {
+            if (aquaPolicy.allowGelSpecular) {
                 add(aquaKnobGel.specularPeakSurface)
                 if (aquaKnobGel.base.alpha < 1f) {
                     add(ColorContrast.compositeOver(aquaKnobGel.base, ColorContrast.BLACK))
@@ -1132,7 +1141,7 @@ internal fun resolveJoystickContrastColors(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = preferredDot,
             backgrounds = knobBackgrounds,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = aquaPolicy.chromeFloor,
         )
     } else {
         when {

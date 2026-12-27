@@ -1538,6 +1538,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_preferences">Préférences</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
     <string name="shell_desktop_shortcut_search">Recherche</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Basculer Afficher uniquement les amis</string>
     <string name="shell_desktop_shortcut_sit_stand">S\'asseoir / Se lever</string>
     <string name="shell_desktop_shortcut_take_snapshot">Prendre un instantané</string>
     <string name="shell_desktop_shortcut_teleport">Téléportation</string>

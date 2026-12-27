@@ -43,6 +43,8 @@
     <string name="avatar_render_settings_open_button">化身渲染设置</string>
     <string name="avatar_render_settings_open_button_with_count">化身渲染设置（%1$d）</string>
     <string name="avatar_render_settings_search_placeholder">搜索居民名称或 UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">隐藏非好友虚拟形象及其附件，同时保持自己、好友和世界可见。</string>
+    <string name="avatar_render_settings_show_friends_only_title">仅显示好友</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="other">%1$d 天前更新</item>
     </plurals>
@@ -557,6 +559,20 @@
         <item quantity="other">RLVa 已启用 (%1$d 项限制)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa 已禁用</string>
+    <string name="settings_anti_spam_enabled_summary_off">聊天刷屏和换行炸弹保护已暂停</string>
+    <string name="settings_anti_spam_enabled_summary_on">自动隔离聊天、私信、脚本弹窗、物品赠送和传送邀请刷屏</string>
+    <string name="settings_anti_spam_enabled_title">启用防刷屏保护</string>
+    <string name="settings_anti_spam_event_threshold_label">突发上限（事件数）</string>
+    <string name="settings_anti_spam_event_threshold_summary">单个时间窗口内达到此数量的消息、弹窗或赠送时隔离来源</string>
+    <string name="settings_anti_spam_newline_cap_label">单条消息最大换行数</string>
+    <string name="settings_anti_spam_newline_cap_summary">拦截超过此换行次数的聊天或私信消息</string>
+    <string name="settings_anti_spam_own_objects_summary_off">你拥有的物品默认免受防刷屏频率限制</string>
+    <string name="settings_anti_spam_own_objects_summary_on">对你拥有的非 HUD 物品应用防刷屏频率限制</string>
+    <string name="settings_anti_spam_own_objects_title">检查自己的物品</string>
+    <string name="settings_anti_spam_section_title">防刷屏保护</string>
+    <string name="settings_anti_spam_unblock_all_button">解除全部刷屏屏蔽</string>
+    <string name="settings_anti_spam_window_seconds_label">检测窗口（秒）</string>
+    <string name="settings_anti_spam_window_seconds_summary">用于统计高频通信突发的滚动时间窗口</string>
     <string name="settings_appearance_badge_crt_off">CRT 关闭</string>
     <string name="settings_appearance_badge_crt_on">CRT 开启</string>
     <string name="settings_appearance_badge_crt_paused">CRT 已暂停</string>
@@ -1356,8 +1372,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s 毫秒</string>
     <string name="settings_estate_pathfinding_character_owner">所有者：%1$s</string>
     <string name="settings_estate_pathfinding_character_return">退回</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">退回</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">将 %2$s 拥有的“%1$s”退回至其所有者的库存吗？</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">退回寻路角色</string>
     <string name="settings_estate_pathfinding_character_returned">已请求退回 %1$s</string>
     <string name="settings_estate_pathfinding_character_take">收入囊中</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">收入囊中</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">将 %2$s 拥有的“%1$s”收入你的库存吗？</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">获取寻路角色</string>
     <string name="settings_estate_pathfinding_character_taken">已请求收入 %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">正在传送至 %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">传送至</string>
@@ -1382,6 +1404,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">已更新 %1$s（等待重新烘焙导航网格）</string>
     <string name="settings_estate_pathfinding_linksets_empty">没有匹配的寻路链接组。</string>
     <string name="settings_estate_pathfinding_rebake_btn">重新烘焙区域</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">重新烘焙区域</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">立即重建区域导航网格吗？这会将待处理的寻路更改应用到整个区域。</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">重新烘焙区域导航网格</string>
     <string name="settings_estate_pathfinding_rebake_failed">无法启动导航网格重新烘焙。</string>
     <string name="settings_estate_pathfinding_rebake_started">已请求重新烘焙导航网格。</string>
     <string name="settings_estate_pathfinding_rebaking_status">正在请求重新烘焙导航网格…</string>
@@ -2544,6 +2569,7 @@
     <string name="settings_privacy_system_search_summary_off">已关闭。所有已索引的地标、好友和服装将从 Android 系统搜索中清除。</string>
     <string name="settings_privacy_system_search_summary_on">为已保存的地标、好友和服装建立 Android 系统搜索索引。绝不会索引聊天正文或账号凭据。</string>
     <string name="settings_privacy_system_search_title">系统搜索索引</string>
+    <string name="settings_proxy_apply_running">正在应用代理配置…</string>
     <string name="settings_proxy_auth_label">身份验证</string>
     <string name="settings_proxy_auth_none">无</string>
     <string name="settings_proxy_auth_user_pass">用户名和密码</string>
@@ -2560,6 +2586,7 @@
     <string name="settings_proxy_other_summary">选择登录、功能接口和资产下载的连接方式</string>
     <string name="settings_proxy_password_label">密码</string>
     <string name="settings_proxy_port_label">端口</string>
+    <string name="settings_proxy_rebind_failed_banner">代理设置已保存，但重新绑定活动模拟器连接失败。实时流量仍保留在之前的传输通道上。</string>
     <string name="settings_proxy_row_title">代理设置</string>
     <string name="settings_proxy_save_apply">保存并应用</string>
     <string name="settings_proxy_saved_banner">代理配置已保存并应用</string>

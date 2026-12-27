@@ -180,6 +180,8 @@ internal fun executeDesktopMenuAction(
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "AVATAR_HEALTH")
         }
 
+        DesktopMenuAction.ToggleShowFriendsOnly -> host.toggleRenderFriendsOnly()
+
         DesktopMenuAction.OpenCache -> {
             if (isDesktopFloatersMode) {
                 onOpenFloater("cache")

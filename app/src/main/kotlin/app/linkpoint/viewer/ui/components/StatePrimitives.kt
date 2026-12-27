@@ -489,7 +489,7 @@ fun SkeletonTree(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .defaultMinSize(minHeight = 52.dp)
                     .padding(start = startIndent, end = look.densityTokens.sectionSpacing)
                     .testTag("skeleton_tree_row_$index"),
                 verticalAlignment = Alignment.CenterVertically,

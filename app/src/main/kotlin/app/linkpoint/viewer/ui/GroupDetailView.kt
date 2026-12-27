@@ -411,7 +411,7 @@ internal fun GroupDetailView(
             contentModifier = Modifier.testTag("group_detail_content"),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val foldBottomActionsIntoList = maxHeight < 280.dp
+                val foldBottomActionsIntoList = shouldFoldGroupDetailBottomActionsIntoList(maxHeight)
                 val bottomActionsBar: @Composable () -> Unit = {
                     ThemedHorizontalDivider()
                     AdaptiveCompactActionRow(

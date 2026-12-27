@@ -207,19 +207,26 @@ class AutoReconnectController(
     }
 
     /**
-     * Wakes any currently scheduled backoff delay and, if a reconnect attempt is actively in
-     * [AutoReconnectState.Scheduled] while online, suspends up to [timeoutMs] until the woken
-     * coroutine leaves `awaitDelayOrNetworkChange()` (entering `Attempting`, `WaitingForNetwork`,
-     * or a terminal state, or going offline).
+     * Wakes a currently scheduled backoff delay if its `scheduledDeadlineElapsedMs` has elapsed
+     * according to [monotonicClock] (or if no deadline is recorded) and, while online, suspends
+     * up to [timeoutMs] until the woken coroutine leaves `awaitDelayOrNetworkChange()` (entering
+     * `Attempting`, `WaitingForNetwork`, or a terminal state, or going offline). Returns `false`
+     * without waking the coroutine when not in [AutoReconnectState.Scheduled] or when the
+     * controller's own backoff deadline is still in the future.
      */
     suspend fun wakeScheduledBackoffAndAwait(
         timeoutMs: Long = DEFAULT_WAKE_AWAIT_TIMEOUT_MS,
     ): Boolean {
         val scheduledBefore = synchronized(lock) {
+            val current = _state.value as? AutoReconnectState.Scheduled ?: return false
+            val deadline = current.scheduledDeadlineElapsedMs
+            if (deadline != null && monotonicClock() < deadline) {
+                return false
+            }
             wakeGeneration.value += 1L
-            _state.value as? AutoReconnectState.Scheduled
+            current
         }
-        if (scheduledBefore == null || timeoutMs <= 0L || !networkMonitor.isOnline.value) {
+        if (timeoutMs <= 0L || !networkMonitor.isOnline.value) {
             return false
         }
         val awaited = withTimeoutOrNull(timeoutMs) {

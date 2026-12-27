@@ -5,7 +5,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -15,6 +14,8 @@ import androidx.compose.ui.semantics.stateDescription
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import java.util.UUID
 import kotlin.math.atan2
 import kotlin.math.floor
@@ -450,6 +451,7 @@ internal object RadarAccessibility {
         onSelectNearestObject: ((AreaSearchItem) -> Unit)? = null,
         onActivateCenter: (() -> Unit)? = null,
         labels: RadarCanvasSemanticsLabels = RadarCanvasSemanticsLabels.DEFAULT,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = summary
         val actions = buildList {
@@ -457,7 +459,7 @@ internal object RadarAccessibility {
                 if (nearestObject != null && onSelectNearestObject != null) {
                     val objName = nearestObject.name.takeIf { it.isNotBlank() } ?: labels.nearestObjectFallback
                     add(
-                        CustomAccessibilityAction(labels.formatSelectTarget(objName)) {
+                        audioCustomAccessibilityAction(labels.formatSelectTarget(objName), performUiAudio) {
                             onSelectNearestObject(nearestObject)
                             true
                         },
@@ -471,7 +473,7 @@ internal object RadarAccessibility {
                         nearestAvatar.name?.takeIf { it.isNotBlank() } ?: labels.nearestResidentFallback
                     }
                     add(
-                        CustomAccessibilityAction(labels.formatSelectTarget(targetName)) {
+                        audioCustomAccessibilityAction(labels.formatSelectTarget(targetName), performUiAudio) {
                             onSelectNearest(nearestAvatar)
                             true
                         },
@@ -484,7 +486,7 @@ internal object RadarAccessibility {
                         labels.walkToCenter
                     }
                     add(
-                        CustomAccessibilityAction(centerLabel) {
+                        audioCustomAccessibilityAction(centerLabel, performUiAudio) {
                             onActivateCenter()
                             true
                         },

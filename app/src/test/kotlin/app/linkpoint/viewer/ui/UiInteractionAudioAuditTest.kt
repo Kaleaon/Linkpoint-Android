@@ -719,6 +719,75 @@ class UiInteractionAudioAuditTest {
     }
 
     @Test
+    fun scannerRejectsRawCustomAccessibilityActionAndHonorsPrimitiveAndQuietMarkers() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.semantics.CustomAccessibilityAction
+            fun SampleScreen(existing: List<CustomAccessibilityAction>, performUiAudio: (UiInteractionSound) -> Unit) {
+                val raw = CustomAccessibilityAction("Move up") { true }
+                val wrapped = audioCustomAccessibilityAction("Move down", performUiAudio) { true }
+                // ui-audio-quiet: intentionally silent test action
+                val quiet = CustomAccessibilityAction("Silent") { true }
+                val inlineQuiet = CustomAccessibilityAction("Inline silent") { true } // ui-audio-quiet: silent
+                // CustomAccessibilityAction("Commented out") { true }
+                val literal = "CustomAccessibilityAction(\"String literal\") { true }"
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanSource("SampleScreen.kt", sample)
+        assertEquals(
+            listOf(UiInteractionAudioScanner.RAW_CUSTOM_ACCESSIBILITY_ACTION_VIOLATION),
+            violations.map { it.modifierName },
+        )
+        assertEquals(listOf(4), violations.map { it.lineNumber })
+        assertTrue(
+            "Viewer violation must point to audioCustomAccessibilityAction: $violations",
+            violations.single().toString().contains("audioCustomAccessibilityAction"),
+        )
+
+        val wearViolations = UiInteractionAudioScanner.scanWearSource("SampleWearScreen.kt", sample)
+        assertEquals(
+            listOf(UiInteractionAudioScanner.RAW_CUSTOM_ACCESSIBILITY_ACTION_VIOLATION),
+            wearViolations.map { it.modifierName },
+        )
+        assertTrue(
+            "Wear violation must point to LocalWearUiAudioFeedback: $wearViolations",
+            wearViolations.single().toString().contains("LocalWearUiAudioFeedback"),
+        )
+
+        val primitiveSample =
+            """
+            package app.linkpoint.viewer.ui.components
+            fun PrimitiveWrapper() {
+                // ui-audio-primitive: wraps CustomAccessibilityAction with UI audio
+                val ok = CustomAccessibilityAction("Allowed") { true }
+                val unannotated = CustomAccessibilityAction("Missing marker") { true }
+            }
+            """.trimIndent()
+
+        val primitiveViolations = UiInteractionAudioScanner.scanSource(
+            "components/LinkpointUiAudio.kt",
+            primitiveSample,
+        )
+        assertEquals(
+            listOf(UiInteractionAudioScanner.RAW_CUSTOM_ACCESSIBILITY_ACTION_VIOLATION),
+            primitiveViolations.map { it.modifierName },
+        )
+        assertEquals(listOf(5), primitiveViolations.map { it.lineNumber })
+
+        val nonPrimitiveViolations = UiInteractionAudioScanner.scanSource(
+            "RegularScreen.kt",
+            primitiveSample,
+        )
+        assertEquals(
+            "ui-audio-primitive marker must NOT bypass CustomAccessibilityAction check in non-primitive files",
+            listOf(4, 5),
+            nonPrimitiveViolations.map { it.lineNumber },
+        )
+    }
+
+    @Test
     fun scannerFlagsSilentPreviewKeyEventsAndUnannotatedNonLambdaKeyHandlers() {
         val sample =
             """

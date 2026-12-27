@@ -944,12 +944,16 @@ class BackgroundKeepaliveScheduler(
         val mode: ScheduleMode,
         val delayMs: Long,
         val exact: Boolean,
-        val triggerAtElapsedMs: Long? = null,
+        val triggerAtElapsedMs: Long,
     )
 
     private val lock = Any()
     private var armed = false
     private var armedTarget: ScheduleTarget? = null
+    private var pendingPauseDeadlineElapsedMs: Long? = null
+    private var pendingKeepaliveDeadlineElapsedMs: Long? = null
+    private var anchoredNullDeadlineReconnectKey: AutoReconnectState.Scheduled? = null
+    private var anchoredNullDeadlineReconnectElapsedMs: Long? = null
 
     @Volatile private var stopped = false
     private var activeHeartbeatJob: Job? = null
@@ -981,6 +985,13 @@ class BackgroundKeepaliveScheduler(
         )
     }
 
+    private fun clearAnchoredDeadlinesLocked() {
+        pendingPauseDeadlineElapsedMs = null
+        pendingKeepaliveDeadlineElapsedMs = null
+        anchoredNullDeadlineReconnectKey = null
+        anchoredNullDeadlineReconnectElapsedMs = null
+    }
+
     private fun resolveScheduleTarget(
         state: ConnectionState,
         agentPaused: Boolean,
@@ -988,33 +999,85 @@ class BackgroundKeepaliveScheduler(
         autoReconnectState: AutoReconnectState,
         inForeground: Boolean,
         exact: Boolean,
+        nowMs: Long = elapsedRealtimeMs(),
     ): ScheduleTarget? {
         if (stopped || !online || inForeground || state == ConnectionState.LOGGING_OUT) {
+            clearAnchoredDeadlinesLocked()
             return null
         }
-        if (autoReconnectState is AutoReconnectState.Scheduled) {
-            return ScheduleTarget(
-                mode = ScheduleMode.RECONNECT_BACKOFF,
-                delayMs = autoReconnectState.delayMs.coerceAtLeast(0L),
-                exact = exact,
-                triggerAtElapsedMs = autoReconnectState.scheduledDeadlineElapsedMs,
-            )
-        }
-        if (state == ConnectionState.CONNECTED && !agentPaused) {
-            return ScheduleTarget(
+
+        val pauseCandidate: ScheduleTarget? = if (state == ConnectionState.CONNECTED && !agentPaused) {
+            val delayMs = pauseTransitionDelayMs.coerceAtLeast(0L)
+            val deadline = pendingPauseDeadlineElapsedMs ?: (nowMs + delayMs).also {
+                pendingPauseDeadlineElapsedMs = it
+            }
+            ScheduleTarget(
                 mode = ScheduleMode.PAUSE_TRANSITION,
-                delayMs = pauseTransitionDelayMs.coerceAtLeast(0L),
+                delayMs = delayMs,
                 exact = exact,
+                triggerAtElapsedMs = deadline,
             )
+        } else {
+            pendingPauseDeadlineElapsedMs = null
+            null
         }
-        if (state == ConnectionState.RECONNECTING || (state == ConnectionState.CONNECTED && agentPaused)) {
-            return ScheduleTarget(
+
+        val keepaliveCandidate: ScheduleTarget? = if (
+            state == ConnectionState.RECONNECTING ||
+            (state == ConnectionState.CONNECTED && agentPaused)
+        ) {
+            val delayMs = intervalMs.coerceAtLeast(0L)
+            val deadline = pendingKeepaliveDeadlineElapsedMs ?: (nowMs + delayMs).also {
+                pendingKeepaliveDeadlineElapsedMs = it
+            }
+            ScheduleTarget(
                 mode = ScheduleMode.KEEPALIVE,
-                delayMs = intervalMs,
+                delayMs = delayMs,
                 exact = exact,
+                triggerAtElapsedMs = deadline,
             )
+        } else {
+            pendingKeepaliveDeadlineElapsedMs = null
+            null
         }
-        return null
+
+        val reconnectCandidate: ScheduleTarget? = if (autoReconnectState is AutoReconnectState.Scheduled) {
+            val delayMs = autoReconnectState.delayMs.coerceAtLeast(0L)
+            val explicitDeadline = autoReconnectState.scheduledDeadlineElapsedMs
+            val deadline = if (explicitDeadline != null) {
+                anchoredNullDeadlineReconnectKey = null
+                anchoredNullDeadlineReconnectElapsedMs = null
+                explicitDeadline
+            } else {
+                val existing = anchoredNullDeadlineReconnectElapsedMs
+                if (anchoredNullDeadlineReconnectKey == autoReconnectState && existing != null) {
+                    existing
+                } else {
+                    (nowMs + delayMs).also {
+                        anchoredNullDeadlineReconnectKey = autoReconnectState
+                        anchoredNullDeadlineReconnectElapsedMs = it
+                    }
+                }
+            }
+            ScheduleTarget(
+                mode = ScheduleMode.RECONNECT_BACKOFF,
+                delayMs = delayMs,
+                exact = exact,
+                triggerAtElapsedMs = deadline,
+            )
+        } else {
+            anchoredNullDeadlineReconnectKey = null
+            anchoredNullDeadlineReconnectElapsedMs = null
+            null
+        }
+
+        var earliest: ScheduleTarget? = null
+        for (candidate in listOfNotNull(pauseCandidate, keepaliveCandidate, reconnectCandidate)) {
+            if (earliest == null || candidate.triggerAtElapsedMs < earliest.triggerAtElapsedMs) {
+                earliest = candidate
+            }
+        }
+        return earliest
     }
 
     fun isEligible(
@@ -1023,19 +1086,20 @@ class BackgroundKeepaliveScheduler(
         online: Boolean = isOnlineProvider(),
         autoReconnectState: AutoReconnectState = autoReconnectStateProvider(),
         inForeground: Boolean = isInForegroundProvider(),
-    ): Boolean = resolveScheduleTarget(
-        state = state,
-        agentPaused = agentPaused,
-        online = online,
-        autoReconnectState = autoReconnectState,
-        inForeground = inForeground,
-        exact = canScheduleExactLocked(),
-    ) != null
+    ): Boolean {
+        if (stopped || !online || inForeground || state == ConnectionState.LOGGING_OUT) {
+            return false
+        }
+        return autoReconnectState is AutoReconnectState.Scheduled ||
+            (state == ConnectionState.CONNECTED && !agentPaused) ||
+            state == ConnectionState.RECONNECTING ||
+            (state == ConnectionState.CONNECTED && agentPaused)
+    }
 
     /**
      * Synchronizes the pending alarm with the current session, pause, foreground, reconnect,
      * connectivity, and exact-alarm permission state. Arms or reschedules a one-shot alarm when
-     * eligible and either unarmed or the active mode / target delay / exactness changed; cancels
+     * eligible and either unarmed or the active mode / target deadline / exactness changed; cancels
      * immediately otherwise.
      */
     fun sync(
@@ -1046,6 +1110,7 @@ class BackgroundKeepaliveScheduler(
         inForeground: Boolean = isInForegroundProvider(),
     ) {
         synchronized(lock) {
+            val nowMs = elapsedRealtimeMs()
             val canScheduleExact = canScheduleExactLocked()
             val target = resolveScheduleTarget(
                 state = state,
@@ -1054,10 +1119,11 @@ class BackgroundKeepaliveScheduler(
                 autoReconnectState = autoReconnectState,
                 inForeground = inForeground,
                 exact = canScheduleExact,
+                nowMs = nowMs,
             )
             if (target != null) {
                 if (activeHeartbeatJob?.isActive != true && (!armed || armedTarget != target)) {
-                    val scheduledExact = scheduleOneShotLocked(target)
+                    val scheduledExact = scheduleOneShotLocked(target, nowMs = nowMs)
                     publishExactAlarmStateLocked(canScheduleExact = scheduledExact)
                 } else {
                     publishExactAlarmStateLocked(canScheduleExact = canScheduleExact)
@@ -1069,11 +1135,12 @@ class BackgroundKeepaliveScheduler(
     }
 
     /**
-     * Handles an incoming wakeup alarm: coalesces overlapping triggers, runs suspending
-     * [onHeartbeat] (when not `DISCONNECTED` or `LOGGING_OUT`) and [wakeAutoReconnect] under a
-     * bounded 5,000ms `"background_keepalive"` wake lock capped by an inner [workTimeoutMs]
-     * budget so woken network loops flush before the wake lock releases, then reconciles
-     * scheduling and invokes [onComplete] exactly once.
+     * Handles an incoming wakeup alarm: coalesces overlapping triggers, runs [onPauseTransitionDue]
+     * whenever a connected, online, backgrounded, unpaused session has reached its pause deadline,
+     * runs suspending [onHeartbeat] (when not `DISCONNECTED` or `LOGGING_OUT`) and
+     * [wakeAutoReconnect] under a bounded 5,000ms `"background_keepalive"` wake lock capped by an
+     * inner [workTimeoutMs] budget so woken network loops flush before the wake lock releases,
+     * then reconciles scheduling and invokes [onComplete] exactly once.
      */
     fun onAlarmTriggered(onComplete: () -> Unit = {}) {
         val completeOnce = AtomicBoolean(false)
@@ -1085,14 +1152,29 @@ class BackgroundKeepaliveScheduler(
         val jobToStart: Job? = synchronized(lock) {
             armed = false
             armedTarget = null
+            val nowMs = elapsedRealtimeMs()
+            val initialState = connectionStateProvider()
+            val initialAgentPaused = isAgentPausedProvider()
+            val initialOnline = isOnlineProvider()
+            val initialAutoReconnectState = autoReconnectStateProvider()
+            val initialInForeground = isInForegroundProvider()
+            val pauseDeadlineBeforeTrigger = pendingPauseDeadlineElapsedMs
+            val pauseDue = !stopped &&
+                initialOnline &&
+                !initialInForeground &&
+                initialState == ConnectionState.CONNECTED &&
+                !initialAgentPaused &&
+                pauseDeadlineBeforeTrigger != null &&
+                nowMs >= pauseDeadlineBeforeTrigger
             val canScheduleExact = canScheduleExactLocked()
             val initialTarget = resolveScheduleTarget(
-                state = connectionStateProvider(),
-                agentPaused = isAgentPausedProvider(),
-                online = isOnlineProvider(),
-                autoReconnectState = autoReconnectStateProvider(),
-                inForeground = isInForegroundProvider(),
+                state = initialState,
+                agentPaused = initialAgentPaused,
+                online = initialOnline,
+                autoReconnectState = initialAutoReconnectState,
+                inForeground = initialInForeground,
                 exact = canScheduleExact,
+                nowMs = nowMs,
             )
             if (stopped || initialTarget == null) {
                 cancelLocked(canScheduleExact = canScheduleExact)
@@ -1105,6 +1187,7 @@ class BackgroundKeepaliveScheduler(
                 publishExactAlarmStateLocked(canScheduleExact = canScheduleExact)
                 lateinit var launched: Job
                 launched = scope.launch(start = CoroutineStart.LAZY) {
+                    var heartbeatRan = false
                     try {
                         withWakeLock(
                             BACKGROUND_KEEPALIVE_WAKE_LOCK_REASON,
@@ -1113,11 +1196,12 @@ class BackgroundKeepaliveScheduler(
                             val budgetMs = workTimeoutMs.coerceIn(1L, BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS - 1L)
                             val currentState = connectionStateProvider()
                             val _ = withTimeoutOrNull(budgetMs) {
-                                if (initialTarget.mode == ScheduleMode.PAUSE_TRANSITION) {
+                                if (pauseDue) {
                                     onPauseTransitionDue()
                                 }
                                 coroutineScope {
                                     if (currentState != ConnectionState.DISCONNECTED && currentState != ConnectionState.LOGGING_OUT) {
+                                        heartbeatRan = true
                                         val _ = launch { onHeartbeat() }
                                     }
                                     val _ = launch { wakeAutoReconnect() }
@@ -1134,6 +1218,18 @@ class BackgroundKeepaliveScheduler(
                             if (activeHeartbeatJob === launched) {
                                 activeHeartbeatJob = null
                             }
+                            val finalNowMs = elapsedRealtimeMs()
+                            if (pauseDue) {
+                                pendingPauseDeadlineElapsedMs = null
+                            }
+                            if (heartbeatRan) {
+                                pendingKeepaliveDeadlineElapsedMs = null
+                            }
+                            val anchoredNullDeadline = anchoredNullDeadlineReconnectElapsedMs
+                            if (anchoredNullDeadline != null && finalNowMs >= anchoredNullDeadline) {
+                                anchoredNullDeadlineReconnectKey = null
+                                anchoredNullDeadlineReconnectElapsedMs = null
+                            }
                             val nextCanScheduleExact = canScheduleExactLocked()
                             val nextTarget = resolveScheduleTarget(
                                 state = connectionStateProvider(),
@@ -1142,9 +1238,10 @@ class BackgroundKeepaliveScheduler(
                                 autoReconnectState = autoReconnectStateProvider(),
                                 inForeground = isInForegroundProvider(),
                                 exact = nextCanScheduleExact,
+                                nowMs = finalNowMs,
                             )
                             if (nextTarget != null) {
-                                val scheduledExact = scheduleOneShotLocked(nextTarget)
+                                val scheduledExact = scheduleOneShotLocked(nextTarget, nowMs = finalNowMs)
                                 publishExactAlarmStateLocked(canScheduleExact = scheduledExact)
                             } else {
                                 cancelLocked(canScheduleExact = nextCanScheduleExact)
@@ -1183,9 +1280,8 @@ class BackgroundKeepaliveScheduler(
         jobToCancel?.cancel()
     }
 
-    private fun scheduleOneShotLocked(target: ScheduleTarget): Boolean {
-        val nowMs = elapsedRealtimeMs()
-        val triggerAtMs = target.triggerAtElapsedMs?.coerceAtLeast(nowMs) ?: (nowMs + target.delayMs)
+    private fun scheduleOneShotLocked(target: ScheduleTarget, nowMs: Long = elapsedRealtimeMs()): Boolean {
+        val triggerAtMs = target.triggerAtElapsedMs.coerceAtLeast(nowMs)
         if (target.exact) {
             try {
                 alarmBackend.setExactAndAllowWhileIdle(triggerAtMs)
@@ -1205,6 +1301,7 @@ class BackgroundKeepaliveScheduler(
     private fun cancelLocked(canScheduleExact: Boolean = canScheduleExactLocked()) {
         armed = false
         armedTarget = null
+        clearAnchoredDeadlinesLocked()
         alarmBackend.cancel()
         publishExactAlarmStateLocked(canScheduleExact = canScheduleExact)
     }

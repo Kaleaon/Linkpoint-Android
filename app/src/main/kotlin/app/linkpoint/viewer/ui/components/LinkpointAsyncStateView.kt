@@ -299,56 +299,61 @@ fun LinkpointInlineStatusBanner(
                     .fillMaxWidth()
                     .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
             ) {
-                Row(
+                AdaptiveContentActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = if (isError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentColor,
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(
-                                if (isError) {
-                                    Modifier.linkpointAssertiveAlert()
-                                } else {
-                                    Modifier.linkpointPoliteStatus()
-                                },
-                            ),
-                    )
-                    if (isError && onRetry != null) {
-                        ThemedButton(
-                            onClick = onRetry,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier.defaultMinSize(
-                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                            ),
+                    content = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                         ) {
-                            Text(resolvedRetry)
+                            Icon(
+                                imageVector = if (isError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
+                                contentDescription = null,
+                                tint = contentColor,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentColor,
+                                modifier = Modifier
+                                    .then(
+                                        if (isError) {
+                                            Modifier.linkpointAssertiveAlert()
+                                        } else {
+                                            Modifier.linkpointPoliteStatus()
+                                        },
+                                    ),
+                            )
                         }
-                    }
-                    if (onDismiss != null) {
-                        ThemedButton(
-                            onClick = onDismiss,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier.defaultMinSize(
-                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                            ),
-                        ) {
-                            Text(resolvedDismiss)
+                    },
+                    actions = {
+                        if (isError && onRetry != null) {
+                            ThemedButton(
+                                onClick = onRetry,
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier.defaultMinSize(
+                                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                ),
+                            ) {
+                                Text(resolvedRetry)
+                            }
                         }
-                    }
-                }
+                        if (onDismiss != null) {
+                            ThemedButton(
+                                onClick = onDismiss,
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier.defaultMinSize(
+                                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                ),
+                            ) {
+                                Text(resolvedDismiss)
+                            }
+                        }
+                    },
+                )
             }
         }
     }

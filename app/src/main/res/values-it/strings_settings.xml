@@ -49,6 +49,8 @@
     <string name="avatar_render_settings_open_button">Impostazioni rendering avatar</string>
     <string name="avatar_render_settings_open_button_with_count">Impostazioni rendering avatar (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Cerca nome residente o UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Nasconde gli avatar non amici e i loro allegati mantenendo visibili te, gli amici e il mondo.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Mostra solo amici</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Aggiornato %1$d giorno fa</item>
         <item quantity="many">Aggiornato %1$d giorni fa</item>
@@ -575,6 +577,20 @@
         <item quantity="other">RLVa attivo (%1$d restrizioni)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa disattivato</string>
+    <string name="settings_anti_spam_enabled_summary_off">La protezione da flood e bombe di a capo è in pausa</string>
+    <string name="settings_anti_spam_enabled_summary_on">Metti automaticamente in quarantena flood di chat, IM, finestre script, offerte e teletrasporti</string>
+    <string name="settings_anti_spam_enabled_title">Attiva protezione antispam</string>
+    <string name="settings_anti_spam_event_threshold_label">Limite raffiche (eventi)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Metti in quarantena una fonte dopo questo numero di messaggi, dialoghi o offerte in una finestra</string>
+    <string name="settings_anti_spam_newline_cap_label">Max a capo per messaggio</string>
+    <string name="settings_anti_spam_newline_cap_summary">Blocca messaggi di chat o IM che superano questo numero di interruzioni di riga</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Gli oggetti di tua proprietà sono esclusi dai limiti antispam</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Applica i limiti antispam agli oggetti non HUD di tua proprietà</string>
+    <string name="settings_anti_spam_own_objects_title">Controlla i propri oggetti</string>
+    <string name="settings_anti_spam_section_title">Protezione antispam</string>
+    <string name="settings_anti_spam_unblock_all_button">Sblocca tutto lo spam</string>
+    <string name="settings_anti_spam_window_seconds_label">Finestra di rilevamento (secondi)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Finestra scorrevole usata per contare le raffiche rapide</string>
     <string name="settings_appearance_badge_crt_off">CRT DISATTIVO</string>
     <string name="settings_appearance_badge_crt_on">CRT ATTIVO</string>
     <string name="settings_appearance_badge_crt_paused">CRT IN PAUSA</string>
@@ -1416,8 +1432,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s msec</string>
     <string name="settings_estate_pathfinding_character_owner">Proprietario: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Restituisci</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Restituisci</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">Restituire «%1$s» di proprietà di %2$s all\'inventario del proprietario?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Restituisci personaggio di ricerca percorsi</string>
     <string name="settings_estate_pathfinding_character_returned">Restituzione richiesta per %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Prendi</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Prendi</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">Prendere «%1$s» di proprietà di %2$s nel tuo inventario?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Prendi personaggio di ricerca percorsi</string>
     <string name="settings_estate_pathfinding_character_taken">Acquisizione richiesta per %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Teletrasporto verso %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Teletrasporta a</string>
@@ -1442,6 +1464,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s aggiornato (ricostruzione navmesh in sospeso)</string>
     <string name="settings_estate_pathfinding_linksets_empty">Nessun linkset di ricerca percorsi corrispondente.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Ricostruisci regione</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Ricostruisci regione</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Ricostruire ora la navmesh della regione? Questo applica le modifiche di ricerca percorsi in sospeso in tutta la regione.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Ricostruisci navmesh della regione</string>
     <string name="settings_estate_pathfinding_rebake_failed">Impossibile avviare la ricostruzione del navmesh.</string>
     <string name="settings_estate_pathfinding_rebake_started">Ricostruzione del navmesh richiesta.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Richiesta di ricostruzione del navmesh…</string>
@@ -2664,6 +2689,7 @@
     <string name="settings_privacy_system_search_summary_off">Disattivato. Tutti i punti di riferimento, amici e outfit indicizzati vengono rimossi dalla ricerca Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indicizza punti di riferimento, amici e outfit salvati per la ricerca Android. Messaggi e credenziali non vengono mai indicizzati.</string>
     <string name="settings_privacy_system_search_title">Indicizzazione nella ricerca di sistema</string>
+    <string name="settings_proxy_apply_running">Applicazione della configurazione proxy…</string>
     <string name="settings_proxy_auth_label">Autenticazione</string>
     <string name="settings_proxy_auth_none">Nessuna</string>
     <string name="settings_proxy_auth_user_pass">Nome utente e password</string>
@@ -2680,6 +2706,7 @@
     <string name="settings_proxy_other_summary">Scegli come si connettono accesso, capacità e download delle risorse</string>
     <string name="settings_proxy_password_label">Password</string>
     <string name="settings_proxy_port_label">Porta</string>
+    <string name="settings_proxy_rebind_failed_banner">Impostazioni proxy salvate, ma il ricollegamento delle connessioni attive del simulatore non è riuscito. Il traffico attivo è rimasto sul trasporto precedente.</string>
     <string name="settings_proxy_row_title">Impostazioni proxy</string>
     <string name="settings_proxy_save_apply">Salva e applica</string>
     <string name="settings_proxy_saved_banner">Configurazione proxy salvata e applicata</string>

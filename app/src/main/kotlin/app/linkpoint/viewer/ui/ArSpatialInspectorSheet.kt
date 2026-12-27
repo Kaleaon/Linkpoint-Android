@@ -615,7 +615,7 @@ internal fun ArSpatialInspectorContent(
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
         ) {
-            val isCompactHeight = maxHeight < 480.dp
+            val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
             val horizontalChromePadding = if (isCompactHeight) density.cardPadding else density.sectionSpacing
             val dockMaxHeight = (maxHeight * 0.42f).coerceAtLeast(116.dp)
 
@@ -812,7 +812,10 @@ private fun ArInspectorMetricCallouts(
         contentAlignment = Alignment.Center,
     ) {
         val density = LocalLinkpointLook.current.densityTokens
-        val useCompactRow = isCompactHeight || maxHeight < 120.dp
+        val useCompactRow = shouldUseCompactInspectorCalloutRow(
+            isCompactHeight = isCompactHeight,
+            availableHeight = maxHeight,
+        )
         if (useCompactRow) {
             LinkpointHorizontalScrollStrip(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),

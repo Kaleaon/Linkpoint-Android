@@ -1,10 +1,13 @@
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
+import app.linkpoint.buildlogic.configureUnitTestMethodTimeoutWatchdog
 import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
+import app.linkpoint.buildlogic.resolveConfiguredUnitTestMethodTimeoutSeconds
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.time.Duration
@@ -51,6 +54,11 @@ val configuredWearContractTestForkEvery =
         moduleProp = "linkpoint.wearContractTestForkEvery",
         defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
     )
+val wearContractUnitTestMethodTimeoutSeconds =
+    resolveConfiguredUnitTestMethodTimeoutSeconds(
+        providers = providers,
+        defaultSeconds = DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+    )
 val wearContractTestMaxHeapSize =
     providers
         .gradleProperty("linkpoint.wearContractTestMaxHeapSize")
@@ -77,6 +85,10 @@ tasks.test {
         wearContractTestDefaultMaxForksCap,
     )
     timeout.set(Duration.ofMinutes(5))
+    configureUnitTestMethodTimeoutWatchdog(
+        test = this,
+        thresholdSeconds = wearContractUnitTestMethodTimeoutSeconds,
+    )
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
         exceptionFormat = TestExceptionFormat.FULL

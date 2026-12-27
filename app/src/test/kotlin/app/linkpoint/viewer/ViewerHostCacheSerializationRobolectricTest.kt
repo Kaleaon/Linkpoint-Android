@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,6 +74,19 @@ import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostCacheSerializationRobolectricTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
+
+    private fun launchManagedIo(block: suspend CoroutineScope.() -> Unit) {
+        val scope = CoroutineScope(Dispatchers.IO).also { val _ = managedScopes.add(it) }
+        val _ = scope.launch(block = block)
+    }
 
     private class ControllableWebViewBackend : WebViewProfileBackend {
         val profiles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -152,18 +166,18 @@ class ViewerHostCacheSerializationRobolectricTest {
 
     private fun switchOnIoBlocking(host: ViewerHost, grid: Grid) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
+        launchManagedIo {
             host.switchActiveGridCache(grid)
-            done.complete(Unit)
+            val _ = done.complete(Unit)
         }
         runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private fun awaitIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
+        launchManagedIo {
             host.awaitGridCacheIdle()
-            done.complete(Unit)
+            val _ = done.complete(Unit)
         }
         runBlocking { withTimeout(10_000L) { done.await() } }
     }
@@ -226,9 +240,9 @@ class ViewerHostCacheSerializationRobolectricTest {
             )
 
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+                val _ = switchDone.complete(Unit)
             }
             assertFalse(
                 "switchActiveGridCache must wait on gridCacheMutex while clearAllCaches holds it",
@@ -269,9 +283,9 @@ class ViewerHostCacheSerializationRobolectricTest {
 
             val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
             val switchB = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchB.complete(Unit)
+                val _ = switchB.complete(Unit)
             }
             assertTrue("switchActiveGridCache must enter onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
             assertEquals(Grid.AGNI.key, host.activeGridCacheKey.value)
@@ -326,9 +340,9 @@ class ViewerHostCacheSerializationRobolectricTest {
             // Start switching to OSGRID and pause while gridCacheMutex is held.
             val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+                val _ = switchDone.complete(Unit)
             }
             assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
 
@@ -447,9 +461,9 @@ class ViewerHostCacheSerializationRobolectricTest {
 
             val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+                val _ = switchDone.complete(Unit)
             }
             assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
             assertEquals(Grid.AGNI.key, host.activeGridCacheKey.value)
@@ -486,11 +500,11 @@ class ViewerHostCacheSerializationRobolectricTest {
             host.caches.downloads.put("dl_seed", "seed-bytes".toByteArray())
 
             val switchesDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
                 host.switchActiveGridCache(Grid.AGNI)
                 host.switchActiveGridCache(Grid.ADITI)
-                switchesDone.complete(Unit)
+                val _ = switchesDone.complete(Unit)
             }
 
             // Interleave all cache configuration & clear operations concurrently with grid switches.
@@ -634,9 +648,9 @@ class ViewerHostCacheSerializationRobolectricTest {
             // Pause switchActiveGridCache(OSGRID) while it holds gridCacheMutex.
             val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+                val _ = switchDone.complete(Unit)
             }
             assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
 
@@ -700,9 +714,9 @@ class ViewerHostCacheSerializationRobolectricTest {
             // manual maintenance arrive concurrently.
             val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+                val _ = switchDone.complete(Unit)
             }
             assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
 
@@ -752,9 +766,9 @@ class ViewerHostCacheSerializationRobolectricTest {
                 )
 
                 val switchBackDone = CompletableDeferred<Unit>()
-                val _ = CoroutineScope(Dispatchers.IO).launch {
+                launchManagedIo {
                     host.switchActiveGridCache(Grid.AGNI)
-                    switchBackDone.complete(Unit)
+                    val _ = switchBackDone.complete(Unit)
                 }
                 // switchActiveGridCache must complete WITHOUT waiting for hookRelease!
                 runBlocking { withTimeout(5_000L) { switchBackDone.await() } }

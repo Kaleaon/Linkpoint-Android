@@ -2329,6 +2329,40 @@
     <string name="world_build_studio_blank">فارغ</string>
     <string name="world_build_studio_blank_texture_name">ملمس فارغ</string>
     <string name="world_build_studio_browse">استعراض</string>
+    <string name="world_build_studio_bulk_content_perms_all">الكل</string>
+    <string name="world_build_studio_bulk_content_perms_apply">تطبيق على العناصر المطابقة</string>
+    <string name="world_build_studio_bulk_content_perms_asset_animation">حركة</string>
+    <string name="world_build_studio_bulk_content_perms_asset_body_part">جزء جسم</string>
+    <string name="world_build_studio_bulk_content_perms_asset_clothing">ملابس</string>
+    <string name="world_build_studio_bulk_content_perms_asset_gesture">إيماءة</string>
+    <string name="world_build_studio_bulk_content_perms_asset_landmark">معلم</string>
+    <string name="world_build_studio_bulk_content_perms_asset_notecard">مذكرة</string>
+    <string name="world_build_studio_bulk_content_perms_asset_object">كائن</string>
+    <string name="world_build_studio_bulk_content_perms_asset_script">سكربت</string>
+    <string name="world_build_studio_bulk_content_perms_asset_settings">إعدادات</string>
+    <string name="world_build_studio_bulk_content_perms_asset_sound">صوت</string>
+    <string name="world_build_studio_bulk_content_perms_asset_texture">خامة</string>
+    <string name="world_build_studio_bulk_content_perms_asset_types">أنواع الأصول</string>
+    <string name="world_build_studio_bulk_content_perms_clear">مسح</string>
+    <string name="world_build_studio_bulk_content_perms_fetching">جارٍ جلب محتويات البريمات (%1$d من %2$d)…</string>
+    <string name="world_build_studio_bulk_content_perms_hint">لا يمكن لصلاحيات المالك التالي تجاوز صلاحياتك ويجب إبقاء النسخ أو التحويل.</string>
+    <plurals name="world_build_studio_bulk_content_perms_modifiable_prims">
+        <item quantity="zero">%1$d بريم قابل للتعديل</item>
+        <item quantity="one">%1$d بريم قابل للتعديل</item>
+        <item quantity="two">بريمان قابلان للتعديل (%1$d)</item>
+        <item quantity="few">%1$d بريمات قابلة للتعديل</item>
+        <item quantity="many">%1$d بريماً قابلاً للتعديل</item>
+        <item quantity="other">%1$d بريم قابل للتعديل</item>
+    </plurals>
+    <string name="world_build_studio_bulk_content_perms_permissions">الصلاحيات</string>
+    <string name="world_build_studio_bulk_content_perms_progress">جارٍ تحديث %1$d من %2$d عناصر مطابقة · تم تخطي %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_scope_label">النطاق</string>
+    <string name="world_build_studio_bulk_content_perms_scope_linkset">المجموعة المرتبطة بالكامل</string>
+    <string name="world_build_studio_bulk_content_perms_scope_selected">البريم المحدد</string>
+    <string name="world_build_studio_bulk_content_perms_short">صلاحيات جماعية</string>
+    <string name="world_build_studio_bulk_content_perms_summary">تم تحديث %1$d · تم تخطي %2$d · فشل %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">تم الإلغاء · تم تحديث %1$d · تم تخطي %2$d · فشل %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_title">ضبط صلاحيات المحتوى</string>
     <string name="world_build_studio_bumpiness">الخشونة</string>
     <string name="world_build_studio_bumpiness_bark">لحاء</string>
     <string name="world_build_studio_bumpiness_bricks">طوب</string>
@@ -2906,6 +2940,7 @@
     <string name="world_build_studio_scripts_recompile_status_failed">فشل</string>
     <string name="world_build_studio_scripts_recompile_status_failed_fallback">فشل التحويل البرمجي</string>
     <string name="world_build_studio_scripts_recompile_status_queued">في قائمة الانتظار</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_experience_unauthorized">تم التخطي · تجربة غير مصرح بها</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_language">تم التخطي · عدم تطابق لغة الهدف</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">تم التخطي · لا توجد صلاحية تعديل</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_permissions">تم التخطي · صلاحيات غير كافية</string>
@@ -3356,6 +3391,8 @@
     <string name="world_fly_parcel_restricted_cd">طيران (القطعة تقيّد الطيران)</string>
     <string name="world_focus_mode_hint_hud">وضع الواجهة · القائمة للتحرك</string>
     <string name="world_focus_mode_hint_move">وضع التحرك · القائمة أو رجوع للواجهة</string>
+    <string name="world_friends_only_banner_show_all">إظهار الكل</string>
+    <string name="world_friends_only_banner_title">وضع إظهار الأصدقاء فقط نشط</string>
     <string name="world_gesture_editor_action_create">إنشاء</string>
     <string name="world_gesture_editor_action_preview">معاينة</string>
     <string name="world_gesture_editor_action_reload">إعادة التحميل</string>
@@ -3589,6 +3626,7 @@
     <string name="world_grief_guard_action_report_abuse">الإبلاغ عن إساءة</string>
     <string name="world_grief_guard_action_restore">استعادة</string>
     <string name="world_grief_guard_action_turn_off">إيقاف</string>
+    <string name="world_grief_guard_action_unblock_all">إلغاء حظر الكل</string>
     <string name="world_grief_guard_action_undo">تراجع</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="zero">%1$s مرفق</item>
@@ -3598,6 +3636,14 @@
         <item quantity="many">%1$s مرفقًا</item>
         <item quantity="other">%1$s مرفق</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="zero">%1$s رسالة/%2$s</item>
+        <item quantity="one">رسالة واحدة (%1$s)/%2$s</item>
+        <item quantity="two">رسالتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s رسائل/%2$s</item>
+        <item quantity="many">%1$s رسالة/%2$s</item>
+        <item quantity="other">%1$s رسالة/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="zero">ARC %1$s (%2$s مرفق)</item>
         <item quantity="one">ARC %1$s (مرفق واحد: %2$s)</item>
@@ -3605,6 +3651,46 @@
         <item quantity="few">ARC %1$s (%2$s مرفقات)</item>
         <item quantity="many">ARC %1$s (%2$s مرفقًا)</item>
         <item quantity="other">ARC %1$s (%2$s مرفق)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="zero">%1$s رسالة فورية/%2$s</item>
+        <item quantity="one">رسالة فورية واحدة (%1$s)/%2$s</item>
+        <item quantity="two">رسالتان فوريتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s رسائل فورية/%2$s</item>
+        <item quantity="many">%1$s رسالة فورية/%2$s</item>
+        <item quantity="other">%1$s رسالة فورية/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="zero">%1$s سطر جديد</item>
+        <item quantity="one">سطر جديد واحد (%1$s)</item>
+        <item quantity="two">سطران جديدان (%1$s)</item>
+        <item quantity="few">%1$s أسطر جديدة</item>
+        <item quantity="many">%1$s سطرًا جديدًا</item>
+        <item quantity="other">%1$s سطر جديد</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="zero">%1$s سطر جديد في الدردشة المحلية</item>
+        <item quantity="one">سطر جديد واحد (%1$s) في الدردشة المحلية</item>
+        <item quantity="two">سطران جديدان (%1$s) في الدردشة المحلية</item>
+        <item quantity="few">%1$s أسطر جديدة في الدردشة المحلية</item>
+        <item quantity="many">%1$s سطرًا جديدًا في الدردشة المحلية</item>
+        <item quantity="other">%1$s سطر جديد في الدردشة المحلية</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="zero">%1$s سطر جديد في رسالة فورية</item>
+        <item quantity="one">سطر جديد واحد (%1$s) في رسالة فورية</item>
+        <item quantity="two">سطران جديدان (%1$s) في رسالة فورية</item>
+        <item quantity="few">%1$s أسطر جديدة في رسالة فورية</item>
+        <item quantity="many">%1$s سطرًا جديدًا في رسالة فورية</item>
+        <item quantity="other">%1$s سطر جديد في رسالة فورية</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="zero">%1$s عرض/%2$s</item>
+        <item quantity="one">عرض واحد (%1$s)/%2$s</item>
+        <item quantity="two">عرضان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s عروض/%2$s</item>
+        <item quantity="many">%1$s عرضًا/%2$s</item>
+        <item quantity="other">%1$s عرض/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="zero">%1$s جسيم</item>
@@ -3622,6 +3708,14 @@
         <item quantity="many">%1$s جسيمًا (%2$s%% من الميزانية)</item>
         <item quantity="other">%1$s جسيم (%2$s%% من الميزانية)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="zero">%1$s نافذة/%2$s</item>
+        <item quantity="one">نافذة واحدة (%1$s)/%2$s</item>
+        <item quantity="two">نافذتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s نوافذ/%2$s</item>
+        <item quantity="many">%1$s نافذة/%2$s</item>
+        <item quantity="other">%1$s نافذة/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="zero">%1$s تشغيل/%2$s</item>
         <item quantity="one">تشغيل واحد (%1$s)/%2$s</item>
@@ -3629,6 +3723,14 @@
         <item quantity="few">%1$s تشغيلات/%2$s</item>
         <item quantity="many">%1$s تشغيلًا/%2$s</item>
         <item quantity="other">%1$s تشغيل/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="zero">%1$s دعوة/%2$s</item>
+        <item quantity="one">دعوة واحدة (%1$s)/%2$s</item>
+        <item quantity="two">دعوتان (%1$s)/%2$s</item>
+        <item quantity="few">%1$s دعوات/%2$s</item>
+        <item quantity="many">%1$s دعوة/%2$s</item>
+        <item quantity="other">%1$s دعوة/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s ث</string>
     <string name="world_grief_guard_incidents_empty">لا توجد مصادر محجورة تلقائيا في هذه الجلسة.</string>
@@ -3639,9 +3741,15 @@
     <string name="world_grief_guard_panic_toggle_title">درع طوارئ التخريب</string>
     <string name="world_grief_guard_quarantine_banner_title">تم الحجر التلقائي لـ %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">تدفق ملحقات</string>
+    <string name="world_grief_guard_reason_chat_flood">إغراق الدردشة</string>
     <string name="world_grief_guard_reason_crasher_arc">صورة رمزية مسببة للتعطل (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">إغراق الرسائل الفورية</string>
+    <string name="world_grief_guard_reason_newline_flood">إغراق الأسطر الجديدة</string>
+    <string name="world_grief_guard_reason_offer_flood">إغراق عروض المخزون</string>
     <string name="world_grief_guard_reason_particle_flood">فيضان جسيمات</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">إغراق نوافذ السكربت</string>
     <string name="world_grief_guard_reason_sound_spam">إزعاج صوتي</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">إغراق دعوات الانتقال</string>
     <string name="world_grief_guard_status_permanent">محظور دائما</string>
     <string name="world_grief_guard_status_restored">تمت الاستعادة (مستثنى للجلسة)</string>
     <string name="world_grief_guard_status_temporary">محجور مؤقتا</string>
@@ -4069,6 +4177,21 @@
     <string name="world_lsl_script_editor_discard_keep">استمر بالتحرير</string>
     <string name="world_lsl_script_editor_discard_title">ألغيت التغييرات غير المُسَمَّلة؟</string>
     <string name="world_lsl_script_editor_download_failed">تم تفريغها: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_bound">التجربة: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_cd">ربط التجربة: %1$s. تبديل خيارات التجربة.</string>
+    <string name="world_lsl_script_editor_experience_chip_error">التجربة: خطأ</string>
+    <string name="world_lsl_script_editor_experience_chip_loading">التجربة: …</string>
+    <string name="world_lsl_script_editor_experience_chip_none">التجربة: لا شيء</string>
+    <string name="world_lsl_script_editor_experience_metadata_error">تعذر التحقق من ربط التجربة لهذا البرنامج النصي (%1$s). تم حظر الحفظ لمنع فقدان تجربة موجودة.</string>
+    <string name="world_lsl_script_editor_experience_none_available">لا توجد تجارب مصرح بها متاحة لحسابك.</string>
+    <string name="world_lsl_script_editor_experience_profile">الملف الشخصي</string>
+    <string name="world_lsl_script_editor_experience_profile_cd">عرض ملف التجربة لـ %1$s</string>
+    <string name="world_lsl_script_editor_experience_retry">إعادة المحاولة</string>
+    <string name="world_lsl_script_editor_experience_select_cd">التجربة المحددة: %1$s. فتح قائمة التجارب.</string>
+    <string name="world_lsl_script_editor_experience_select_placeholder">اختر تجربة</string>
+    <string name="world_lsl_script_editor_experience_unauthorized_warning">مرتبط بالتجربة «%1$s» التي لست مصرحاً بالترجمة لها. ألغِ تحديد استخدام التجربة لفك الربط قبل الحفظ.</string>
+    <string name="world_lsl_script_editor_experience_use_cd">استخدام التجربة لهذا البرنامج النصي</string>
+    <string name="world_lsl_script_editor_experience_use_label">استخدام التجربة</string>
     <string name="world_lsl_script_editor_file_load">تحميل من ملف…</string>
     <string name="world_lsl_script_editor_file_load_binary">يبدو أن الملف يحتوي على بيانات ثنائية ولا يمكن تحميله كنص برمجي.</string>
     <string name="world_lsl_script_editor_file_load_failed">فشل تحميل الملف: %1$s</string>
@@ -4759,7 +4882,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">إمكانية LandResources غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">إمكانية GetObjectCost غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
+    <string name="world_parcel_budget_cost_scan_error">تعذّر تحميل تكاليف تأثير الأرض للكائنات. يتم عرض الأعداد المخزّنة مؤقتًا وتقديرات ذاكرة VRAM.</string>
     <string name="world_parcel_budget_empty">لم يتم العثور على كائنات مُنشأة في قطعة الأرض هذه بعد.</string>
+    <string name="world_parcel_budget_land_resources_error">تعذّر تحميل مقاييس نصوص قطعة الأرض. قد تكون إجماليات النصوص غير مكتملة.</string>
     <string name="world_parcel_budget_metric_combined">مجمّع</string>
     <string name="world_parcel_budget_metric_land_impact">تأثير الأرض</string>
     <string name="world_parcel_budget_metric_script_kb">كيلوبايت البرامج النصية</string>
@@ -4769,6 +4894,9 @@
     <string name="world_parcel_budget_refresh">تحديث</string>
     <string name="world_parcel_budget_return_confirm_message">إرجاع \"%1$s\" إلى مجلد المفقودات والموجودات الخاص بمالكه؟</string>
     <string name="world_parcel_budget_return_confirm_title">إرجاع الكائن؟</string>
+    <string name="world_parcel_budget_return_error">تعذّر إرجاع الكائن. يُرجى المحاولة مرة أخرى.</string>
+    <string name="world_parcel_budget_return_sent">تم إرسال طلب الإرجاع لـ \"%1$s\".</string>
+    <string name="world_parcel_budget_return_unauthorized">ليس لديك إذن لإرجاع الكائنات في قطعة الأرض هذه.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="zero">تأثير الأرض %1$s · %2$d جسم أولي</item>
         <item quantity="one">تأثير الأرض %1$s · جسم أولي واحد (%2$d)</item>

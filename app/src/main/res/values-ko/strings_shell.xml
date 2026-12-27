@@ -1426,6 +1426,7 @@
     <string name="shell_desktop_shortcut_preferences">환경 설정</string>
     <string name="shell_desktop_shortcut_radar">레이더</string>
     <string name="shell_desktop_shortcut_search">검색</string>
+    <string name="shell_desktop_shortcut_show_friends_only">친구만 표시 전환</string>
     <string name="shell_desktop_shortcut_sit_stand">앉기 / 서기</string>
     <string name="shell_desktop_shortcut_take_snapshot">스냅샷 찍기</string>
     <string name="shell_desktop_shortcut_teleport">텔레포트</string>

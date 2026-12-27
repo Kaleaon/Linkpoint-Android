@@ -1519,14 +1519,16 @@ internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: Inventor
 }
 
 /**
- * Update a task inventory item's next-owner permission mask (`UpdateTaskInventory`, Low 286),
- * sanitizing via [ObjectPermissionsLogic.sanitizeNextOwnerMask] and scheduling a task inventory refresh.
+ * Update a task inventory item's permission masks (`UpdateTaskInventory`, Low 286),
+ * sanitizing via [ObjectPermissionsLogic] and scheduling a task inventory refresh.
  */
 internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
     localId: Long,
     objectId: UUID,
     item: TaskInventoryItem,
     desiredNextOwnerMask: Long,
+    desiredGroupMask: Long? = null,
+    desiredEveryoneMask: Long? = null,
 ) {
     requireConnected()
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = objectId)) return
@@ -1537,10 +1539,17 @@ internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
         _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForObject))
         throw IllegalArgumentException(message)
     }
-    val sanitizedMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
+    val sanitizedNextOwnerMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
         ownerMask = item.ownerMask,
         desiredNextOwnerMask = desiredNextOwnerMask,
+        assetType = item.assetType,
     )
+    val sanitizedGroupMask = desiredGroupMask?.let {
+        ObjectPermissionsLogic.sanitizeTaskItemGroupMask(ownerMask = item.ownerMask, desiredGroupMask = it)
+    } ?: item.groupMask
+    val sanitizedEveryoneMask = desiredEveryoneMask?.let {
+        ObjectPermissionsLogic.sanitizeTaskItemEveryoneMask(ownerMask = item.ownerMask, desiredEveryoneMask = it)
+    } ?: item.everyoneMask
     val expectedCircuit = circuit!!
     val reqAgentId = agentId
     val reqSessionId = sessionId
@@ -1550,7 +1559,9 @@ internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
             sessionId = reqSessionId,
             localId = localId,
             item = item,
-            nextOwnerMask = sanitizedMask,
+            nextOwnerMask = sanitizedNextOwnerMask,
+            groupMask = sanitizedGroupMask,
+            everyoneMask = sanitizedEveryoneMask,
         ),
     )
     scheduleTaskInventoryRefresh(
@@ -1559,8 +1570,30 @@ internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
         reqAgentId = reqAgentId,
         reqSessionId = reqSessionId,
     )
-    system("Updated next-owner permissions for \"${item.name}\" in object #$localId")
+    system("Updated permissions for \"${item.name}\" in object #$localId")
 }
+
+internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(
+    selectedLocalId: Long,
+    includeLinkset: Boolean,
+    assetTypes: Set<Int>,
+    desiredNextOwnerMask: Long,
+    shareWithGroup: Boolean,
+    allowEveryoneCopy: Boolean,
+    packetDelayMs: Long = BULK_TASK_INVENTORY_PACKET_DELAY_MS,
+    inventoryFetchTimeoutMs: Long = BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS,
+    onProgress: (BulkContentPermissionsProgress) -> Unit = {},
+): BulkContentPermissionsResult = executeBulkUpdateTaskInventoryPermissions(
+    selectedLocalId = selectedLocalId,
+    includeLinkset = includeLinkset,
+    assetTypes = assetTypes,
+    desiredNextOwnerMask = desiredNextOwnerMask,
+    shareWithGroup = shareWithGroup,
+    allowEveryoneCopy = allowEveryoneCopy,
+    packetDelayMs = packetDelayMs,
+    inventoryFetchTimeoutMs = inventoryFetchTimeoutMs,
+    onProgress = onProgress,
+)
 
 internal fun ViewerSession.removeTaskInventoryItemImpl(localId: Long, objectId: UUID, itemId: UUID) {
     requireConnected()
@@ -2019,6 +2052,7 @@ internal suspend fun ViewerSession.saveTaskScriptImpl(
     scriptName: String? = null,
     preprocess: Boolean = true,
     preprocessorConfig: LslPreprocessorConfig? = null,
+    experienceId: UUID? = null,
 ): ScriptCompileResult {
     requireConnected()
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = taskId)) {
@@ -2064,14 +2098,16 @@ internal suspend fun ViewerSession.saveTaskScriptImpl(
         ?: throw java.io.IOException("This region does not advertise UpdateScriptTask")
     val expectedDirGen = assetDiskCache?.dirGeneration()
     val targetWire = target.wireValueFor(_gridCapabilityProfile.value.sluaTargetWireValue)
-    val reqBody = Llsd.toXml(
-        mapOf(
-            "task_id" to taskId,
-            "item_id" to itemId,
-            "is_script_running" to if (running) 1 else 0,
-            "target" to targetWire,
-        ),
+    val reqMap = linkedMapOf<String, Any>(
+        "task_id" to taskId,
+        "item_id" to itemId,
+        "is_script_running" to if (running) 1 else 0,
+        "target" to targetWire,
     )
+    if (experienceId != null && experienceId != Messages.NULL_UUID) {
+        reqMap["experience"] = experienceId
+    }
+    val reqBody = Llsd.toXml(reqMap)
     val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
     if (!step1.ok) throw java.io.IOException("UpdateScriptTask request failed (HTTP ${step1.status})")
     val m1 = Llsd.parseXml(step1.body).asLlsdMap()

@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -273,7 +274,7 @@ internal fun WinampClassicShell(
                     val fallbackStatus = stringResource(R.string.shell_classic_winamp_status_online)
                     val resolvedSubtitle = state.subtitle.trim().ifBlank { fallbackStatus }.uppercase(locale)
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val compactStrip = maxWidth <= 360.dp
+                        val compactStrip = shouldUseCompactStripLayout(maxWidth)
                         val eqBars = if (compactStrip) 4 else 8
                         val eqWidth = if (compactStrip) 24.dp else 52.dp
                         val eqEndPadding = if (compactStrip) 4.dp else 8.dp
@@ -331,23 +332,31 @@ internal fun WinampClassicShell(
                             desktopAdaptation = state.look.desktopAdaptation,
                             isSharpBevel = true,
                         ).height
-                        Row(
-                            modifier = Modifier
-                                .testTag("shell_winamp_desktop_menu_bar")
-                                .fillMaxWidth()
-                                .heightIn(min = winampMenuHeight)
-                                .background(cs.surfaceContainer)
-                                .bevel3DFrame(sunken = false, doubleBevel = false)
-                                .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            DesktopMenuButtonsRow(
-                                desktopChrome = state.desktopChrome,
-                                isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
-                                modifier = Modifier.weight(1f),
-                            )
-                            DesktopMenuTelemetryStrip(state = state)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val menuBarWidth = maxWidth
+                            Row(
+                                modifier = Modifier
+                                    .testTag("shell_winamp_desktop_menu_bar")
+                                    .fillMaxWidth()
+                                    .heightIn(min = winampMenuHeight)
+                                    .background(cs.surfaceContainer)
+                                    .bevel3DFrame(sunken = false, doubleBevel = false)
+                                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            ) {
+                                DesktopMenuButtonsRow(
+                                    desktopChrome = state.desktopChrome,
+                                    isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                                    surfaceBackground = cs.surfaceContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                DesktopMenuTelemetryStrip(
+                                    state = state,
+                                    surfaceBackground = cs.surfaceContainer,
+                                    menuBarWidth = menuBarWidth,
+                                )
+                            }
                         }
                     }
                 }
@@ -713,38 +722,42 @@ internal fun Win95ClassicShell(
                                 }
                             }
                             // Classic beveled interactive menu bar strip directly beneath titlebar
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(cs.surface)
-                                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = if (state.isDesktopMode) {
-                                    Arrangement.spacedBy(state.look.densityTokens.listSpacing)
-                                } else {
-                                    Arrangement.SpaceBetween
-                                },
-                            ) {
-                                if (state.isDesktopMode) {
-                                    DesktopMenuButtonsRow(
-                                        desktopChrome = state.desktopChrome,
-                                        isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 28.dp),
-                                    )
-                                    DesktopMenuTelemetryStrip(state = state)
-                                    HeaderActionIcons(
-                                        state = state.copy(isUltraCompactWidth = true),
-                                        forceCollapseSecondary = true,
-                                    )
-                                } else {
-                                    Win95MenuBarStrip(
-                                        state = state,
-                                        itemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    HeaderActionIcons(state)
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val menuBarWidth = maxWidth
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(cs.surface)
+                                        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = if (state.isDesktopMode) {
+                                        Arrangement.spacedBy(state.look.densityTokens.listSpacing)
+                                    } else {
+                                        Arrangement.SpaceBetween
+                                    },
+                                ) {
+                                    if (state.isDesktopMode) {
+                                        DesktopMenuButtonsRow(
+                                            desktopChrome = state.desktopChrome,
+                                            isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                                            surfaceBackground = cs.surface,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 28.dp),
+                                        )
+                                        DesktopMenuTelemetryStrip(
+                                            state = state,
+                                            surfaceBackground = cs.surface,
+                                            menuBarWidth = menuBarWidth,
+                                        )
+                                    } else {
+                                        Win95MenuBarStrip(
+                                            state = state,
+                                            itemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        HeaderActionIcons(state)
+                                    }
                                 }
                             }
                         }
@@ -2080,6 +2093,8 @@ internal fun MacAquaShell(
     val lp = LocalLinkpoint.current
     val layout = state.layout
     val look = state.look
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
     val navShape = look.navIndicatorShape
     val railTabGelStyle = resolveMacAquaTabGelStyle(
         layout = layout,
@@ -2087,6 +2102,7 @@ internal fun MacAquaShell(
         primary = cs.primary,
         specularHighlight = lp.specularHighlight,
         onPrimaryContainer = cs.onPrimaryContainer,
+        policy = aquaPolicy,
         onPrimary = cs.onPrimary,
         scrim = cs.scrim,
     )
@@ -2096,6 +2112,7 @@ internal fun MacAquaShell(
         primary = cs.primary,
         specularHighlight = lp.specularHighlight,
         onPrimaryContainer = cs.onPrimaryContainer,
+        policy = aquaPolicy,
         onPrimary = cs.onPrimary,
         scrim = cs.scrim,
         baseAlpha = 0.92f,
@@ -2125,10 +2142,13 @@ internal fun MacAquaShell(
                     .fillMaxHeight(),
             ) {
                 val railBaseGap = (panelGap * 0.8f).coerceIn(6.dp, 10.dp)
+                val compactRailHeaderTopPadding = LocalLinkpointDensity.current.microSpacing
+                val compactRailHeaderExtraHeight = compactRailHeaderTopPadding + 12.dp + SHELL_COMPACT_RAIL_HEADER_STACK_GAP
                 val railBudget = resolveShellRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     dividerThickness = chromeRuleWidth,
+                    baseExtraFixedHeight = if (compactPolicy.mergeHeaderIntoRail) compactRailHeaderExtraHeight else 0.dp,
                 )
                 DecoratedScrollableShellRail(
                     color = cs.surfaceContainerHigh,
@@ -2155,7 +2175,19 @@ internal fun MacAquaShell(
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
-                        ShellCompactRailHeaderSection(state = state)
+                        ShellCompactRailHeaderSection(
+                            state = state,
+                            modifier = Modifier
+                                .clip(navShape)
+                                .macAquaPinstripe(
+                                    base = cs.surfaceContainerHigh,
+                                    stripeColor = cs.onSurface,
+                                )
+                                .padding(top = compactRailHeaderTopPadding),
+                            topContent = {
+                                MacAquaTrafficLights()
+                            },
+                        )
                         ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     }
                     state.navLayout.wideItems.forEach { dest ->
@@ -2220,6 +2252,13 @@ internal fun MacAquaShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val pinstripeTitleColor = ColorContrast.bestOnMacAquaPinstripeColor(
+                    base = cs.surfaceContainerHigh,
+                    stripeColor = cs.onSurface,
+                    preferred = cs.onSurface,
+                    alternate = cs.onBackground,
+                    minRatio = look.textFloor,
+                )
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.macAquaPinstripe(base = cs.surfaceContainerHigh, stripeColor = cs.onSurface),
@@ -2232,7 +2271,7 @@ internal fun MacAquaShell(
                             state = state,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleFontWeight = FontWeight.SemiBold,
-                            titleColor = cs.onSurface,
+                            titleColor = pinstripeTitleColor,
                             leadingContent = {
                                 Box(Modifier.padding(end = LocalLinkpointDensity.current.listSpacing)) {
                                     MacAquaTrafficLights()
@@ -2251,6 +2290,11 @@ internal fun MacAquaShell(
             bottomBar = {
                 val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                     viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
+                )
+                val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
+                    outerHorizontalMarginDp = panelGap,
+                    bookDockWidthDp = bookLeadingPaneWidthDp,
+                    viewportWidthDp = state.viewportWidthDp,
                 )
                 val aquaDockContent: @Composable () -> Unit = {
                     Box(
@@ -2283,6 +2327,7 @@ internal fun MacAquaShell(
                             applySurfaceTreatment = true,
                             verticalArrangement = Arrangement.Center,
                             clampToBookLeadingPane = false,
+                            availableWidthDpOverride = dockAvailableWidthDp,
                             containerModifier = Modifier.testTag("shell_mac_aqua_dock"),
                         ) {
                             AdaptiveCompactNavBar(

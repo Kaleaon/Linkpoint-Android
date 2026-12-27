@@ -1173,16 +1173,12 @@ class TerrainRenderer(
         instance.setParameter("uTriplanarFadeParams", effectiveStart, effectiveEnd)
     }
 
-    private var appliedUnderwaterCausticsStrength: Float = 0f
-    private var appliedUnderwaterCausticsTime: Float = 0f
-    private var appliedUnderwaterCausticsColorR: Float = 0f
-    private var appliedUnderwaterCausticsColorG: Float = 0f
-    private var appliedUnderwaterCausticsColorB: Float = 0f
+    private val underwaterCausticsStateCache = UnderwaterCausticsStateCache()
 
     /**
      * Pushes tier-gated procedural underwater caustics uniforms onto `terrain.mat`.
-     * When [strength] is `<= 0.001f`, zeroes `uUnderwaterCausticsStrength` once and skips all
-     * subsequent JNI parameter updates so low-end / battery-saver tiers pay zero overhead.
+     * Uses [UnderwaterCausticsStateCache] so disabled tiers and steady-state unfrozen daytime
+     * frames incur zero JNI parameter updates.
      */
     fun updateUnderwaterCaustics(
         strength: Float,
@@ -1190,22 +1186,20 @@ class TerrainRenderer(
         colorR: Float,
         colorG: Float,
         colorB: Float,
+        frozen: Boolean = false,
     ) {
-        if (strength <= 0.001f) {
-            if (appliedUnderwaterCausticsStrength > 0f) {
-                instance.setParameter("uUnderwaterCausticsStrength", 0f)
-                appliedUnderwaterCausticsStrength = 0f
-            }
-            return
+        if (!underwaterCausticsStateCache.updateIfChanged(strength, timeSeconds, colorR, colorG, colorB, frozen)) return
+        val cachedStrength = underwaterCausticsStateCache.strength
+        instance.setParameter("uUnderwaterCausticsStrength", cachedStrength)
+        if (cachedStrength > 0f) {
+            instance.setParameter("uUnderwaterCausticsTime", underwaterCausticsStateCache.timeSeconds)
+            instance.setParameter(
+                "uUnderwaterCausticsColor",
+                underwaterCausticsStateCache.color[0],
+                underwaterCausticsStateCache.color[1],
+                underwaterCausticsStateCache.color[2],
+            )
         }
-        instance.setParameter("uUnderwaterCausticsStrength", strength)
-        instance.setParameter("uUnderwaterCausticsTime", timeSeconds)
-        instance.setParameter("uUnderwaterCausticsColor", colorR, colorG, colorB)
-        appliedUnderwaterCausticsStrength = strength
-        appliedUnderwaterCausticsTime = timeSeconds
-        appliedUnderwaterCausticsColorR = colorR
-        appliedUnderwaterCausticsColorG = colorG
-        appliedUnderwaterCausticsColorB = colorB
     }
 
     fun setVisible(show: Boolean) {
@@ -1306,11 +1300,11 @@ class TerrainRenderer(
             triplanarEnabled = triplanarEnabled,
             triplanarFadeStartMeters = triplanarFadeStartMeters,
             triplanarFadeEndMeters = triplanarFadeEndMeters,
-            causticsStrength = appliedUnderwaterCausticsStrength,
-            causticsTimeSeconds = appliedUnderwaterCausticsTime,
-            causticsColorR = appliedUnderwaterCausticsColorR,
-            causticsColorG = appliedUnderwaterCausticsColorG,
-            causticsColorB = appliedUnderwaterCausticsColorB,
+            causticsStrength = underwaterCausticsStateCache.strength,
+            causticsTimeSeconds = underwaterCausticsStateCache.timeSeconds,
+            causticsColorR = underwaterCausticsStateCache.color[0],
+            causticsColorG = underwaterCausticsStateCache.color[1],
+            causticsColorB = underwaterCausticsStateCache.color[2],
             bindComposition = { tex -> target.setParameter("uComposition", tex, clampSampler) },
             bindArraySampler = { paramName, tex -> target.setParameter(paramName, tex, materials.sampler) },
             setFloat = { name, v -> target.setParameter(name, v) },

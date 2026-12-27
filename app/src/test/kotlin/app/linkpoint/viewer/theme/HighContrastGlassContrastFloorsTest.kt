@@ -73,7 +73,10 @@ class HighContrastGlassContrastFloorsTest {
                 LookResolver.effectiveSurfaceTreatment(pack, highContrast = false),
             )
             val hc = LookResolver.effectiveSurfaceTreatment(pack, highContrast = true)
-            if (raw == SurfaceTreatment.FROSTED || raw == SurfaceTreatment.GLOSS) {
+            if (raw == SurfaceTreatment.FROSTED ||
+                raw == SurfaceTreatment.GLOSS ||
+                raw == SurfaceTreatment.AQUA_PORCELAIN
+            ) {
                 assertEquals("${pack.key} high-contrast must downgrade to STANDARD", SurfaceTreatment.STANDARD, hc)
                 assertEquals(
                     "${pack.key} decoration kind in high-contrast must downgrade to STANDARD",
@@ -85,7 +88,7 @@ class HighContrastGlassContrastFloorsTest {
                     chromeSurfaceUsesShaderBackdrop(pack, glassEnabled = true, highContrast = true),
                 )
             } else {
-                assertEquals("${pack.key} non-frosted/non-gloss treatment must remain unchanged", raw, hc)
+                assertEquals("${pack.key} non-frosted/non-gloss/non-aqua treatment must remain unchanged", raw, hc)
             }
         }
     }

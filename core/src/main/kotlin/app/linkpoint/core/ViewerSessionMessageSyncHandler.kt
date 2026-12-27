@@ -150,6 +150,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             ) {
                 return
             }
+            if (isChatBlockedByAntiSpam(m)) return
             if (m.chatType == ChatType.DEBUG_MSG) {
                 val nowMs = clock()
                 val pos = Vec3(
@@ -256,6 +257,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.ScriptQuestion -> {
             if (isMuted(m.taskId, m.objectName) || isMuted(null, m.objectOwner)) return
+            if (isScriptDialogBlockedByAntiSpam(m.taskId, null, m.objectName, m.objectOwner)) return
             val experienceId = m.experienceId?.takeIf { it != Messages.NULL_UUID }
             if (experienceId != null) {
                 onExperiencePermissionRequest(
@@ -303,6 +305,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         is Incoming.ScriptDialog -> {
             val ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" ")
             if (isMuted(m.objectId, m.objectName) || isMuted(m.ownerId, ownerName)) return
+            if (isScriptDialogBlockedByAntiSpam(m.objectId, m.ownerId, m.objectName, ownerName)) return
             val now = clock()
             val replacedDialogs = ArrayList<ScriptDialog>()
             var queuedDialog = ScriptDialog(

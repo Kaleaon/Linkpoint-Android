@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -109,6 +111,7 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -976,7 +979,7 @@ private fun MoreHubTileGrid(
 }
 
 @Composable
-private fun MoreHubTile(
+internal fun MoreHubTile(
     tile: MoreHubTileModel,
     layout: LayoutPack,
     look: ResolvedLook,
@@ -990,6 +993,7 @@ private fun MoreHubTile(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val navChrome = layout.navChrome
+    val interactionSource = remember { MutableInteractionSource() }
     val preferredSubtitleColor = resolveFrostedSecondaryInk(isFrosted, look, cs.onSurfaceVariant)
     val subtitleColor = remember(
         isFrosted,
@@ -1022,7 +1026,13 @@ private fun MoreHubTile(
 
             navChrome == NavChrome.WINAMP_CLASSIC ||
                 navChrome == NavChrome.WIN95_CLASSIC -> {
-                Modifier.retroBevelChrome(look = look)
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = rememberRetroBevelPolarity(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
+                )
             }
 
             navChrome == NavChrome.SKEUOMORPH -> {
@@ -1110,7 +1120,12 @@ private fun MoreHubTile(
             .defaultMinSize(minHeight = 64.dp)
             .clip(tileShape)
             .then(tileDecor)
-            .audioClickable(role = Role.Button, onClick = tile.onClick)
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = tile.onClick,
+            )
             .testTag(tile.testTag),
     ) {
         Row(

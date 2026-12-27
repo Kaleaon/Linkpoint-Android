@@ -86,6 +86,7 @@ import app.linkpoint.viewer.ui.CameraXProvider
 import app.linkpoint.viewer.ui.CameraXProviderLoader
 import app.linkpoint.viewer.ui.CameraXUnbindPolicy
 import app.linkpoint.viewer.ui.bindCameraXSession
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -675,7 +676,7 @@ fun PoseCaptureDialog(
                                 deviceTier = deviceTier,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(260.dp)
+                                    .defaultMinSize(minHeight = 260.dp)
                                     .testTag("poser_capture_camera_preview"),
                             )
                         }
@@ -686,7 +687,7 @@ fun PoseCaptureDialog(
                             mirrorX = mirrorCamera,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(260.dp)
+                                .defaultMinSize(minHeight = 260.dp)
                                 .testTag("poser_capture_skeleton_overlay"),
                         )
                     }
@@ -762,10 +763,10 @@ fun PoseCaptureDialog(
                 )
             }
 
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
+                horizontalSpacing = density.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         if (!hasCameraHardware) {
@@ -786,8 +787,7 @@ fun PoseCaptureDialog(
                     enabled = !isProcessing,
                     variant = if (isLive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
                     selected = isLive,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_capture_live_camera_button"),
                 ) {
@@ -806,8 +806,7 @@ fun PoseCaptureDialog(
                     },
                     enabled = !isProcessing,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_capture_pick_photo_button"),
                 ) {
@@ -1269,7 +1268,7 @@ internal fun LiveCameraCapturePreview(
             onRelease = {
                 previewView = null
             },
-            modifier = Modifier.fillMaxWidth().height(260.dp),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 260.dp),
         )
     }
 }

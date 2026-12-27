@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.image.J2kEncoder
@@ -36,6 +37,7 @@ import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -663,7 +665,10 @@ class SharedTextureCacheCoordinatorTest {
             val writer =
                 Thread {
                     try {
-                        startLatch.await()
+                        assertTrue(
+                            "Timed out waiting for startLatch",
+                            startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         repeat(50) { round ->
                             val add = round % 2 == 0
                             for (id in ids) {
@@ -678,7 +683,10 @@ class SharedTextureCacheCoordinatorTest {
                 (0 until 4).map {
                     Thread {
                         try {
-                            startLatch.await()
+                            assertTrue(
+                                "Timed out waiting for startLatch",
+                                startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                            )
                             repeat(50) {
                                 for (id in ids) {
                                     coordinator.isResidentFull(id)
@@ -736,7 +744,10 @@ class SharedTextureCacheCoordinatorTest {
             val writer =
                 Thread {
                     try {
-                        startLatch.await()
+                        assertTrue(
+                            "Timed out waiting for startLatch",
+                            startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         repeat(20) { round ->
                             val frame = if (round % 2 == 0) smallFrame else largeFrame
                             for (id in ids) {
@@ -768,7 +779,10 @@ class SharedTextureCacheCoordinatorTest {
                 (0 until 4).map {
                     Thread {
                         try {
-                            startLatch.await()
+                            assertTrue(
+                                "Timed out waiting for startLatch",
+                                startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                            )
                             while (!writerDone.get()) {
                                 for (id in ids) {
                                     val _ = coordinator.isResidentFull(id, TextureColorSpace.SRGB)
@@ -4529,7 +4543,10 @@ class SharedTextureCacheCoordinatorTest {
 
             val writer = Thread {
                 try {
-                    start.await()
+                    assertTrue(
+                        "Timed out waiting for start latch",
+                        start.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     for (iter in 0 until 250) {
                         val id = ids[iter % ids.size]
                         coordinator.beginFrameBudget()
@@ -4550,7 +4567,10 @@ class SharedTextureCacheCoordinatorTest {
             val readers = List(3) { r ->
                 Thread {
                     try {
-                        start.await()
+                        assertTrue(
+                            "Timed out waiting for start latch",
+                            start.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         for (iter in 0 until 1000) {
                             val idx = (iter + r * 7) % ids.size
                             val expectedAlpha = idx % 2 == 1
@@ -4572,7 +4592,10 @@ class SharedTextureCacheCoordinatorTest {
             writer.start()
             readers.forEach { it.start() }
             start.countDown()
-            done.await()
+            assertTrue(
+                "Timed out waiting for concurrent workers to finish",
+                done.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+            )
             assertNull("Concurrent peekHasAlpha must not throw", failure.get())
             coordinator.destroy()
         } finally {
@@ -4634,7 +4657,10 @@ class SharedTextureCacheCoordinatorTest {
                     }
                 }.apply { start() }
             }
-            started.await()
+            assertTrue(
+                "Timed out waiting for reader threads to start",
+                started.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+            )
             try {
                 repeat(40) { round ->
                     coordinator.beginFrameBudget()

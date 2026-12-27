@@ -1945,6 +1945,36 @@
     <string name="world_build_studio_blank">Blank</string>
     <string name="world_build_studio_blank_texture_name">Blank Texture</string>
     <string name="world_build_studio_browse">Browse</string>
+    <string name="world_build_studio_bulk_content_perms_all">All</string>
+    <string name="world_build_studio_bulk_content_perms_apply">Apply to Matching Items</string>
+    <string name="world_build_studio_bulk_content_perms_asset_animation">Animation</string>
+    <string name="world_build_studio_bulk_content_perms_asset_body_part">Body Part</string>
+    <string name="world_build_studio_bulk_content_perms_asset_clothing">Clothing</string>
+    <string name="world_build_studio_bulk_content_perms_asset_gesture">Gesture</string>
+    <string name="world_build_studio_bulk_content_perms_asset_landmark">Landmark</string>
+    <string name="world_build_studio_bulk_content_perms_asset_notecard">Notecard</string>
+    <string name="world_build_studio_bulk_content_perms_asset_object">Object</string>
+    <string name="world_build_studio_bulk_content_perms_asset_script">Script</string>
+    <string name="world_build_studio_bulk_content_perms_asset_settings">Settings</string>
+    <string name="world_build_studio_bulk_content_perms_asset_sound">Sound</string>
+    <string name="world_build_studio_bulk_content_perms_asset_texture">Texture</string>
+    <string name="world_build_studio_bulk_content_perms_asset_types">Asset Types</string>
+    <string name="world_build_studio_bulk_content_perms_clear">Clear</string>
+    <string name="world_build_studio_bulk_content_perms_fetching">Fetching prim inventories (%1$d of %2$d)…</string>
+    <string name="world_build_studio_bulk_content_perms_hint">Next Owner cannot exceed your permissions and must keep Copy or Transfer.</string>
+    <plurals name="world_build_studio_bulk_content_perms_modifiable_prims">
+        <item quantity="one">%1$d modifiable prim</item>
+        <item quantity="other">%1$d modifiable prims</item>
+    </plurals>
+    <string name="world_build_studio_bulk_content_perms_permissions">Permissions</string>
+    <string name="world_build_studio_bulk_content_perms_progress">Updating %1$d of %2$d matching items · %3$d skipped</string>
+    <string name="world_build_studio_bulk_content_perms_scope_label">Scope</string>
+    <string name="world_build_studio_bulk_content_perms_scope_linkset">Entire Linkset</string>
+    <string name="world_build_studio_bulk_content_perms_scope_selected">Selected Prim</string>
+    <string name="world_build_studio_bulk_content_perms_short">Bulk Perms</string>
+    <string name="world_build_studio_bulk_content_perms_summary">Updated %1$d · Skipped %2$d · Failed %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled">Cancelled · Updated %1$d · Skipped %2$d · Failed %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_title">Adjust Content Permissions</string>
     <string name="world_build_studio_bumpiness">Bumpiness</string>
     <string name="world_build_studio_bumpiness_bark">Bark</string>
     <string name="world_build_studio_bumpiness_bricks">Bricks</string>
@@ -2485,6 +2515,7 @@
     <string name="world_build_studio_scripts_recompile_status_failed">Failed</string>
     <string name="world_build_studio_scripts_recompile_status_failed_fallback">Compilation failed</string>
     <string name="world_build_studio_scripts_recompile_status_queued">Queued</string>
+    <string name="world_build_studio_scripts_recompile_status_skipped_experience_unauthorized">Skipped · Unauthorized Experience</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_language">Skipped · Target language mismatch</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_no_modify">Skipped · No modify permission</string>
     <string name="world_build_studio_scripts_recompile_status_skipped_permissions">Skipped · Insufficient permissions</string>
@@ -2895,6 +2926,8 @@
     <string name="world_fly_parcel_restricted_cd">Fly (parcel restricts flying)</string>
     <string name="world_focus_mode_hint_hud">HUD mode · Menu to move</string>
     <string name="world_focus_mode_hint_move">Move mode · Menu/Back for HUD</string>
+    <string name="world_friends_only_banner_show_all">Show All</string>
+    <string name="world_friends_only_banner_title">Show Friends Only active</string>
     <string name="world_gesture_editor_action_create">Create</string>
     <string name="world_gesture_editor_action_preview">Preview</string>
     <string name="world_gesture_editor_action_reload">Reload</string>
@@ -3100,14 +3133,39 @@
     <string name="world_grief_guard_action_report_abuse">Report Abuse</string>
     <string name="world_grief_guard_action_restore">Restore</string>
     <string name="world_grief_guard_action_turn_off">Turn Off</string>
+    <string name="world_grief_guard_action_unblock_all">Unblock All</string>
     <string name="world_grief_guard_action_undo">Undo</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s attachment</item>
         <item quantity="other">%1$s attachments</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="one">%1$s message/%2$s</item>
+        <item quantity="other">%1$s messages/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="one">ARC %1$s (%2$s attachment)</item>
         <item quantity="other">ARC %1$s (%2$s attachments)</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="one">%1$s IM/%2$s</item>
+        <item quantity="other">%1$s IMs/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="one">%1$s newline</item>
+        <item quantity="other">%1$s newlines</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="one">%1$s newline in local chat</item>
+        <item quantity="other">%1$s newlines in local chat</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="one">%1$s newline in IM</item>
+        <item quantity="other">%1$s newlines in IM</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="one">%1$s offer/%2$s</item>
+        <item quantity="other">%1$s offers/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="one">%1$s sprite</item>
@@ -3117,9 +3175,17 @@
         <item quantity="one">%1$s sprite (%2$s%% budget)</item>
         <item quantity="other">%1$s sprites (%2$s%% budget)</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="one">%1$s dialog/%2$s</item>
+        <item quantity="other">%1$s dialogs/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="one">%1$s trigger/%2$s</item>
         <item quantity="other">%1$s triggers/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="one">%1$s lure/%2$s</item>
+        <item quantity="other">%1$s lures/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$ss</string>
     <string name="world_grief_guard_incidents_empty">No auto-quarantined sources in this session.</string>
@@ -3130,9 +3196,15 @@
     <string name="world_grief_guard_panic_toggle_title">Grief Panic Shield</string>
     <string name="world_grief_guard_quarantine_banner_title">Auto-quarantined %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">Attachment burst</string>
+    <string name="world_grief_guard_reason_chat_flood">Chat flood</string>
     <string name="world_grief_guard_reason_crasher_arc">Crasher avatar (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">IM flood</string>
+    <string name="world_grief_guard_reason_newline_flood">Newline flood</string>
+    <string name="world_grief_guard_reason_offer_flood">Inventory offer flood</string>
     <string name="world_grief_guard_reason_particle_flood">Particle flood</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">Script dialog flood</string>
     <string name="world_grief_guard_reason_sound_spam">Sound spam</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">Teleport lure flood</string>
     <string name="world_grief_guard_status_permanent">Blacklisted permanently</string>
     <string name="world_grief_guard_status_restored">Restored (session exempt)</string>
     <string name="world_grief_guard_status_temporary">Temporarily quarantined</string>
@@ -3519,6 +3591,21 @@
     <string name="world_lsl_script_editor_discard_keep">Keep editing</string>
     <string name="world_lsl_script_editor_discard_title">Discard unsaved changes?</string>
     <string name="world_lsl_script_editor_download_failed">Download failed: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_bound">XP: %1$s</string>
+    <string name="world_lsl_script_editor_experience_chip_cd">Experience binding: %1$s. Toggle Experience options.</string>
+    <string name="world_lsl_script_editor_experience_chip_error">XP: Error</string>
+    <string name="world_lsl_script_editor_experience_chip_loading">XP: …</string>
+    <string name="world_lsl_script_editor_experience_chip_none">XP: None</string>
+    <string name="world_lsl_script_editor_experience_metadata_error">Could not verify this script’s Experience binding (%1$s). Saving is blocked to prevent losing an existing Experience.</string>
+    <string name="world_lsl_script_editor_experience_none_available">No authorized Experiences available for your account.</string>
+    <string name="world_lsl_script_editor_experience_profile">Profile</string>
+    <string name="world_lsl_script_editor_experience_profile_cd">View Experience profile for %1$s</string>
+    <string name="world_lsl_script_editor_experience_retry">Retry</string>
+    <string name="world_lsl_script_editor_experience_select_cd">Selected Experience: %1$s. Open Experience menu.</string>
+    <string name="world_lsl_script_editor_experience_select_placeholder">Select Experience</string>
+    <string name="world_lsl_script_editor_experience_unauthorized_warning">Bound to “%1$s”, which you are not authorized to compile for. Uncheck Use Experience to unbind before saving.</string>
+    <string name="world_lsl_script_editor_experience_use_cd">Use Experience for this script</string>
+    <string name="world_lsl_script_editor_experience_use_label">Use Experience</string>
     <string name="world_lsl_script_editor_file_load">Load from file…</string>
     <string name="world_lsl_script_editor_file_load_binary">File appears to contain binary data and cannot be loaded as a script.</string>
     <string name="world_lsl_script_editor_file_load_failed">Failed to load file: %1$s</string>

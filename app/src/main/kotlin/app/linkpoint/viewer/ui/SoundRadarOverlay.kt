@@ -82,6 +82,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
@@ -123,6 +124,8 @@ import app.linkpoint.viewer.ui.components.resolveMacAquaPorcelainEnvelope
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
@@ -425,8 +428,14 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
         recentBorderBase = look.liquidGlassRimBorder
         captionTextBase = look.liquidGlassForeground
     } else if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val aquaPolicy = MacAquaAccessibilityPolicy.from(
+            highContrast = highContrast || look.highContrast,
+            glassEnabled = glassEnabled,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
+        )
         val porcelainHighlight = if (extra.isLight) colorScheme.surfaceContainerLowest else extra.specularHighlight
-        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled)
+        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = aquaPolicy.allowGelSpecular)
         val gel = resolveMacAquaGelStyle(
             containerColor = baseFill,
             primary = colorScheme.primary,
@@ -434,16 +443,17 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
             specularHighlight = extra.specularHighlight,
             foreground = colorScheme.onSurface,
             alternateForeground = colorScheme.onPrimaryContainer,
-            minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+            minContrastRatio = aquaPolicy.textFloor,
+            allowSpecular = aquaPolicy.allowGelSpecular,
         )
-        fill = if (glassEnabled) gel.base else gel.base.copy(alpha = 1f)
+        fill = if (aquaPolicy.forceOpaqueContainer) gel.base.copy(alpha = 1f) else gel.base
         backgrounds = resolveMacAquaPorcelainEnvelope(
             fill = fill,
             highlight = porcelainHighlight,
             shadow = colorScheme.scrim,
             specularPeak = gel.specularPeakSurface,
             isLight = extra.isLight,
-            glassEnabled = glassEnabled,
+            glassEnabled = aquaPolicy.allowPorcelainHighlights,
         )
         recentBorderBase = colorScheme.outline
         captionTextBase = colorScheme.onSurface
@@ -554,15 +564,15 @@ private fun shiftHighContrastCaptionGlossFill(
 internal fun extractOnScreenVoiceSpeakerIds(
     projectedWorldLabels: List<ProjectedWorldLabel>,
 ): Set<UUID> {
-    if (projectedWorldLabels.isEmpty()) return emptySet()
-    val ids = LinkedHashSet<UUID>()
+    var ids: LinkedHashSet<UUID>? = null
     for (label in projectedWorldLabels) {
         if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
             val id = label.avatarFullId ?: continue
-            val _ = ids.add(id)
+            val target = ids ?: LinkedHashSet<UUID>().also { ids = it }
+            val _ = target.add(id)
         }
     }
-    return ids
+    return ids ?: emptySet()
 }
 
 /**
@@ -701,11 +711,21 @@ internal fun SoundRadarOverlay(
     onOpenMixer: (() -> Unit)? = null,
 ) {
     if (!visible) return
+    LocalRecompositionObserver.current?.invoke("SoundRadarOverlay")
     val blips by blipsFlow.collectAsStateWithLifecycle()
-    val projectedLabels = projectedWorldLabelsFlow?.collectAsStateWithLifecycle()?.value.orEmpty()
     val sourceOverrides = sourceOverridesFlow?.collectAsStateWithLifecycle()?.value ?: SoundSourceOverrides()
-    val onScreenVoiceSpeakerIds = remember(projectedLabels) {
-        extractOnScreenVoiceSpeakerIds(projectedLabels)
+    val onScreenVoiceSpeakerIds = if (showEdgeVoiceCaptionPills && projectedWorldLabelsFlow != null) {
+        val initialSpeakerIds = remember(projectedWorldLabelsFlow) {
+            SpeakerIdSet.of(extractOnScreenVoiceSpeakerIds(projectedWorldLabelsFlow.value))
+        }
+        val onScreenVoiceSpeakerIdsFlow = remember(projectedWorldLabelsFlow) {
+            projectedWorldLabelsFlow
+                .map { labels -> SpeakerIdSet.of(extractOnScreenVoiceSpeakerIds(labels)) }
+                .distinctUntilChanged()
+        }
+        onScreenVoiceSpeakerIdsFlow.collectAsStateWithLifecycle(initialValue = initialSpeakerIds).value
+    } else {
+        SpeakerIdSet.EMPTY
     }
     SoundRadarOverlayContent(
         blips = blips,
@@ -737,7 +757,7 @@ internal fun SoundRadarOverlayContent(
     modifier: Modifier = Modifier,
     extraHudPadH: Dp = 0.dp,
     trailingDrawerClearance: Dp = 0.dp,
-    onScreenVoiceSpeakerIds: Set<UUID> = emptySet(),
+    onScreenVoiceSpeakerIds: SpeakerIdSet = SpeakerIdSet.EMPTY,
     showRadarRing: Boolean = true,
     showEdgeVoiceCaptionPills: Boolean = false,
     allowVoiceSpeakerNames: Boolean = true,
@@ -750,6 +770,7 @@ internal fun SoundRadarOverlayContent(
     onToggleSessionMute: ((UUID) -> Unit)? = null,
     onOpenMixer: (() -> Unit)? = null,
 ) {
+    LocalRecompositionObserver.current?.invoke("SoundRadarOverlayContent")
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
@@ -800,7 +821,7 @@ internal fun SoundRadarOverlayContent(
         } else {
             selectOffScreenVoiceCaptionPills(
                 blips = blips,
-                onScreenVoiceSpeakerIds = onScreenVoiceSpeakerIds,
+                onScreenVoiceSpeakerIds = onScreenVoiceSpeakerIds.ids,
                 allowSpeakerNames = allowVoiceSpeakerNames,
                 allowVoiceCaptions = allowVoiceCaptions,
                 redactedSpeakerLabel = redactedSpeakerLabel,

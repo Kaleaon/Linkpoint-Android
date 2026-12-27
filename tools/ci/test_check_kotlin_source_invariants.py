@@ -3139,6 +3139,82 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(len(find_fixed_height_container_violations(layout_src, "Panel.kt")), 1)
 
+        # ad-hoc maxHeight breakpoint & raw LocalWindowInfo.current.containerSize dp breakpoint
+        from ui_semantic_token_invariants import (
+            default_ui_token_exemption_manifest,
+            find_ad_hoc_max_height_breakpoint_violations,
+            find_raw_window_container_size_breakpoint_violations,
+        )
+
+        max_height_src = "\n".join(
+            [
+                "if (maxHeight < 480.dp) {}",
+                "if (maxHeight > 0.dp) {}",
+                "// if (maxHeight < 360.dp) {}",
+            ]
+        )
+        self.assertEqual(
+            len(find_ad_hoc_max_height_breakpoint_violations(max_height_src, "Sheet.kt", rel_ui="Sheet.kt")),
+            1,
+        )
+        self.assertEqual(
+            find_ad_hoc_max_height_breakpoint_violations(
+                max_height_src, "WindowPosture.kt", rel_ui="WindowPosture.kt"
+            ),
+            [],
+        )
+
+        exempt_cs_files = default_ui_token_exemption_manifest().window_container_size_breakpoint_exempt_files
+        container_size_bad_src = "\n".join(
+            [
+                "val density = LocalDensity.current",
+                "val windowWidthDp = with(density) {",
+                "    LocalWindowInfo.current.containerSize.width.toDp()",
+                "}",
+                "val isWide = windowWidthDp >= 600.dp",
+                "val directWide = with(density) { LocalWindowInfo.current.containerSize.width.toDp() >= 840.dp }",
+                "val positiveGuard = windowWidthDp > 0.dp",
+                "// if (windowWidthDp >= 600.dp) {}",
+            ]
+        )
+        self.assertEqual(
+            len(
+                find_raw_window_container_size_breakpoint_violations(
+                    container_size_bad_src,
+                    "Banner.kt",
+                    rel_ui="Banner.kt",
+                    exempt_files=exempt_cs_files,
+                )
+            ),
+            2,
+        )
+        self.assertEqual(
+            find_raw_window_container_size_breakpoint_violations(
+                container_size_bad_src,
+                "components/ThemedDialog.kt",
+                rel_ui="components/ThemedDialog.kt",
+                exempt_files=exempt_cs_files,
+            ),
+            [],
+        )
+        container_size_safe_src = "\n".join(
+            [
+                "val containerSize = LocalWindowInfo.current.containerSize",
+                "val windowWidthDp = with(density) { containerSize.width.toDp() }",
+                "val windowHeightDp = with(density) { containerSize.height.toDp() }",
+                "val bounds = resolveTabletModalBounds(windowWidthDp, windowHeightDp)",
+            ]
+        )
+        self.assertEqual(
+            find_raw_window_container_size_breakpoint_violations(
+                container_size_safe_src,
+                "DialogHost.kt",
+                rel_ui="DialogHost.kt",
+                exempt_files=exempt_cs_files,
+            ),
+            [],
+        )
+
         # Orchestrator zero-slack enforcement (exact match passes, growth fails, slack fails when strict)
         minimal_manifest = UiTokenExemptionManifest(
             schema_version=1,

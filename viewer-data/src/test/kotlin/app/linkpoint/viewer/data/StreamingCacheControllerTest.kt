@@ -2,6 +2,8 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.net.EndpointPolicy
@@ -27,6 +29,8 @@ import java.io.File
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -656,12 +660,17 @@ class StreamingCacheControllerTest {
                 }
             }
 
-            // 1. clearStreamingCache() invokes SimpleCache.delete while UID file still exists and falls back to file deletion.
+            // 1. clearStreamingCache() stages streaming/ to a sibling trash folder, invokes SimpleCache.delete while UID file still exists, and deletes the trash folder.
             assertTrue(controller.streamingBytesUsed() >= 2048L)
             controller.clearStreamingCache()
             assertEquals(1, recorded.size)
-            assertEquals(activeStreamingDir.canonicalFile, recorded[0].first)
+            assertEquals(activeRoot.canonicalFile, recorded[0].first.parentFile)
+            assertTrue(
+                "clearStreamingCache must stage streaming/ to a sibling trash dir before SimpleCache.delete, got ${recorded[0].first.name}",
+                recorded[0].first.name.startsWith(".streaming_trash_"),
+            )
             assertTrue("SimpleCache.delete must run before UID file is removed", recorded[0].second)
+            assertFalse("Staged trash directory must be deleted after clearStreamingCache", recorded[0].first.exists())
             assertFalse("Fallback must delete active UID file", activeUid.exists())
             assertFalse("Fallback must delete active chunk file", activeChunk.exists())
             assertEquals(0L, controller.streamingBytesUsed())
@@ -1319,5 +1328,313 @@ class StreamingCacheControllerTest {
         } finally {
             controller.release()
         }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test
+    fun clearStreamingCacheRunsOffLockWithoutBlockingFastReadersOrPolicyUpdates() {
+        val cacheRoot = File(tempRoot, "off-lock-clear-streaming").apply { val _ = mkdirs() }
+        val streamingDir = File(cacheRoot, "streaming").apply { val _ = mkdirs() }
+        File(streamingDir, "0001.uid").writeBytes(ByteArray(16) { 0x10 })
+        File(streamingDir, "seg.exo").writeBytes(ByteArray(4096) { 0x11 })
+
+        val controller = StreamingCacheController(
+            context = ContextWrapper(null),
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = false,
+        )
+        val deleteEntered = CountDownLatch(1)
+        val releaseDelete = CountDownLatch(1)
+        var stagedTrashDir: File? = null
+        controller.simpleCacheDeleteAction = { dir ->
+            stagedTrashDir = dir
+            deleteEntered.countDown()
+            val _ = releaseDelete.await(5, TimeUnit.SECONDS)
+        }
+
+        val clearThread = Thread {
+            controller.clearStreamingCache()
+        }
+        try {
+            clearThread.start()
+            assertTrue(
+                "clearStreamingCache must enter simpleCacheDeleteAction",
+                deleteEntered.await(5, TimeUnit.SECONDS),
+            )
+
+            // Fast state reads, policy updates, and media factory creation must not block behind stalled disk delete.
+            val localPolicy = CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+                mapServerUrl = "http://127.0.0.1:9000",
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            assertEquals(CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY, controller.currentImageHostPolicy())
+            controller.updateImageHostPolicy(localPolicy)
+            assertEquals(localPolicy, controller.currentImageHostPolicy())
+            assertEquals(0L, controller.streamingBytesUsed())
+            assertNotNull(controller.buildMediaDataSourceFactory("TestAgent"))
+        } finally {
+            releaseDelete.countDown()
+            clearThread.join(5_000L)
+            controller.release()
+        }
+
+        assertFalse("clearStreamingCache thread must finish cleanly", clearThread.isAlive)
+        assertNotNull("Expected streaming directory to be staged to trash", stagedTrashDir)
+        assertFalse("Staged trash directory must be deleted", stagedTrashDir!!.exists())
+        assertEquals(0L, controller.streamingBytesUsed())
+    }
+
+    @Test
+    fun deleteStreamingDirectoryOnInactiveGridRunsOffLockWithoutBlockingActivePlaybackOrDownloads() {
+        val activeRoot = File(tempRoot, "off-lock-active-grid").apply { val _ = mkdirs() }
+        val activeStreamingDir = File(activeRoot, "streaming").apply { val _ = mkdirs() }
+        File(activeStreamingDir, "active.exo").writeBytes(ByteArray(2048) { 0x01 })
+
+        val inactiveStreamingDir = File(tempRoot, "off-lock-inactive-grid/streaming").apply { val _ = mkdirs() }
+        val inactiveFile = File(inactiveStreamingDir, "inactive.exo").apply { writeBytes(ByteArray(4096) { 0x02 }) }
+
+        val controller = StreamingCacheController(
+            context = ContextWrapper(null),
+            initialRootDir = activeRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        val deleteEntered = CountDownLatch(1)
+        val releaseDelete = CountDownLatch(1)
+        controller.simpleCacheDeleteAction = { _ ->
+            deleteEntered.countDown()
+            val _ = releaseDelete.await(5, TimeUnit.SECONDS)
+        }
+
+        val deleteThread = Thread {
+            controller.deleteStreamingDirectory(inactiveStreamingDir)
+        }
+        try {
+            deleteThread.start()
+            assertTrue(
+                "deleteStreamingDirectory must enter simpleCacheDeleteAction",
+                deleteEntered.await(5, TimeUnit.SECONDS),
+            )
+
+            // Active playback setup, policy reads, streaming byte queries, and downloads cache clear must not block.
+            assertEquals(CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY, controller.currentImageHostPolicy())
+            assertEquals(2048L, controller.streamingBytesUsed())
+            assertNotNull(controller.buildMediaDataSourceFactory("TestAgent"))
+            controller.clearDownloadsExtraCache()
+        } finally {
+            releaseDelete.countDown()
+            deleteThread.join(5_000L)
+            controller.release()
+        }
+
+        assertFalse("deleteStreamingDirectory thread must finish cleanly", deleteThread.isAlive)
+        assertFalse("Inactive streaming file must be deleted", inactiveFile.exists())
+    }
+
+    @Test
+    fun clearDownloadsExtraCacheRunsOffLockWithoutBlockingStreamingOrPolicyReads() {
+        val appCacheDir = File(tempRoot, "off-lock-dl-app-cache").apply { val _ = mkdirs() }
+        val cacheRoot = File(tempRoot, "off-lock-dl-root").apply { val _ = mkdirs() }
+        val ctx = testCacheContext(appCacheDir)
+
+        val controller = StreamingCacheController(
+            context = ctx,
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        File(File(cacheRoot, "downloads_http"), "cached.bin").writeBytes(ByteArray(2048) { 0x33 })
+        File(File(cacheRoot, "downloads_coil"), "tile.bin").writeBytes(ByteArray(2048) { 0x44 })
+
+        val deleteEntered = CountDownLatch(1)
+        val releaseDelete = CountDownLatch(1)
+        val defaultDelete = controller.directoryDeleteAction
+        controller.directoryDeleteAction = { dir ->
+            if (dir.name.startsWith(".downloads_http_trash_")) {
+                deleteEntered.countDown()
+                val _ = releaseDelete.await(5, TimeUnit.SECONDS)
+            }
+            defaultDelete(dir)
+        }
+
+        val clearThread = Thread {
+            controller.clearDownloadsExtraCache()
+        }
+        try {
+            clearThread.start()
+            assertTrue(
+                "clearDownloadsExtraCache must enter directoryDeleteAction for staged trash",
+                deleteEntered.await(5, TimeUnit.SECONDS),
+            )
+
+            assertEquals(CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY, controller.currentImageHostPolicy())
+            assertEquals(0L, controller.streamingBytesUsed())
+            assertNotNull(controller.buildMediaDataSourceFactory("TestAgent"))
+        } finally {
+            releaseDelete.countDown()
+            clearThread.join(5_000L)
+            controller.release()
+        }
+
+        assertFalse("clearDownloadsExtraCache thread must finish cleanly", clearThread.isAlive)
+        assertEquals(0L, controller.downloadsExtraBytesUsed())
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test
+    fun clearStreamingCacheFallsBackToInPlaceDeleteOffLockWhenRenameFailsAndUsesUpstreamFallback() {
+        val cacheRoot = File(tempRoot, "rename-fallback-streaming").apply { val _ = mkdirs() }
+        val streamingDir = File(cacheRoot, "streaming").apply { val _ = mkdirs() }
+        val uidFile = File(streamingDir, "0009.uid").apply { writeBytes(ByteArray(16) { 0x19 }) }
+        val exoFile = File(streamingDir, "seg.exo").apply { writeBytes(ByteArray(4096) { 0x29 }) }
+
+        val controller = StreamingCacheController(
+            context = ContextWrapper(null),
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = false,
+        )
+        val deleteEntered = CountDownLatch(1)
+        val releaseDelete = CountDownLatch(1)
+        val defaultDelete = controller.directoryDeleteAction
+        controller.directoryRenameAction = { _, _ -> false }
+        controller.simpleCacheDeleteAction = { _ -> }
+        controller.directoryDeleteAction = { dir ->
+            deleteEntered.countDown()
+            val _ = releaseDelete.await(5, TimeUnit.SECONDS)
+            defaultDelete(dir)
+        }
+
+        val clearThread = Thread {
+            controller.clearStreamingCache()
+        }
+        try {
+            clearThread.start()
+            assertTrue(
+                "Rename fallback must enter in-place directoryDeleteAction",
+                deleteEntered.await(5, TimeUnit.SECONDS),
+            )
+
+            // While in-place deletion is running, buildMediaDataSourceFactory must not block and must fall back to direct upstream.
+            val factoryDuringDelete = controller.buildMediaDataSourceFactory("TestAgent")
+            assertTrue(
+                "Expected direct OkHttpDataSource.Factory upstream fallback while in-place delete is active, got ${factoryDuringDelete::class.java.simpleName}",
+                factoryDuringDelete is OkHttpDataSource.Factory,
+            )
+            assertEquals(CoilImageHttpGuard.ImageHostPolicy.STRICT_HTTPS_PUBLIC_ONLY, controller.currentImageHostPolicy())
+        } finally {
+            releaseDelete.countDown()
+            clearThread.join(5_000L)
+            controller.release()
+        }
+
+        assertFalse("clearStreamingCache thread must finish cleanly", clearThread.isAlive)
+        assertFalse("In-place fallback must delete .uid file", uidFile.exists())
+        assertFalse("In-place fallback must delete .exo file", exoFile.exists())
+        assertEquals(0L, controller.streamingBytesUsed())
+    }
+
+    @Test
+    fun clearCachesSweepOrphanSiblingTrashDirectories() {
+        val appCacheDir = File(tempRoot, "orphan-trash-app-cache").apply { val _ = mkdirs() }
+        val cacheRoot = File(tempRoot, "orphan-trash-root").apply { val _ = mkdirs() }
+        val streamingOrphan = File(cacheRoot, ".streaming_trash_interrupted_1").apply { val _ = mkdirs() }
+        File(streamingOrphan, "abcd.uid").writeBytes(ByteArray(16) { 0x01 })
+        File(streamingOrphan, "stale.exo").writeBytes(ByteArray(1024) { 0x02 })
+        val httpOrphan = File(cacheRoot, ".downloads_http_trash_interrupted_2").apply { val _ = mkdirs() }
+        File(httpOrphan, "old.bin").writeBytes(ByteArray(512) { 0x03 })
+        val coilOrphan = File(cacheRoot, ".downloads_coil_trash_interrupted_3").apply { val _ = mkdirs() }
+        File(coilOrphan, "old-tile.bin").writeBytes(ByteArray(512) { 0x04 })
+
+        val controller = StreamingCacheController(
+            context = testCacheContext(appCacheDir),
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        val simpleDeleteTargets = CopyOnWriteArrayList<File>()
+        controller.simpleCacheDeleteAction = { dir ->
+            val _ = simpleDeleteTargets.add(dir.canonicalFile)
+        }
+        try {
+            controller.clearStreamingCache()
+            assertFalse("Orphan streaming trash dir must be swept", streamingOrphan.exists())
+            assertTrue(
+                "Orphan streaming trash dir with .uid must run simpleCacheDeleteAction",
+                simpleDeleteTargets.contains(streamingOrphan.canonicalFile),
+            )
+
+            controller.clearDownloadsExtraCache()
+            assertFalse("Orphan HTTP trash dir must be swept", httpOrphan.exists())
+            assertFalse("Orphan Coil trash dir must be swept", coilOrphan.exists())
+        } finally {
+            controller.release()
+        }
+    }
+
+    @OptIn(DelicateCoilApi::class)
+    @Test
+    fun coilImageLoaderShutdownRunsOffLockDuringPolicyUpdate() {
+        SingletonImageLoader.reset()
+        val appCacheDir = File(tempRoot, "off-lock-coil-shutdown-app").apply { val _ = mkdirs() }
+        val cacheRoot = File(tempRoot, "off-lock-coil-shutdown-root").apply { val _ = mkdirs() }
+        val ctx = testCacheContext(appCacheDir)
+
+        val controller = StreamingCacheController(
+            context = ctx,
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        val shutdownEntered = CountDownLatch(1)
+        val releaseShutdown = CountDownLatch(1)
+        val defaultShutdown = controller.coilImageLoaderShutdownAction
+        controller.coilImageLoaderShutdownAction = { loader ->
+            shutdownEntered.countDown()
+            val _ = releaseShutdown.await(5, TimeUnit.SECONDS)
+            defaultShutdown(loader)
+        }
+
+        controller.installCoilImageLoader()
+        val _ = SingletonImageLoader.get(ctx)
+
+        val localPolicy = CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+            mapServerUrl = "http://127.0.0.1:9000",
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val updateThread = Thread {
+            controller.updateImageHostPolicy(localPolicy)
+        }
+        try {
+            updateThread.start()
+            assertTrue(
+                "updateImageHostPolicy must invoke coilImageLoaderShutdownAction",
+                shutdownEntered.await(5, TimeUnit.SECONDS),
+            )
+
+            // Fast state readers must not block while previous Coil ImageLoader shuts down.
+            assertEquals(localPolicy, controller.currentImageHostPolicy())
+            assertEquals(0L, controller.streamingBytesUsed())
+        } finally {
+            releaseShutdown.countDown()
+            updateThread.join(5_000L)
+            controller.coilImageLoaderShutdownAction = defaultShutdown
+            controller.release()
+        }
+
+        assertFalse("updateImageHostPolicy thread must finish cleanly", updateThread.isAlive)
     }
 }

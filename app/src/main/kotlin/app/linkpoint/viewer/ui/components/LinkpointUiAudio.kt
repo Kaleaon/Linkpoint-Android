@@ -202,6 +202,7 @@ fun Modifier.audioCombinedClickable(
     return if (enabled && wrappedLongClick != null && !onLongClickLabel.isNullOrBlank()) {
         base.semantics {
             customActions = listOf(
+                // ui-audio-primitive: Modifier.audioCombinedClickable wraps wrappedLongClick with longClickSound
                 CustomAccessibilityAction(label = onLongClickLabel) {
                     wrappedLongClick()
                     true
@@ -210,6 +211,58 @@ fun Modifier.audioCombinedClickable(
         }
     } else {
         base
+    }
+}
+
+/**
+ * Creates a [CustomAccessibilityAction] that reads [LocalUiAudioFeedback] and dispatches [sound]
+ * (defaulting to [UiInteractionSound.BUTTON_TAP]) and optional [hapticEffect] (via
+ * [rememberHapticPerformer]) before invoking [action]. Pass `sound = null` for intentionally quiet
+ * actions or callbacks that already emit UI interaction audio.
+ */
+@Composable
+fun audioCustomAccessibilityAction(
+    label: String,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    hapticEffect: HapticEffect? = null,
+    action: () -> Boolean,
+): CustomAccessibilityAction {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val performHaptic = rememberHapticPerformer()
+    return audioCustomAccessibilityAction(
+        label = label,
+        performUiAudio = performUiAudio,
+        sound = sound,
+        performHaptic = performHaptic,
+        hapticEffect = hapticEffect,
+        action = action,
+    )
+}
+
+/**
+ * Non-composable [CustomAccessibilityAction] builder for pure-Kotlin semantics helpers and
+ * `Modifier.semantics { ... }` blocks that dispatches [sound] (defaulting to
+ * [UiInteractionSound.BUTTON_TAP]) via [performUiAudio] and optional [hapticEffect] via
+ * [performHaptic] before invoking [action]. Pass `sound = null` for intentionally quiet actions or
+ * callbacks that already emit UI interaction audio.
+ */
+fun audioCustomAccessibilityAction(
+    label: String,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    performHaptic: ((HapticEffect) -> Unit)? = null,
+    hapticEffect: HapticEffect? = null,
+    action: () -> Boolean,
+): CustomAccessibilityAction {
+    // ui-audio-primitive: audioCustomAccessibilityAction delegates to CustomAccessibilityAction with UI audio
+    return CustomAccessibilityAction(label = label) {
+        if (sound != null) {
+            performUiAudio(sound)
+        }
+        if (hapticEffect != null) {
+            performHaptic?.invoke(hapticEffect)
+        }
+        action()
     }
 }
 

@@ -7,6 +7,7 @@ import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.viewer.ui.resolveActiveZoomRate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -422,7 +423,8 @@ class WorldInputTest {
         controller.viewportFocused = true
 
         val pulses = ArrayList<WorldAction>()
-        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val _ = scope.launch {
             controller.movementPulses.collect { pulses += it }
         }
         try {
@@ -441,7 +443,7 @@ class WorldInputTest {
             assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
             assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
         } finally {
-            job.cancel()
+            scope.cancel()
         }
     }
 
@@ -799,7 +801,8 @@ class WorldInputTest {
         controller.viewportFocused = true
 
         val firedActions = ArrayList<WorldAction>()
-        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val _ = scope.launch {
             controller.actions.collect { firedActions += it }
         }
         try {
@@ -813,7 +816,7 @@ class WorldInputTest {
             assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true, shift = true))
             assertEquals(listOf(WorldAction.RELEASE_CONTROLS), firedActions)
         } finally {
-            job.cancel()
+            scope.cancel()
         }
     }
 
