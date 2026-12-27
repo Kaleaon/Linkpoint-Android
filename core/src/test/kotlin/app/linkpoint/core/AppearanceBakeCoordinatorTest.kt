@@ -2097,9 +2097,6 @@ class AppearanceBakeCoordinatorTest {
     fun optimisticLocalAppearanceUpdatesAllowNonSsaCofVersionZeroServerPacket() = runBlocking {
         val localParams = VisualParams.defaultParams().also { it[33] = 200.toByte() }
         val serverTextureId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000001")
-        val applyLocalMethod = ViewerSession::class.java.getDeclaredMethod("applyLocalVisualParams", ByteArray::class.java).apply {
-            isAccessible = true
-        }
 
         val paths = listOf<Pair<String, suspend (FakeSim, ViewerSession, CoroutineScope) -> Unit>>(
             "syncAvatarAppearance" to { sim, session, scope ->
@@ -2117,7 +2114,7 @@ class AppearanceBakeCoordinatorTest {
                 }
             },
             "applyLocalVisualParams" to { _, session, _ ->
-                applyLocalMethod.invoke(session, localParams)
+                session.applyLocalVisualParams(localParams)
             },
             "saveAndSyncShape" to { sim, session, scope ->
                 val responder = launchUdpUploadResponder(sim, scope)

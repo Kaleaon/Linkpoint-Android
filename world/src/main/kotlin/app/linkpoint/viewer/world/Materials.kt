@@ -31,6 +31,7 @@ class Materials(
     internal val targetApi: MaterialTargetApi = MaterialTargetApi.OPENGL,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     internal val isTexturePendingDestroy: (Texture) -> Boolean = { false },
+    internal val loadProfile: MaterialLoadProfile = MaterialLoadProfile.WORLD,
 ) {
     internal var activeDeviceTier: DeviceTier = deviceTier
     internal var destroyed: Boolean = false
@@ -206,21 +207,21 @@ class Materials(
     /** Whether the deferred blend probe-capable extended PBR material (`prim_lit_ext_probe_blend`) is loaded and ready. */
     val isPrimLitExtProbeBlendReady: Boolean
         get() = !destroyed && primLitExtProbeBlend != null
-    val particle = load("particle")
-    val particleAdd = load("particle_add")
-    val particleMultiply = load("particle_multiply")
-    val particleScreen = load("particle_screen")
+    internal val worldCoreMaterials: WorldCoreMaterials? = if (loadProfile.loadsWorldMaterials) loadWorldCoreMaterials() else null
+    val particle: Material get() = requireWorldCoreMaterials("particle").particle
+    val particleAdd: Material get() = requireWorldCoreMaterials("particle_add").particleAdd
+    val particleMultiply: Material get() = requireWorldCoreMaterials("particle_multiply").particleMultiply
+    val particleScreen: Material get() = requireWorldCoreMaterials("particle_screen").particleScreen
     val flat = load("flat")
 
     /** Compiled from materials/terrain_low.mat on [DeviceTier.CONSTRAINED] and materials/terrain.mat on STANDARD/HIGH_END. */
-    var terrain: Material = load(resolveTerrainMaterialName(activeDeviceTier))
-        internal set
+    val terrain: Material get() = requireWorldCoreMaterials("terrain").terrain
 
     /** Atmospheric sky dome (precompiled from materials/sky.mat with world-domain reversed-Z projection). */
-    val sky = load("sky")
+    val sky: Material get() = requireWorldCoreMaterials("sky").sky
 
     /** Animated water surface (precompiled from materials/water.mat with premultiplied alpha and clamped refraction UVs). */
-    val water = load("water")
+    val water: Material get() = requireWorldCoreMaterials("water").water
 
     /** Directional shadow-receiving lit water surface (precompiled from materials/water_lit.mat, Standard/High tiers only). */
     var waterLit: Material? = if (!shouldLoadWaterLitAtStartup(activeDeviceTier, deferOptionalMaterials)) {
@@ -231,13 +232,13 @@ class Materials(
         internal set
 
     /** Water surface seen from below (precompiled from materials/underwater.mat with premultiplied alpha). */
-    val underwater = load("underwater")
+    val underwater: Material get() = requireWorldCoreMaterials("underwater").underwater
 
     /** Procedural cloud layer on the sky dome (precompiled from materials/clouds.mat with world-domain Z-up projection & premultiplied alpha). */
-    val clouds = load("clouds")
+    val clouds: Material get() = requireWorldCoreMaterials("clouds").clouds
 
     /** Star field on the sky dome (precompiled from materials/stars.mat with world-domain depth culling). */
-    val stars = load("stars")
+    val stars: Material get() = requireWorldCoreMaterials("stars").stars
 
     /** Additive pulsing 3D beacon shader (precompiled .filamat asset, with runtime compiler fallback). */
     var beacon: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled("beacon")) {
@@ -1713,12 +1714,10 @@ class Materials(
          * omitting disabled blend materials and mapping lit/terrain bundles to their `*_low` variants
          * on constrained devices.
          */
-        fun selectCoreStartupMaterialNames(deviceTier: DeviceTier): List<String> {
-            val policy = RenderTierPolicy.forTier(deviceTier)
-            return CORE_MATERIAL_NAMES
-                .filter(policy::isMaterialEnabled)
-                .map { resolveCoreMaterialAssetName(it, deviceTier) }
-        }
+        fun selectCoreStartupMaterialNames(
+            deviceTier: DeviceTier,
+            loadProfile: MaterialLoadProfile = MaterialLoadProfile.WORLD,
+        ): List<String> = selectCoreStartupMaterialNamesForProfile(deviceTier, loadProfile)
 
         /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
         fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors

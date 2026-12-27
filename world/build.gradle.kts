@@ -51,8 +51,8 @@ android {
 }
 
 dependencies {
-    api(project(":core"))
-    api(project(":viewer-contracts"))
+    implementation(project(":core"))
+    implementation(project(":viewer-contracts"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
     implementation(libs.kotlinx.coroutines.android)
@@ -60,6 +60,7 @@ dependencies {
     implementation(libs.arcore)
     if (hasWorldTestFixtures) {
         testFixturesImplementation(project(":core"))
+        testFixturesImplementation(project(":viewer-contracts"))
         testFixturesImplementation(libs.kotlinx.coroutines.android)
     }
     if (hasAnyWorldUnitTestSources) {
