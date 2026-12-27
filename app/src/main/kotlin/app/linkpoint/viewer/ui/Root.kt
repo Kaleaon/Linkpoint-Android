@@ -4074,6 +4074,7 @@ internal fun ShellHeaderRow(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
     titleText: String = state.title,
+    titleContentDescription: String? = null,
     subtitleText: String = state.subtitle,
     titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
     titleColor: Color = Color.Unspecified,
@@ -4136,6 +4137,7 @@ internal fun ShellHeaderRow(
                 fontWeight = titleFontWeight,
                 letterSpacing = titleLetterSpacing,
                 textAlign = titleTextAlign,
+                contentDescription = titleContentDescription,
             )
             if (!compactHeight && subtitleText.isNotBlank()) {
                 Text(
@@ -4763,6 +4765,7 @@ private fun TerminalWireframeShell(
                             } else {
                                 "[ ${state.title} ]"
                             },
+                            titleContentDescription = state.title,
                             subtitleText =
                             if (state.subtitle.isNotBlank()) {
                                 stringResource(R.string.shell_root_uid, state.subtitle.uppercase())

@@ -3614,21 +3614,25 @@ internal fun PanelChromeHeader(
                 titleModifier
             }
             Column(modifier = Modifier.weight(1f)) {
+                val formattedTitle = style.formatTitle(title)
                 Text(
-                    text = style.formatTitle(title),
+                    text = formattedTitle,
                     style = style.titleStyle,
                     color = style.titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = effectiveTitleModifier,
+                    modifier = if (formattedTitle != title) effectiveTitleModifier.semantics { contentDescription = title } else effectiveTitleModifier,
                 )
                 if (showSubtitleInHeader) {
+                    val rawSubtitle = subtitle.orEmpty()
+                    val formattedSubtitle = style.formatSubtitle(rawSubtitle)
                     Text(
-                        text = style.formatSubtitle(subtitle.orEmpty()),
+                        text = formattedSubtitle,
                         style = style.subtitleStyle,
                         color = style.headerSubtitleColor,
                         maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
                         overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        modifier = if (formattedSubtitle != rawSubtitle) Modifier.semantics { contentDescription = rawSubtitle } else Modifier,
                     )
                 }
             }
@@ -3713,11 +3717,14 @@ internal fun PanelChromeHeader(
     if (showDividerAndBelowSubtitle) {
         PanelDividerRule(style)
         if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
+            val formattedSubtitle = style.formatSubtitle(subtitle)
             Text(
-                text = style.formatSubtitle(subtitle),
+                text = formattedSubtitle,
                 style = style.subtitleStyle,
                 color = style.subtitleColor,
-                modifier = Modifier.padding(style.subtitleBelowPadding),
+                modifier = Modifier
+                    .padding(style.subtitleBelowPadding)
+                    .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
             )
         }
     }
@@ -4050,7 +4057,9 @@ fun ThemedHudChip(
         pack.uppercaseHeaders -> label.uppercase()
         else -> label
     }
-    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+    val effectiveContentDescription = contentDescription
+        ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+        ?: label.takeIf { resolvedLook.isCommandPromptChrome && isActive && it.isNotBlank() }
     val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
         Modifier.semantics(mergeDescendants = true) {
             if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription

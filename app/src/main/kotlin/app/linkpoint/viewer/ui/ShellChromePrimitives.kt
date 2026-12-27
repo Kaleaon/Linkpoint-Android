@@ -3708,6 +3708,7 @@ internal fun ShellTitleHeading(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     textAlign: TextAlign? = null,
+    contentDescription: String? = null,
 ) {
     Text(
         text = text,
@@ -3718,7 +3719,12 @@ internal fun ShellTitleHeading(
         maxLines = maxLines,
         overflow = overflow,
         textAlign = textAlign,
-        modifier = modifier.semantics { heading() },
+        modifier = modifier.semantics {
+            heading()
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
+        },
     )
 }
 
