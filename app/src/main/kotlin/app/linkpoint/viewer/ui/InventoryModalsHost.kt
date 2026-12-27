@@ -277,6 +277,7 @@ internal fun InventoryScreenModalsHost(
             ctx = ctx,
             uiState = uiState,
             inv = inv,
+            isOutfitSwapBusy = isOutfitSwapBusy,
             items = items,
         )
         InventoryBulkActionDialogsHost(
@@ -1002,6 +1003,7 @@ private fun InventoryPreviewAndEditorModalsHost(
     ctx: android.content.Context,
     uiState: InventoryUiState,
     inv: InventoryState,
+    isOutfitSwapBusy: Boolean,
     items: List<InventoryItem>,
 ) {
     with(uiState) {
