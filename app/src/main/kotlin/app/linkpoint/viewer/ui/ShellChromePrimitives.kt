@@ -3823,15 +3823,24 @@ internal fun ShellTitleHeading(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     textAlign: TextAlign? = null,
+    contentDescription: String? = null,
     semanticText: String? = null,
 ) {
     val headingModifier = if (semanticText != null) {
         modifier.clearAndSetSemantics {
             heading()
             this.text = AnnotatedString(semanticText)
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
         }
     } else {
-        modifier.semantics { heading() }
+        modifier.semantics {
+            heading()
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
+        }
     }
     Text(
         text = text,
