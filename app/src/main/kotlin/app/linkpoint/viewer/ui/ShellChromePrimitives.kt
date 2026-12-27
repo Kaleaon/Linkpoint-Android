@@ -1325,6 +1325,35 @@ internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCom
 }
 
 /**
+ * Resolves whether a shell header should collapse to a single line to preserve viewport height.
+ *
+ * Collapses when [compactPolicy] requests compact-height single-line collapse, when [fontScale]
+ * reaches or exceeds [COMPACT_FONT_SCALE_BREAKPOINT] (`1.5f`), or when [isUltraCompactWidth] is
+ * `true`.
+ */
+internal fun shouldCollapseShellHeader(
+    compactPolicy: ShellCompactHeightPolicy,
+    fontScale: Float,
+    isUltraCompactWidth: Boolean,
+): Boolean = compactPolicy.collapseHeaderToSingleLine ||
+    fontScale >= COMPACT_FONT_SCALE_BREAKPOINT ||
+    isUltraCompactWidth
+
+/**
+ * Composable wrapper around [shouldCollapseShellHeader] reading [currentEffectiveFontScale] and
+ * [ShellChromeState.isUltraCompactWidth] so shells share one single-line header collapse policy.
+ */
+@Composable
+internal fun rememberShouldCollapseShellHeader(
+    compactPolicy: ShellCompactHeightPolicy,
+    state: ShellChromeState,
+): Boolean = shouldCollapseShellHeader(
+    compactPolicy = compactPolicy,
+    fontScale = currentEffectiveFontScale(),
+    isUltraCompactWidth = state.isUltraCompactWidth,
+)
+
+/**
  * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
  * compact live status readouts (such as the Cyberpunk wide navigation rail).
  */
