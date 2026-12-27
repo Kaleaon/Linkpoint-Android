@@ -245,21 +245,20 @@ class ViewerSessionResetTest {
     // Decomposition moved fields (profileWaits -> socialState,
     // landmarkAssetCache -> inventoryState); resolve through *State
     // delegates when the field no longer lives on the session itself.
-    private fun resolveFieldOwner(target: Any, name: String): Any =
-        runCatching {
-            target.javaClass.getDeclaredField(name)
-            target
-        }.getOrElse {
-            target.javaClass.declaredFields
-                .filter { it.name.endsWith("State") }
-                .firstNotNullOf { delegateField ->
-                    delegateField.isAccessible = true
-                    val delegate = delegateField.get(target)
-                    runCatching { delegate.javaClass.getDeclaredField(name) }
-                        .map { delegate }
-                        .getOrNull()
-                }
-        }
+    private fun resolveFieldOwner(target: Any, name: String): Any = runCatching {
+        target.javaClass.getDeclaredField(name)
+        target
+    }.getOrElse {
+        target.javaClass.declaredFields
+            .filter { it.name.endsWith("State") }
+            .firstNotNullOf { delegateField ->
+                delegateField.isAccessible = true
+                val delegate = delegateField.get(target)
+                runCatching { delegate.javaClass.getDeclaredField(name) }
+                    .map { delegate }
+                    .getOrNull()
+            }
+    }
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> getPrivateField(target: Any, name: String): T {

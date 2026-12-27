@@ -186,7 +186,12 @@ internal fun LoginTopBar(
     }
     // Six chips need ~640dp single-row; below that the weighted
     // appearance chip collapses under the 48dp touch minimum.
-    if (wrapTopBar || maxWidth < 640.dp) {
+    val shouldWrap = wrapTopBar ||
+        rememberShouldUseCompactHeaderLayout(
+            containerWidth = maxWidth,
+            minExpandedWidth = 640.dp,
+        )
+    if (shouldWrap) {
         FlowRow(
             modifier = topBarModifier,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
