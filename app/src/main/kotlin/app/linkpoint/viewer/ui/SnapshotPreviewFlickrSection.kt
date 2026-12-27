@@ -750,7 +750,7 @@ internal fun SnapshotPreviewFlickrSection(
                 Icon(
                     imageVector = LinkpointIcons.Action.Copy,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(density.itemSpacing))
                 Text(stringResource(R.string.snapshot_preview_flickr_copy_link_action))

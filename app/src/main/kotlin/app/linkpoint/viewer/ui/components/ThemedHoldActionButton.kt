@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -206,7 +207,7 @@ fun ThemedHoldActionButton(
                                     break
                                 }
                                 if (!change.pressed) {
-                                    releasedNormally = true
+                                    releasedNormally = event.type == PointerEventType.Release
                                     break
                                 }
                             }

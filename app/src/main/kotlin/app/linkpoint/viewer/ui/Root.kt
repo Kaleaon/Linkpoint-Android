@@ -678,8 +678,9 @@ internal fun Main(
         }
 
     val applyDeepLinkNavigation: (DeepLinkNavResult) -> Unit = { nav ->
-        if (nav.openDesktopFloaterId != null) {
-            openDesktopFloater(nav.openDesktopFloaterId)
+        val openDesktopFloaterId = nav.openDesktopFloaterId
+        if (openDesktopFloaterId != null) {
+            openDesktopFloater(openDesktopFloaterId)
         } else {
             destination = nav.destination
         }

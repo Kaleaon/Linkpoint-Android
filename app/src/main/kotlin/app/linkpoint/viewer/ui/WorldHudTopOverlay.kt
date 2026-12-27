@@ -548,6 +548,8 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 }
             }
             val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val look = LocalLinkpointLook.current
+            val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
             val fadeMaskColor = MaterialTheme.colorScheme.scrim.copy(alpha = 1f)
             Box(
                 modifier = Modifier.testTag("world_top_essentials_bar"),
@@ -555,7 +557,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             ) {
                 LinkpointHorizontalScrollStrip(
                     scrollState = scrollState,
-                    modifier = if (showTrailingOverflow) {
+                    modifier = if (showTrailingOverflow && !useFlatWireframeChrome) {
                         Modifier
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithContent {
@@ -599,14 +601,34 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(end = 2.dp)
+                            .then(
+                                if (useFlatWireframeChrome) {
+                                    Modifier
+                                        .height(topEssentialsChipMinHeight)
+                                        .adaptiveNavBarOverflowGutterDecoration(
+                                            isStart = false,
+                                            fadeColor = cs.surface,
+                                            useFrostedMask = false,
+                                            useFlatWireframeChrome = true,
+                                            isRtl = isRtl,
+                                            dividerColor = look.resolveInteractiveBorderColor(
+                                                color = cs.outline,
+                                                containerColor = cs.surface,
+                                            ),
+                                            dividerWidth = look.controlBorderWidth,
+                                        )
+                                        .padding(horizontal = look.densityTokens.microSpacing)
+                                } else {
+                                    Modifier.padding(end = 2.dp)
+                                },
+                            )
                             .testTag("world_top_essentials_overflow_hint"),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = if (useFlatWireframeChrome) cs.onSurface else cs.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
                     }

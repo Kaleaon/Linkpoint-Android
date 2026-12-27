@@ -95,11 +95,6 @@ enum class GridSplashTab(val label: String, @param:StringRes val labelRes: Int) 
     INFO("Grid Info", labelRes = R.string.enum_grid_splash_tab_info),
 }
 
-/** Returns the first candidate URL that is a valid public `https://` URL without userinfo, or empty string. */
-internal fun selectHttpsSplashUrl(vararg candidates: String?): String = candidates.firstNotNullOfOrNull { raw ->
-    raw?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }?.takeIf { it.isNotEmpty() }
-}.orEmpty()
-
 /** Returns true when a WebView navigation target must be blocked (anything other than a valid public `https://` URL). */
 internal fun shouldBlockSplashNavigation(target: String): Boolean = LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
 

@@ -108,7 +108,7 @@ object UiErrorMappingScanner {
         "MeshAssetIntegrityScannerPanel.kt" to 1,
         "MyEnvironmentsPickerSheet.kt" to 1,
         "NotecardReaderSheet.kt" to 2,
-        "NotificationCenterUi.kt" to 2,
+        "NotificationCenterUi.kt" to 1,
         "OfflineCompanionHubScreen.kt" to 2,
         "OfflineGridCards.kt" to 6,
         "OutfitBomDialogs.kt" to 1,

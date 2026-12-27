@@ -48,13 +48,6 @@ internal fun resolveChromeSurfaceDecorationKind(
 }
 
 /**
- * Returns `true` when [SurfaceTreatment] attaches an `onDrawBehind` shader (`FROSTED` or `GLOSS`)
- * that paints its own backdrop fill, requiring the outer `Surface` or `.background()` to remain
- * [Color.Transparent] with zero drop shadow so the shader is neither occluded nor bled through.
- */
-internal fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTreatment.FROSTED || this == SurfaceTreatment.GLOSS
-
-/**
  * Shared shader-backdrop policy for chrome surfaces decorated by [themedChromeSurfaceDecoration].
  * Keyed on [resolveChromeSurfaceDecorationKind] (which delegates to [LookResolver.effectiveSurfaceTreatment]),
  * returning `true` when an `onDrawBehind` shader owns the container fill.

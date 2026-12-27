@@ -26,6 +26,8 @@ IMPORT_BUILD_PREFIXES: tuple[str, ...] = (
     "viewer-data/src/main/",
     "media-audio/src/main/",
     "viewer-host/src/main/",
+    "viewer-theme/src/main/",
+    "viewer-ui-state/src/main/",
     "gradle/",
     "materials/",
 )
@@ -46,6 +48,8 @@ IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
         "viewer-data/build.gradle.kts",
         "media-audio/build.gradle.kts",
         "viewer-host/build.gradle.kts",
+        "viewer-theme/build.gradle.kts",
+        "viewer-ui-state/build.gradle.kts",
         "gradle.properties",
         "gradlew",
         "gradlew.bat",
