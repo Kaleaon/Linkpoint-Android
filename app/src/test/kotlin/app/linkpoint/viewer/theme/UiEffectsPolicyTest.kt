@@ -15,8 +15,10 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.components.WinampEqMath
 import app.linkpoint.viewer.ui.components.XmbSilkWaveMath
+import app.linkpoint.viewer.ui.shouldAnimateDesktopSilkWaveBackdrop
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -356,10 +358,26 @@ class UiEffectsPolicyTest {
 
     @Test
     fun desktopWorkspaceShellPausesSilkWaveBackdropOn3dWorldDestination() {
-        val desktopChrome = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue(
+        assertFalse(
             "DesktopWorkspaceShell must pause XmbSilkWaveBackdrop when NavDestination.WORLD is selected",
-            "XmbSilkWaveBackdrop(animate = LocalGlassEffectsEnabled.current && state.selectedDestination != NavDestination.WORLD)" in desktopChrome,
+            shouldAnimateDesktopSilkWaveBackdrop(
+                glassEffectsEnabled = true,
+                selectedDestination = NavDestination.WORLD,
+            ),
+        )
+        assertTrue(
+            "DesktopWorkspaceShell should animate XmbSilkWaveBackdrop on non-world destinations when glass effects are enabled",
+            shouldAnimateDesktopSilkWaveBackdrop(
+                glassEffectsEnabled = true,
+                selectedDestination = NavDestination.INVENTORY,
+            ),
+        )
+        assertFalse(
+            "DesktopWorkspaceShell must respect disabled glass effects on non-world destinations",
+            shouldAnimateDesktopSilkWaveBackdrop(
+                glassEffectsEnabled = false,
+                selectedDestination = NavDestination.INVENTORY,
+            ),
         )
     }
 

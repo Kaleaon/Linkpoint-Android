@@ -4046,6 +4046,7 @@ class AppearanceBakingPipelineTest {
         val pauseNextUploadForPhase1 = java.util.concurrent.atomic.AtomicBoolean(false)
         val pauseNextUploadForPhase2 = java.util.concurrent.atomic.AtomicBoolean(false)
         val firstBakeStarted = CompletableDeferred<Unit>()
+        val releaseFirstBake = CompletableDeferred<Unit>()
         val firstBakeCancelled = AtomicInteger(0)
         val secondBakeStarted = CompletableDeferred<Unit>()
         val secondBakeCancelled = AtomicInteger(0)
@@ -4083,11 +4084,11 @@ class AppearanceBakingPipelineTest {
                     recordPeak(concurrent)
                     try {
                         if (pauseNextUploadForPhase1.compareAndSet(true, false)) {
-                            firstBakeStarted.complete(Unit)
+                            val _ = firstBakeStarted.complete(Unit)
                             try {
-                                delay(10_000L)
+                                releaseFirstBake.await()
                             } catch (e: kotlinx.coroutines.CancellationException) {
-                                firstBakeCancelled.incrementAndGet()
+                                val _ = firstBakeCancelled.incrementAndGet()
                                 throw e
                             }
                         } else if (pauseNextUploadForPhase2.compareAndSet(true, false)) {
@@ -4176,7 +4177,8 @@ class AppearanceBakingPipelineTest {
                     it is app.linkpoint.core.model.AppearanceSyncState.Succeeded
                 }
 
-                // Phase 1: Wearable save bake is in-flight and superseded by scheduleLegacyBake (syncAppearanceToGrid).
+                // Phase 1: Wearable save bake is in-flight when scheduleLegacyBake (syncAppearanceToGrid) arrives;
+                // the scheduled rebake must defer behind the active wearable save without cancelling it.
                 phase.set(1)
                 pauseNextUploadForPhase1.set(true)
                 val beforePhase1Packets = sim.appearancePackets.size
@@ -4192,19 +4194,22 @@ class AppearanceBakingPipelineTest {
                 }
                 withTimeout(5_000L) { firstBakeStarted.await() }
                 session.syncAppearanceToGrid(forcedRebakeIndices = setOf(BakedTextureLayer.UPPER.bakeIndex))
+                assertEquals("Scheduled legacy sync must defer instead of cancelling an active wearable save bake", 0, firstBakeCancelled.get())
+                val _ = releaseFirstBake.complete(Unit)
 
                 val _ = withTimeout(5_000L) { save1Job.await() }
-                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "scheduled bake after cancelling wearable save bake") {
-                    sim.appearancePackets.size > beforePhase1Packets
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "wearable save bake + deferred scheduled bake") {
+                    sim.appearancePackets.size >= beforePhase1Packets + 2
                 }
-                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "phase 1 scheduled bake Succeeded") {
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "phase 1 deferred bake Succeeded") {
                     it is app.linkpoint.core.model.AppearanceSyncState.Succeeded
                 }
-                assertTrue("Expected in-flight wearable save legacy bake to be cancelled", firstBakeCancelled.get() > 0)
+                session.legacyBakeTracker.currentJob()?.join()
+                assertEquals("Active wearable save legacy bake must not be cancelled by scheduled rebake", 0, firstBakeCancelled.get())
                 assertEquals("Legacy bakes must be strictly serialized", 1, maxConcurrentBakes.get())
                 val phase1Packets = sim.appearancePackets.drop(beforePhase1Packets)
-                assertEquals("Only the winning scheduled bake should emit AgentSetAppearance", 1, phase1Packets.size)
-                val phase1Te = TextureEntry.parse(phase1Packets.single().textureEntry)!!
+                assertEquals("Wearable save bake and deferred scheduled bake should each emit AgentSetAppearance", 2, phase1Packets.size)
+                val phase1Te = TextureEntry.parse(phase1Packets.last().textureEntry)!!
                 assertEquals(scheduledUpperBakeId, phase1Te.face(AvatarTextureSlots.UPPER_BAKED).textureId)
 
                 // Phase 2: Scheduled legacy bake is in-flight and superseded by saveWearableInPlace.
@@ -6012,7 +6017,7 @@ class AppearanceBakingPipelineTest {
                 // Unlike the 1.2s AgentCachedTexture timeout this fixture gate has no
                 // independent timeout, so packet delivery cannot race a timed fallback.
                 withTimeout(5_000) { fetchStarted.await() }
-                val oldJob = checkNotNull(session.appearanceBakeJob.get())
+                val oldJob = checkNotNull(session.legacyBakeTracker.currentJob())
                 val appearance = WireWriter().uuid(sim.agent)
                     .bool(false).bin2(ByteArray(0)).u8(newer.size)
                 for (b in newer) appearance.u8(b.toInt() and 0xFF)

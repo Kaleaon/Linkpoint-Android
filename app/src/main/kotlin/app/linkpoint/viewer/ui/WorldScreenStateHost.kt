@@ -62,35 +62,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
-import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.Hud2dLayoutOrientation
-import app.linkpoint.viewer.data.MovementControlStyle
-import app.linkpoint.viewer.data.OneHandedHudMode
-import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.data.alwaysShowFriends
-import app.linkpoint.viewer.data.avatarPhysicsDetail
-import app.linkpoint.viewer.data.batterySaverEnabled
-import app.linkpoint.viewer.data.developerModeEnabled
-import app.linkpoint.viewer.data.disableCameraConstraints
-import app.linkpoint.viewer.data.drawDistanceMeters
-import app.linkpoint.viewer.data.dynamicResolutionEnabled
-import app.linkpoint.viewer.data.gpuSkinningEnabled
-import app.linkpoint.viewer.data.handheldGyroEnabled
-import app.linkpoint.viewer.data.hapticFeedbackEnabled
-import app.linkpoint.viewer.data.lodFactor
-import app.linkpoint.viewer.data.maxAvatarComplexity
-import app.linkpoint.viewer.data.maxDrawnObjects
-import app.linkpoint.viewer.data.mediaOn
-import app.linkpoint.viewer.data.performanceMonitorEnabled
-import app.linkpoint.viewer.data.quickTouchEnabled
-import app.linkpoint.viewer.data.radialPieMenuEnabled
-import app.linkpoint.viewer.data.rlvaEnabled
-import app.linkpoint.viewer.data.shadowResolutionScale
-import app.linkpoint.viewer.data.showRenderStats
-import app.linkpoint.viewer.data.stereoPreviewEnabled
-import app.linkpoint.viewer.data.vramBudgetMb
-import app.linkpoint.viewer.data.xrHeadTrackingEnabled
-import app.linkpoint.viewer.data.xrIpdMm
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.mapTrimMemoryLevel
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
@@ -190,6 +162,14 @@ internal fun collectWorldEngineHostState(host: ViewerHost): WorldEngineHostState
     )
 }
 
+internal data class PerfLagClusterLayout(
+    val startPaddingDp: Dp = 8.dp,
+    val topOffsetDp: Dp = 8.dp,
+    val endPaddingDp: Dp = 8.dp,
+    val availableWidthDp: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+    val maxHeightDp: Dp = HUD_MIN_TOUCH_TARGET,
+)
+
 internal data class WorldHudLayoutMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
@@ -242,6 +222,7 @@ internal data class WorldHudLayoutMetrics(
         viewportHeightDp = maxHeight,
     ),
     val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
+    val perfLagLayout: PerfLagClusterLayout = PerfLagClusterLayout(),
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive

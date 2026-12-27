@@ -56,6 +56,7 @@ import app.linkpoint.viewer.data.chatAutoCloseOoc
 import app.linkpoint.viewer.data.chatAutoReplaceEnabled
 import app.linkpoint.viewer.data.chatAutoSplitLongMessages
 import app.linkpoint.viewer.data.chatBarCommandLineEnabled
+import app.linkpoint.viewer.data.chatFontSize
 import app.linkpoint.viewer.data.chatLogsEnabled
 import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
 import app.linkpoint.viewer.data.chatTranslationLocalAuto
@@ -148,6 +149,8 @@ import app.linkpoint.viewer.data.sendLocalTypingIndicators
 import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
 import app.linkpoint.viewer.data.setNotificationToneUri
 import app.linkpoint.viewer.data.shadowResolutionScale
+import app.linkpoint.viewer.data.showChatTimestampSeconds
+import app.linkpoint.viewer.data.showChatTimestamps
 import app.linkpoint.viewer.data.showOwnNameplate
 import app.linkpoint.viewer.data.showRenderStats
 import app.linkpoint.viewer.data.stereoPreviewEnabled
@@ -284,6 +287,9 @@ class ViewerHostSettingsBackupController(
         host.chatBubbleOpacity.value = prefs.chatBubbleOpacity
         host.chatBubbleFadeSeconds.value = prefs.chatBubbleFadeSeconds
         host.showObjectChatBubbles.value = prefs.showObjectChatBubbles
+        host.chatFontSize.value = prefs.chatFontSize
+        host.showChatTimestamps.value = prefs.showChatTimestamps
+        host.showChatTimestampSeconds.value = prefs.showChatTimestampSeconds
         host.showPropertyLines.value = prefs.showPropertyLines
         host.showLandOwners.value = prefs.showLandOwners
         host.banLineMode.value = prefs.banLineMode

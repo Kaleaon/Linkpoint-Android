@@ -155,7 +155,6 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
-import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
@@ -1049,6 +1048,9 @@ class ViewerHost(
     @Volatile
     private var performanceDeckStoreRef: PerformanceDeckStore? = null
 
+    @Volatile
+    private var gestureSoundboardStoreRef: GestureSoundboardStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1427,6 +1429,12 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK,
                 purgePriority = 20,
                 perGridBytesProvider = { performanceDeckStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD,
+                purgePriority = 21,
+                perGridBytesProvider = { gestureSoundboardStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -3011,7 +3019,7 @@ class ViewerHost(
     )
     val gestureSoundboardStore = GestureSoundboardStore(
         rootDir = File(app.filesDir, "gesture_soundboard"),
-    )
+    ).also { gestureSoundboardStoreRef = it }
     val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
@@ -9550,9 +9558,7 @@ class ViewerHost(
         showHoverText.value = enabled
     }
 
-    fun setShowAvatarNameplates(enabled: Boolean) {
-        setAvatarNameplateMode(if (enabled) AvatarNameplateMode.ON else AvatarNameplateMode.OFF)
-    }
+    fun setShowAvatarNameplates(enabled: Boolean) = setShowAvatarNameplatesEnabled(enabled)
 
     fun setHideLookAtFromOthers(enabled: Boolean) {
         prefs.hideLookAtFromOthers = enabled
@@ -13219,6 +13225,9 @@ class ViewerHost(
         val _ = spatialPinStore.clearGrid(gridCacheKey)
         val _ = scriptDialogShortcutsStore.clearGrid(gridCacheKey)
         val _ = gestureSoundboardStore.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            val _ = gestureSoundboardStore.clearAccount(accountScope)
+        }
         val _ = trackJournalStore.clearGrid(gridCacheKey)
         parcelAudio.clearInMemoryTrackJournalIfGridMatches(gridCacheKey)
         for (accountScope in exclusiveScopesToPurge) {
@@ -13327,30 +13336,7 @@ class ViewerHost(
             if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
                 retainedGrid = null
             }
-            if (!removedCacheKeyInUse) {
-                val _ = EventReminderScheduler.cancelRemindersForGrid(
-                    context = app,
-                    gridScope = removedCacheKey,
-                    additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
-                )
-                eventReadyKitCoordinator.cancelQueuedForGridScopes(
-                    setOf(removedCacheKey, cleanKey, GridCacheKey.fromIdentity(cleanKey)),
-                )
-            } else {
-                val aliasScopes = buildSet {
-                    if (cleanKey != removedCacheKey) add(cleanKey)
-                    val keyScope = GridCacheKey.fromIdentity(cleanKey)
-                    if (keyScope != removedCacheKey) add(keyScope)
-                }
-                if (aliasScopes.isNotEmpty()) {
-                    val _ = EventReminderScheduler.cancelRemindersForGrid(
-                        context = app,
-                        gridScope = aliasScopes.first(),
-                        additionalScopes = aliasScopes.drop(1).toSet(),
-                    )
-                    eventReadyKitCoordinator.cancelQueuedForGridScopes(aliasScopes)
-                }
-            }
+            cancelGridRemindersForDeletion(removedCacheKeyInUse, removedCacheKey, cleanKey)
             customGrids.value = updated
             savedAccounts.value = remainingSavedAccounts
             refreshActiveGrid()
@@ -13378,6 +13364,7 @@ class ViewerHost(
                                     val _ = outfitLookbookStore.clearAccount(accountScope)
                                     val _ = snapshotJournalStore.clearAccount(accountScope)
                                     val _ = spatialPinStore.clearAccount(accountScope)
+                                    val _ = gestureSoundboardStore.clearAccount(accountScope)
                                     val _ = trackJournalStore.clearAccount(accountScope)
                                     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
                                     val _ = offlineOutboxStore.clearAccount(accountScope)

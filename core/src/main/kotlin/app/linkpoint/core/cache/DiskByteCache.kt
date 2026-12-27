@@ -2425,6 +2425,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_COLLADA_EXPORT_STAGE: String = "collada_export_stage"
         const val CONTRIBUTOR_SPATIAL_PINS: String = "spatial_pins"
         const val CONTRIBUTOR_PERFORMANCE_DECK: String = "performance_deck"
+        const val CONTRIBUTOR_GESTURE_SOUNDBOARD: String = "gesture_soundboard"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,
