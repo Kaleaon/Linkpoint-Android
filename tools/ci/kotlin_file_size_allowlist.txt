@@ -5,8 +5,6 @@
 # lines, and remove entries once a legacy file drops to <= 2,000 lines.
 #
 # Format: <repo-relative-path> <max_lines>
-app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 3346
-app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt 3314
 app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadBulkQueue.kt 2239
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt 2319
 app/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt 2470
@@ -50,7 +48,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt 3822
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt 2899
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt 2207
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 2143
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateHost.kt 3101
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt 4545
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt 4130
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2139

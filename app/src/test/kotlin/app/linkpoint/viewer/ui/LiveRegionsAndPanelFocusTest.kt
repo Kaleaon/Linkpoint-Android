@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.TeleportPhase
@@ -27,16 +28,10 @@ class LiveRegionsAndPanelFocusTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        if (file.name == "WorldScreen.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        }
         val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldStatusBanners.kt"),
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-                File(file.parentFile, "WorldViewportFocus.kt"),
-            )
-
             "GlesWorldRenderer.kt" -> listOf(
                 file,
                 File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
@@ -60,7 +55,7 @@ class LiveRegionsAndPanelFocusTest {
 
             else -> listOf(file)
         }
-        return files.joinToString("\n") { it.readText() }
+        return files.joinToString("\n") { KotlinPackageSourceLookup.readAppSource(it.path) }
     }
 
     @Test

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -145,16 +146,10 @@ class LookTokenAndControlContractTest {
 
     private fun readAppSource(relPath: String): String {
         val file = File(resolveAppDir(), relPath)
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-            )
-
-            else -> listOf(file)
+        if (file.name == "WorldScreen.kt" || file.name == "AppearancePicker.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
-        return files.joinToString("\n") { it.readText() }
+        return KotlinPackageSourceLookup.readAppSource(relPath)
     }
 
     private fun loadSkinContractsRoot(): JsonObject {

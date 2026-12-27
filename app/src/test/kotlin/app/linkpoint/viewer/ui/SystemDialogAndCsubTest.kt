@@ -1748,7 +1748,7 @@ class SystemDialogAndCsubTest {
          * New horizontal option strips must use `ThemedSegmentedSelector(role = Role.RadioButton)`.
          */
         private val BORDERED_ROLE_RADIO_ALLOWLIST = setOf(
-            "AppearancePicker.kt",
+            "AppearancePackSections.kt",
             "CommandPaletteSheet.kt",
             "GraphicsSettingsSection.kt",
             "GroupsScreen.kt",

@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
@@ -101,27 +102,17 @@ class WorldChatBarTest {
         assertEquals(LocalChatRange.SAY, LocalChatRange.WHISPER.next())
     }
 
+    private fun readAppSource(relPath: String): String {
+        if (File(relPath).name == "WorldScreen.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        }
+        return KotlinPackageSourceLookup.readAppSource(relPath)
+    }
+
     @Test
     fun worldScreenWiresBottomChatBarWithKeyboardFocusAndSendSupport() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                    File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                    File(file.parentFile, "WorldViewportFocus.kt"),
-                    File(file.parentFile, "WorldDockedOverlayBand.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val worldScreen = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
 
         assertTrue("WorldScreen must render WorldChatBar", worldScreen.contains("WorldChatBar("))
         assertTrue("WorldChatBar must be anchored at BottomCenter", worldScreen.contains(".align(Alignment.BottomCenter)"))
@@ -404,21 +395,7 @@ class WorldChatBarTest {
 
     @Test
     fun stopSlashCommandRoutesThroughHostStopWalkToWaypoint() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
         assertTrue(
             "dispatchChatOrSlashCommand(host, ...) must wire onStopAutoPilot to host.stopWalkToWaypoint",
             chatBar.contains("onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) }"),
@@ -431,22 +408,8 @@ class WorldChatBarTest {
 
     @Test
     fun compactPhoneChatBarProvidesAtLeast180DpInputWidthAndKeepsRangeChannelLabels() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val worldScreen = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         assertTrue("WorldChatBar must expose compactLayout parameter", chatBar.contains("compactLayout: Boolean = false"))
         assertTrue("WorldChatBar must preserve world_chat_range_toggle", chatBar.contains("testTag(\"world_chat_range_toggle\")"))
         assertTrue("WorldChatBar must preserve world_chat_channel_label", chatBar.contains("testTag(\"world_chat_channel_label\")"))
@@ -483,23 +446,9 @@ class WorldChatBarTest {
 
     @Test
     fun worldChatBarWiresVoiceDictationControlsAndManifestQuery() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val manifest = read("src/main/AndroidManifest.xml")
-        val settings = read("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val manifest = readAppSource("src/main/AndroidManifest.xml")
+        val settings = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
 
         assertTrue("WorldChatBar must create ChatVoiceDictationController", chatBar.contains("ChatVoiceDictationController("))
         assertTrue("WorldChatBar must gate mic button on recognition availability", chatBar.contains("isRecognitionAvailable("))
@@ -690,22 +639,8 @@ class WorldChatBarTest {
 
     @Test
     fun worldChatBarWiresUnreadBadgeOverlayStripReducedMotionAndTalkBackDeduplication() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val miniFeed = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatMiniFeed.kt")
+        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val miniFeed = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatMiniFeed.kt")
         val stringsWorld = readAppLocaleCatalogText("src/main/res/values/strings_world.xml")
 
         assertTrue("WorldChatBar must collect unreadLocalChat", chatBar.contains("host.session.unreadLocalChat.collectAsStateWithLifecycle()"))

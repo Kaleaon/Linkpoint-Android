@@ -185,8 +185,8 @@ class MoreNavigationAndConsolidationTest {
     @Test
     fun areaSearchResultRowUsesEventSeatForSitStandAndOverflowMenuForSecondaryActions() {
         val areaSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val rowStart = areaSrc.indexOf("private fun AreaSearchResultRow(")
-        assertTrue("AreaSearchResultRow must exist in AreaSearchPanel.kt", rowStart >= 0)
+        val rowStart = areaSrc.indexOf("internal fun AreaSearchResultRow(")
+        assertTrue("AreaSearchResultRow must exist in app.linkpoint.viewer.ui", rowStart >= 0)
         val rowSrc = areaSrc.substring(rowStart)
 
         assertTrue(
