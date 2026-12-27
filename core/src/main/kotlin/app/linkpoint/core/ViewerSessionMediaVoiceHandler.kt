@@ -179,7 +179,6 @@ internal fun ViewerSession.applyDeviceTierImpl(newTier: DeviceTier, syncLocalMes
         maxDiskBytes = localTextureBudget.maxDiskBytes,
     )
     if (syncLocalMeshBudget) syncLocalMeshBudgetForTier(newTier)
-
     taskInventoriesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
     _taskInventories.value = taskInventoriesBacking.toMap()
     taskInventoryStatesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
