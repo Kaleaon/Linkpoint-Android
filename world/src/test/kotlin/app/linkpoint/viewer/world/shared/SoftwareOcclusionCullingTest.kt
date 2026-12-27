@@ -1071,4 +1071,266 @@ class SoftwareOcclusionCullingTest {
         assertEquals(1, opaqueResult.occludedCount)
         assertTrue(101L in opaqueResult.occludedLocalIds)
     }
+
+    @Test
+    fun hiddenTerrainDebugFilterPreventsTerrainOcclusionBehindHill() {
+        val heights = FloatArray(Heightmap.SIZE * Heightmap.SIZE) { 20f }
+        for (y in 116..140) {
+            for (x in 96..160) {
+                heights[y * Heightmap.SIZE + x] = 45f
+            }
+        }
+        val hillySnapshot = HeightmapSnapshot(
+            version = 12,
+            heights = heights,
+            have = BooleanArray(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE) { true },
+        )
+        val pose = CameraPose(
+            eye = Vec3(128f, 80f, 25f),
+            center = Vec3(128f, 140f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val scene = SceneStore()
+        scene.putForTest(
+            solidBox(701L, Vec3(128f, 165f, 23f), Vec3(2f, 2f, 2f), params = PrimParams(profileHollow = 0.5f)),
+        )
+
+        val scratch = SharedSceneCuller.Scratch()
+        val config = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = vp,
+            heightmapSnapshot = hillySnapshot,
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 1,
+        )
+        val res = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 180f,
+            culler = culler,
+            filter = RenderDebugFilter(showTerrain = false),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratch,
+            occlusionConfig = config,
+        )
+        assertEquals("Hidden terrain must not occlude objects behind hill", 0, res.occludedCount)
+        assertTrue(res.candidates.any { it.obj.localId == 701L })
+    }
+
+    @Test
+    fun undergroundAndGrazingCamerasKeepUndergroundObjectsVisibleWhileIndoorWallsStillOcclude() {
+        val heights = FloatArray(Heightmap.SIZE * Heightmap.SIZE) { 20f }
+        val flatSnapshot = HeightmapSnapshot(
+            version = 13,
+            heights = heights,
+            have = BooleanArray(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE) { true },
+        )
+
+        // Underground camera at z = 10m (10m below 20m flat terrain, well inside 64m terrain skirts).
+        val undergroundPose = CameraPose(
+            eye = Vec3(128f, 80f, 10f),
+            center = Vec3(128f, 140f, 10f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val undergroundVp = buildViewProj(undergroundPose)
+        val undergroundCuller = FrustumCuller.fromCamera(undergroundPose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+
+        val scene = SceneStore()
+        // Open underground object 25m away (beyond 8m near guard) must remain visible.
+        scene.putForTest(
+            solidBox(801L, Vec3(112f, 105f, 10f), Vec3(2f, 2f, 2f), params = PrimParams(profileHollow = 0.5f)),
+        )
+        // Solid indoor wall on the right + object behind it must still be occluded by the wall.
+        scene.putForTest(
+            solidBox(802L, Vec3(138f, 98f, 10f), Vec3(12f, 0.5f, 10f)),
+        )
+        scene.putForTest(
+            solidBox(803L, Vec3(144f, 110f, 10f), Vec3(1.5f, 1.5f, 1.5f), params = PrimParams(profileHollow = 0.5f)),
+        )
+
+        val scratch = SharedSceneCuller.Scratch()
+        val config = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = undergroundVp,
+            heightmapSnapshot = flatSnapshot,
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 1,
+        )
+        val undergroundRes = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = undergroundPose.eye.x,
+            camY = undergroundPose.eye.y,
+            camZ = undergroundPose.eye.z,
+            drawDistanceMeters = 180f,
+            culler = undergroundCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratch,
+            occlusionConfig = config,
+        )
+        assertEquals("Only object behind indoor wall should be occluded underground", 1, undergroundRes.occludedCount)
+        assertTrue("Object behind solid indoor wall must still be occluded", 803L in undergroundRes.occludedLocalIds)
+        assertTrue("Open underground object beyond 8m must remain visible", undergroundRes.candidates.any { it.obj.localId == 801L })
+
+        // Grazing altitude right at surface + OCCLUSION_CAMERA_MARGIN_M (20f + 1.0f = 21f) skips terrain rasterization.
+        val grazingPose = CameraPose(
+            eye = Vec3(128f, 80f, 20f + HeightmapSnapshot.OCCLUSION_CAMERA_MARGIN_M),
+            center = Vec3(128f, 140f, 20f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val grazingVp = buildViewProj(grazingPose)
+        val grazingCuller = FrustumCuller.fromCamera(grazingPose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val grazingScene = SceneStore()
+        grazingScene.putForTest(
+            solidBox(804L, Vec3(128f, 110f, 18f), Vec3(2f, 2f, 2f), params = PrimParams(profileHollow = 0.5f)),
+        )
+        val grazingRes = SharedSceneCuller.collectCandidates(
+            scene = grazingScene,
+            camX = grazingPose.eye.x,
+            camY = grazingPose.eye.y,
+            camZ = grazingPose.eye.z,
+            drawDistanceMeters = 180f,
+            culler = grazingCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = SharedSceneCuller.Scratch(),
+            occlusionConfig = config.copy(viewProj = grazingVp),
+        )
+        assertEquals("Grazing-altitude camera within clearance margin must skip terrain occlusion", 0, grazingRes.occludedCount)
+        assertTrue(grazingRes.candidates.any { it.obj.localId == 804L })
+    }
+
+    @Test
+    fun kotlinRasterizerSkipsTerrainWhenCameraBelowCellMinHAndPreservesOutOfBoundsTerrain() {
+        val w = KotlinSoftwareOcclusionRasterizer.DEFAULT_WIDTH
+        val h = KotlinSoftwareOcclusionRasterizer.DEFAULT_HEIGHT
+        val hiz = FloatArray(KotlinSoftwareOcclusionRasterizer.hizPyramidFloatCount(w, h))
+        val gridDim = HeightmapSnapshot.OCCLUSION_GRID_DIM
+        val cellSize = HeightmapSnapshot.OCCLUSION_CELL_SIZE_M
+        val skirtDepth = HeightmapSnapshot.OCCLUSION_SKIRT_DEPTH_M
+        val terrain = FloatArray(gridDim * gridDim) { 19.5f }
+        for (gy in 15..16) {
+            for (gx in 12..19) {
+                terrain[gy * gridDim + gx] = 44.5f
+            }
+        }
+
+        // Direct rasterizer call with underground camera skips terrain completely.
+        val undergroundPose = CameraPose(
+            eye = Vec3(128f, 80f, 10f),
+            center = Vec3(128f, 140f, 10f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val undergroundVp = buildViewProj(undergroundPose)
+        val undergroundRast = KotlinSoftwareOcclusionRasterizer.rasterizeWithTerrainAndBuildHiZ(
+            width = w,
+            height = h,
+            viewProj = undergroundVp,
+            occluderBoxes = FloatArray(0),
+            occluderCount = 0,
+            terrainMinHeights = terrain,
+            terrainGridDim = gridDim,
+            terrainCellSize = cellSize,
+            terrainSkirtDepth = skirtDepth,
+            camX = undergroundPose.eye.x,
+            camY = undergroundPose.eye.y,
+            camZ = undergroundPose.eye.z,
+            cameraClearance = HeightmapSnapshot.OCCLUSION_CAMERA_MARGIN_M,
+            hizPyramid = hiz,
+        )
+        assertEquals("Underground camera must skip terrain cells in Kotlin rasterizer", 0, undergroundRast)
+
+        // Camera outside region bounds [0, 256) must NOT skip valid distant terrain occluders.
+        val outsidePose = CameraPose(
+            eye = Vec3(128f, -10f, 25f),
+            center = Vec3(128f, 140f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val outsideVp = buildViewProj(outsidePose)
+        val outsideRast = KotlinSoftwareOcclusionRasterizer.rasterizeWithTerrainAndBuildHiZ(
+            width = w,
+            height = h,
+            viewProj = outsideVp,
+            occluderBoxes = FloatArray(0),
+            occluderCount = 0,
+            terrainMinHeights = terrain,
+            terrainGridDim = gridDim,
+            terrainCellSize = cellSize,
+            terrainSkirtDepth = skirtDepth,
+            camX = outsidePose.eye.x,
+            camY = outsidePose.eye.y,
+            camZ = outsidePose.eye.z,
+            cameraClearance = HeightmapSnapshot.OCCLUSION_CAMERA_MARGIN_M,
+            hizPyramid = hiz,
+        )
+        assertTrue("Camera outside region bounds must still rasterize valid distant terrain", outsideRast > 0)
+    }
+
+    @Test
+    fun steepSlopeCaveCameraAboveCellMinHButBelowOverheadSurfaceSkipsTerrainOcclusion() {
+        val heights = FloatArray(Heightmap.SIZE * Heightmap.SIZE) { 40f }
+        // Lower the southwest corner of cell (gx=16, gy=10) -> x in [128..135], y in [80..87]
+        // so the cell's 8m conservative minH drops to 9.5m, while the surface at (132, 84) stays at 40m.
+        heights[80 * Heightmap.SIZE + 128] = 10f
+        val cliffSnapshot = HeightmapSnapshot(
+            version = 14,
+            heights = heights,
+            have = BooleanArray(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE) { true },
+        )
+        // Camera at (132, 84, 25): above cell minH (9.5 + 1.0 = 10.5m) but below overhead surface (40m).
+        val cavePose = CameraPose(
+            eye = Vec3(132f, 84f, 25f),
+            center = Vec3(132f, 140f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val caveVp = buildViewProj(cavePose)
+        val caveCuller = FrustumCuller.fromCamera(cavePose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val scene = SceneStore()
+        scene.putForTest(
+            solidBox(805L, Vec3(132f, 112f, 25f), Vec3(2f, 2f, 2f), params = PrimParams(profileHollow = 0.5f)),
+        )
+
+        val res = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = cavePose.eye.x,
+            camY = cavePose.eye.y,
+            camZ = cavePose.eye.z,
+            drawDistanceMeters = 180f,
+            culler = caveCuller,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = SharedSceneCuller.Scratch(),
+            occlusionConfig = OcclusionCullingConfig(
+                enabled = true,
+                viewProj = caveVp,
+                heightmapSnapshot = cliffSnapshot,
+                backend = KotlinSoftwareOcclusionRasterizer,
+                hysteresisFrames = 1,
+            ),
+        )
+        assertEquals("Steep-slope cave camera below overhead surface must skip terrain occlusion", 0, res.occludedCount)
+        assertTrue(res.candidates.any { it.obj.localId == 805L })
+    }
 }

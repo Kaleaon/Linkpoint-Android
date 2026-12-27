@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.*
+import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.util.UUID
@@ -631,6 +632,9 @@ object SharedSceneCuller {
             val occ = applySoftwareOcclusionCulling(
                 candidates = candidates,
                 scene = scene,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
                 filter = filter,
                 selfLocalId = selfLocalId,
                 exemptLocalIds = exemptLocalIds,
@@ -1063,6 +1067,9 @@ object SharedSceneCuller {
             val occ = applySoftwareOcclusionCulling(
                 candidates = candidates,
                 scene = scene,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
                 filter = filter,
                 selfLocalId = selfLocalId,
                 exemptLocalIds = exemptLocalIds,
@@ -1099,6 +1106,9 @@ object SharedSceneCuller {
     private fun applySoftwareOcclusionCulling(
         candidates: ArrayList<SceneDrawCandidate>,
         scene: SceneStore,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
         filter: RenderDebugFilter,
         selfLocalId: Long?,
         exemptLocalIds: Set<Long>,
@@ -1180,7 +1190,23 @@ object SharedSceneCuller {
             }
         }
 
-        val terrainMinHeights = config.heightmapSnapshot?.conservativeOcclusionMinHeights()
+        val terrainMinHeights = if (filter.showTerrain) {
+            config.heightmapSnapshot?.let { snapshot ->
+                val regionSize = Heightmap.SIZE.toFloat()
+                val inRegionBounds = camX.isFinite() && camY.isFinite() && camZ.isFinite() &&
+                    camX >= 0f && camX < regionSize && camY >= 0f && camY < regionSize
+                val surfaceHeight = if (inRegionBounds) snapshot.at(camX, camY) else null
+                if (surfaceHeight != null && surfaceHeight.isFinite() &&
+                    camZ <= surfaceHeight + HeightmapSnapshot.OCCLUSION_CAMERA_MARGIN_M
+                ) {
+                    null
+                } else {
+                    snapshot.conservativeOcclusionMinHeights()
+                }
+            }
+        } else {
+            null
+        }
         if (selectedOccluders == 0 && terrainMinHeights == null) {
             scratch.occlusionHysteresis.beginFrame()
             scratch.occlusionHysteresis.endFrame()
@@ -1234,6 +1260,10 @@ object SharedSceneCuller {
                 terrainGridDim = HeightmapSnapshot.OCCLUSION_GRID_DIM,
                 terrainCellSize = HeightmapSnapshot.OCCLUSION_CELL_SIZE_M,
                 terrainSkirtDepth = HeightmapSnapshot.OCCLUSION_SKIRT_DEPTH_M,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                cameraClearance = HeightmapSnapshot.OCCLUSION_CAMERA_MARGIN_M,
                 hizPyramid = scratch.hizPyramid,
             )
         } else {
