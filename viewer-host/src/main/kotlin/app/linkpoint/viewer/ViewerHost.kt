@@ -70,9 +70,7 @@ import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.DynamicCubemap
-import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
-import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.image.StudioLocalAssetStore
@@ -159,45 +157,28 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
-import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BeaconCategory
-import app.linkpoint.core.scene.BodyLandmark3D
-import app.linkpoint.core.scene.BodyLandmarkType
-import app.linkpoint.core.scene.BonePositionOffset
-import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
-import app.linkpoint.core.scene.CompiledPoseAnim
-import app.linkpoint.core.scene.FaceCaptureFrame
-import app.linkpoint.core.scene.FaceRetargetOptions
-import app.linkpoint.core.scene.FaceRetargetResult
 import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardState
-import app.linkpoint.core.scene.GroupPosePreset
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
-import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.ParcelBudgetMetric
-import app.linkpoint.core.scene.PoseAnimExportOptions
-import app.linkpoint.core.scene.PosePreset
-import app.linkpoint.core.scene.PoseRetargetOptions
-import app.linkpoint.core.scene.PoseRetargetResult
-import app.linkpoint.core.scene.PoseTimelineKeyframe
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.PrimParams
-import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
@@ -290,7 +271,6 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
-import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.DoubleTapLandAction
@@ -678,14 +658,6 @@ fun hasRetainedLiveChat(
     groupChat.values.any { entries -> entries.any { !it.isHistorical } } ||
     conferenceChat.values.any { it.isNotEmpty() }
 
-/** Hoisted Phototools / Quick-Prefs EEP sky preset and sun orientation state. */
-data class PhototoolsSkyState(
-    val activePreset: String = "Region",
-    val sunAzimuthDeg: Float = 45f,
-    val sunElevationDeg: Float = 55f,
-    val activeAssetId: UUID? = null,
-)
-
 /** Session-scoped clipboard for Build Studio transform copy/paste across prim selections. */
 data class BuildTransformClipboard(
     val position: Vec3? = null,
@@ -718,6 +690,7 @@ class ViewerHost(
     networkMonitorOverride: NetworkMonitor? = null,
     @Volatile
     var notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    internal val persistenceIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -813,6 +786,18 @@ class ViewerHost(
     internal val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     internal val mcpController by lazy { ViewerHostMcpController(this) }
     internal val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
+
+    /** Domain facade for Aurora sky/weather effects, EEP handoff, and cinematic look presets. */
+    val auroraWeather: AuroraWeatherFacade get() = auroraWeatherController
+
+    /** Domain facade for Avatar Poser Studio, multi-avatar staging, timeline, and mocap capture. */
+    val avatarPoser: AvatarPoserFacade get() = avatarPoserController
+
+    /** Domain facade for world-event, gamepad rumble, and beat-reactive parcel music haptics. */
+    val haptics: HapticsFacade get() = hapticsController
+
+    /** Domain facade for the beat-locked Dance Deck and opt-in Synced Group Dance coordinator. */
+    val danceDeck: DanceDeckFacade get() = danceDeckController
     val scope = CoroutineScope(SupervisorJob() + scopeDispatcher + bugReporter.coroutineExceptionHandler)
     val _deviceHardwareProfile = MutableStateFlow(
         ViewerHostBridge.deviceHardwareProfile(app) ?: DeviceCapabilityProbe.probeHardwareProfile(app),
@@ -2077,6 +2062,8 @@ class ViewerHost(
         maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
         maxDecodedEntries = memoryBudgetProfile.meshDecodedCacheEntries,
         maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
+        maxPhysicsEntries = memoryBudgetProfile.meshPhysicsCacheEntries,
+        maxPhysicsCacheBytes = memoryBudgetProfile.meshPhysicsCacheBytes,
         localMeshResolver = session.localMeshes::resolveDecodedMesh,
     )
 
@@ -2705,6 +2692,8 @@ class ViewerHost(
 
     @Volatile internal var activeSessionResidentName: String = prefs.rememberedName
 
+    internal val sessionPersistenceScopeTracker = SessionPersistenceScopeTracker()
+
     /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
     val cachedFavoritesRevision = MutableStateFlow(0L)
 
@@ -3185,7 +3174,7 @@ class ViewerHost(
             savedLookPresets.value.firstOrNull { it.id == presetId }
         },
         applyLookPreset = { preset ->
-            applySavedLookPreset(preset)
+            auroraWeather.applySavedLookPreset(preset)
         },
         requestTeleport = { request ->
             preTeleportReadinessCoordinator.requestTeleport(request)
@@ -3441,7 +3430,7 @@ class ViewerHost(
             override fun sceneContext(): BoxUnpackSceneContext? {
                 if (!isConnected()) return null
                 val agent = session.selfId ?: return null
-                val sessionId = runCatching { session.sessionId }.getOrNull() ?: return null
+                val sessionId = session.currentSessionId ?: return null
                 val handle = session.region.value?.handle?.takeIf { it != 0L } ?: return null
                 return BoxUnpackSceneContext(agent, sessionId, handle)
             }
@@ -5039,7 +5028,7 @@ class ViewerHost(
         return syncJob
     }
 
-    private fun isLindenSessionActiveOrReconnecting(): Boolean = isEffectiveSessionActive(
+    internal fun isLindenSessionActiveOrReconnecting(): Boolean = isEffectiveSessionActive(
         connectionState = session.state.value,
         loginInProgress = loginUi.value is LoginUi.Working,
         autoReconnectActive = isAutoReconnectActive(),
@@ -5174,6 +5163,7 @@ class ViewerHost(
             updateLindenSession = effectiveGrid.kind != DestinationKind.LINKPOINT_WORLD,
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
+        val _ = drainPendingGridStoragePurgesLocked()
         return caches.activeGridKey() != previousCacheKey
     }
 
@@ -5514,11 +5504,7 @@ class ViewerHost(
             isLowRamDevice = _deviceHardwareProfile.value.isLowRamDevice,
         )
         pool.applyBudgetProfile(memoryBudgetProfile)
-        meshes.updateCacheLimits(
-            maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
-            maxDecodedEntries = memoryBudgetProfile.meshDecodedCacheEntries,
-            maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
-        )
+        applyMeshCacheLimits(memoryBudgetProfile)
         materials.updateCacheLimits(memoryBudgetProfile.materialCacheBytes)
         sculpts.updateCacheLimits(memoryBudgetProfile.sculptCacheBytes)
         localTextureController.syncStudioLocalAssetStoreBudget(deviceTier)
@@ -6190,6 +6176,7 @@ class ViewerHost(
         wirePresenceAndNotificationCollectors()
         wireAudioAndVoiceCollectors()
         wireWearAndShortcutCollectors()
+        scheduleStartupPendingGridStoragePurgeDrain()
     }
 
     fun silenceIncomingCallRingtone() = silenceIncomingCallRingtoneImpl()
@@ -6475,6 +6462,11 @@ class ViewerHost(
                 }
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
+                val _ = beginSessionPersistenceScope(
+                    gridKey = activeSessionGridKey,
+                    residentName = activeSessionResidentName,
+                    selfId = nextSelfId,
+                )
                 switchActiveGridCache(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
@@ -7434,50 +7426,20 @@ class ViewerHost(
     internal fun startGroupNoticeChatLoggingBridge() = startGroupNoticeChatLogging()
 
     private fun startGroupNoticeChatLogging() {
-        scope.launch(Dispatchers.IO) {
+        scope.launch(persistenceIoDispatcher) {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
             session.groupNotices.collect { notices ->
-                if (notices.isEmpty()) {
-                    seenNoticeIds.clear()
-                    firstEmission = false
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for (n in notices) seenNoticeIds.add(n.id)
-                    return@collect
-                }
-                val account = activeAccountKey()
-                val legacyAccount = legacyActiveAccountKey()
-                for (notice in notices) {
-                    if (!seenNoticeIds.add(notice.id)) continue
-                    if (chatLogsEnabled.value) {
-                        val groupLabel = notice.groupName.takeIf { it.isNotBlank() && it != "—" } ?: "Group"
-                        val logText = buildString {
-                            if (notice.subject.isNotBlank()) append("[Notice] ").append(notice.subject.trim())
-                            if (notice.body.isNotBlank()) {
-                                if (isNotEmpty()) append(" — ")
-                                append(notice.body.trim())
-                            }
-                        }
-                        if (logText.isNotEmpty()) {
-                            chatLogStore.append(
-                                account,
-                                ChatLogRecord(
-                                    timestampMs = notice.timestampMs,
-                                    channelKey = "group_${notice.groupId}",
-                                    channelLabel = "Group · $groupLabel",
-                                    senderName = notice.senderName.ifBlank { groupLabel },
-                                    message = logText,
-                                    outgoing = false,
-                                ),
-                                legacyAccountKey = legacyAccount,
-                            )
-                        }
-                    }
-                    backgroundNotifications.onIncomingGroupNotice(notice)
-                }
+                firstEmission = persistGroupNoticesBatch(
+                    notices = notices,
+                    seenNoticeIds = seenNoticeIds,
+                    firstEmission = firstEmission,
+                    chatLogsEnabled = chatLogsEnabled.value,
+                    resolveConnectedScope = ::connectedPersistenceScope,
+                    isScopeActive = ::isPersistenceScopeActive,
+                    chatLogStore = chatLogStore,
+                    onIncomingGroupNotice = backgroundNotifications::onIncomingGroupNotice,
+                )
             }
         }
     }
@@ -7661,6 +7623,7 @@ class ViewerHost(
         session.clearRetainedChat()
         parcelAudio.clearReconnectMediaContinuity()
         clearSessionTransientState(userInitiated = true)
+        invalidateSessionPersistenceScope()
         scheduleAppSearchClearAccount(signedOutScope)
         logoutJob = scope.launch {
             withContext(Dispatchers.Main) {
@@ -7676,7 +7639,10 @@ class ViewerHost(
             session.logout()
             stopSessionForegroundService()
             val resolvedCacheKey = GridCacheKey.fromGrid(resolveActiveGrid())
-            if (resolvedCacheKey != caches.activeGridKey() || resolvedCacheKey != prefs.activeGridCacheKey) {
+            if (resolvedCacheKey != caches.activeGridKey() ||
+                resolvedCacheKey != prefs.activeGridCacheKey ||
+                hasPendingGridStoragePurges()
+            ) {
                 activateGrid()
             }
         }
@@ -9973,11 +9939,7 @@ class ViewerHost(
         )
         memoryBudgetProfile = profile
         sharedRenderPool.applyBudgetProfile(profile)
-        meshes.updateCacheLimits(
-            maxRawCacheBytes = profile.meshRawCacheBytes,
-            maxDecodedEntries = profile.meshDecodedCacheEntries,
-            maxDecodedCacheBytes = profile.meshDecodedCacheBytes,
-        )
+        applyMeshCacheLimits(profile)
         materials.updateCacheLimits(profile.materialCacheBytes)
         sculpts.updateCacheLimits(profile.sculptCacheBytes)
         textures.updateCacheLimits(
@@ -11606,15 +11568,6 @@ class ViewerHost(
         auroraSettings.update { it.copy(godRaysIntensity = clamped).normalized() }
     }
 
-    fun setAuroraSkyEnabled(enabled: Boolean) = auroraWeatherController.setAuroraSkyEnabled(enabled)
-
-    fun setAuroraSkyIntensity(intensity: Float) = auroraWeatherController.setAuroraSkyIntensity(intensity)
-
-    // ---- Aurora Dynamic Weather & Cinematic Look Studio (delegated to ViewerHostAuroraWeatherController) ----
-    fun setWeatherPreset(preset: WeatherPreset) = auroraWeatherController.setWeatherPreset(preset)
-
-    fun updateWeatherSettings(next: WeatherSettings) = auroraWeatherController.updateWeatherSettings(next)
-
     val pendingEepEditorSettingsItem = MutableStateFlow<InventoryItem?>(null)
     val pendingOpenEepEditor = MutableStateFlow(false)
     val pendingOpenLinkManager = MutableStateFlow<LinkManagerLaunchRequest?>(null)
@@ -11635,171 +11588,6 @@ class ViewerHost(
         return current
     }
 
-    fun openEepEditorWithSettingsItem(item: InventoryItem) = auroraWeatherController.openEepEditorWithSettingsItem(item)
-
-    fun consumePendingEepEditorSettingsItem(): InventoryItem? = auroraWeatherController.consumePendingEepEditorSettingsItem()
-
-    fun consumePendingOpenEepEditor(): Boolean = auroraWeatherController.consumePendingOpenEepEditor()
-
-    fun setPhototoolsSkyPreset(
-        preset: String,
-        azimuthDeg: Float? = null,
-        elevationDeg: Float? = null,
-        activeAssetId: UUID? = null,
-    ) = auroraWeatherController.setPhototoolsSkyPreset(
-        preset = preset,
-        azimuthDeg = azimuthDeg,
-        elevationDeg = elevationDeg,
-        activeAssetId = activeAssetId,
-    )
-
-    /**
-     * Fetches and applies an inventory EEP Settings item locally, updating [phototoolsSkyState]
-     * with the active preset name, sun orientation, and [activeAssetId] so Phototools and Quick
-     * Prefs highlight the applied inventory environment.
-     */
-    suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings? = auroraWeatherController.applyInventorySettingsLocally(item)
-
-    /** Clears any local EEP override and resets [phototoolsSkyState] to `"Region"` when RLVa permits. */
-    fun useSharedEnvironment() = auroraWeatherController.useSharedEnvironment()
-
-    fun updateCinematicLook(next: CinematicLookSettings) = auroraWeatherController.updateCinematicLook(next)
-
-    fun resetCinematicLook() = auroraWeatherController.resetCinematicLook()
-
-    fun saveCurrentLookPreset(name: String) = auroraWeatherController.saveCurrentLookPreset(name)
-
-    fun applySavedLookPreset(preset: SavedLookPreset) = auroraWeatherController.applySavedLookPreset(preset)
-
-    fun deleteSavedLookPreset(id: String) = auroraWeatherController.deleteSavedLookPreset(id)
-
-    // ---- Black Dragon–Inspired Avatar Poser Studio (delegated to ViewerHostAvatarPoserController) ----
-    val canUndoAvatarPose: StateFlow<Boolean>
-        get() = avatarPoserController.canUndo
-
-    val canRedoAvatarPose: StateFlow<Boolean>
-        get() = avatarPoserController.canRedo
-
-    fun setAvatarPoserEnabled(enabled: Boolean) = avatarPoserController.setAvatarPoserEnabled(enabled)
-
-    fun setAvatarPoserMirror(mirror: Boolean) = avatarPoserController.setAvatarPoserMirror(mirror)
-
-    fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg) = avatarPoserController.setAvatarPoseBone(boneName, rotation)
-
-    fun setAvatarPoseBonePosition(boneName: String, offset: BonePositionOffset) = avatarPoserController.setAvatarPoseBonePosition(boneName, offset)
-
-    fun selectPoserTargetAvatar(avatarId: UUID?) = avatarPoserController.selectTargetAvatar(avatarId)
-
-    fun setAvatarSpatialOffset(
-        offset: AvatarSpatialOffset,
-        avatarId: UUID? = null,
-    ) = avatarPoserController.setAvatarSpatialOffset(offset, avatarId)
-
-    fun nudgeAvatarSpatialOffset(
-        deltaX: Float = 0f,
-        deltaY: Float = 0f,
-        deltaZ: Float = 0f,
-        deltaYawDeg: Float = 0f,
-        avatarId: UUID? = null,
-    ) = avatarPoserController.nudgeAvatarSpatialOffset(deltaX, deltaY, deltaZ, deltaYawDeg, avatarId)
-
-    fun facePoserTargetAvatar(
-        sourcePos: Vec3,
-        sourceBaseRot: Quat,
-        targetPos: Vec3,
-        avatarId: UUID? = null,
-    ) = avatarPoserController.faceTargetAvatar(sourcePos, sourceBaseRot, targetPos, avatarId)
-
-    fun matchPoserTargetHeight(
-        sourcePos: Vec3,
-        targetPos: Vec3,
-        avatarId: UUID? = null,
-    ) = avatarPoserController.matchTargetHeight(sourcePos, targetPos, avatarId)
-
-    fun resetPoserTargetAvatar(avatarId: UUID? = null) = avatarPoserController.resetTargetAvatar(avatarId)
-
-    fun resetAllPoserAvatars() = avatarPoserController.resetAllAvatars()
-
-    fun restoreMultiAvatarPoseState(
-        multiState: MultiAvatarPoseState,
-        selfPose: AvatarPoseState,
-    ) = avatarPoserController.restoreMultiAvatarPoseState(multiState, selfPose)
-
-    fun saveCurrentGroupPosePreset(
-        name: String,
-        participantOrder: List<UUID>? = null,
-    ): GroupPosePreset? = avatarPoserController.saveCurrentGroupPosePreset(name, participantOrder)
-
-    fun applyGroupPosePreset(
-        preset: GroupPosePreset,
-        slotAssignments: List<UUID>,
-    ) = avatarPoserController.applyGroupPosePreset(preset, slotAssignments)
-
-    fun deleteCustomGroupPosePreset(id: String) = avatarPoserController.deleteCustomGroupPosePreset(id)
-
-    fun commitAvatarPoseEdit() = avatarPoserController.commitAvatarPoseEdit()
-
-    fun resetAvatarPoseBone(boneName: String) = avatarPoserController.resetAvatarPoseBone(boneName)
-
-    fun applyPosePreset(preset: PosePreset) = avatarPoserController.applyPosePreset(preset)
-
-    fun resetAvatarPose() = avatarPoserController.resetAvatarPose()
-
-    fun restoreAvatarPose(state: AvatarPoseState) = avatarPoserController.restoreAvatarPose(state)
-
-    fun undoAvatarPose(): Boolean = avatarPoserController.undoAvatarPose()
-
-    fun redoAvatarPose(): Boolean = avatarPoserController.redoAvatarPose()
-
-    fun saveCurrentPosePreset(name: String) = avatarPoserController.saveCurrentPosePreset(name)
-
-    fun deleteCustomPosePreset(id: String) = avatarPoserController.deleteCustomPosePreset(id)
-
-    fun compileCurrentPoseAnim(
-        options: PoseAnimExportOptions = PoseAnimExportOptions(),
-    ): CompiledPoseAnim = avatarPoserController.compileCurrentPoseAnim(options)
-
-    fun applyCapturedPoseLandmarks(
-        landmarks: Map<BodyLandmarkType, BodyLandmark3D>,
-        options: PoseRetargetOptions = PoseRetargetOptions(),
-    ): PoseRetargetResult = avatarPoserController.applyCapturedPoseLandmarks(landmarks, options)
-
-    fun applyCapturedFaceFrame(
-        frame: FaceCaptureFrame,
-        options: FaceRetargetOptions = FaceRetargetOptions(),
-    ): FaceRetargetResult = avatarPoserController.applyCapturedFaceFrame(frame, options)
-
-    fun addTimelineKeyframe(
-        timeSec: Float? = null,
-        label: String? = null,
-    ): PoseTimelineKeyframe = avatarPoserController.addTimelineKeyframe(timeSec, label)
-
-    fun duplicateSelectedTimelineKeyframe(
-        offsetSec: Float = AvatarPoseTimelineState.DEFAULT_KEYFRAME_STEP_SEC,
-    ): PoseTimelineKeyframe? = avatarPoserController.duplicateSelectedTimelineKeyframe(offsetSec)
-
-    fun moveTimelineKeyframe(keyframeId: String, newTimeSec: Float) = avatarPoserController.moveTimelineKeyframe(keyframeId, newTimeSec)
-
-    fun deleteTimelineKeyframe(keyframeId: String) = avatarPoserController.deleteTimelineKeyframe(keyframeId)
-
-    fun selectTimelineKeyframe(keyframeId: String) = avatarPoserController.selectTimelineKeyframe(keyframeId)
-
-    fun scrubTimeline(timeSec: Float) = avatarPoserController.scrubTimeline(timeSec)
-
-    fun setTimelinePlaying(playing: Boolean) = avatarPoserController.setTimelinePlaying(playing)
-
-    fun stepTimelinePlayback(deltaSec: Float) = avatarPoserController.stepTimelinePlayback(deltaSec)
-
-    fun setTimelineLoopEnabled(enabled: Boolean) = avatarPoserController.setTimelineLoopEnabled(enabled)
-
-    fun setTimelineSeamlessLoopBlend(enabled: Boolean) = avatarPoserController.setTimelineSeamlessLoopBlend(enabled)
-
-    fun setTimelineLoopBounds(loopInSec: Float, loopOutSec: Float) = avatarPoserController.setTimelineLoopBounds(loopInSec, loopOutSec)
-
-    fun clearTimeline() = avatarPoserController.clearTimeline()
-
-    fun applyProcessedMocapClip(result: MocapProcessResult) = avatarPoserController.applyProcessedMocapClip(result)
-
     suspend fun requestPoseAnimationUploadQuote(
         name: String,
         description: String = "Created in Linkpoint Poser Studio",
@@ -11818,15 +11606,6 @@ class ViewerHost(
         animBytes = animBytes,
         description = description,
         quote = quote,
-    )
-
-    fun finishPublishedPoseUpload(
-        assetId: UUID,
-        playInWorld: Boolean,
-    ) = avatarPoserController.completePublishedPoseUpload(
-        assetId = assetId,
-        playInWorld = playInWorld,
-        onPlayAnimation = { id -> session.sendAnimations(listOf(id to true)) },
     )
 
     // ---- Floating 3D Mini-Map & Compass Waypoint Autopilot ----
@@ -12029,7 +11808,7 @@ class ViewerHost(
      * `WorldScreen` to invoke `renderer.resetAvatarSkeleton(session.selfId)`.
      */
     fun requestAvatarSkeletonReset() {
-        resetAvatarPose()
+        avatarPoser.resetAvatarPose()
         val nextId = maxOf(System.nanoTime(), (pendingSkeletonReset.value ?: 0L) + 1L)
         pendingSkeletonReset.value = nextId
     }
@@ -12574,50 +12353,17 @@ class ViewerHost(
         ViewerHostBridge.updateRuntimeDeviceTier(app, profile, newTier)
         _deviceHardwareProfile.value = profile
         _deviceTier.value = newTier
-        webViewStorage.updateMaxProfiles(nextDefaults.maxWebViewProfiles)
-        chatLogStore.updateMaxLogBytes(
-            newMaxLogBytes = nextDefaults.chatLogMaxBytes,
-            newMaxGlobalLogBytes = nextDefaults.chatLogGlobalMaxBytes,
-        )
-        outfitLookbookStore.updateLimits(
-            maxTotalBytes = nextDefaults.outfitLookbookMaxBytes,
-            maxFilesPerAccount = nextDefaults.outfitLookbookMaxFilesPerAccount,
-        )
-        snapshotJournalStore.updateLimits(
-            maxTotalBytes = nextDefaults.snapshotJournalMaxBytes,
-            maxEntriesPerAccount = nextDefaults.snapshotJournalMaxEntriesPerAccount,
-        )
-        lindenLedgerStore.updateLimits(
-            maxRecords = nextDefaults.lindenLedgerMaxRecordsPerAccount,
-            maxTotalBytes = nextDefaults.lindenLedgerMaxBytes,
-        )
-        notecardDraftStore.updateLimits(
-            maxDraftsPerAccount = nextDefaults.notecardDraftMaxDraftsPerAccount,
-            maxTotalBytes = nextDefaults.notecardDraftMaxBytes,
-        )
+        applyRuntimeDeviceTierStoreAndControllerLimits(nextDefaults)
         offlineOutboxStore.updateLimits(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
             maxStagedBuildBytes = nextDefaults.offlineOutboxStagedBuildsMaxBytes,
         )
-        studioBuildSyncManifestStore.updateLimits(
-            maxTotalBytes = nextDefaults.studioBuildSyncManifestMaxBytes,
-        )
-        offlineInventorySnapshotStore.updateLimits(
-            maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
-            maxTotalBytes = nextDefaults.inventorySnapshotMaxTotalBytes,
-            maxItemsPerAccount = nextDefaults.inventorySnapshotMaxItemsPerAccount,
-        )
-        bugReporter.updateMaxReportsDirBytes(nextDefaults.bugReportsMaxBytes)
         MobileMaterialCompiler.updateMaxCacheBytes(nextDefaults.filamatCacheMaxBytes, app)
         appSearchIndexManager.updateLimits(
             maxLandmarks = nextDefaults.appSearchMaxLandmarks,
             maxFriends = nextDefaults.appSearchMaxFriends,
         )
-        chatIntelligenceController.updateMaxTrackedThreads(nextDefaults.chatAiMaxTrackedThreads)
-        if (!nextDefaults.chatAiNativeMlKitEnabled) {
-            chatIntelligenceController.onNativeMlKitDisabled()
-        }
         appSearchSyncController.resetCachedSnapshots()
         session.applyDeviceTier(newTier)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
@@ -12906,7 +12652,7 @@ class ViewerHost(
         setKeepWorldSceneInBackground(s.keepWorldSceneInBackground)
         setPredictiveTexturePreloading(s.predictiveTexturePreloading)
         setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
-        setAuroraSkyEnabled(s.auroraSkyEnabled)
+        auroraWeather.setAuroraSkyEnabled(s.auroraSkyEnabled)
         setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
     }
 
@@ -13108,6 +12854,7 @@ class ViewerHost(
             allowInsecureTls = allowInsecureTls,
             tlsFingerprintSha256 = if (sameLoginUrl) existingGrid.tlsFingerprintSha256 else null,
         )
+        requireCustomGridUrlChangeAllowed(existingGrid, updatedGrid)
         val updatedList = prefs.updateCustomGrid(existingGrid.key, updatedGrid)
         finishCustomGridUpdate(
             existingGrid = existingGrid,
@@ -13181,6 +12928,7 @@ class ViewerHost(
                 null
             },
         )
+        requireCustomGridUrlChangeAllowed(existingGrid, refreshedGrid)
         val updatedList = prefs.updateCustomGrid(existingGrid.key, refreshedGrid)
         finishCustomGridUpdate(
             existingGrid = existingGrid,
@@ -13194,65 +12942,13 @@ class ViewerHost(
         existingGrid: Grid,
         updatedGrid: Grid,
         updatedList: List<Grid>,
-    ): Grid {
-        val cleanKey = existingGrid.key.trim().lowercase(Locale.US)
-        val persistedGrid = updatedList.firstOrNull {
-            it.key.trim().lowercase(Locale.US) == cleanKey
-        } ?: updatedGrid
-        val oldCacheKey = GridCacheKey.fromGrid(existingGrid)
-        val newCacheKey = GridCacheKey.fromGrid(persistedGrid)
-        val oldCacheKeyInUse = updatedList.any { GridCacheKey.fromGrid(it) == oldCacheKey } ||
-            Grid.ALL.any { GridCacheKey.fromGrid(it) == oldCacheKey }
-        val shouldPurgeOldCacheKey = oldCacheKey != newCacheKey && !oldCacheKeyInUse
+    ): Grid = finishCustomGridUpdateImpl(
+        existingGrid = existingGrid,
+        updatedGrid = updatedGrid,
+        updatedList = updatedList,
+    )
 
-        customGrids.value = updatedList
-        val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
-            _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
-
-        if (shouldPurgeOldCacheKey) {
-            val _ = EventReminderScheduler.cancelRemindersForGrid(
-                context = app,
-                gridScope = oldCacheKey,
-            )
-            eventReadyKitCoordinator.cancelQueuedForGridScopes(setOf(oldCacheKey))
-            if (isSelectedOrActive) {
-                if (!isLindenSessionActiveOrReconnecting()) {
-                    retainedGrid = null
-                }
-                val _ = syncActiveGridStateInMemory()
-            } else {
-                refreshActiveGrid()
-            }
-            trackGridCacheJob(
-                scope.launch(Dispatchers.IO) {
-                    gridCacheMutex.withLock {
-                        if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
-                            !isPrimarySessionActiveOrReconnecting()
-                        ) {
-                            val _ = switchActiveGridCacheForResolvedGridLocked()
-                        }
-                        if (oldCacheKey != caches.activeGridKey()) {
-                            purgeUnusedGridStorageLocked(
-                                gridCacheKey = oldCacheKey,
-                                legacyGridKey = null,
-                            )
-                            publishCacheOverview(caches.overview())
-                        }
-                    }
-                },
-            )
-        } else if (isSelectedOrActive) {
-            if (!isLindenSessionActiveOrReconnecting()) {
-                retainedGrid = null
-            }
-            syncActiveGridSelection()
-        } else {
-            refreshActiveGrid()
-        }
-        return persistedGrid
-    }
-
-    private suspend fun purgeUnusedGridStorageLocked(
+    internal suspend fun purgeUnusedGridStorageLocked(
         gridCacheKey: String,
         exclusiveScopesToPurge: Set<String> = emptySet(),
         legacyGridKey: String? = null,
@@ -13536,14 +13232,6 @@ class ViewerHost(
         prefs.quickTouchEnabled = enabled
         quickTouchEnabled.value = enabled
     }
-
-    fun setHapticFeedbackEnabled(enabled: Boolean) = hapticsController.setHapticFeedbackEnabled(enabled)
-    fun setWorldHapticsEnabled(enabled: Boolean) = hapticsController.setWorldHapticsEnabled(enabled)
-    fun setGamepadRumbleEnabled(enabled: Boolean) = hapticsController.setGamepadRumbleEnabled(enabled)
-    fun setWorldHapticsIntensity(intensity: Float) = hapticsController.setWorldHapticsIntensity(intensity)
-    fun setWorldHapticsQuietMode(enabled: Boolean) = hapticsController.setWorldHapticsQuietMode(enabled)
-    fun setMusicBeatHapticsEnabled(enabled: Boolean) = hapticsController.setMusicBeatHapticsEnabled(enabled)
-    fun setMusicBeatHapticsIntensity(intensity: Float) = hapticsController.setMusicBeatHapticsIntensity(intensity)
 
     fun setReduceMotionEnabled(enabled: Boolean) {
         prefs.reduceMotionEnabled = enabled
@@ -14189,6 +13877,7 @@ class ViewerHost(
         bugReporter.trimMemory(tier)
         companionSessionManager.trimMemory(tier)
         uiSounds.trimMemory(aggressive = aggressive)
+        meshes.clearPhysicsGeometryCache()
         val _ = scope.launch(Dispatchers.IO) {
             val activeUpload = pendingInboundUpload.value
             val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
@@ -15061,36 +14750,6 @@ class ViewerHost(
     fun selectAoSlotAnimation(slot: AoSlot, assetId: UUID) = selectAoSlotAnimationImpl(slot, assetId)
 
     fun selectedAoIndexForSlot(slot: AoSlot): Int = selectedAoIndexForSlotImpl(slot)
-
-    // ---- Unified Beat Clock, Dance Deck & Synced Group Dance -----------------------------------
-
-    fun setDanceDeckVisible(visible: Boolean) = danceDeckController.setDanceDeckVisible(visible)
-
-    fun addDanceToDeck(item: InventoryItem) = danceDeckController.addDance(item)
-
-    fun removeDanceFromDeck(assetId: UUID) = danceDeckController.removeDance(assetId)
-
-    fun moveDanceInDeck(fromIndex: Int, toIndex: Int) = danceDeckController.moveDance(fromIndex, toIndex)
-
-    fun setDanceBarInterval(interval: app.linkpoint.core.tools.DanceBarInterval) = danceDeckController.setBarInterval(interval)
-
-    fun playDanceNow(assetId: UUID) = danceDeckController.playDanceNow(assetId)
-
-    fun toggleDanceDeckPlayback() = danceDeckController.togglePlayback()
-
-    fun tapDanceTempo() = danceDeckController.recordTapTempo()
-
-    fun clearManualDanceTempo() = danceDeckController.clearManualTempo()
-
-    fun startSyncedGroupDance() = danceDeckController.startSyncedGroupDance()
-
-    fun inviteNearbyToSyncedDance(peerId: UUID, peerName: String) = danceDeckController.inviteNearbyToSyncedDance(peerId, peerName)
-
-    fun acceptSyncedDanceInvite() = danceDeckController.acceptSyncedDanceInvite()
-
-    fun declineSyncedDanceInvite() = danceDeckController.declineSyncedDanceInvite()
-
-    fun leaveSyncedGroupDance() = danceDeckController.leaveSyncedGroupDance()
 
     // ---- DJ Booth & Club Host Performance Deck -------------------------------------------------
 

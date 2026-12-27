@@ -88,7 +88,7 @@ class CoreLitMaterialSwapTest {
                 generation = nextGen
                 primLit = nextLit
                 primLitMask = nextMask
-                terrain = nextTerrain
+                terrain = requireNotNull(nextTerrain)
             },
         )
 
@@ -465,5 +465,121 @@ class CoreLitMaterialSwapTest {
                 currentCoreLitGeneration = 1,
             ),
         )
+    }
+
+    @Test
+    fun `STUDIO swap with includeTerrain false swaps only primLit and primLitMask and loads zero terrain bundles`() {
+        val downgradePlan = CoreLitMaterialSwapLogic.planSwap(
+            currentUsesLowTier = false,
+            targetTier = DeviceTier.CONSTRAINED,
+            includeTerrain = false,
+        )
+        assertTrue(downgradePlan != null)
+        assertTrue(downgradePlan!!.nextUsesLowTier)
+        assertEquals(
+            setOf(Materials.MATERIAL_PRIM_LIT, Materials.MATERIAL_PRIM_LIT_MASK),
+            downgradePlan.outgoingMaterialNames,
+        )
+        assertEquals(Materials.MATERIAL_PRIM_LIT_LOW, downgradePlan.targetPrimLitName)
+        assertEquals(Materials.MATERIAL_PRIM_LIT_MASK_LOW, downgradePlan.targetPrimLitMaskName)
+        assertNull(downgradePlan.targetTerrainName)
+
+        var usesLowTier = false
+        var generation = 0
+        var nextHandle = 500L
+        var primLit = FakeMaterial(Materials.MATERIAL_PRIM_LIT, nextHandle++, nextHandle++)
+        var primLitMask = FakeMaterial(Materials.MATERIAL_PRIM_LIT_MASK, nextHandle++, nextHandle++)
+        val previousPrimLit = primLit
+        val previousPrimLitMask = primLitMask
+
+        val cancelledWarmups = mutableListOf<Set<String>>()
+        val loadedNames = mutableListOf<String>()
+        val retiredMaterials = mutableListOf<FakeMaterial>()
+        var observedNextTerrain: FakeMaterial? = FakeMaterial("sentinel", 0L, 0L)
+
+        val swappedDown = CoreLitMaterialSwapLogic.swapIfNeeded(
+            currentUsesLowTier = usesLowTier,
+            currentGeneration = generation,
+            targetTier = DeviceTier.CONSTRAINED,
+            currentPrimLit = primLit,
+            currentPrimLitMask = primLitMask,
+            currentTerrain = null,
+            includeTerrain = false,
+            cancelWarmups = { cancelledWarmups += it },
+            loadMaterial = { name ->
+                loadedNames += name
+                FakeMaterial(name, nextHandle++, nextHandle++)
+            },
+            evictLitCaches = {},
+            retireMaterial = { retiredMaterials += it },
+            onSwapped = { nextLow, nextGen, nextLit, nextMask, nextTerrain ->
+                usesLowTier = nextLow
+                generation = nextGen
+                primLit = nextLit
+                primLitMask = nextMask
+                observedNextTerrain = nextTerrain
+            },
+        )
+
+        assertTrue(swappedDown)
+        assertTrue(usesLowTier)
+        assertEquals(1, generation)
+        assertNull(observedNextTerrain)
+        assertEquals(
+            listOf(setOf(Materials.MATERIAL_PRIM_LIT, Materials.MATERIAL_PRIM_LIT_MASK)),
+            cancelledWarmups,
+        )
+        assertEquals(
+            listOf(Materials.MATERIAL_PRIM_LIT_LOW, Materials.MATERIAL_PRIM_LIT_MASK_LOW),
+            loadedNames,
+        )
+        assertFalse(Materials.MATERIAL_TERRAIN in loadedNames)
+        assertFalse(Materials.MATERIAL_TERRAIN_LOW in loadedNames)
+        assertEquals(listOf(previousPrimLit, previousPrimLitMask), retiredMaterials)
+
+        // Upgrade back CONSTRAINED -> STANDARD without terrain.
+        cancelledWarmups.clear()
+        loadedNames.clear()
+        retiredMaterials.clear()
+        val lowPrimLit = primLit
+        val lowPrimLitMask = primLitMask
+
+        val swappedUp = CoreLitMaterialSwapLogic.swapIfNeeded(
+            currentUsesLowTier = usesLowTier,
+            currentGeneration = generation,
+            targetTier = DeviceTier.STANDARD,
+            currentPrimLit = primLit,
+            currentPrimLitMask = primLitMask,
+            currentTerrain = null,
+            includeTerrain = false,
+            cancelWarmups = { cancelledWarmups += it },
+            loadMaterial = { name ->
+                loadedNames += name
+                FakeMaterial(name, nextHandle++, nextHandle++)
+            },
+            evictLitCaches = {},
+            retireMaterial = { retiredMaterials += it },
+            onSwapped = { nextLow, nextGen, nextLit, nextMask, nextTerrain ->
+                usesLowTier = nextLow
+                generation = nextGen
+                primLit = nextLit
+                primLitMask = nextMask
+                observedNextTerrain = nextTerrain
+            },
+        )
+
+        assertTrue(swappedUp)
+        assertFalse(usesLowTier)
+        assertEquals(2, generation)
+        assertNull(observedNextTerrain)
+        assertEquals(
+            listOf(setOf(Materials.MATERIAL_PRIM_LIT_LOW, Materials.MATERIAL_PRIM_LIT_MASK_LOW)),
+            cancelledWarmups,
+        )
+        assertEquals(
+            listOf(Materials.MATERIAL_PRIM_LIT, Materials.MATERIAL_PRIM_LIT_MASK),
+            loadedNames,
+        )
+        assertEquals(listOf(lowPrimLit, lowPrimLitMask), retiredMaterials)
     }
 }

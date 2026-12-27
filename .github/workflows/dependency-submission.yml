@@ -1,0 +1,74 @@
+name: Dependency Submission
+
+# Single-flight, path-filtered Gradle dependency submission workflow replacing
+# GitHub Automatic Dependency Submission (`dynamic/dependency-graph/auto-submission`).
+#
+# - Runs only on `main` pushes touching Gradle build/catalog/wrapper files,
+#   weekly schedules, and manual `workflow_dispatch` (never on pull requests or
+#   arbitrary non-main branch pushes).
+# - Uses a single-flight concurrency group (`cancel-in-progress: false`) so
+#   rapid merges coalesce pending runs to a single active slot.
+# - Never writes Gradle Actions caches: `actions/setup-java` omits `cache: gradle`
+#   (preventing `Linux-jdk21-temurin-gradle-*` cache bloat) and
+#   `gradle/actions/dependency-submission` runs with `cache-read-only: true`
+#   (and `cache-disabled: true` on non-main refs), preserving
+#   `reusable-verify.yml:app-checks` as the sole Gradle home cache writer.
+# - A repository administrator must disable Automatic Dependency Submission in
+#   GitHub Settings after merging; see `docs/CI-DEFAULT-SETUP-CUTOVER.md`.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'gradle/libs.versions.toml'
+      - 'gradle/wrapper/gradle-wrapper.properties'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '**/build.gradle.kts'
+      - 'build-logic/**'
+      - '.github/workflows/dependency-submission.yml'
+  schedule:
+    # Weekly on Monday at 06:07 UTC (staggered from codeql.yml and publish.yml).
+    - cron: '7 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-submission-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  submit-gradle-dependencies:
+    name: Submit Gradle Dependency Graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
+
+      - name: Generate and submit Gradle dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: ${{ github.ref != 'refs/heads/main' }}
+          cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
+          dependency-graph: generate-and-submit
+          additional-arguments: '-Dorg.gradle.unsafe.isolated-projects=false --no-configuration-cache -Plinkpoint.enableSpotless=false'

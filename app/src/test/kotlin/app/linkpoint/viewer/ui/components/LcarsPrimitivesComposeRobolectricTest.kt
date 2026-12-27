@@ -13,12 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -442,6 +439,7 @@ class LcarsPrimitivesComposeRobolectricTest {
     fun compactLcarsElbowHeaderRendersLcars47WithoutOverflowOrEllipsis() {
         val palette = Palettes.ALL.first()
         val lcarsLayout = LayoutPacks.LCARS
+        var capturedLayout: TextLayoutResult? = null
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = lcarsLayout) {
@@ -455,6 +453,7 @@ class LcarsPrimitivesComposeRobolectricTest {
                     elbowOverhang = lcars.compactElbowInnerRadius,
                     minHeight = lcars.compactHeaderMinHeight,
                     elbowLabel = "LCARS-47",
+                    onTextLayout = { capturedLayout = it },
                     modifier = Modifier
                         .width(360.dp)
                         .testTag("lcars_compact_elbow_47"),
@@ -463,14 +462,9 @@ class LcarsPrimitivesComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
 
-        val node = composeRule.onNodeWithText("LCARS-47").fetchSemanticsNode()
-        val results = mutableListOf<TextLayoutResult>()
-        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
-        assertTrue("Expected GetTextLayoutResult semantics action on LCARS-47", action != null)
-        assertTrue("Expected TextLayoutResult to populate", action!!.invoke(results))
-        assertTrue("Expected at least one TextLayoutResult", results.isNotEmpty())
-        val layout = results.first()
+        val layout = requireNotNull(capturedLayout) { "Expected TextLayoutResult callback on LCARS-47" }
         assertFalse("LCARS-47 must not overflow width in compact LCARS spine", layout.didOverflowWidth)
         assertFalse("LCARS-47 must not have visual overflow or ellipsis in compact LCARS spine", layout.hasVisualOverflow)
     }
@@ -529,6 +523,7 @@ class LcarsPrimitivesComposeRobolectricTest {
         var expectedCompactSpineWidth = 0.dp
         var expectedOverhang = 0.dp
         var expectedGap = 0.dp
+        var capturedLayout: TextLayoutResult? = null
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = lcarsLayout) {
@@ -546,6 +541,7 @@ class LcarsPrimitivesComposeRobolectricTest {
                         elbowOverhang = lcars.compactElbowInnerRadius,
                         minHeight = lcars.compactHeaderMinHeight,
                         elbowLabel = "LCARS-47",
+                        onTextLayout = { capturedLayout = it },
                         modifier = Modifier.testTag("lcars_labeled_header"),
                     ) {
                         Text(
@@ -572,18 +568,12 @@ class LcarsPrimitivesComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
 
-        val labelNode = composeRule.onNodeWithText("LCARS-47").fetchSemanticsNode()
-        val getTextLayoutAction = labelNode.config
-            .getOrNull(SemanticsActions.GetTextLayoutResult)
-            ?.action
-        assertTrue("LCARS-47 node must expose GetTextLayoutResult", getTextLayoutAction != null)
-        val results = mutableListOf<TextLayoutResult>()
-        val populated = getTextLayoutAction!!.invoke(results)
-        assertTrue("LCARS-47 text layout result must populate", populated && results.isNotEmpty())
+        val layout = requireNotNull(capturedLayout) { "LCARS-47 text layout result must populate" }
         assertTrue(
-            "LCARS-47 must render with zero visual overflow (didOverflowWidth=${results.first().didOverflowWidth})",
-            !results.first().hasVisualOverflow,
+            "LCARS-47 must render with zero visual overflow (didOverflowWidth=${layout.didOverflowWidth})",
+            !layout.hasVisualOverflow,
         )
 
         val unlabeledHeaderBounds = composeRule.onNodeWithTag("lcars_unlabeled_login_header").getBoundsInRoot()
@@ -685,6 +675,7 @@ class LcarsPrimitivesComposeRobolectricTest {
     fun compactLcarsElbowHeaderAt2xFontScaleRendersLcars47WithoutOverflowOrEllipsis() {
         val palette = Palettes.ALL.first()
         val lcarsLayout = LayoutPacks.LCARS
+        var capturedLayout: TextLayoutResult? = null
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -702,6 +693,7 @@ class LcarsPrimitivesComposeRobolectricTest {
                         elbowOverhang = lcars.compactElbowInnerRadius,
                         minHeight = lcars.compactHeaderMinHeight,
                         elbowLabel = "LCARS-47",
+                        onTextLayout = { capturedLayout = it },
                         modifier = Modifier
                             .width(360.dp)
                             .testTag("lcars_compact_elbow_47_2x"),
@@ -714,14 +706,9 @@ class LcarsPrimitivesComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
 
-        val node = composeRule.onNodeWithText("LCARS-47").fetchSemanticsNode()
-        val results = mutableListOf<TextLayoutResult>()
-        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
-        assertTrue("Expected GetTextLayoutResult semantics action on LCARS-47 at 2.0x", action != null)
-        assertTrue("Expected TextLayoutResult to populate at 2.0x", action!!.invoke(results))
-        assertTrue("Expected at least one TextLayoutResult at 2.0x", results.isNotEmpty())
-        val layout = results.first()
+        val layout = requireNotNull(capturedLayout) { "Expected TextLayoutResult callback on LCARS-47 at 2.0x" }
         assertFalse("LCARS-47 must not overflow width at 2.0x font scale", layout.didOverflowWidth)
         assertFalse("LCARS-47 must not have visual overflow or ellipsis at 2.0x font scale", layout.hasVisualOverflow)
     }
@@ -846,6 +833,7 @@ class LcarsPrimitivesComposeRobolectricTest {
                             elbowOverhang = lcars.compactElbowInnerRadius,
                             minHeight = lcars.compactHeaderMinHeight,
                             elbowLabel = "LCARS-47",
+                            elbowLabelTestTag = "lcars_rtl_header_label",
                             modifier = Modifier.testTag("lcars_rtl_header"),
                         ) {
                             Text(
@@ -887,7 +875,7 @@ class LcarsPrimitivesComposeRobolectricTest {
         }
 
         val headerBounds = composeRule.onNodeWithTag("lcars_rtl_header").getBoundsInRoot()
-        val labelBounds = composeRule.onNodeWithText("LCARS-47").getBoundsInRoot()
+        val labelBounds = composeRule.onNodeWithTag("lcars_rtl_header_label").getBoundsInRoot()
         val headerContentBounds = composeRule.onNodeWithTag("lcars_rtl_header_content").getBoundsInRoot()
 
         assertTrue(

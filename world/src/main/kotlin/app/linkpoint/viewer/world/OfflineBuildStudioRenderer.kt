@@ -1829,6 +1829,7 @@ class OfflineBuildStudioRenderer(
             deferOptionalMaterials = true,
             targetApi = targetApi,
             deviceTier = deviceTier,
+            loadProfile = MaterialLoadProfile.STUDIO,
         )
         view?.apply {
             this.scene = this@OfflineBuildStudioRenderer.scene

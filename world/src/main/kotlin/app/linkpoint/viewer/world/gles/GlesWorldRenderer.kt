@@ -196,6 +196,9 @@ class GlesWorldRenderer(
 
     @Volatile
     internal var pendingWireframeBufferEvict: Boolean = false
+
+    @Volatile
+    internal var pendingWireframeCacheRefresh: Boolean = false
     internal val requestTerrainMaterial: (UUID) -> Unit = { matId ->
         val _ = materialFetcher?.request(matId)
     }
@@ -855,10 +858,17 @@ class GlesWorldRenderer(
         val prevWireframe = renderDebugFilter.showWireframe
         val next = transform(renderDebugFilter)
         renderDebugFilter = next
-        if (prevHighlight != next.highlightTransparent || prevMouselookVis != next.mouselookSelfVisibility) {
+        if (prevHighlight != next.highlightTransparent ||
+            prevMouselookVis != next.mouselookSelfVisibility ||
+            prevWireframe != next.showWireframe
+        ) {
             retainedDrawCache.invalidate()
         }
-        if (prevWireframe && !next.showWireframe) {
+        if (!prevWireframe && next.showWireframe) {
+            pendingWireframeBufferEvict = false
+            pendingWireframeCacheRefresh = true
+        } else if (prevWireframe && !next.showWireframe) {
+            pendingWireframeCacheRefresh = false
             pendingWireframeBufferEvict = true
         }
         forceSync = true
@@ -874,10 +884,11 @@ class GlesWorldRenderer(
             MouselookSelfVisibility.HIDE_ALL
         }
         renderDebugFilter = RenderDebugFilter(mouselookSelfVisibility = keepMouselook)
-        if (prevHighlight || prevMouselookVis != keepMouselook) {
+        if (prevHighlight || prevMouselookVis != keepMouselook || prevWireframe) {
             retainedDrawCache.invalidate()
         }
         if (prevWireframe) {
+            pendingWireframeCacheRefresh = false
             pendingWireframeBufferEvict = true
         }
         forceSync = true
