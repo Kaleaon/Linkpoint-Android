@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
 import app.linkpoint.viewer.ui.components.themedPointerHoverIcon
 import kotlin.math.roundToInt
+import android.view.PointerIcon as AndroidPointerIcon
 
 internal val FLOATER_RESIZE_EDGE_THICKNESS = 8.dp
 internal val FLOATER_RESIZE_CORNER_SIZE = 16.dp
@@ -55,15 +56,52 @@ internal enum class FloaterResizeEdge(
     val right: Boolean = false,
     val bottom: Boolean = false,
     val testTagPrefix: String,
+    val pointerIconType: Int,
 ) {
-    LEFT(left = true, testTagPrefix = "floater_resize_left_"),
-    RIGHT(right = true, testTagPrefix = "floater_resize_right_"),
-    TOP(top = true, testTagPrefix = "floater_resize_top_"),
-    BOTTOM(bottom = true, testTagPrefix = "floater_resize_bottom_"),
-    TOP_LEFT(left = true, top = true, testTagPrefix = "floater_resize_top_left_"),
-    TOP_RIGHT(right = true, top = true, testTagPrefix = "floater_resize_top_right_"),
-    BOTTOM_LEFT(left = true, bottom = true, testTagPrefix = "floater_resize_bottom_left_"),
-    BOTTOM_RIGHT(right = true, bottom = true, testTagPrefix = "floater_resize_"),
+    LEFT(
+        left = true,
+        testTagPrefix = "floater_resize_left_",
+        pointerIconType = AndroidPointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW,
+    ),
+    RIGHT(
+        right = true,
+        testTagPrefix = "floater_resize_right_",
+        pointerIconType = AndroidPointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW,
+    ),
+    TOP(
+        top = true,
+        testTagPrefix = "floater_resize_top_",
+        pointerIconType = AndroidPointerIcon.TYPE_VERTICAL_DOUBLE_ARROW,
+    ),
+    BOTTOM(
+        bottom = true,
+        testTagPrefix = "floater_resize_bottom_",
+        pointerIconType = AndroidPointerIcon.TYPE_VERTICAL_DOUBLE_ARROW,
+    ),
+    TOP_LEFT(
+        left = true,
+        top = true,
+        testTagPrefix = "floater_resize_top_left_",
+        pointerIconType = AndroidPointerIcon.TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW,
+    ),
+    TOP_RIGHT(
+        right = true,
+        top = true,
+        testTagPrefix = "floater_resize_top_right_",
+        pointerIconType = AndroidPointerIcon.TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW,
+    ),
+    BOTTOM_LEFT(
+        left = true,
+        bottom = true,
+        testTagPrefix = "floater_resize_bottom_left_",
+        pointerIconType = AndroidPointerIcon.TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW,
+    ),
+    BOTTOM_RIGHT(
+        right = true,
+        bottom = true,
+        testTagPrefix = "floater_resize_",
+        pointerIconType = AndroidPointerIcon.TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW,
+    ),
 }
 
 /**
@@ -166,7 +204,6 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
     onClose: () -> Unit,
 ) {
     val edgeThickness = FLOATER_RESIZE_EDGE_THICKNESS
-    val cornerSize = FLOATER_RESIZE_CORNER_SIZE
 
     FloaterResizeHandle(
         panelId = panelId,
@@ -191,7 +228,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.TopCenter)
             .fillMaxWidth()
-            .padding(horizontal = cornerSize)
+            .padding(horizontal = edgeThickness)
             .height(edgeThickness),
     )
     FloaterResizeHandle(
@@ -217,7 +254,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .padding(horizontal = cornerSize)
+            .padding(horizontal = edgeThickness)
             .height(edgeThickness),
     )
     FloaterResizeHandle(
@@ -243,7 +280,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.CenterStart)
             .fillMaxHeight()
-            .padding(vertical = cornerSize)
+            .padding(vertical = edgeThickness)
             .width(edgeThickness),
     )
     FloaterResizeHandle(
@@ -269,7 +306,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.CenterEnd)
             .fillMaxHeight()
-            .padding(vertical = cornerSize)
+            .padding(vertical = edgeThickness)
             .width(edgeThickness),
     )
     FloaterResizeHandle(
@@ -294,7 +331,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onClose = onClose,
         modifier = Modifier
             .align(Alignment.TopStart)
-            .size(cornerSize),
+            .size(edgeThickness),
     )
     FloaterResizeHandle(
         panelId = panelId,
@@ -318,7 +355,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onClose = onClose,
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .size(cornerSize),
+            .size(edgeThickness),
     )
     FloaterResizeHandle(
         panelId = panelId,
@@ -342,8 +379,29 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onClose = onClose,
         modifier = Modifier
             .align(Alignment.BottomStart)
-            .size(cornerSize),
+            .size(edgeThickness),
     )
+}
+
+@Composable
+internal fun BoxScope.FloaterPrimaryResizeHandle(
+    panelId: String,
+    chrome: ResolvedFloaterChrome,
+    canClose: Boolean,
+    resizeCd: String,
+    resizeCustomActions: List<CustomAccessibilityAction>,
+    activeResizeEdge: FloaterResizeEdge?,
+    onActiveResizeEdgeChange: (FloaterResizeEdge?) -> Unit,
+    currentRect: () -> LpRect,
+    currentViewport: () -> LpViewport,
+    currentShaded: () -> Boolean,
+    currentHeaderHeightDp: () -> Int,
+    onFocus: () -> Unit,
+    onRectChange: (LpRect) -> Unit,
+    onTransientRectChange: (LpRect) -> Unit,
+    onRectCommit: () -> Unit,
+    onClose: () -> Unit,
+) {
     FloaterResizeHandle(
         panelId = panelId,
         edge = FloaterResizeEdge.BOTTOM_RIGHT,
@@ -366,7 +424,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onClose = onClose,
         modifier = Modifier
             .align(Alignment.BottomEnd)
-            .size(cornerSize),
+            .size(FLOATER_RESIZE_CORNER_SIZE),
     )
 }
 
@@ -409,7 +467,7 @@ private fun FloaterResizeHandle(
     Box(
         modifier = modifier
             .hoverable(interactionSource = interactionSource, enabled = true)
-            .themedPointerHoverIcon(enabled = true, icon = PointerIcon.Hand)
+            .themedPointerHoverIcon(enabled = true, icon = PointerIcon(edge.pointerIconType))
             .themedInteractiveStateOverlay(
                 tokens = stateTokens,
                 shape = if (isPrimaryHandle) chrome.actionButtonShape else RectangleShape,
