@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -2674,8 +2675,7 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
         } else if (spokenReadoutState.engineStatus == SpokenReadoutEngineStatus.LANGUAGE_MISSING ||
             spokenReadoutState.lastMissingLocaleTag != null
         ) {
-            val missingTag = spokenReadoutState.lastMissingLocaleTag
-                ?: Locale.getDefault().toLanguageTag()
+            val missingTag = spokenReadoutState.lastMissingLocaleTag ?: Locale.getDefault().toLanguageTag()
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.sound_spoken_readout_tts_language_missing_notice, missingTag),
                 tone = StatusBadgeTone.WARNING,
@@ -2692,13 +2692,15 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
             unit = SliderValueUnit.PERCENT,
             sliderModifier = Modifier.testTag("sound_spoken_readout_volume_slider"),
         )
+        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+        val rateTemplate = stringResource(R.string.settings_controls_unit_multiplier)
         ThemedLabeledSlider(
             label = stringResource(R.string.sound_spoken_readout_rate_label),
             value = cfg.spokenReadoutRate,
             onValueChange = { v -> host.setAudio { it.copy(spokenReadoutRate = v) } },
             valueRange = 0.5f..2.0f,
             enabled = cfg.effectiveSpokenReadoutOn,
-            valueFormatter = { v -> String.format(Locale.getDefault(), "%.2fx", v) },
+            valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = rateTemplate, locale = activeLocale) },
             sliderModifier = Modifier.testTag("sound_spoken_readout_rate_slider"),
         )
         ThemedSwitchRow(

@@ -425,11 +425,8 @@ internal enum class MoreScreen(
         icon = Icons.AutoMirrored.Filled.HelpOutline,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
-    DEVELOPER_SETTINGS(
-        labelRes = R.string.more_developer_settings_label,
-        icon = LinkpointIcons.Action.BuildTools,
-        section = MoreSection.SYSTEM_AND_ACCOUNT,
-    ),
+    DEVELOPER_SETTINGS(labelRes = R.string.more_developer_settings_label, icon = LinkpointIcons.Action.BuildTools, section = MoreSection.SYSTEM_AND_ACCOUNT),
+    DEBUG_SETTINGS(labelRes = R.string.debug_settings_title, icon = LinkpointIcons.Action.BuildTools, section = MoreSection.SYSTEM_AND_ACCOUNT),
 }
 
 private fun syncMoreSubscreenState(
@@ -1270,7 +1267,10 @@ private fun MoreSubscreenContent(
             onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, true) },
             onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, true) },
             onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, true) },
+            onOpenDebugSettings = { openRoute(MoreScreen.DEBUG_SETTINGS, true) },
         )
+
+        MoreScreen.DEBUG_SETTINGS -> DebugSettingsScreen(host)
 
         MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
 

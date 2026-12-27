@@ -19,6 +19,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.benchmark.CanonicalLoopbackEngine
+import app.linkpoint.core.benchmark.CanonicalWorkloadContract
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -281,37 +283,35 @@ class ThermalStabilityInstrumentationTest {
         val teleportChurnTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
         val defaultGrid = AndroidLoopbackMultiRegionGrid(regionCount = 2)
         assertEquals(teleportChurnTier.id, defaultGrid.workloadTier.id)
-        assertEquals(teleportChurnTier.animeshCount, defaultGrid.regions.first().animeshCount)
         assertEquals(
-            teleportChurnTier.textureBudgetPerRegion + teleportChurnTier.meshCount.coerceAtLeast(1) +
-                teleportChurnTier.animeshCount + 2 + (teleportChurnTier.remoteAvatarCount * 2),
+            CanonicalLoopbackEngine.expectedRegionObjectCount(teleportChurnTier),
             defaultGrid.regions.first().expectedObjectCount,
         )
-        assertEquals(teleportChurnTier.particleEmitterCount, defaultGrid.regions.first().particleEmitterCount)
-        assertTrue(
-            "Default canonical soak grid should emit non-zero particle emitters",
-            defaultGrid.regions.first().particleEmitterCount > 0,
+        assertEquals(teleportChurnTier.textureBudgetPerRegion, defaultGrid.regions.first().primTextureIds.size)
+        assertEquals(
+            teleportChurnTier.textureDimensions.toSet(),
+            defaultGrid.regions.first().primTextureIds.mapNotNull { defaultGrid.textureDimensionFor(it) }.toSet(),
         )
-        assertEquals(64L, defaultGrid.regionLocalIdStride)
+        assertTrue(
+            "Expected default grid local-ID stride >= canonical per-region slots",
+            defaultGrid.regionLocalIdStride >= teleportChurnTier.totalPrimCount.toLong() +
+                teleportChurnTier.remoteAvatarCount.toLong() * 2L,
+        )
 
         val denseTier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID)
         val denseGrid = AndroidLoopbackMultiRegionGrid(
             workloadTier = denseTier,
             regionCount = 2,
-            textureSizePx = 512,
-            primTexturesPerRegion = 48,
-            meshesPerRegion = 16,
-            extraAvatarsPerRegion = 12,
         )
-        assertEquals(denseTier.animeshCount, denseGrid.regions.first().animeshCount)
-        assertEquals(48 + 16 + denseTier.animeshCount + 2 + (12 * 2), denseGrid.regions.first().expectedObjectCount)
         assertEquals(
-            denseTier.particleEmitterCount,
-            denseGrid.regions.first().particleEmitterCount,
+            CanonicalLoopbackEngine.expectedRegionObjectCount(denseTier),
+            denseGrid.regions.first().expectedObjectCount,
         )
+        assertEquals(denseTier.textureBudgetPerRegion, denseGrid.regions.first().primTextureIds.size)
         assertTrue(
-            "Expected dense grid local-ID stride >= 89, got ${denseGrid.regionLocalIdStride}",
-            denseGrid.regionLocalIdStride >= 89L,
+            "Expected dense grid local-ID stride >= ${denseTier.totalPrimCount}, got ${denseGrid.regionLocalIdStride}",
+            denseGrid.regionLocalIdStride >= denseTier.totalPrimCount.toLong() +
+                denseTier.remoteAvatarCount.toLong() * 2L,
         )
 
         val crowdedTier = CanonicalWorkloads.tierById(CanonicalWorkloads.CROWDED_AVATARS_ID)
@@ -319,15 +319,14 @@ class ThermalStabilityInstrumentationTest {
             workloadTier = crowdedTier,
             regionCount = 2,
         )
-        assertEquals(crowdedTier.animeshCount, crowdedGrid.regions.first().animeshCount)
         assertEquals(
-            crowdedTier.textureBudgetPerRegion + crowdedTier.meshCount.coerceAtLeast(1) +
-                crowdedTier.animeshCount + 2 + (crowdedTier.remoteAvatarCount * 2),
+            CanonicalLoopbackEngine.expectedRegionObjectCount(crowdedTier),
             crowdedGrid.regions.first().expectedObjectCount,
         )
         assertTrue(
-            "Expected crowded grid local-ID stride >= expectedObjectCount",
-            crowdedGrid.regionLocalIdStride >= crowdedGrid.regions.first().expectedObjectCount.toLong() - 1L,
+            "Expected crowded grid local-ID stride >= canonical per-region slots",
+            crowdedGrid.regionLocalIdStride >= crowdedTier.totalPrimCount.toLong() +
+                crowdedTier.remoteAvatarCount.toLong() * 2L,
         )
     }
 
@@ -441,7 +440,6 @@ class ThermalStabilityInstrumentationTest {
         val localGrid = AndroidLoopbackMultiRegionGrid(
             workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
             regionCount = MOCK_GRID_REGION_COUNT,
-            textureSizePx = execConfig.textureSizePx,
         ).start()
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
@@ -1063,6 +1061,7 @@ class ThermalStabilityInstrumentationTest {
                         deviceTier = execConfig.deviceTier.name,
                         executionProfile = executionProfile,
                         soakClassification = execConfig.soakClassification,
+                        workloadContract = CanonicalWorkloads.contractFor(CanonicalWorkloads.TELEPORT_CHURN_ID),
                         thermalOverrideActive = true,
                         viewportWidthPx = viewportWidthPx,
                         viewportHeightPx = viewportHeightPx,
@@ -1228,10 +1227,6 @@ class ThermalStabilityInstrumentationTest {
         val localGrid = AndroidLoopbackMultiRegionGrid(
             workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID),
             regionCount = soakSpec.regionCount,
-            textureSizePx = soakSpec.textureSizePx,
-            primTexturesPerRegion = soakSpec.primTexturesPerRegion,
-            meshesPerRegion = soakSpec.meshesPerRegion,
-            extraAvatarsPerRegion = soakSpec.extraAvatarsPerRegion,
         ).start()
         var filamentRenderer: WorldRenderer? = null
         var surfaceViewRef: WorldSurfaceView? = null
@@ -1581,6 +1576,7 @@ class ThermalStabilityInstrumentationTest {
                         deviceTier = app.deviceTier.name,
                         executionProfile = ThermalSoakExecutionConfig.EXECUTION_PROFILE_PHYSICAL_DEVICE,
                         soakClassification = ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_HARDWARE,
+                        workloadContract = CanonicalWorkloads.contractFor(CanonicalWorkloads.DENSE_PBR_ID),
                         viewportWidthPx = viewportWidthPx,
                         viewportHeightPx = viewportHeightPx,
                         workload = LiveThermalSoakWorkload(
@@ -1946,6 +1942,7 @@ class ThermalStabilityInstrumentationTest {
         val deviceTier: String,
         val executionProfile: String,
         val soakClassification: String,
+        val workloadContract: CanonicalWorkloadContract,
         val thermalOverrideActive: Boolean,
         val viewportWidthPx: Int,
         val viewportHeightPx: Int,
@@ -2013,6 +2010,7 @@ class ThermalStabilityInstrumentationTest {
         val deviceTier: String,
         val executionProfile: String,
         val soakClassification: String = ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_HARDWARE,
+        val workloadContract: CanonicalWorkloadContract,
         val viewportWidthPx: Int,
         val viewportHeightPx: Int,
         val workload: LiveThermalSoakWorkload,

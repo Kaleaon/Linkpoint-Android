@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.LLWearable
@@ -17,13 +18,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
 class BodyShapeEditorTest {
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun categoryChipFilteringCoversAllCategoriesWithNonEmptySliders() {
@@ -85,8 +84,7 @@ class BodyShapeEditorTest {
 
     @Test
     fun outfitsAppearanceScreenWiresSaveSaveAsCategoryChipsAndLivePreview() {
-        val screenSrc = listOf("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-            .joinToString("\n") { resolveAppFile(it).readText() }
+        val screenSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(screenSrc.contains("appearance_save"))
         assertTrue(screenSrc.contains("shape_save_as_new"))
         assertTrue(screenSrc.contains("shape_reset_defaults"))

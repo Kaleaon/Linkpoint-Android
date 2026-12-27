@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
 import json
 import math
 import os
+import re
 import sys
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
@@ -31,6 +33,238 @@ DEFAULT_GPU_MODE = "swiftshader_indirect"
 HARDWARE_SOAK_CLASSIFICATION = "hardware_soak"
 EMULATOR_FUNCTIONAL_CLASSIFICATION = "emulator_functional"
 EMULATOR_SHORTCUT_VIEWPORT_PX = 512
+CANONICAL_WORKLOADS_MANIFEST_REPO_PATH = "tools/ci/canonical_workloads.json"
+CANONICAL_WORKLOADS_PATH = os.path.join(_CI_DIR, "canonical_workloads.json")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _canonical_sha256_hex(obj: Any) -> str:
+    encoded = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def load_canonical_workload_contract(
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
+) -> dict[str, Any]:
+    """Load tools/ci/canonical_workloads.json and compute deterministic manifest and tier hashes."""
+    data = load_json_strict(manifest_path)
+    if not isinstance(data, dict):
+        raise ValueError(f"Canonical workload manifest {manifest_path!r} must be a JSON object")
+    schema_version = data.get("schemaVersion")
+    if not isinstance(schema_version, int) or isinstance(schema_version, bool):
+        raise ValueError(f"Canonical workload manifest {manifest_path!r} has invalid schemaVersion {schema_version!r}")
+    tiers = data.get("tiers")
+    if not isinstance(tiers, list) or not tiers:
+        raise ValueError(f"Canonical workload manifest {manifest_path!r} must define a non-empty 'tiers' list")
+    tier_fingerprints: dict[str, str] = {}
+    for tier in tiers:
+        if not isinstance(tier, dict) or not isinstance(tier.get("id"), str) or not tier["id"].strip():
+            raise ValueError(f"Canonical workload manifest {manifest_path!r} contains a tier missing string 'id'")
+        tier_id = tier["id"].strip()
+        tier_fingerprints[tier_id] = _canonical_sha256_hex(tier)
+    return {
+        "manifest": CANONICAL_WORKLOADS_MANIFEST_REPO_PATH,
+        "schemaVersion": schema_version,
+        "manifestSha256": _canonical_sha256_hex(data),
+        "tierFingerprints": tier_fingerprints,
+    }
+
+
+def build_baseline_workload_contract(
+    required_tiers: Sequence[str],
+    *,
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
+) -> dict[str, Any]:
+    """Build a fresh baseline workloadContract aligned to the current canonical manifest."""
+    canonical = load_canonical_workload_contract(manifest_path)
+    tier_fingerprints: dict[str, str] = {}
+    for tier_id in required_tiers:
+        if tier_id not in canonical["tierFingerprints"]:
+            raise ValueError(f"Unknown canonical workload tier {tier_id!r} in {manifest_path!r}")
+        tier_fingerprints[tier_id] = canonical["tierFingerprints"][tier_id]
+    return {
+        "manifest": canonical["manifest"],
+        "schemaVersion": canonical["schemaVersion"],
+        "manifestSha256": canonical["manifestSha256"],
+        "tierFingerprints": tier_fingerprints,
+    }
+
+
+def build_report_workload_contract(
+    tier_id: str,
+    *,
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
+) -> dict[str, Any]:
+    """Build a report workloadContract object for a single canonical workload tier."""
+    canonical = load_canonical_workload_contract(manifest_path)
+    if tier_id not in canonical["tierFingerprints"]:
+        raise ValueError(f"Unknown canonical workload tier {tier_id!r} in {manifest_path!r}")
+    return {
+        "manifest": canonical["manifest"],
+        "schemaVersion": canonical["schemaVersion"],
+        "tierId": tier_id,
+        "manifestSha256": canonical["manifestSha256"],
+        "tierFingerprint": canonical["tierFingerprints"][tier_id],
+    }
+
+
+def _require_sha256_hex(value: Any, context: str) -> str:
+    if not isinstance(value, str) or not _SHA256_HEX_RE.match(value):
+        raise ValueError(f"{context} must be a 64-character lowercase SHA-256 hex digest (got {value!r})")
+    return value
+
+
+def validate_baseline_workload_contract(
+    data: dict[str, Any],
+    source: str,
+    *,
+    required_tiers: Sequence[str],
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
+) -> dict[str, Any]:
+    """Validate a baseline document's workloadContract (and optional pendingCalibration) against canonical_workloads.json."""
+    canonical = load_canonical_workload_contract(manifest_path)
+    contract = data.get("workloadContract")
+    if not isinstance(contract, dict):
+        raise ValueError(f"Baseline file {source!r} must contain a 'workloadContract' JSON object")
+
+    manifest_ref = require_non_empty_str(contract, "manifest", f"Baseline {source!r} workloadContract")
+    if manifest_ref != canonical["manifest"]:
+        raise ValueError(
+            f"Baseline {source!r} workloadContract.manifest is {manifest_ref!r} (expected {canonical['manifest']!r})"
+        )
+    schema_version = contract.get("schemaVersion")
+    if (
+        not isinstance(schema_version, int)
+        or isinstance(schema_version, bool)
+        or schema_version != canonical["schemaVersion"]
+    ):
+        raise ValueError(
+            f"Baseline {source!r} workloadContract.schemaVersion is {schema_version!r} "
+            f"(expected {canonical['schemaVersion']})"
+        )
+
+    manifest_sha = _require_sha256_hex(
+        contract.get("manifestSha256"),
+        f"Baseline {source!r} workloadContract.manifestSha256",
+    )
+    tier_fps = contract.get("tierFingerprints")
+    if not isinstance(tier_fps, dict):
+        raise ValueError(f"Baseline {source!r} workloadContract.tierFingerprints must be a JSON object")
+
+    for tier_id in required_tiers:
+        if tier_id not in canonical["tierFingerprints"]:
+            raise ValueError(f"Unknown required canonical tier {tier_id!r}")
+        if tier_id not in tier_fps:
+            raise ValueError(
+                f"Baseline {source!r} workloadContract.tierFingerprints missing required tier {tier_id!r}"
+            )
+        _require_sha256_hex(
+            tier_fps.get(tier_id),
+            f"Baseline {source!r} workloadContract.tierFingerprints[{tier_id!r}]",
+        )
+
+    matches_current = manifest_sha == canonical["manifestSha256"] and all(
+        tier_fps.get(tier_id) == canonical["tierFingerprints"][tier_id]
+        for tier_id in required_tiers
+    )
+    pending = contract.get("pendingCalibration")
+
+    if matches_current:
+        if pending is not None:
+            raise ValueError(
+                f"Baseline {source!r} workloadContract already matches {canonical['manifest']} "
+                "but still carries a stale 'pendingCalibration' block; remove pendingCalibration."
+            )
+        return contract
+
+    if not isinstance(pending, dict):
+        raise ValueError(
+            f"Baseline {source!r} workloadContract does not match current {canonical['manifest']} "
+            f"(baseline manifestSha256={manifest_sha}, current={canonical['manifestSha256']}) "
+            "and has no valid 'pendingCalibration' block."
+        )
+
+    require_non_empty_str(pending, "reason", f"Baseline {source!r} workloadContract.pendingCalibration")
+    target_manifest_sha = _require_sha256_hex(
+        pending.get("targetManifestSha256"),
+        f"Baseline {source!r} workloadContract.pendingCalibration.targetManifestSha256",
+    )
+    if target_manifest_sha != canonical["manifestSha256"]:
+        raise ValueError(
+            f"Baseline {source!r} workloadContract.pendingCalibration.targetManifestSha256 "
+            f"({target_manifest_sha}) is stale; current {canonical['manifest']} is {canonical['manifestSha256']}"
+        )
+    target_tier_fps = pending.get("targetTierFingerprints")
+    if not isinstance(target_tier_fps, dict):
+        raise ValueError(
+            f"Baseline {source!r} workloadContract.pendingCalibration.targetTierFingerprints must be a JSON object"
+        )
+    for tier_id in required_tiers:
+        target_fp = _require_sha256_hex(
+            target_tier_fps.get(tier_id),
+            f"Baseline {source!r} workloadContract.pendingCalibration.targetTierFingerprints[{tier_id!r}]",
+        )
+        expected_fp = canonical["tierFingerprints"][tier_id]
+        if target_fp != expected_fp:
+            raise ValueError(
+                f"Baseline {source!r} workloadContract.pendingCalibration.targetTierFingerprints[{tier_id!r}] "
+                f"({target_fp}) is stale; expected {expected_fp}"
+            )
+
+    return contract
+
+
+def validate_report_workload_contract(
+    payload: dict[str, Any],
+    context: str,
+    *,
+    expected_tier_id: str,
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
+) -> list[str]:
+    """Validate a report's workloadContract block against the current canonical manifest."""
+    canonical = load_canonical_workload_contract(manifest_path)
+    if expected_tier_id not in canonical["tierFingerprints"]:
+        return [f"{context}: unknown expected canonical workload tier {expected_tier_id!r}"]
+
+    contract = payload.get("workloadContract")
+    if not isinstance(contract, dict):
+        return [f"{context}: missing or non-object 'workloadContract' block"]
+
+    errors: list[str] = []
+    manifest_ref = contract.get("manifest")
+    if manifest_ref != canonical["manifest"]:
+        errors.append(
+            f"{context}: workloadContract.manifest is {manifest_ref!r} (expected {canonical['manifest']!r})"
+        )
+    schema_version = contract.get("schemaVersion")
+    if (
+        not isinstance(schema_version, int)
+        or isinstance(schema_version, bool)
+        or schema_version != canonical["schemaVersion"]
+    ):
+        errors.append(
+            f"{context}: workloadContract.schemaVersion is {schema_version!r} "
+            f"(expected {canonical['schemaVersion']})"
+        )
+    tier_id = contract.get("tierId")
+    if tier_id != expected_tier_id:
+        errors.append(
+            f"{context}: workloadContract.tierId is {tier_id!r} (expected {expected_tier_id!r})"
+        )
+    manifest_sha = contract.get("manifestSha256")
+    if manifest_sha != canonical["manifestSha256"]:
+        errors.append(
+            f"{context}: workloadContract.manifestSha256 is {manifest_sha!r} "
+            f"(expected {canonical['manifestSha256']!r})"
+        )
+    expected_tier_fp = canonical["tierFingerprints"][expected_tier_id]
+    tier_fp = contract.get("tierFingerprint")
+    if tier_fp != expected_tier_fp:
+        errors.append(
+            f"{context}: workloadContract.tierFingerprint for {expected_tier_id!r} is {tier_fp!r} "
+            f"(expected {expected_tier_fp!r})"
+        )
+    return errors
 
 
 def is_finite_number(value: Any) -> bool:

@@ -358,6 +358,31 @@ class UpdateController(
     }
 
     /**
+     * Tag of a deferred verified APK still waiting to install, or null when
+     * none is staged. Read-only: the login status row uses it to offer the
+     * install without re-popping the dialog or mutating state.
+     */
+    fun deferredInstallTag(): String? {
+        val fields = prefs.updateDeferredInstall.split("\n")
+        if (fields.size != 6 || fields[0].isBlank()) return null
+        val apk = deferredApkFile() ?: return null
+        if (!apk.isFile) return null
+        val release = ReleaseInfo(tag = fields[0], name = null, run = runFromVersion(fields[0]), apk = null)
+        return fields[0].takeIf { isUpdateAvailable(release, currentRun(), prefs.updateSkippedTag) }
+    }
+
+    /**
+     * Install the deferred verified APK from an explicit tap (login status
+     * row): restore re-verifies the signer exactly as launch/foreground
+     * restore does, then the installer (or permission detour) launches.
+     */
+    fun installDeferred() {
+        if (restoreDeferredInstall() && _state.value is UpdateUiState.ReadyToInstall) {
+            installReady()
+        }
+    }
+
+    /**
      * Once-per-launch automatic check. Throttled by [Prefs.updateLastCheckMs]
      * and fully silent: offline, rate-limited, or skipped releases change
      * nothing on screen.

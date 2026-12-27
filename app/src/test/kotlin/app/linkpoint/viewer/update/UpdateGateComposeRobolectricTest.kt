@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -126,7 +127,7 @@ class UpdateGateComposeRobolectricTest {
     }
 
     @Test
-    fun readyToInstallDialogLaterButtonDismissesAndDeletesApk() {
+    fun readyToInstallDialogLaterButtonDismissesAndKeepsApk() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val prefs = Prefs(app).apply { updateSkippedTag = "" }
         val controller = UpdateController(
@@ -155,7 +156,30 @@ class UpdateGateComposeRobolectricTest {
 
         assertEquals("", prefs.updateSkippedTag)
         assertEquals(UpdateUiState.Idle, controller.state.value)
-        assertFalse(apk.exists())
+        assertTrue("Later defers the verified APK, it must not be deleted", apk.isFile)
+    }
+
+    @Test
+    fun loginUpdateRowKindOnlyClaimsStagedUpdates() {
+        val release = sampleRelease()
+        val apk = File("Linkpoint-test.apk")
+        assertEquals(LoginUpdateRowKind.READY, loginUpdateRowKind(UpdateUiState.ReadyToInstall(release, apk), null))
+        assertEquals(
+            LoginUpdateRowKind.PERMISSION,
+            loginUpdateRowKind(UpdateUiState.NeedsInstallPermission(release, apk), null),
+        )
+        assertEquals(
+            LoginUpdateRowKind.DOWNLOADING,
+            loginUpdateRowKind(UpdateUiState.Downloading(release, 1L, 2L), null),
+        )
+        assertEquals(LoginUpdateRowKind.DEFERRED, loginUpdateRowKind(UpdateUiState.Idle, release.tag))
+        assertEquals(LoginUpdateRowKind.NONE, loginUpdateRowKind(UpdateUiState.Idle, null))
+        assertEquals(LoginUpdateRowKind.NONE, loginUpdateRowKind(UpdateUiState.Checking, release.tag))
+        assertEquals(
+            LoginUpdateRowKind.NONE,
+            loginUpdateRowKind(UpdateUiState.Available(release, "2.0.0"), null),
+        )
+        assertEquals(LoginUpdateRowKind.NONE, loginUpdateRowKind(UpdateUiState.UpToDate("2.0.0"), null))
     }
 
     @OptIn(ExperimentalTestApi::class)
