@@ -1182,4 +1182,49 @@ class ProjectorShadowPassTest {
         assertEquals(0, scope.trackedInstanceCount)
         assertFalse(scope.isInstanceSynced(activeEnteringLater))
     }
+
+    @Test
+    fun pingPongReportsExactAllocatedTargetBytesAcrossSlotSizesWithAndWithoutR8Fallback() {
+        val cases = listOf(
+            // slotSize, expectedDepthOnlyBytes, expectedWithR8FallbackBytes
+            Triple(256, 1_048_576L, 1_179_648L),
+            Triple(512, 4_194_304L, 4_718_592L),
+            Triple(1024, 16_777_216L, 18_874_368L),
+        )
+        for ((slotSize, expectedDepthOnly, expectedWithR8) in cases) {
+            val depthOnly = ProjectorShadowPingPong<String, String, String>()
+            assertEquals(0L, depthOnly.allocatedTargetBytes)
+            val _ = depthOnly.ensureAllocated(
+                slotSize = slotSize,
+                createDepthTexture = { "depth_$slotSize" },
+                createFallbackColorTexture = { throw AssertionError("Unexpected fallback") },
+                buildDepthOnlyTarget = { d -> "rt_$d" },
+                buildColorDepthTarget = { _, _ -> throw AssertionError("Unexpected fallback") },
+                destroyDepthTexture = {},
+                destroyColorTexture = {},
+                destroyRenderTarget = {},
+            )
+            assertFalse(depthOnly.usesColorFallback)
+            assertEquals("Depth-only bytes for slotSize=$slotSize", expectedDepthOnly, depthOnly.allocatedTargetBytes)
+            depthOnly.destroy(destroyRenderTarget = {}, destroyDepthTexture = {}, destroyColorTexture = {})
+            assertEquals(0L, depthOnly.allocatedTargetBytes)
+
+            val withFallback = ProjectorShadowPingPong<String, String, String>()
+            assertEquals(0L, withFallback.allocatedTargetBytes)
+            val _ = withFallback.ensureAllocated(
+                slotSize = slotSize,
+                createDepthTexture = { "depth_$slotSize" },
+                createFallbackColorTexture = { "r8_$slotSize" },
+                buildDepthOnlyTarget = { throw IllegalStateException("depth-only unsupported") },
+                buildColorDepthTarget = { c, d -> "rt_${c}_$d" },
+                destroyDepthTexture = {},
+                destroyColorTexture = {},
+                destroyRenderTarget = {},
+            )
+            assertTrue(withFallback.usesColorFallback)
+            assertEquals("Depth+R8 bytes for slotSize=$slotSize", expectedWithR8, withFallback.allocatedTargetBytes)
+            withFallback.destroy(destroyRenderTarget = {}, destroyDepthTexture = {}, destroyColorTexture = {})
+            assertEquals(0L, withFallback.allocatedTargetBytes)
+        }
+    }
 }

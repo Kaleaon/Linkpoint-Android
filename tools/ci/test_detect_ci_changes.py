@@ -3359,13 +3359,14 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         cmp_idx, cmp_step = by_id["compare-workload-baseline"]
         self.assertLess(run_idx, cmp_idx)
 
+        self.assertEqual(run_step.get("env", {}).get("WORKLOAD_PROFILE"), "${{ matrix.profile }}")
         run_cmd = str(run_step.get("run") or "")
         self.assertIn("python3 tools/opensim/live.py", run_cmd)
-        self.assertIn('--profile "${{ matrix.profile }}"', run_cmd)
+        self.assertIn('--profile "${WORKLOAD_PROFILE}"', run_cmd)
         self.assertIn('--samples "${WORKLOAD_SAMPLES}"', run_cmd)
         self.assertIn("WORKLOAD_SAMPLES=5", run_cmd)
         self.assertNotIn("WORKLOAD_SAMPLES=1", run_cmd)
-        self.assertIn('--report-dir "build/opensim-workload-reports/${{ matrix.profile }}"', run_cmd)
+        self.assertIn('--report-dir "build/opensim-workload-reports/${WORKLOAD_PROFILE}"', run_cmd)
         self.assertNotIn("REFRESH_BASELINE", run_cmd)
 
         gate_steps = workflow["jobs"]["opensim-live-gate"]["steps"]
@@ -3380,11 +3381,16 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("--fail-on-latency-regression", junit_cmd)
         self.assertIn("--fail-on-new", junit_cmd)
 
+        self.assertEqual(cmp_step.get("env", {}).get("WORKLOAD_PROFILE"), "${{ matrix.profile }}")
+        self.assertEqual(
+            cmp_step.get("env", {}).get("WORKLOAD_SAMPLES"),
+            "${{ steps.run-workload.outputs.samples || '5' }}",
+        )
         cmp_cmd = str(cmp_step.get("run") or "")
         self.assertIn("python3 tools/ci/report_benchmarks.py", cmp_cmd)
-        self.assertIn('--results-dir "build/opensim-workload-reports/${{ matrix.profile }}"', cmp_cmd)
+        self.assertIn('--results-dir "build/opensim-workload-reports/${WORKLOAD_PROFILE}"', cmp_cmd)
         self.assertIn("--baseline tools/ci/opensim_workload_baseline.json", cmp_cmd)
-        self.assertIn('--suite "${{ matrix.profile }}"', cmp_cmd)
+        self.assertIn('--suite "${WORKLOAD_PROFILE}"', cmp_cmd)
         self.assertIn('--min-samples "${WORKLOAD_SAMPLES}"', cmp_cmd)
         self.assertNotIn("--min-samples 1", cmp_cmd)
         self.assertIn("--fail-on-new", cmp_cmd)
@@ -3773,7 +3779,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         app_unit_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-unit-tests"].get("steps", []))
         self.assertIn(":app:testDebugUnitTest", app_unit_runs)
-        self.assertIn("-Plinkpoint.testShardIndex=${{ matrix.shard_index }}", app_unit_runs)
+        self.assertIn('"-Plinkpoint.testShardIndex=${SHARD_INDEX}"', app_unit_runs)
         self.assertIn("-Plinkpoint.testShardCount=3", app_unit_runs)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", app_unit_runs)
         self.assertNotIn(":app:verifyRoborazziDebug", app_unit_runs)

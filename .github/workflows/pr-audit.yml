@@ -20,15 +20,20 @@ name: PR Conflict & Merge Queue Audit
 #   refreshes via two-pass readiness-prioritized recency-fair ordering, bounded
 #   by configurable per-run caps (`vars.PR_AUDIT_MAX_BRANCH_UPDATES`, default 10)
 #   and durable per-PR cooldown (`vars.PR_AUDIT_BRANCH_UPDATE_COOLDOWN_HOURS`,
-#   default 2), with bounded `UNKNOWN` mergeability re-checks and automatic
-#   bounded zero-check stall recovery on scheduled runs; manual
-#   `workflow_dispatch` with `recover_stalled` validates a refresh token before
-#   refreshing deadlocked zero-check PRs; preserves `@dependabot rebase` when
+#   default 2), with local read-only `git merge-tree` conflict detection on
+#   `CONFLICTING`, `DIRTY`, and `UNKNOWN` open non-draft PRs, bounded read-only
+#   `UNKNOWN` mergeability re-checks (via `GH_TOKEN`, even when
+#   `BRANCH_UPDATE_TOKEN` is unset), and automatic bounded zero-check stall
+#   recovery on scheduled runs; manual `workflow_dispatch` with
+#   `recover_stalled` validates a refresh token before refreshing deadlocked
+#   zero-check PRs; preserves `@dependabot rebase` when
 #   `DEPENDABOT_REBASE_TOKEN` is configured.
 # - Applies/removes `merge-conflict`, `stale-branch`, and `auto-merge-excluded`
-#   labels idempotently (classifying protected-path PRs with missing or
-#   queued/in-progress `Sensitive Path Gate` runs as `waiting` without
-#   `auto-merge-excluded`) and maintains at most one bot triage comment per PR
+#   labels idempotently (preserving `merge-conflict` while `mergeable` stays
+#   `UNKNOWN` unless local `git merge-tree` or GitHub confirms a clean merge,
+#   and classifying protected-path PRs with missing or queued/in-progress
+#   `Sensitive Path Gate` runs as `waiting` without `auto-merge-excluded`) and
+#   maintains at most one bot triage comment per PR
 # - Direct-merges (`CLEAN` or `UNSTABLE` with head SHA pinning) or enables
 #   GitHub auto-merge (Merge Queue) only when all required checks pass, all
 #   review threads are resolved, the PR is not from an untrusted fork, and
