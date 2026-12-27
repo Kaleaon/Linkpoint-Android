@@ -1387,7 +1387,11 @@ internal fun LiveDesignPreviewCard(
                     border = cardBorder,
                     useDefaultBorder = false,
                     tonalElevation = cardElevation,
-                    shadowElevation = cardElevation,
+                    shadowElevation = if (previewLook.highContrast) {
+                        0.dp
+                    } else {
+                        cardElevation
+                    },
                     applySurfaceTreatment = false,
                     modifier = cardModifier.testTag("appearance_live_preview_card"),
                 ) {
