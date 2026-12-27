@@ -761,7 +761,11 @@ fun Prefs.commitLslLocalIncludeFolderUri(uri: String?): LslFolderCommit {
     val key = Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI
     val previous = sp.getString(key, null)
     val committed = runCatching {
-        sp.edit().putString(key, uri.orEmpty()).commit()
+        // Explicit Editor, not the KTX edit extension: commit()'s Boolean
+        // decides SAVED vs restoring the prior entry, and KTX discards it.
+        val editor = sp.edit()
+        val _ = editor.putString(key, uri.orEmpty())
+        editor.commit()
     }.getOrDefault(false)
     if (committed) return LslFolderCommit.SAVED
     val restored = runCatching {

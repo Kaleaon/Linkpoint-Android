@@ -1676,12 +1676,16 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
         var direction by mutableStateOf(LayoutDirection.Ltr)
         lateinit var density: Density
 
-        val replayFlowField = host.session.javaClass.getDeclaredField("_scriptDialogMacroReplay").apply {
+        val socialField = host.session.javaClass.getDeclaredField("socialState").apply {
+            isAccessible = true
+        }
+        val socialState = checkNotNull(socialField.get(host.session))
+        val replayFlowField = socialState.javaClass.getDeclaredField("_scriptDialogMacroReplay").apply {
             isAccessible = true
         }
 
         @Suppress("UNCHECKED_CAST")
-        val replayFlow = replayFlowField.get(host.session) as MutableStateFlow<ScriptDialogMacroReplayState>
+        val replayFlow = replayFlowField.get(socialState) as MutableStateFlow<ScriptDialogMacroReplayState>
         val originalReplayState = replayFlow.value
         try {
             replayFlow.value = ScriptDialogMacroReplayState.Running(

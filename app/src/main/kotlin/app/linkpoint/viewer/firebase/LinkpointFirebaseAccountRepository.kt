@@ -6,6 +6,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import app.linkpoint.viewer.security.findActivity
 import com.google.android.gms.tasks.Task
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -119,6 +120,13 @@ class LinkpointFirebaseAccountRepository(
             throw cancelled
         } catch (cancelled: GetCredentialCancellationException) {
             return FirebaseAccountResult.Failure(FirebaseAccountError.CANCELLED)
+        } catch (_: NoCredentialException) {
+            // No Google credential exists on this device to sign in with;
+            // that is not a user cancellation, so it is not CANCELLED.
+            return FirebaseAccountResult.Failure(
+                FirebaseAccountError.UNKNOWN,
+                "No Google credential is available on this device",
+            )
         } catch (_: Exception) {
             return FirebaseAccountResult.Failure(FirebaseAccountError.UNKNOWN)
         }

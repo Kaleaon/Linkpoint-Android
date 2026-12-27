@@ -112,9 +112,20 @@ class SessionPersistenceScopeRobolectricTest {
         fieldName: String,
         value: T,
     ) {
-        val field = ViewerSession::class.java.getDeclaredField(fieldName)
-        field.isAccessible = true
-        val flow = field.get(session) as MutableStateFlow<T>
+        // _recentPeople lives on the socialState delegate (no ViewerSession
+        // backing field); fall back to it for decomposed session flows.
+        val flow = try {
+            val field = ViewerSession::class.java.getDeclaredField(fieldName)
+            field.isAccessible = true
+            field.get(session) as MutableStateFlow<T>
+        } catch (_: NoSuchFieldException) {
+            val socialField = ViewerSession::class.java.getDeclaredField("socialState")
+            socialField.isAccessible = true
+            val socialState = socialField.get(session)
+            val field = socialState.javaClass.getDeclaredField(fieldName)
+            field.isAccessible = true
+            field.get(socialState) as MutableStateFlow<T>
+        }
         flow.value = value
     }
 
