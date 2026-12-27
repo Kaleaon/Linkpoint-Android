@@ -324,6 +324,7 @@ enum class NearbyChatToastSurfacePolicy {
 enum class NearbyChatToastBorderPolicy {
     NONE,
     BRUTALIST_HUD,
+    WIREFRAME_HUD,
     CYBERPUNK_CONTRAST_CLAMPED,
     BEVEL_TRANSPARENT,
     SKEUOMORPH_CONTROL,

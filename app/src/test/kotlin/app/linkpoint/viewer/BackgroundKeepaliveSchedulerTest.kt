@@ -1559,4 +1559,101 @@ class BackgroundKeepaliveSchedulerTest {
             sc.cancel()
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun scheduledBackoffDeadlineArmsRemainingTimeClampsPastDeadlineDeduplicatesSyncAndFallsBackWhenNull() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sc = CoroutineScope(SupervisorJob() + dispatcher)
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(100_000L)
+        val net = FakeNetworkMonitor(online = true)
+        var inForeground = true
+        val controller = AutoReconnectController(
+            scope = sc,
+            networkMonitor = net,
+            maxAttempts = 5,
+            baseDelayMs = 30_000L,
+            maxDelayMs = 30_000L,
+            monotonicClock = elapsed::get,
+        )
+        var reconnectStateOverride: AutoReconnectState? = null
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { ConnectionState.DISCONNECTED },
+            isAgentPausedProvider = { false },
+            isOnlineProvider = { net.isOnline.value },
+            autoReconnectStateProvider = { reconnectStateOverride ?: controller.state.value },
+            isInForegroundProvider = { inForeground },
+            withWakeLock = { _, _, block -> block() },
+            onHeartbeat = {},
+            wakeAutoReconnect = {},
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+        )
+
+        try {
+            // 1) Mid-backoff backgrounding: controller enters Scheduled(30s) in foreground at t=100_000ms
+            // (deadline=130_000ms). Backgrounding 22s later at t=122_000ms must arm at 130_000ms (8s left).
+            assertTrue(
+                controller.start(
+                    shouldContinue = { true },
+                    attemptReconnect = { ReconnectAttemptResult.CONNECTED },
+                ),
+            )
+            runCurrent()
+            val scheduled = controller.state.value as AutoReconnectState.Scheduled
+            assertEquals(130_000L, scheduled.scheduledDeadlineElapsedMs)
+
+            scheduler.sync()
+            assertFalse("Foreground backoff must not arm alarm", scheduler.isArmed)
+            assertTrue(backend.exactSchedules.isEmpty())
+
+            elapsed.set(122_000L)
+            inForeground = false
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(listOf(130_000L), backend.exactSchedules)
+
+            // 2) Redundant sync() while still waiting on the same deadline must not reschedule.
+            elapsed.set(125_000L)
+            scheduler.sync()
+            assertEquals(listOf(130_000L), backend.exactSchedules)
+
+            // A new attempt with the same capped delayMs (30_000ms) but a later deadline DOES reschedule.
+            reconnectStateOverride = AutoReconnectState.Scheduled(
+                attempt = 2,
+                maxAttempts = 5,
+                delayMs = 30_000L,
+                scheduledDeadlineElapsedMs = 160_000L,
+            )
+            scheduler.sync()
+            assertEquals(listOf(130_000L, 160_000L), backend.exactSchedules)
+
+            // 3) Past-deadline clamping: if elapsedRealtimeMs() has already passed the deadline, clamp to now.
+            scheduler.cancel()
+            elapsed.set(175_000L)
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(listOf(130_000L, 160_000L, 175_000L), backend.exactSchedules)
+
+            // 4) Null deadline fallback: when scheduledDeadlineElapsedMs is null, fall back to now + delayMs.
+            elapsed.set(200_000L)
+            reconnectStateOverride = AutoReconnectState.Scheduled(
+                attempt = 3,
+                maxAttempts = 5,
+                delayMs = 6_000L,
+                scheduledDeadlineElapsedMs = null,
+            )
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(listOf(130_000L, 160_000L, 175_000L, 206_000L), backend.exactSchedules)
+        } finally {
+            controller.cancel()
+            scheduler.stop()
+            sc.cancel()
+        }
+    }
 }

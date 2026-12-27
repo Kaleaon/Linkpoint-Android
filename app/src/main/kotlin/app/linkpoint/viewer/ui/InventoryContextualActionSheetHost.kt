@@ -644,6 +644,7 @@ internal fun InventoryContextualActionSheetHost(
                                 InventoryClipboardPolicy.pruneOnItemsDeleted(
                                     host.inventoryClipboard.value,
                                     listOf(t.item.id),
+                                    state = preDeleteState,
                                 )
 
                             is InventoryTarget.Folder ->

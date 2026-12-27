@@ -83,6 +83,8 @@ internal class GlesDrawnObject(
     val appliedSpecularColorIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
+    var hiddenByOcclusion: Boolean = false
+    var occludedFramesRetained: Int = 0
 
     fun ownsFace(index: Int): Boolean = SplitAvatarBodyOwnership.ownsFace(index, ownsFaces, ownedFaces)
 

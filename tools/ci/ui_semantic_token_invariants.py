@@ -13,27 +13,38 @@ from functools import lru_cache
 import json
 from pathlib import Path
 import re
+import sys
 from typing import Mapping, Sequence
+
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import (  # noqa: E402
+    KOTLIN_TOKEN_RE,
+    mask_kotlin_strings_and_comments_fast,
+)
 
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 WIDGETS_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/widgets")
 CORE_MAIN_KOTLIN_REL_PATH = Path("core/src/main/kotlin")
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
+VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
+VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
+WEAR_CONTRACT_MAIN_KOTLIN_REL_PATH = Path("wear-contract/src/main/kotlin")
+NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS = (
+    CORE_MAIN_KOTLIN_REL_PATH,
+    WORLD_MAIN_KOTLIN_REL_PATH,
+    VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
+    VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
+    WEAR_CONTRACT_MAIN_KOTLIN_REL_PATH,
+)
 UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifest.json")
 
 _UI_PREFIX = UI_KOTLIN_REL_PATH.as_posix() + "/"
 _THEME_PREFIX = THEME_KOTLIN_REL_PATH.as_posix() + "/"
 _WIDGETS_PREFIX = WIDGETS_KOTLIN_REL_PATH.as_posix() + "/"
-
-_NON_NEWLINE_RE = re.compile(r"[^\n]+")
-_KOTLIN_TOKEN_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|'(?:\\.|[^'\\])*'"
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
-)
 
 
 @dataclass(frozen=True)
@@ -321,18 +332,6 @@ def load_ui_token_exemption_manifest(
 
 
 # --- Fast Comment / String Stripping & Offset Utilities ---
-
-@lru_cache(maxsize=16)
-def mask_kotlin_strings_and_comments_fast(source: str) -> str:
-    """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        if "\n" not in token:
-            return " " * len(token)
-        return _NON_NEWLINE_RE.sub(lambda m: " " * len(m.group(0)), token)
-
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
-
 
 @lru_cache(maxsize=16)
 def strip_kotlin_comments_preserving_strings(source: str) -> str:
@@ -1801,8 +1800,8 @@ def find_module_lcars_reference_violations(source: str, display_path: str) -> li
         if idx not in reported:
             reported.add(idx)
             violations.append(
-                f"{display_path}:{idx + 1}: LCARS reference in core/world module "
-                f"(UI layout packs must not leak into core or world): {raw_lines[idx].strip()}"
+                f"{display_path}:{idx + 1}: LCARS reference in non-UI module "
+                f"(UI layout packs must not leak into non-UI modules): {raw_lines[idx].strip()}"
             )
     return violations
 
@@ -2823,8 +2822,8 @@ def check_ui_semantic_token_invariants(
             )
             violations.extend(find_non_exhaustive_nav_chrome_when_violations(source, display))
 
-    # --- core/ and world/ modules: zero LCARS references ---
-    for mod_rel in (CORE_MAIN_KOTLIN_REL_PATH, WORLD_MAIN_KOTLIN_REL_PATH):
+    # --- Non-UI modules: zero LCARS references ---
+    for mod_rel in NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS:
         mod_dir = repo_root / mod_rel
         if not mod_dir.is_dir():
             continue
