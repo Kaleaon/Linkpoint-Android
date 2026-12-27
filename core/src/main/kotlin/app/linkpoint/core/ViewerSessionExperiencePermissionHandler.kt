@@ -4,6 +4,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withLock
@@ -480,7 +481,10 @@ internal suspend fun ViewerSession.fetchUncachedExperienceSummaries(experienceId
     val fetchedById = HashMap<UUID, ExperienceSummary>()
     val missingOwnerIds = LinkedHashSet<UUID>()
     try {
-        for (batch in uncached.chunked(20)) {
+        val batchSummaries = mapBoundedParallel(
+            items = uncached.chunked(20),
+            maxConcurrency = EXPERIENCE_INFO_FETCH_CONCURRENCY,
+        ) { _, batch ->
             try {
                 val requestUrl = ExperienceProtocol.buildGetExperienceInfoBatchUrl(capUrl, batch)
                 endpointPolicy.validateUrl(requestUrl, allowUnresolvedHost = true)
@@ -492,28 +496,31 @@ internal suspend fun ViewerSession.fetchUncachedExperienceSummaries(experienceId
                         maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
                     )
                 }
-                if (!resp.ok) continue
+                if (!resp.ok) return@mapBoundedParallel emptyList()
                 val parsed = Llsd.parseXml(resp.body)
-                val summaries = ExperienceProtocol.parseExperienceSummaries(parsed, batch)
-                for (summary in summaries) {
-                    val resolvedOwnerName = summary.ownerName.ifBlank {
-                        summary.ownerId?.let { names[it] }.orEmpty()
-                    }
-                    val enrichedSummary = if (resolvedOwnerName != summary.ownerName) {
-                        summary.copy(ownerName = resolvedOwnerName)
-                    } else {
-                        summary
-                    }
-                    if (enrichedSummary.ownerId != null && enrichedSummary.ownerName.isBlank()) {
-                        missingOwnerIds += enrichedSummary.ownerId
-                    }
-                    experienceSummaryCache[enrichedSummary.experienceId] = enrichedSummary
-                    fetchedById[enrichedSummary.experienceId] = enrichedSummary
-                }
+                ExperienceProtocol.parseExperienceSummaries(parsed, batch)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // Best-effort metadata lookup: fall back to raw object name and Experience UUID.
+                emptyList()
+            }
+        }
+        for (summaries in batchSummaries) {
+            for (summary in summaries) {
+                val resolvedOwnerName = summary.ownerName.ifBlank {
+                    summary.ownerId?.let { names[it] }.orEmpty()
+                }
+                val enrichedSummary = if (resolvedOwnerName != summary.ownerName) {
+                    summary.copy(ownerName = resolvedOwnerName)
+                } else {
+                    summary
+                }
+                if (enrichedSummary.ownerId != null && enrichedSummary.ownerName.isBlank()) {
+                    missingOwnerIds += enrichedSummary.ownerId
+                }
+                experienceSummaryCache[enrichedSummary.experienceId] = enrichedSummary
+                fetchedById[enrichedSummary.experienceId] = enrichedSummary
             }
         }
     } finally {
