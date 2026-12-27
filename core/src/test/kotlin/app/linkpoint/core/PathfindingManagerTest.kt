@@ -316,7 +316,7 @@ class PathfindingManagerTest {
         assertTrue(session.pathfindingState.value.rebaking)
 
         // EventQueue NavMeshStatusUpdate transitions to COMPLETE immediately.
-        session.teleportHandlerForTest().onEvent(
+        session.onEvent(
             SimEvent("NavMeshStatusUpdate", mapOf("status" to "complete", "version" to 8)),
         )
         assertEquals(NavMeshStatusState.COMPLETE, session.pathfindingState.value.navMeshStatus.state)
@@ -338,7 +338,7 @@ class PathfindingManagerTest {
         assertEquals(PathfindingWalkability(75, 70, 60, 50), session.pathfindingState.value.terrainWalkability)
 
         // EventQueue AgentStateUpdate revokes modify permission immediately.
-        session.teleportHandlerForTest().onEvent(
+        session.onEvent(
             SimEvent("AgentStateUpdate", mapOf("can_modify_navmesh" to false)),
         )
         assertFalse(session.pathfindingState.value.canModifyNavMesh)
@@ -513,11 +513,5 @@ class PathfindingManagerTest {
         assertTrue(rebakeJob.isCancelled)
         assertFalse(session.pathfindingState.value.rebaking)
         assertEquals(NavMeshStatusState.UNKNOWN, session.pathfindingState.value.navMeshStatus.state)
-    }
-
-    private fun ViewerSession.teleportHandlerForTest(): ViewerSessionTeleportHandler {
-        val field = ViewerSession::class.java.getDeclaredField("teleportHandler")
-        field.isAccessible = true
-        return field.get(this) as ViewerSessionTeleportHandler
     }
 }
