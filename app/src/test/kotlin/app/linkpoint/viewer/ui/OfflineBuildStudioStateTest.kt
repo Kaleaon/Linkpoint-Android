@@ -1668,7 +1668,7 @@ class OfflineBuildStudioStateTest {
             }
 
             val retainedMaterial = GltfMaterial(
-                baseColorTexture = TextureSlot(assetId = pbrBaseColorEntry.id),
+                textures = mapOf(TextureSlot.BASE_COLOR to pbrBaseColorEntry.id),
                 metallicFactor = 0.8f,
             )
             val lookupMaterial = GltfMaterial(

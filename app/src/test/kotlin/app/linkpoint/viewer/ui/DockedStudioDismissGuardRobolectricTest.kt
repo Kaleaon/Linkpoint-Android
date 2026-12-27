@@ -115,7 +115,7 @@ class DockedStudioDismissGuardRobolectricTest {
         LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
             CompositionLocalProvider(
                 LocalOnBackPressedDispatcherOwner provides harness.backOwner,
-                LocalSoftKeyHost provides harness.softKeyHost,
+                LocalSoftKeyRegistry provides harness.softKeyHost,
             ) {
                 PredictiveBackHandler(enabled = harness.activeTool != ActiveWorldTool.NONE) { progressFlow ->
                     try {
@@ -336,7 +336,7 @@ class DockedStudioDismissGuardRobolectricTest {
             scale = Vec3(1f, 1f, 1f),
             rotation = Quat.IDENTITY,
         )
-        app.host.session.scene.upsert(testObj)
+        app.host.session.scene.putObject(testObj)
         val harness = DockedStudioHarness(ActiveWorldTool.BUILD_STUDIO, DockedViewportDetent.PEEK)
 
         composeRule.setContent {

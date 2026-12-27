@@ -28,6 +28,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
+import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
@@ -175,7 +176,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         // Filter by Graphics category and pin Draw Distance.
         val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search_clear").performClick()
         val _ = composeRule
-            .onNodeWithTag("quick_prefs_catalog_filter_${SettingsCategory.GRAPHICS.wireKey}")
+            .onNodeWithTag("quick_prefs_catalog_filter_${SettingsCategory.GRAPHICS_PHOTOTOOLS.wireKey}")
             .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("quick_prefs_catalog_pin_draw_distance_meters").performClick()
@@ -310,7 +311,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setShowHoverText(true)
-        host.setPrivacyShieldEnabled(true)
+        host.setPrivacyShieldManualEnabled(true)
         host.updateQuickPrefsLayoutSettings {
             QuickPrefsLayoutSettings.DEFAULT.copy(
                 pinnedControls = listOf(
@@ -335,7 +336,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
             .assertIsNotEnabled()
 
         // Restore clean state.
-        host.setPrivacyShieldEnabled(false)
+        host.setPrivacyShieldManualEnabled(false)
         host.resetQuickPrefsLayoutSettings()
     }
 
@@ -470,7 +471,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
             LinkpointTheme(
                 palette = Palettes.byKey("lcars"),
                 layout = LayoutPacks.LCARS,
-                highContrast = highContrast,
+                highContrastOverride = highContrast,
             ) {
                 val cs = MaterialTheme.colorScheme
                 val lp = LocalLinkpoint.current

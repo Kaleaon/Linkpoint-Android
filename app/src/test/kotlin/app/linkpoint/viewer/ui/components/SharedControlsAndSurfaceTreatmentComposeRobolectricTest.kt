@@ -992,7 +992,7 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             val look = LookResolver.resolve(
                 layout = LayoutPacks.WINAMP,
                 colorScheme = winampCs,
-                extraColors = winampExtra,
+                extra = winampExtra,
                 highContrast = highContrast,
             )
             val style = resolveLinkpointSnackbarStyle(look = look, colorScheme = winampCs, pack = LayoutPacks.WINAMP)
@@ -1027,7 +1027,7 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
                 ColorContrast.relativeLuminance(compositedOuterDark) < containerLum,
             )
 
-            val minFloor = if (highContrast) ColorContrast.WCAG_AAA_TEXT else ColorContrast.WCAG_AA_TEXT
+            val minFloor = ColorContrast.textFloor(highContrast)
             assertTrue(
                 "WINAMP ($mode) snackbar message contrast must meet $minFloor:1",
                 ColorContrast.contrastRatio(style.contentColor, style.containerColor) >= minFloor,

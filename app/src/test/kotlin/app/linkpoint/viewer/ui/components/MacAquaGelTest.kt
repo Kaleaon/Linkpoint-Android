@@ -328,6 +328,7 @@ class MacAquaGelTest {
                         specularHighlight = lp.specularHighlight,
                         switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
                         checked = checked,
+                        glassEnabled = glassEnabled,
                         policy = policy,
                     )
                     val trackBase = if (checked) sw.checkedTrackGel.base.copy(alpha = 1f) else sw.uncheckedTrackFill.copy(alpha = 1f)

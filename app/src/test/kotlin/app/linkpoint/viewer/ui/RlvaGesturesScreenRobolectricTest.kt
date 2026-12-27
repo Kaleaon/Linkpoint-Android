@@ -166,8 +166,8 @@ class RlvaGesturesScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.SL_NIGHT,
-                    layoutPack = LayoutPacks.MODERN,
+                    palette = Palettes.byKey("material_design_dark"),
+                    layout = LayoutPacks.DEFAULT,
                 ) {
                     GesturesScreen(host = host)
                 }
@@ -206,8 +206,8 @@ class RlvaGesturesScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.SL_NIGHT,
-                    layoutPack = LayoutPacks.MODERN,
+                    palette = Palettes.byKey("material_design_dark"),
+                    layout = LayoutPacks.DEFAULT,
                 ) {
                     GesturesScreen(host = host)
                 }
@@ -248,8 +248,8 @@ class RlvaGesturesScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.SL_NIGHT,
-                    layoutPack = LayoutPacks.MODERN,
+                    palette = Palettes.byKey("material_design_dark"),
+                    layout = LayoutPacks.DEFAULT,
                 ) {
                     WorldGesturesSheet(
                         host = host,
@@ -302,8 +302,8 @@ class RlvaGesturesScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.SL_NIGHT,
-                    layoutPack = LayoutPacks.MODERN,
+                    palette = Palettes.byKey("material_design_dark"),
+                    layout = LayoutPacks.DEFAULT,
                 ) {
                     GestureEditorLoaderDialog(
                         host = host,
@@ -342,8 +342,8 @@ class RlvaGesturesScreenRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(
-                    palette = Palettes.SL_NIGHT,
-                    layoutPack = LayoutPacks.MODERN,
+                    palette = Palettes.byKey("material_design_dark"),
+                    layout = LayoutPacks.DEFAULT,
                 ) {
                     GestureEditorDialog(
                         host = host,
