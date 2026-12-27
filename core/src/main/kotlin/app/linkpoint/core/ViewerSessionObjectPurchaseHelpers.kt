@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
@@ -68,3 +69,17 @@ internal fun renameSceneObjectMetadata(
     }
     system("Updated object metadata")
 }
+
+/** Request full `ObjectProperties` (Medium 9) metadata for [localId] via `ObjectSelect` (Low 110). */
+internal fun ViewerSession.inspectObjectImpl(localId: Long) {
+    requireConnected()
+    circuit!!.send(Messages.objectSelect(agentId, sessionId, listOf(localId)))
+}
+
+internal fun ViewerSession.deselectObjectImpl(localId: Long) {
+    if (_state.value != ConnectionState.CONNECTED) return
+    circuit?.send(Messages.objectDeselect(agentId, sessionId, listOf(localId)))
+}
+
+/** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
+internal fun ViewerSession.renameObjectImpl(localId: Long, name: String, description: String) = renameSceneObjectMetadata(this, localId, name, description)

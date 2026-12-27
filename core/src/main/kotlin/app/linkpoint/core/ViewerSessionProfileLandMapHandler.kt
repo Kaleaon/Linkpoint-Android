@@ -912,11 +912,6 @@ internal fun ViewerSession.updateAvatarNotesImpl(avatarId: UUID, notes: String) 
     system("Saved private resident notes")
 }
 
-internal fun ViewerSession.requestEstateCovenantImpl() {
-    requireConnected()
-    circuit!!.send(Messages.estateCovenantRequest(agentId, sessionId))
-}
-
 /** Request an estate Top Scripts or Top Colliders report (`LandStatRequest`, Low 421). */
 internal fun ViewerSession.requestLandStatImpl(
     reportType: LandStatReportType,
