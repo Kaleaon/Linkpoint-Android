@@ -91,6 +91,13 @@
     <string name="bom_layer_channels_title">Canali Bakes on Mesh (11)</string>
     <string name="bom_layer_clear_filter">Cancella</string>
     <string name="bom_layer_clear_slot_cd">Rimuovi tutti i livelli di %1$s</string>
+    <string name="bom_layer_clear_slot_confirm_action">Svuota slot</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="one">Rimuovere %1$d livello indossato da %2$s?</item>
+        <item quantity="many">Rimuovere tutti i %1$d livelli indossati da %2$s?</item>
+        <item quantity="other">Rimuovere tutti i %1$d livelli indossati da %2$s?</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">Rimuovere i livelli di %1$s?</string>
     <plurals name="bom_layer_count">
         <item quantity="one">%1$d livello</item>
         <item quantity="many">%1$d livelli</item>

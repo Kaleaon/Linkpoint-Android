@@ -81,6 +81,11 @@
     <string name="bom_layer_channels_title">Bakes on Mesh チャンネル (11)</string>
     <string name="bom_layer_clear_filter">クリア</string>
     <string name="bom_layer_clear_slot_cd">%1$s の全レイヤーをクリア</string>
+    <string name="bom_layer_clear_slot_confirm_action">スロットをクリア</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="other">%2$s に装着中の %1$d 個のレイヤーをすべて外しますか？</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">%1$s のレイヤーをクリアしますか？</string>
     <plurals name="bom_layer_count">
         <item quantity="other">%1$d レイヤー</item>
     </plurals>

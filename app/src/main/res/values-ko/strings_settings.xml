@@ -81,6 +81,11 @@
     <string name="bom_layer_channels_title">Bakes on Mesh 채널 (11)</string>
     <string name="bom_layer_clear_filter">지우기</string>
     <string name="bom_layer_clear_slot_cd">모든 %1$s 레이어 지우기</string>
+    <string name="bom_layer_clear_slot_confirm_action">슬롯 비우기</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="other">%2$s에 착용 중인 %1$d개의 레이어를 모두 제거할까요?</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">%1$s 레이어를 지울까요?</string>
     <plurals name="bom_layer_count">
         <item quantity="other">%1$d개 레이어</item>
     </plurals>

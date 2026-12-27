@@ -85,6 +85,12 @@
     <string name="bom_layer_channels_title">Bakes on Mesh Channels (11)</string>
     <string name="bom_layer_clear_filter">Clear</string>
     <string name="bom_layer_clear_slot_cd">Clear all %1$s layers</string>
+    <string name="bom_layer_clear_slot_confirm_action">Clear slot</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="one">Remove %1$d worn layer from %2$s?</item>
+        <item quantity="other">Remove all %1$d worn layers from %2$s?</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">Clear %1$s layers?</string>
     <plurals name="bom_layer_count">
         <item quantity="one">%1$d layer</item>
         <item quantity="other">%1$d layers</item>

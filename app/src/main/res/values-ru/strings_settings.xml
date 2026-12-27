@@ -96,6 +96,14 @@
     <string name="bom_layer_channels_title">Каналы Bakes on Mesh (11)</string>
     <string name="bom_layer_clear_filter">Сбросить</string>
     <string name="bom_layer_clear_slot_cd">Очистить все слои %1$s</string>
+    <string name="bom_layer_clear_slot_confirm_action">Очистить слот</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="one">Снять %1$d надетый слой из %2$s?</item>
+        <item quantity="few">Снять все %1$d надетых слоя из %2$s?</item>
+        <item quantity="many">Снять все %1$d надетых слоёв из %2$s?</item>
+        <item quantity="other">Снять все надетые слои (%1$d) из %2$s?</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">Очистить слои %1$s?</string>
     <plurals name="bom_layer_count">
         <item quantity="one">%1$d слой</item>
         <item quantity="few">%1$d слоя</item>

@@ -106,6 +106,16 @@
     <string name="bom_layer_channels_title">قنوات Bakes on Mesh (11)</string>
     <string name="bom_layer_clear_filter">مسح</string>
     <string name="bom_layer_clear_slot_cd">مسح جميع طبقات %1$s</string>
+    <string name="bom_layer_clear_slot_confirm_action">مسح الخانة</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="zero">هل تريد إزالة %1$d طبقات مرتداة من %2$s؟</item>
+        <item quantity="one">هل تريد إزالة طبقة واحدة (%1$d) مرتداة من %2$s؟</item>
+        <item quantity="two">هل تريد إزالة طبقتين (%1$d) مرتداتين من %2$s؟</item>
+        <item quantity="few">هل تريد إزالة جميع الطبقات المرتداة (%1$d) من %2$s؟</item>
+        <item quantity="many">هل تريد إزالة جميع الطبقات المرتداة (%1$d) من %2$s؟</item>
+        <item quantity="other">هل تريد إزالة جميع الطبقات المرتداة (%1$d) من %2$s؟</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">مسح طبقات %1$s؟</string>
     <plurals name="bom_layer_count">
         <item quantity="zero">%1$d طبقات</item>
         <item quantity="one">طبقة واحدة (%1$d)</item>
