@@ -2601,6 +2601,7 @@ internal fun ViewerSession.deleteObjectImpl(localId: Long) {
 internal fun ViewerSession.takeObjectImpl(localId: Long) {
     requireConnected()
     val target = resolveWorldObjectTarget(localId, "take") ?: return
+    val activeCircuit = circuit ?: return
     val objFolder = _inventory.value.personalSystemFolderId(6) ?: UUID(0, 0)
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     val txId = UUID.randomUUID()
@@ -2611,7 +2612,7 @@ internal fun ViewerSession.takeObjectImpl(localId: Long) {
     if (objFolder != Messages.NULL_UUID) {
         markInventoryFolderStale(objFolder)
     }
-    circuit!!.send(
+    activeCircuit.send(
         Messages.deRezObject(
             agentId = agentId,
             sessionId = sessionId,
@@ -2677,6 +2678,7 @@ internal fun ViewerSession.takeObjectIfCurrentImpl(
 internal fun ViewerSession.takeCopyObjectImpl(localId: Long) {
     requireConnected()
     val target = resolveWorldObjectTarget(localId, "take a copy of") ?: return
+    val activeCircuit = circuit ?: return
     val objFolder = _inventory.value.personalSystemFolderId(6) ?: UUID(0, 0)
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     val txId = UUID.randomUUID()
@@ -2687,7 +2689,7 @@ internal fun ViewerSession.takeCopyObjectImpl(localId: Long) {
     if (objFolder != Messages.NULL_UUID) {
         markInventoryFolderStale(objFolder)
     }
-    circuit!!.send(
+    activeCircuit.send(
         Messages.deRezObject(
             agentId = agentId,
             sessionId = sessionId,
@@ -2704,6 +2706,7 @@ internal fun ViewerSession.takeCopyObjectImpl(localId: Long) {
 internal fun ViewerSession.returnObjectImpl(localId: Long) {
     requireConnected()
     val target = resolveWorldObjectTarget(localId, "return") ?: return
+    val activeCircuit = circuit ?: return
     val lostAndFoundFolder = _inventory.value.personalSystemFolderId(16)?.takeIf { it != Messages.NULL_UUID }
     val ownerId = target.obj?.ownerId?.takeIf { it != Messages.NULL_UUID }
         ?: target.obj?.fullId?.let { _objectOwners.value[it] }?.takeIf { it != Messages.NULL_UUID }
@@ -2718,7 +2721,7 @@ internal fun ViewerSession.returnObjectImpl(localId: Long) {
     if (refreshLocalFolder && lostAndFoundFolder != null) {
         markInventoryFolderStale(lostAndFoundFolder)
     }
-    circuit!!.send(
+    activeCircuit.send(
         Messages.deRezObject(
             agentId = agentId,
             sessionId = sessionId,
@@ -2735,6 +2738,7 @@ internal fun ViewerSession.returnObjectImpl(localId: Long) {
 internal fun ViewerSession.trashObjectImpl(localId: Long) {
     requireConnected()
     val target = resolveWorldObjectTarget(localId, "trash") ?: return
+    val activeCircuit = circuit ?: return
     val trashFolder = _inventory.value.personalSystemFolderId(14) ?: UUID(0, 0)
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     val txId = UUID.randomUUID()
@@ -2745,7 +2749,7 @@ internal fun ViewerSession.trashObjectImpl(localId: Long) {
     if (trashFolder != Messages.NULL_UUID) {
         markInventoryFolderStale(trashFolder)
     }
-    circuit!!.send(
+    activeCircuit.send(
         Messages.deRezObject(
             agentId = agentId,
             sessionId = sessionId,
