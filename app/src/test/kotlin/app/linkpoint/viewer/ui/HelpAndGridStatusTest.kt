@@ -14,7 +14,7 @@ import org.junit.Test
  */
 class HelpAndGridStatusTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun systemInfoFormatterFormatsConnectedSessionWithoutPii() {
@@ -230,7 +230,7 @@ class HelpAndGridStatusTest {
     @Test
     fun helpAndGridStatusRouteSharedDetailsAndDiagnosticsCopyButtonAreWired() {
         val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val helpSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val helpSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "HelpAndGridStatusScreen")
         val bugSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(

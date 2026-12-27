@@ -684,7 +684,7 @@ internal fun AdaptiveCompactNavBar(
                     }
                     return if (isScrollable) {
                         defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(initialScrollSnap.trackSelected(selected))
+                            .then(with(initialScrollSnap) { Modifier.trackSelected(selected) })
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -744,6 +744,7 @@ internal fun <T> AdaptiveCompactNavBar(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
+    forceNonScroll: Boolean = false,
     availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
@@ -753,7 +754,8 @@ internal fun <T> AdaptiveCompactNavBar(
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
     val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
+    val thresholdScroll = rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
+    val isScrollable = forceScroll || (!forceNonScroll && thresholdScroll)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val initialScrollSnap = rememberAdaptiveCompactNavBarInitialScrollSnap(
@@ -821,7 +823,7 @@ internal fun <T> AdaptiveCompactNavBar(
                     val baseSlotModifier = if (isScrollable) {
                         Modifier
                             .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(initialScrollSnap.trackSelected(isSelected))
+                            .then(with(initialScrollSnap) { Modifier.trackSelected(isSelected) })
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {

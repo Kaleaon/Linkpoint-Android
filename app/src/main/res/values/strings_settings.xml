@@ -180,8 +180,14 @@
     <string name="debug_settings_error_invalid_translation_lang">Enter a supported translation language code or leave blank.</string>
     <string name="debug_settings_error_non_finite_float">NaN and Infinity values are not allowed.</string>
     <string name="debug_settings_error_type_mismatch">Value does not match this preference type.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d keys</string>
-    <string name="debug_settings_key_count">%1$d keys</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="one">%1$d / %2$d key</item>
+        <item quantity="other">%1$d / %2$d keys</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="one">%1$d key</item>
+        <item quantity="other">%1$d keys</item>
+    </plurals>
     <string name="debug_settings_modified_badge">Modified</string>
     <string name="debug_settings_open_btn">Debug Settings</string>
     <string name="debug_settings_open_cd">Open searchable Debug Settings inspector</string>
@@ -690,6 +696,7 @@
     <string name="settings_auto_replace_new_list">New List</string>
     <string name="settings_auto_replace_new_list_dialog_title">New Replacement List</string>
     <string name="settings_auto_replace_no_entries">No entries yet. Tap Add Entry to create a keyword replacement.</string>
+    <string name="settings_auto_replace_no_entries_title">No replacement entries</string>
     <string name="settings_auto_replace_no_lists">No replacement lists configured. Tap New List or Import List to add one.</string>
     <string name="settings_auto_replace_replacement_empty_error">Replacement text cannot be empty.</string>
     <string name="settings_auto_replace_replacement_label">Replacement</string>
@@ -1659,6 +1666,17 @@
     <string name="settings_graphics_lod_factor_summary">Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS</string>
     <string name="settings_graphics_max_arc_label">Max Avatar Complexity (ARC)</string>
     <string name="settings_graphics_max_arc_summary">Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate</string>
+    <string name="settings_graphics_max_non_impostor_avatars_auto">Auto (Device Tier)</string>
+    <plurals name="settings_graphics_max_non_impostor_avatars_count">
+        <item quantity="one">%1$d avatar</item>
+        <item quantity="other">%1$d avatars</item>
+    </plurals>
+    <string name="settings_graphics_max_non_impostor_avatars_label">Max Non-Impostor Avatars</string>
+    <string name="settings_graphics_max_non_impostor_avatars_summary">Caps nearby full-detail avatars before demoting excess residents to JellyDoll silhouettes. Set to 0 for Auto (Device Tier) or max for Unlimited.</string>
+    <string name="settings_graphics_max_non_impostor_avatars_summary_ceiling">Device tier or thermal protection is currently clamping the active full-detail avatar count.</string>
+    <string name="settings_graphics_max_non_impostor_avatars_tick_auto">Auto</string>
+    <string name="settings_graphics_max_non_impostor_avatars_tick_range">1–65</string>
+    <string name="settings_graphics_max_non_impostor_avatars_unlimited">Unlimited</string>
     <string name="settings_graphics_max_objects_label">Max Rendered Objects</string>
     <string name="settings_graphics_max_objects_summary">Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo Dual-Eye Mode</string>
@@ -2140,7 +2158,10 @@
     <string name="settings_nav_layout_hide_cd">Hide %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Move %1$s down</string>
     <string name="settings_nav_layout_move_up_cd">Move %1$s up</string>
-    <string name="settings_nav_layout_panel_subtitle">%1$d of %2$d visible · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="one">%1$d of %2$d visible · %3$s</item>
+        <item quantity="other">%1$d of %2$d visible · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">Navigation Layout</string>
     <string name="settings_nav_layout_preset_builder">Builder</string>
     <string name="settings_nav_layout_preset_custom">Custom</string>
@@ -2229,6 +2250,7 @@
     <string name="settings_outfits_appearance_edit_slider_value_cd">Edit %1$s value</string>
     <string name="settings_outfits_appearance_editable_title">%1$s (Editable)</string>
     <string name="settings_outfits_appearance_expand_sheet">Expand shape sheet</string>
+    <string name="settings_outfits_appearance_favorites">Favorites</string>
     <string name="settings_outfits_appearance_hydrating_shape">Waiting for avatar appearance…</string>
     <plurals name="settings_outfits_appearance_layers_active_count">
         <item quantity="one">%1$d active</item>
@@ -2240,6 +2262,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Updates fitted-mesh collision volumes locally &amp; syncs VisualParams to the grid</string>
     <string name="settings_outfits_appearance_loading_wearable">Loading wearable…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">No textures loaded in inventory yet. Open your Textures folder or paste a texture UUID below.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">No textures loaded</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modify item — use Save As Copy</string>
     <string name="settings_outfits_appearance_outfits">Outfits</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Belly Bounce</string>
@@ -2297,6 +2320,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">Could not save body shape.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Clear search</string>
     <string name="settings_outfits_appearance_shape_search_empty">No shape sliders match \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">No matching sliders</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Search %1$d shape slider…</item>
         <item quantity="other">Search %1$d shape sliders…</item>
@@ -2530,6 +2554,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Choose Replace Texture</string>
     <string name="settings_parcel_admin_media_width">Width (px)</string>
     <string name="settings_parcel_admin_no_object_owners">No objects reported on this parcel yet.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">No parcel objects</string>
     <string name="settings_parcel_admin_not_authorized">You do not have permission to edit this parcel.</string>
     <string name="settings_parcel_admin_object_owners_title">Object Owners</string>
     <string name="settings_parcel_admin_objects_section_title">Parcel Objects &amp; Auto-Return</string>
@@ -3051,6 +3076,9 @@
     <string name="sound_notif_vip_dnd_status_off">Do Not Disturb override: Off — enable in Android channel settings</string>
     <string name="sound_notif_vip_dnd_status_on">Do Not Disturb override: Enabled</string>
     <string name="sound_notif_vip_dnd_status_unknown">Do Not Disturb override: —</string>
+    <string name="sound_tab_alerts">Alerts</string>
+    <string name="sound_tab_mixer">Mixer</string>
+    <string name="sound_tab_ui_sounds">UI Sounds</string>
     <string name="sound_ui_categories_section">Sound Categories</string>
     <string name="sound_ui_category_camera_summary">2D and 360° snapshot shutter clicks</string>
     <string name="sound_ui_category_camera_title">Camera &amp; UI</string>
@@ -3065,9 +3093,40 @@
     <string name="sound_ui_chimes_summary">Local chimes for chat, IMs, offers, payments, teleports, and snapshots.</string>
     <string name="sound_ui_chimes_title">Viewer UI &amp; alert chimes</string>
     <string name="sound_ui_chimes_volume_label">Viewer UI and alert chimes volume</string>
+    <string name="sound_ui_copy_uuid_cd">Copy sound UUID</string>
+    <string name="sound_ui_event_alert">World alert</string>
+    <string name="sound_ui_event_chat_message">Chat message</string>
+    <string name="sound_ui_event_friend_offline">Friend offline</string>
+    <string name="sound_ui_event_friend_online">Friend online</string>
+    <string name="sound_ui_event_group_notice">Group notice</string>
+    <string name="sound_ui_event_im_received">Instant message</string>
+    <string name="sound_ui_event_inventory_unpacked">Inventory unpacked</string>
+    <string name="sound_ui_event_keyword_alert">Keyword alert</string>
+    <string name="sound_ui_event_money_decrease">Money paid</string>
+    <string name="sound_ui_event_money_increase">Money received</string>
+    <string name="sound_ui_event_offer_received">Inventory offer</string>
+    <string name="sound_ui_event_preview_cd">Preview %1$s</string>
+    <string name="sound_ui_event_snapshot_shutter">Snapshot shutter</string>
+    <string name="sound_ui_event_teleport">Teleport</string>
+    <string name="sound_ui_filter_clear">Clear filter</string>
+    <string name="sound_ui_filter_empty">No UI sounds match your filter.</string>
+    <string name="sound_ui_filter_placeholder">Filter UI sounds</string>
+    <string name="sound_ui_money_threshold_decrease">Decrease L$ payment sound threshold</string>
+    <string name="sound_ui_money_threshold_increase">Increase L$ payment sound threshold</string>
+    <string name="sound_ui_money_threshold_summary">Mute payment chimes below this amount</string>
+    <string name="sound_ui_money_threshold_title">L$ payment sound threshold</string>
+    <string name="sound_ui_money_threshold_value" translatable="false">L$ %1$d</string>
     <string name="sound_ui_panel_subtitle_off">Off</string>
     <string name="sound_ui_panel_subtitle_on">On (%1$d%%)</string>
     <string name="sound_ui_panel_title">Local UI &amp; Feedback Sounds</string>
+    <string name="sound_ui_pick_from_inventory">Pick from Inventory</string>
+    <string name="sound_ui_picker_empty">No sounds found in your inventory.</string>
+    <string name="sound_ui_picker_preview_cd">Preview %1$s</string>
+    <string name="sound_ui_picker_search_placeholder">Search inventory sounds</string>
+    <string name="sound_ui_picker_select">Select</string>
+    <string name="sound_ui_picker_stop_preview_cd">Stop sound preview</string>
+    <string name="sound_ui_picker_title">Pick sound from Inventory</string>
+    <string name="sound_ui_preview_button">Preview</string>
     <string name="sound_ui_preview_chat">Local Chat</string>
     <string name="sound_ui_preview_im">IM Chime</string>
     <string name="sound_ui_preview_offer">Offer</string>
@@ -3075,6 +3134,17 @@
     <string name="sound_ui_preview_section">Preview Cues</string>
     <string name="sound_ui_preview_shutter">Shutter</string>
     <string name="sound_ui_preview_teleport">Teleport</string>
+    <string name="sound_ui_reset_button">Reset</string>
+    <string name="sound_ui_source_android_tone">Android tone</string>
+    <string name="sound_ui_source_custom">Custom SL Sound</string>
+    <string name="sound_ui_source_custom_named">Custom SL Sound · %1$s</string>
+    <string name="sound_ui_source_default_chime">Default chime</string>
+    <string name="sound_ui_source_muted">Muted</string>
+    <string name="sound_ui_source_parent_muted">Muted by category</string>
+    <string name="sound_ui_uuid_error_malformed">Enter a valid 36-character UUID</string>
+    <string name="sound_ui_uuid_error_sentinel">Null or placeholder UUIDs cannot be used as UI sounds</string>
+    <string name="sound_ui_uuid_field_label">Sound asset UUID</string>
+    <string name="sound_ui_uuid_field_placeholder">Paste Second Life sound UUID</string>
     <string name="theme_studio_action_export_json">Export JSON</string>
     <string name="theme_studio_action_import">Import</string>
     <string name="theme_studio_action_reset">Reset</string>

@@ -246,33 +246,36 @@ class ViewerSessionResetTest {
     // Decomposition moved fields (profileWaits -> socialState,
     // landmarkAssetCache -> inventoryState); resolve through *State
     // delegates when the field no longer lives on the session itself.
-    private fun resolveFieldOwner(target: Any, name: String): Any =
-        runCatching {
-            target.javaClass.getDeclaredField(name)
-            target
-        }.getOrElse {
-            target.javaClass.declaredFields
-                .filter { it.name.endsWith("State") }
-                .firstNotNullOf { delegateField ->
-                    delegateField.isAccessible = true
-                    val delegate = delegateField.get(target)
-                    runCatching { delegate.javaClass.getDeclaredField(name) }
-                        .map { delegate }
-                        .getOrNull()
-                }
-        }
+    // `by lazy` state fields (displayNameCache) have only a
+    // `<name>$delegate` JVM field; match either spelling.
+    private fun findField(owner: Any, name: String) =
+        runCatching { owner.javaClass.getDeclaredField(name) }.getOrNull()
+            ?: runCatching { owner.javaClass.getDeclaredField(name + '$' + "delegate") }.getOrNull()
+
+    private fun resolveFieldOwner(target: Any, name: String): Any = if (findField(target, name) != null) {
+        target
+    } else {
+        target.javaClass.declaredFields
+            .filter { it.name.endsWith("State") }
+            .firstNotNullOf { delegateField ->
+                delegateField.isAccessible = true
+                val delegate = delegateField.get(target)
+                if (findField(delegate, name) != null) delegate else null
+            }
+    }
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> getPrivateField(target: Any, name: String): T {
         val owner = resolveFieldOwner(target, name)
-        val field = owner.javaClass.getDeclaredField(name)
+        val field = findField(owner, name)!!
         field.isAccessible = true
-        return field.get(owner) as T
+        val value = field.get(owner)
+        return (if (value is Lazy<*>) value.value else value) as T
     }
 
     private fun setPrivateField(target: Any, name: String, value: Any?) {
         val owner = resolveFieldOwner(target, name)
-        val field = owner.javaClass.getDeclaredField(name)
+        val field = findField(owner, name)!!
         field.isAccessible = true
         field.set(owner, value)
     }

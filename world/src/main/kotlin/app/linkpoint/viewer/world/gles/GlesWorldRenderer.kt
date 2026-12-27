@@ -73,6 +73,7 @@ import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderPerformanceHintController
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.SurfaceCallbackPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
@@ -381,6 +382,16 @@ class GlesWorldRenderer(
         get() = avatarTracker.avatarPhysicsDetail
         set(value) {
             avatarTracker.avatarPhysicsDetail = value
+        }
+
+    @Volatile
+    override var maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxNonImpostorAvatars(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
         }
 
     @Volatile override var dynamicResolutionEnabled: Boolean = true

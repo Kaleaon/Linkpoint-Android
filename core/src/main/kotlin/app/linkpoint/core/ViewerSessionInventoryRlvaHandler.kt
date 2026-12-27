@@ -2765,17 +2765,6 @@ internal fun ViewerSession.editObjectTransformsBatchImpl(updates: List<Messages.
     }
 }
 
-/** Request full `ObjectProperties` (Medium 9) metadata for [localId] via `ObjectSelect` (Low 110). */
-internal fun ViewerSession.inspectObjectImpl(localId: Long) {
-    requireConnected()
-    circuit!!.send(Messages.objectSelect(agentId, sessionId, listOf(localId)))
-}
-
-internal fun ViewerSession.deselectObjectImpl(localId: Long) {
-    if (_state.value != ConnectionState.CONNECTED) return
-    circuit?.send(Messages.objectDeselect(agentId, sessionId, listOf(localId)))
-}
-
 /** Resolve the preferred shopping delivery parent folder (Received Items `typeDefault == 50`, Objects `6`, or root). */
 internal fun ViewerSession.receivedItemsOrObjectsFolderIdImpl(): UUID {
     val inv = _inventory.value
@@ -2918,6 +2907,3 @@ internal suspend fun ViewerSession.buyObjectAsyncImpl(
     }
     return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
 }
-
-/** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
-internal fun ViewerSession.renameObjectImpl(localId: Long, name: String, description: String) = renameSceneObjectMetadata(this, localId, name, description)
