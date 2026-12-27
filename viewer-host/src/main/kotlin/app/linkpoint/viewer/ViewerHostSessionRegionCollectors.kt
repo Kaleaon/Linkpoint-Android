@@ -93,9 +93,6 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     }
     val _ = scope.launch {
         session.state.collect { state ->
-            if (state != ConnectionState.CONNECTED) {
-                val _ = liveBuildStudioSwatchRegistry.bind(null)
-            }
             if (state == ConnectionState.CONNECTED) {
                 syncFavoriteLandmarkOrderFromPrefs()
                 syncUserProtectedFoldersFromPrefs()
