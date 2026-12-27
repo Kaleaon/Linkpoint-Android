@@ -4759,7 +4759,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">إمكانية LandResources غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">إمكانية GetObjectCost غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
+    <string name="world_parcel_budget_cost_scan_error">تعذّر تحميل تكاليف تأثير الأرض للكائنات. يتم عرض الأعداد المخزّنة مؤقتًا وتقديرات ذاكرة VRAM.</string>
     <string name="world_parcel_budget_empty">لم يتم العثور على كائنات مُنشأة في قطعة الأرض هذه بعد.</string>
+    <string name="world_parcel_budget_land_resources_error">تعذّر تحميل مقاييس نصوص قطعة الأرض. قد تكون إجماليات النصوص غير مكتملة.</string>
     <string name="world_parcel_budget_metric_combined">مجمّع</string>
     <string name="world_parcel_budget_metric_land_impact">تأثير الأرض</string>
     <string name="world_parcel_budget_metric_script_kb">كيلوبايت البرامج النصية</string>
@@ -4769,6 +4771,9 @@
     <string name="world_parcel_budget_refresh">تحديث</string>
     <string name="world_parcel_budget_return_confirm_message">إرجاع \"%1$s\" إلى مجلد المفقودات والموجودات الخاص بمالكه؟</string>
     <string name="world_parcel_budget_return_confirm_title">إرجاع الكائن؟</string>
+    <string name="world_parcel_budget_return_error">تعذّر إرجاع الكائن. يُرجى المحاولة مرة أخرى.</string>
+    <string name="world_parcel_budget_return_sent">تم إرسال طلب الإرجاع لـ \"%1$s\".</string>
+    <string name="world_parcel_budget_return_unauthorized">ليس لديك إذن لإرجاع الكائنات في قطعة الأرض هذه.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="zero">تأثير الأرض %1$s · %2$d جسم أولي</item>
         <item quantity="one">تأثير الأرض %1$s · جسم أولي واحد (%2$d)</item>

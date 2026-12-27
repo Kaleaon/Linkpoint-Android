@@ -4270,7 +4270,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources indisponível nesta região — exibindo contagem de prims e estimativas de VRAM residente na GPU.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost indisponível nesta região — exibindo contagem de prims e estimativas de VRAM residente na GPU.</string>
+    <string name="world_parcel_budget_cost_scan_error">Não foi possível carregar os custos de impacto no terreno dos objetos. Exibindo contagens em cache e estimativas de VRAM.</string>
     <string name="world_parcel_budget_empty">Nenhum objeto rezzado encontrado neste terreno ainda.</string>
+    <string name="world_parcel_budget_land_resources_error">Não foi possível carregar as métricas de scripts do terreno. Os totais de scripts podem estar incompletos.</string>
     <string name="world_parcel_budget_metric_combined">Combinado</string>
     <string name="world_parcel_budget_metric_land_impact">Impacto no terreno</string>
     <string name="world_parcel_budget_metric_script_kb">KB de scripts</string>
@@ -4280,6 +4282,9 @@
     <string name="world_parcel_budget_refresh">Atualizar</string>
     <string name="world_parcel_budget_return_confirm_message">Devolver \"%1$s\" para a pasta Achados e Perdidos do proprietário?</string>
     <string name="world_parcel_budget_return_confirm_title">Devolver objeto?</string>
+    <string name="world_parcel_budget_return_error">Não foi possível devolver o objeto. Tente novamente.</string>
+    <string name="world_parcel_budget_return_sent">Solicitação de devolução enviada para \"%1$s\".</string>
+    <string name="world_parcel_budget_return_unauthorized">Você não tem permissão para devolver objetos neste terreno.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">IT %1$s · %2$d prim</item>
         <item quantity="many">IT %1$s · %2$d prims</item>

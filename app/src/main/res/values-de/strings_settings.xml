@@ -1386,8 +1386,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s Millisek.</string>
     <string name="settings_estate_pathfinding_character_owner">Eigentümer: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Zurückgeben</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Zurückgeben</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">„%1$s“ von %2$s an das Inventar des Eigentümers zurückgeben?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Wegfindungs-Charakter zurückgeben</string>
     <string name="settings_estate_pathfinding_character_returned">Rückgabe für %1$s angefordert</string>
     <string name="settings_estate_pathfinding_character_take">Nehmen</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Nehmen</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">„%1$s“ von %2$s in dein Inventar nehmen?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Wegfindungs-Charakter nehmen</string>
     <string name="settings_estate_pathfinding_character_taken">Übernahme für %1$s angefordert</string>
     <string name="settings_estate_pathfinding_character_teleported">Teleportiere zu %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Teleportieren zu</string>
@@ -1412,6 +1418,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s aktualisiert (Navmesh-Neuberechnung ausstehend)</string>
     <string name="settings_estate_pathfinding_linksets_empty">Keine passenden Wegfindungs-Linksets.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Region neu berechnen</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Region neu berechnen</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Regions-Navmesh jetzt neu berechnen? Dadurch werden ausstehende Wegfindungs-Änderungen in der gesamten Region angewendet.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Regions-Navmesh neu berechnen</string>
     <string name="settings_estate_pathfinding_rebake_failed">Navmesh-Neuberechnung konnte nicht gestartet werden.</string>
     <string name="settings_estate_pathfinding_rebake_started">Navmesh-Neuberechnung angefordert.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Navmesh-Neuberechnung wird angefordert…</string>
@@ -2604,6 +2613,7 @@
     <string name="settings_privacy_system_search_summary_off">Aus. Alle indizierten Landmarken, Freunde und Outfits werden aus der Android-Systemsuche gelöscht.</string>
     <string name="settings_privacy_system_search_summary_on">Gespeicherte Landmarken, Freunde und Outfits für die Android-Systemsuche indizieren. Chatnachrichten und Zugangsdaten werden nie indiziert.</string>
     <string name="settings_privacy_system_search_title">Systemsuch-Indizierung</string>
+    <string name="settings_proxy_apply_running">Proxy-Konfiguration wird angewendet…</string>
     <string name="settings_proxy_auth_label">Authentifizierung</string>
     <string name="settings_proxy_auth_none">Keine</string>
     <string name="settings_proxy_auth_user_pass">Benutzername &amp; Passwort</string>
@@ -2620,6 +2630,7 @@
     <string name="settings_proxy_other_summary">Wähle, wie Anmeldung, Fähigkeiten und Asset-Downloads verbunden werden</string>
     <string name="settings_proxy_password_label">Passwort</string>
     <string name="settings_proxy_port_label">Port</string>
+    <string name="settings_proxy_rebind_failed_banner">Proxy-Einstellungen wurden gespeichert, aber das erneute Binden aktiver Simulatorverbindungen ist fehlgeschlagen. Der laufende Datenverkehr blieb auf dem vorherigen Transport.</string>
     <string name="settings_proxy_row_title">Proxy-Einstellungen</string>
     <string name="settings_proxy_save_apply">Speichern &amp; Anwenden</string>
     <string name="settings_proxy_saved_banner">Proxy-Konfiguration gespeichert &amp; angewendet</string>

@@ -4107,7 +4107,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
+    <string name="world_parcel_budget_cost_scan_error">Land-Impact-Kosten der Objekte konnten nicht geladen werden. Es werden zwischengespeicherte Anzahlen und VRAM-Schätzungen angezeigt.</string>
     <string name="world_parcel_budget_empty">Auf dieser Parzelle wurden noch keine gerezzten Objekte gefunden.</string>
+    <string name="world_parcel_budget_land_resources_error">Skriptmetriken der Parzelle konnten nicht geladen werden. Die Skriptsummen sind möglicherweise unvollständig.</string>
     <string name="world_parcel_budget_metric_combined">Kombiniert</string>
     <string name="world_parcel_budget_metric_land_impact">Land-Impact</string>
     <string name="world_parcel_budget_metric_script_kb">Skript-KB</string>
@@ -4117,6 +4119,9 @@
     <string name="world_parcel_budget_refresh">Aktualisieren</string>
     <string name="world_parcel_budget_return_confirm_message">„%1$s“ in den Fundsachen-Ordner des Eigentümers zurückgeben?</string>
     <string name="world_parcel_budget_return_confirm_title">Objekt zurückgeben?</string>
+    <string name="world_parcel_budget_return_error">Objekt konnte nicht zurückgegeben werden. Bitte versuche es erneut.</string>
+    <string name="world_parcel_budget_return_sent">Rückgabeanfrage für „%1$s“ gesendet.</string>
+    <string name="world_parcel_budget_return_unauthorized">Du hast keine Berechtigung, Objekte auf dieser Parzelle zurückzugeben.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">Land-Impact %1$s · %2$d Prim</item>
         <item quantity="other">Land-Impact %1$s · %2$d Prims</item>

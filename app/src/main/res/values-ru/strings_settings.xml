@@ -1446,8 +1446,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s мс</string>
     <string name="settings_estate_pathfinding_character_owner">Владелец: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Вернуть</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Вернуть</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">Вернуть «%1$s» (владелец: %2$s) в инвентарь владельца?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Вернуть персонажа поиска пути</string>
     <string name="settings_estate_pathfinding_character_returned">Запрошен возврат для %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Взять</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Взять</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">Взять «%1$s» (владелец: %2$s) в свой инвентарь?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Взять персонажа поиска пути</string>
     <string name="settings_estate_pathfinding_character_taken">Запрошено взятие для %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Телепортация к %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Телепортироваться к</string>
@@ -1472,6 +1478,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">Обновлено: %1$s (ожидается перестроение навигационной сетки)</string>
     <string name="settings_estate_pathfinding_linksets_empty">Нет подходящих связок поиска пути.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Перестроить регион</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Перестроить регион</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Перестроить навигационную сетку региона сейчас? Это применит ожидающие изменения поиска пути ко всему региону.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Перестроить навигационную сетку региона</string>
     <string name="settings_estate_pathfinding_rebake_failed">Не удалось запустить перестроение навигационной сетки.</string>
     <string name="settings_estate_pathfinding_rebake_started">Запрошено перестроение навигационной сетки.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Запрос перестроения навигационной сетки…</string>
@@ -2724,6 +2733,7 @@
     <string name="settings_privacy_system_search_summary_off">Выключено. Все проиндексированные закладки, друзья и наряды удаляются из системного поиска Android.</string>
     <string name="settings_privacy_system_search_summary_on">Индексировать сохранённые закладки, друзей и наряды для системного поиска Android. Сообщения чата и учётные данные никогда не индексируются.</string>
     <string name="settings_privacy_system_search_title">Индексация в системном поиске</string>
+    <string name="settings_proxy_apply_running">Применение конфигурации прокси…</string>
     <string name="settings_proxy_auth_label">Аутентификация</string>
     <string name="settings_proxy_auth_none">Нет</string>
     <string name="settings_proxy_auth_user_pass">Имя пользователя и пароль</string>
@@ -2740,6 +2750,7 @@
     <string name="settings_proxy_other_summary">Выберите способ подключения для входа, возможностей и загрузки ресурсов</string>
     <string name="settings_proxy_password_label">Пароль</string>
     <string name="settings_proxy_port_label">Порт</string>
+    <string name="settings_proxy_rebind_failed_banner">Настройки прокси сохранены, но перепривязка активных подключений симулятора не удалась. Текущий трафик остался на прежнем транспорте.</string>
     <string name="settings_proxy_row_title">Настройки прокси</string>
     <string name="settings_proxy_save_apply">Сохранить и применить</string>
     <string name="settings_proxy_saved_banner">Настройки прокси сохранены и применены</string>

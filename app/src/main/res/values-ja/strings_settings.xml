@@ -1356,8 +1356,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s ミリ秒</string>
     <string name="settings_estate_pathfinding_character_owner">所有者: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">返却</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">返却</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">%2$s 所有の「%1$s」を所有者のインベントリに返却しますか？</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">パスファインディングキャラクターを返却</string>
     <string name="settings_estate_pathfinding_character_returned">%1$s の返却をリクエストしました</string>
     <string name="settings_estate_pathfinding_character_take">取得</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">取得</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">%2$s 所有の「%1$s」を自分のインベントリに取得しますか？</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">パスファインディングキャラクターを取得</string>
     <string name="settings_estate_pathfinding_character_taken">%1$s の取得をリクエストしました</string>
     <string name="settings_estate_pathfinding_character_teleported">%1$s へテレポート中</string>
     <string name="settings_estate_pathfinding_character_tp">テレポート</string>
@@ -1382,6 +1388,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s を更新しました（ナビメッシュの再ベイク待ち）</string>
     <string name="settings_estate_pathfinding_linksets_empty">一致するパスファインディングリンクセットがありません。</string>
     <string name="settings_estate_pathfinding_rebake_btn">リージョンを再ベイク</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">リージョンを再ベイク</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">リージョンのナビメッシュを今すぐ再構築しますか？これにより、保留中のパスファインディング変更がリージョン全体に適用されます。</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">リージョンナビメッシュを再ベイク</string>
     <string name="settings_estate_pathfinding_rebake_failed">ナビメッシュの再ベイクを開始できませんでした。</string>
     <string name="settings_estate_pathfinding_rebake_started">ナビメッシュの再ベイクをリクエストしました。</string>
     <string name="settings_estate_pathfinding_rebaking_status">ナビメッシュの再ベイクをリクエスト中…</string>
@@ -2544,6 +2553,7 @@
     <string name="settings_privacy_system_search_summary_off">オフ。インデックス済みのランドマーク、フレンド、アウトフィットはAndroidシステム検索から削除されます。</string>
     <string name="settings_privacy_system_search_summary_on">保存済みのランドマーク、フレンド、アウトフィットをAndroidシステム検索に登録します。チャット本文や認証情報は登録されません。</string>
     <string name="settings_privacy_system_search_title">システム検索のインデックス作成</string>
+    <string name="settings_proxy_apply_running">プロキシ設定を適用しています…</string>
     <string name="settings_proxy_auth_label">認証</string>
     <string name="settings_proxy_auth_none">なし</string>
     <string name="settings_proxy_auth_user_pass">ユーザー名とパスワード</string>
@@ -2560,6 +2570,7 @@
     <string name="settings_proxy_other_summary">ログイン、ケイパビリティ、アセットのダウンロードの接続方法を選択します</string>
     <string name="settings_proxy_password_label">パスワード</string>
     <string name="settings_proxy_port_label">ポート</string>
+    <string name="settings_proxy_rebind_failed_banner">プロキシ設定を保存しましたが、アクティブなシミュレーター接続の再バインドに失敗しました。ライブトラフィックは以前のトランスポートのまま維持されています。</string>
     <string name="settings_proxy_row_title">プロキシ設定</string>
     <string name="settings_proxy_save_apply">保存して適用</string>
     <string name="settings_proxy_saved_banner">プロキシ設定を保存して適用しました</string>

@@ -1356,8 +1356,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s 밀리초</string>
     <string name="settings_estate_pathfinding_character_owner">소유자: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">반환</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">반환</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">%2$s 소유의 “%1$s”을(를) 소유자의 인벤토리로 반환하시겠습니까?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">패스파인딩 캐릭터 반환</string>
     <string name="settings_estate_pathfinding_character_returned">%1$s 반환을 요청했습니다</string>
     <string name="settings_estate_pathfinding_character_take">가져오기</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">가져오기</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">%2$s 소유의 “%1$s”을(를) 내 인벤토리로 가져오시겠습니까?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">패스파인딩 캐릭터 가져오기</string>
     <string name="settings_estate_pathfinding_character_taken">%1$s 가져오기를 요청했습니다</string>
     <string name="settings_estate_pathfinding_character_teleported">%1$s(으)로 텔레포트 중</string>
     <string name="settings_estate_pathfinding_character_tp">텔레포트</string>
@@ -1382,6 +1388,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s 업데이트됨(내비메시 다시 굽기 대기 중)</string>
     <string name="settings_estate_pathfinding_linksets_empty">일치하는 패스파인딩 링크셋이 없습니다.</string>
     <string name="settings_estate_pathfinding_rebake_btn">리전 다시 굽기</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">리전 다시 굽기</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">지금 리전 내비메시를 다시 구축하시겠습니까? 보류 중인 패스파인딩 변경 사항이 리전 전체에 적용됩니다.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">리전 내비메시 다시 굽기</string>
     <string name="settings_estate_pathfinding_rebake_failed">내비메시 다시 굽기를 시작할 수 없습니다.</string>
     <string name="settings_estate_pathfinding_rebake_started">내비메시 다시 굽기를 요청했습니다.</string>
     <string name="settings_estate_pathfinding_rebaking_status">내비메시 다시 굽기 요청 중…</string>
@@ -2544,6 +2553,7 @@
     <string name="settings_privacy_system_search_summary_off">꺼짐. 인덱싱된 모든 랜드마크, 친구, 의상이 Android 시스템 검색에서 삭제됩니다.</string>
     <string name="settings_privacy_system_search_summary_on">저장된 랜드마크, 친구, 의상을 Android 시스템 검색에 인덱싱합니다. 채팅 내용과 자격 증명은 절대 인덱싱되지 않습니다.</string>
     <string name="settings_privacy_system_search_title">시스템 검색 인덱싱</string>
+    <string name="settings_proxy_apply_running">프록시 구성 적용 중…</string>
     <string name="settings_proxy_auth_label">인증</string>
     <string name="settings_proxy_auth_none">없음</string>
     <string name="settings_proxy_auth_user_pass">사용자 이름 및 비밀번호</string>
@@ -2560,6 +2570,7 @@
     <string name="settings_proxy_other_summary">로그인, 기능 및 에셋 다운로드 연결 방식을 선택합니다</string>
     <string name="settings_proxy_password_label">비밀번호</string>
     <string name="settings_proxy_port_label">포트</string>
+    <string name="settings_proxy_rebind_failed_banner">프록시 설정이 저장되었지만 활성 시뮬레이터 연결을 다시 바인딩하지 못했습니다. 실시간 트래픽은 이전 전송 경로에 유지되었습니다.</string>
     <string name="settings_proxy_row_title">프록시 설정</string>
     <string name="settings_proxy_save_apply">저장 및 적용</string>
     <string name="settings_proxy_saved_banner">프록시 구성이 저장 및 적용되었습니다</string>

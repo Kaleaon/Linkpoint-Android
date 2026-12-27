@@ -4433,7 +4433,9 @@
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">Функция LandResources недоступна в этом регионе — показаны число примов и оценка резидентной VRAM GPU.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">Функция GetObjectCost недоступна в этом регионе — показаны число примов и оценка резидентной VRAM GPU.</string>
+    <string name="world_parcel_budget_cost_scan_error">Не удалось загрузить затраты влияния на землю для объектов. Показаны кэшированные значения и оценки VRAM.</string>
     <string name="world_parcel_budget_empty">На этом участке пока не найдено размещённых объектов.</string>
+    <string name="world_parcel_budget_land_resources_error">Не удалось загрузить показатели скриптов участка. Итоги по скриптам могут быть неполными.</string>
     <string name="world_parcel_budget_metric_combined">Сводный</string>
     <string name="world_parcel_budget_metric_land_impact">Влияние на землю</string>
     <string name="world_parcel_budget_metric_script_kb">КБ скриптов</string>
@@ -4443,6 +4445,9 @@
     <string name="world_parcel_budget_refresh">Обновить</string>
     <string name="world_parcel_budget_return_confirm_message">Вернуть «%1$s» в папку «Потерянное и найденное» владельца?</string>
     <string name="world_parcel_budget_return_confirm_title">Вернуть объект?</string>
+    <string name="world_parcel_budget_return_error">Не удалось вернуть объект. Попробуйте ещё раз.</string>
+    <string name="world_parcel_budget_return_sent">Запрос на возврат «%1$s» отправлен.</string>
+    <string name="world_parcel_budget_return_unauthorized">У вас нет разрешения на возврат объектов на этом участке.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">ВНЗ %1$s · %2$d прим</item>
         <item quantity="few">ВНЗ %1$s · %2$d прима</item>

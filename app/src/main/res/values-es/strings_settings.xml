@@ -1416,8 +1416,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s mseg</string>
     <string name="settings_estate_pathfinding_character_owner">Propietario: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Devolver</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Devolver</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">¿Devolver «%1$s», propiedad de %2$s, al inventario de su propietario?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Devolver personaje de trazado de rutas</string>
     <string name="settings_estate_pathfinding_character_returned">Devolución solicitada para %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Tomar</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Tomar</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">¿Tomar «%1$s», propiedad de %2$s, en tu inventario?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Tomar personaje de trazado de rutas</string>
     <string name="settings_estate_pathfinding_character_taken">Toma solicitada para %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Teletransportando a %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Teletransportarse a</string>
@@ -1442,6 +1448,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s actualizado (reconstrucción de malla de navegación pendiente)</string>
     <string name="settings_estate_pathfinding_linksets_empty">No hay conjuntos enlazados de trazado de rutas que coincidan.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Reconstruir región</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Reconstruir región</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">¿Reconstruir la malla de navegación de la región ahora? Esto aplica los cambios pendientes de trazado de rutas en toda la región.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Reconstruir malla de navegación de la región</string>
     <string name="settings_estate_pathfinding_rebake_failed">No se pudo iniciar la reconstrucción de la malla de navegación.</string>
     <string name="settings_estate_pathfinding_rebake_started">Reconstrucción de la malla de navegación solicitada.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Solicitando reconstrucción de la malla de navegación…</string>
@@ -2664,6 +2673,7 @@
     <string name="settings_privacy_system_search_summary_off">Desactivado. Se borran todos los hitos, amigos y atuendos indexados de la búsqueda de Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indexa hitos guardados, amigos y atuendos para la búsqueda de Android. Nunca se indexan mensajes de chat ni credenciales.</string>
     <string name="settings_privacy_system_search_title">Indexación en búsqueda del sistema</string>
+    <string name="settings_proxy_apply_running">Aplicando configuración de proxy…</string>
     <string name="settings_proxy_auth_label">Autenticación</string>
     <string name="settings_proxy_auth_none">Ninguna</string>
     <string name="settings_proxy_auth_user_pass">Usuario y contraseña</string>
@@ -2680,6 +2690,7 @@
     <string name="settings_proxy_other_summary">Elige cómo se conectan el inicio de sesión, las capacidades y las descargas de recursos</string>
     <string name="settings_proxy_password_label">Contraseña</string>
     <string name="settings_proxy_port_label">Puerto</string>
+    <string name="settings_proxy_rebind_failed_banner">Se guardaron los ajustes de proxy, pero falló la revinculación de las conexiones activas del simulador. El tráfico en vivo permaneció en el transporte anterior.</string>
     <string name="settings_proxy_row_title">Ajustes de proxy</string>
     <string name="settings_proxy_save_apply">Guardar y aplicar</string>
     <string name="settings_proxy_saved_banner">Configuración de proxy guardada y aplicada</string>
