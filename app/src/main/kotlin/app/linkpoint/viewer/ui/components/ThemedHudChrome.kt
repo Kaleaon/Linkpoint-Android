@@ -1119,7 +1119,9 @@ fun ThemedHudChip(
         pack.uppercaseHeaders -> label.uppercase()
         else -> label
     }
-    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+    val effectiveContentDescription = contentDescription
+        ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+        ?: label.takeIf { resolvedLook.isCommandPromptChrome && isActive && it.isNotBlank() }
     val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
         Modifier.semantics(mergeDescendants = true) {
             if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription

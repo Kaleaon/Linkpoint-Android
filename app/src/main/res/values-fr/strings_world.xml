@@ -498,6 +498,7 @@
     <string name="hud_layout_edit_2d_reset_undo">Positions HUD 2D (%1$s) réinitialisées par défaut</string>
     <string name="hud_layout_global_scale_label">Échelle globale des HUD</string>
     <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus du zoom par pincement propre à chaque HUD.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">Les positions personnalisées enregistrées en portrait sont mises en pause en mode une main et restaurées à sa désactivation.</string>
     <string name="hud_layout_one_handed_label">Arc du pouce à une main</string>
     <string name="hud_layout_one_handed_left">Pouce gauche</string>
     <string name="hud_layout_one_handed_off">Désactivé</string>

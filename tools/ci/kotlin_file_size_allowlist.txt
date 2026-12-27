@@ -6,7 +6,6 @@
 #
 # Format: <repo-relative-path> <max_lines>
 app/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
-app/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt 5237
 app/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt 2340
 app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 3346
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt 3314
@@ -63,7 +62,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt 454
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaders.kt 5136
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt 4130
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateTokens.kt 2114
-app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2118
+app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2139
 core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 6550
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt 2439
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2521

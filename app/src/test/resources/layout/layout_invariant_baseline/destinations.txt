@@ -1,5 +1,0 @@
-destinations|foldable_book_600dp_polished_glass|sibling_overlap|tag='nav_tab_chat' <-> tag='places_destinations_open_fullscreen'
-destinations|foldable_book_600dp_polished_glass|sibling_overlap|tag='nav_tab_map' <-> tag='places_destinations_open_fullscreen'
-destinations|foldable_book_600dp_polished_glass|sibling_overlap|tag='nav_tab_map' <-> tag='places_destinations_reload'
-destinations|foldable_book_600dp_polished_glass|sibling_overlap|tag='nav_tab_people' <-> tag='places_destinations_open_fullscreen'
-destinations|foldable_book_600dp_polished_glass|sibling_overlap|tag='nav_tab_world' <-> tag='places_destinations_reload'

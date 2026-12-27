@@ -2222,4 +2222,101 @@ class RlvaAttachmentPolicyGateTest {
             }
         }
     }
+
+    @Test
+    fun `AttachmentRlvaGate enforces #RLV folder locks for manual attach detach wear and scene objects without blocking non-RLV items`() {
+        val rootId = UUID(0, 1)
+        val rlvRootId = UUID(0, 2)
+        val outfitsId = UUID(0, 3)
+        val formalId = UUID(0, 4)
+        val regularFolderId = UUID(0, 5)
+        val rlvShirtId = UUID(1, 1)
+        val rlvCuffId = UUID(1, 2)
+        val regularShirtId = UUID(1, 3)
+        val regularCuffId = UUID(1, 4)
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                rlvRootId to InventoryFolder(rlvRootId, rootId, "#RLV", typeDefault = -1, version = 1),
+                outfitsId to InventoryFolder(outfitsId, rlvRootId, "Outfits", typeDefault = -1, version = 1),
+                formalId to InventoryFolder(formalId, outfitsId, "Formal", typeDefault = -1, version = 1),
+                regularFolderId to InventoryFolder(regularFolderId, rootId, "Clothing", typeDefault = 5, version = 1),
+            ),
+            items = mapOf(
+                formalId to listOf(
+                    InventoryItem(rlvShirtId, formalId, "RLV Shirt", assetType = 5, invType = 18, description = "", assetId = UUID(2, 1), flags = 4),
+                    InventoryItem(rlvCuffId, formalId, "RLV Cuff", assetType = 6, invType = 6, description = "", assetId = UUID(2, 2)),
+                ),
+                regularFolderId to listOf(
+                    InventoryItem(regularShirtId, regularFolderId, "Regular Shirt", assetType = 5, invType = 18, description = "", assetId = UUID(2, 3), flags = 4),
+                    InventoryItem(regularCuffId, regularFolderId, "Regular Cuff", assetType = 6, invType = 6, description = "", assetId = UUID(2, 4)),
+                ),
+            ),
+            loaded = setOf(rootId, rlvRootId, outfitsId, formalId, regularFolderId),
+        )
+
+        val selfId = UUID(9, 1)
+        val scene = SceneStore()
+        scene.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR))
+        val rlvCuffSceneObj = SimObject(
+            localId = 10L,
+            fullId = UUID(9, 10),
+            parentId = 1L,
+            attachmentPoint = 6,
+            attachItemId = rlvCuffId,
+        )
+        scene.putForTest(rlvCuffSceneObj)
+
+        val tracker = WornAttachmentTracker()
+        tracker.recordFallback(rlvCuffId, 6)
+        val rlva = RlvaEngine(enabled = false)
+        val gate = AttachmentRlvaGate(
+            rlva = rlva,
+            wornAttachmentTracker = tracker,
+            scene = scene,
+            selfIdProvider = { selfId },
+            inventoryProvider = { inv },
+            attachedItemIdsProvider = { setOf(rlvCuffId) },
+        )
+        val controllerId = UUID.randomUUID()
+
+        // Opt-in guarantee: disabled RLVa allows everything immediately.
+        rlva.processCommand(controllerId, "Collar", "@sharedwear=n,sharedunwear=n,attach=n")
+        assertTrue(gate.canAttachInventoryItem(rlvCuffId, rlvCuffId, attachmentPt = 6, add = true).isAllowed)
+        assertTrue(gate.canDetachInventoryItem(rlvCuffId, rlvCuffId).isAllowed)
+        assertTrue(gate.canDetachSceneObject(10L).isAllowed)
+        assertTrue(gate.canWearWearable(WearableType.SHIRT, listOf(rlvShirtId)).isAllowed)
+        assertTrue(gate.canRemoveWearable(WearableType.SHIRT, listOf(rlvShirtId)).isAllowed)
+
+        // Enable RLVa and test @sharedwear=n, bare @attach=n, @attachall:<parent>=n, @attach:<exact>=n.
+        rlva.enabled = true
+        rlva.processCommand(controllerId, "Collar", "@attachall:Outfits=n")
+        assertFalse(gate.canAttachInventoryItem(rlvCuffId, rlvCuffId, attachmentPt = 6, add = true).isAllowed)
+        assertFalse(gate.canWearWearable(WearableType.SHIRT, listOf(rlvShirtId)).isAllowed)
+        // Non-#RLV items remain unaffected.
+        assertTrue(gate.canAttachInventoryItem(regularCuffId, regularCuffId, attachmentPt = 6, add = true).isAllowed)
+        assertTrue(gate.canWearWearable(WearableType.SHIRT, listOf(regularShirtId)).isAllowed)
+
+        // Bare @attach=n blocks #RLV items but not non-#RLV items.
+        rlva.processCommand(controllerId, "Collar", "@attachall:Outfits=y,attach=n")
+        assertFalse(gate.canAttachInventoryItem(rlvCuffId, rlvCuffId, attachmentPt = 6, add = true).isAllowed)
+        assertFalse(gate.canWearWearable(WearableType.SHIRT, listOf(rlvShirtId)).isAllowed)
+        assertTrue(gate.canAttachInventoryItem(regularCuffId, regularCuffId, attachmentPt = 6, add = true).isAllowed)
+        rlva.processCommand(controllerId, "Collar", "@attach=y")
+
+        // @detachall:Outfits=n blocks manual detach, scene detach, wearable remove, and replacing a worn #RLV wearable.
+        rlva.processCommand(controllerId, "Collar", "@detachall:Outfits=n")
+        assertFalse(gate.canDetachInventoryItem(rlvCuffId, rlvCuffId).isAllowed)
+        assertFalse(gate.canDetachSceneObject(10L).isAllowed)
+        assertFalse(gate.canRemoveWearable(WearableType.SHIRT, listOf(rlvShirtId)).isAllowed)
+        assertFalse(gate.canWearWearable(WearableType.SHIRT, listOf(regularShirtId), replacedItemIds = listOf(rlvShirtId)).isAllowed)
+        // Non-#RLV detach stays allowed.
+        assertTrue(gate.canDetachInventoryItem(regularCuffId, regularCuffId).isAllowed)
+        assertTrue(gate.canRemoveWearable(WearableType.SHIRT, listOf(regularShirtId)).isAllowed)
+
+        // Replacing attachment on point 6 is blocked when the displaced #RLV cuff is detach-locked.
+        assertFalse(gate.canAttachInventoryItem(regularCuffId, regularCuffId, attachmentPt = 6, add = false).isAllowed)
+    }
 }

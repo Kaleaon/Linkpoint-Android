@@ -1980,6 +1980,9 @@ class OfflineBuildStudioRenderer(
 
     override fun setPaused(paused: Boolean) {
         framePacer.setPaused(paused = paused, started = started, destroyed = destroyed)
+        if (paused) {
+            trimDispatcher.onStopped()
+        }
     }
 
     override fun updateCamera(next: BuildStudioCameraState) {

@@ -1387,4 +1387,181 @@ class OfflineBuildStudioControllerTest {
             rawIoDispatcher.close()
         }
     }
+
+    @Test
+    fun confirmedRecoveryDiscardsActiveSessionEditsAndRestoresSavedProject() = runTest {
+        val controller = newController(debounceMs = 60_000L)
+        controller.ensureLoaded()
+
+        val savedPrim = controller.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(128f, 128f, 25f),
+        )
+        assertNotNull(controller.flushPendingAutosaveNow())
+        assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+
+        // Make unwanted edits in the active session without flushing .pfs.
+        val unwantedPrim = controller.state.createPrim(
+            preset = OfflinePrimShapePreset.SPHERE,
+            position = Vec3(140f, 128f, 26f),
+        )
+        advanceTimeBy(10L)
+        assertEquals(2, controller.state.primsSnapshot().size)
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+        val store = controller.projectStore()
+        assertEquals(1, store.readJournal().entries.size)
+        assertNotNull(store.readJournal().entries.single().sessionId)
+
+        // Default unconfirmed recovery remains fail-closed.
+        assertTrue(runCatching { controller.recoverFromStore() }.isFailure)
+        assertEquals(setOf(savedPrim.localId, unwantedPrim.localId), controller.state.primsSnapshot().map { it.localId }.toSet())
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+        assertEquals(1, store.readJournal().entries.size)
+
+        // Confirmed recovery discards active session edits, prunes current-session journal, and restores saved .pfs.
+        val recovered = controller.recoverFromStore(discardSessionEdits = true)
+        assertEquals(1, recovered.project?.prims?.size)
+        assertEquals(0, recovered.replayedJournalEntries.size)
+        assertEquals(listOf(savedPrim.localId), controller.state.primsSnapshot().map { it.localId })
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+        assertFalse(controller.persistenceState.value.isWorking)
+        assertNull(controller.persistenceState.value.lastErrorMessage)
+        assertTrue(store.projectFile.isFile)
+
+        // Subsequent unconfirmed recovery succeeds cleanly because session edit tracking was reset.
+        val secondRecovery = controller.recoverFromStore()
+        assertEquals(listOf(savedPrim.localId), secondRecovery.project?.prims?.map { it.localId })
+        assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+    }
+
+    @Test
+    fun confirmedRecoveryPrunesCurrentSessionJournalWhileReplayingPreSessionEntries() = runTest {
+        val first = newController(debounceMs = 60_000L)
+        first.ensureLoaded()
+        val savedPrim = first.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(120f, 120f, 25f),
+        )
+        assertNotNull(first.flushPendingAutosaveNow())
+
+        // Pre-session crash-recovery edit persisted only to journal.jsonl.
+        val preSessionPrim = first.state.createPrim(
+            preset = OfflinePrimShapePreset.CYLINDER,
+            position = Vec3(126f, 120f, 25f),
+        )
+        advanceTimeBy(10L)
+        val store = first.projectStore()
+        val preSessionEntries = store.readJournal().entries
+        assertEquals(1, preSessionEntries.size)
+        val preSessionId = preSessionEntries.single().sessionId
+        assertNotNull(preSessionId)
+
+        // New controller makes an active-session edit before recovering.
+        val second = newController(debounceMs = 50L)
+        val unwantedPrim = second.state.createPrim(
+            preset = OfflinePrimShapePreset.SPHERE,
+            position = Vec3(150f, 128f, 28f),
+        )
+        advanceTimeBy(10L)
+        assertEquals(2, store.readJournal().entries.size)
+
+        // Default recovery fails closed and preserves both journal entries.
+        assertTrue(runCatching { second.recoverFromStore() }.isFailure)
+        assertEquals(2, store.readJournal().entries.size)
+
+        // Confirmed recovery discards only current-session entries and replays the pre-session entry.
+        val recovered = second.recoverFromStore(discardSessionEdits = true)
+        assertEquals(1, recovered.replayedJournalEntries.size)
+        assertEquals(preSessionId, recovered.replayedJournalEntries.single().sessionId)
+        assertEquals(
+            setOf(savedPrim.localId, preSessionPrim.localId),
+            second.state.primsSnapshot().map { it.localId }.toSet(),
+        )
+        assertFalse(second.state.primsSnapshot().any { it.localId == unwantedPrim.localId })
+        assertEquals(preSessionEntries, store.readJournal().entries)
+        assertTrue(
+            "Replaying pre-session journal entries must publish hasUnsavedChanges = true",
+            second.persistenceState.value.hasUnsavedChanges,
+        )
+
+        // Scheduled debounced autosave flushes the replayed pre-session state to .pfs and clears journal.
+        advanceTimeBy(100L)
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertFalse(second.persistenceState.value.hasUnsavedChanges)
+        assertEquals(
+            setOf(savedPrim.localId, preSessionPrim.localId),
+            store.openWithRecovery().project!!.prims.map { it.localId }.toSet(),
+        )
+    }
+
+    @Test
+    fun journalReplayInEnsureLoadedAndRecoverSyncsHasUnsavedChangesAndAutosaves() = runTest {
+        val writer = newController(debounceMs = 60_000L)
+        writer.ensureLoaded()
+        val basePrim = writer.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(128f, 128f, 25f),
+        )
+        assertNotNull(writer.flushPendingAutosaveNow())
+
+        // Leave an uncommitted journal entry on disk.
+        val journaledPrim = writer.state.createPrim(
+            preset = OfflinePrimShapePreset.SPHERE,
+            position = Vec3(136f, 128f, 26f),
+        )
+        advanceTimeBy(10L)
+        val store = writer.projectStore()
+        assertEquals(1, store.readJournal().entries.size)
+
+        // 1. ensureLoaded() replays the journal, publishes hasUnsavedChanges = true, and autosaves.
+        val startupController = newController(debounceMs = 50L)
+        startupController.ensureLoaded()
+        assertEquals(
+            setOf(basePrim.localId, journaledPrim.localId),
+            startupController.state.primsSnapshot().map { it.localId }.toSet(),
+        )
+        assertTrue(
+            "ensureLoaded() journal replay must publish hasUnsavedChanges = true",
+            startupController.persistenceState.value.hasUnsavedChanges,
+        )
+        advanceTimeBy(100L)
+        assertFalse(
+            "Debounced autosave after ensureLoaded() replay must clear hasUnsavedChanges",
+            startupController.persistenceState.value.hasUnsavedChanges,
+        )
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertEquals(
+            setOf(basePrim.localId, journaledPrim.localId),
+            store.openWithRecovery().project!!.prims.map { it.localId }.toSet(),
+        )
+
+        // 2. recoverFromStore() replaying a new uncommitted journal entry also publishes hasUnsavedChanges = true and autosaves.
+        val secondWriter = newController(debounceMs = 60_000L)
+        secondWriter.ensureLoaded()
+        val secondJournaledPrim = secondWriter.state.createPrim(
+            preset = OfflinePrimShapePreset.CYLINDER,
+            position = Vec3(142f, 128f, 27f),
+        )
+        advanceTimeBy(10L)
+        assertEquals(1, store.readJournal().entries.size)
+
+        val recoverController = newController(debounceMs = 50L)
+        val recovered = recoverController.recoverFromStore()
+        assertEquals(1, recovered.replayedJournalEntries.size)
+        assertTrue(
+            "recoverFromStore() journal replay must publish hasUnsavedChanges = true",
+            recoverController.persistenceState.value.hasUnsavedChanges,
+        )
+        advanceTimeBy(100L)
+        assertFalse(
+            "Debounced autosave after recoverFromStore() replay must clear hasUnsavedChanges",
+            recoverController.persistenceState.value.hasUnsavedChanges,
+        )
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertEquals(
+            setOf(basePrim.localId, journaledPrim.localId, secondJournaledPrim.localId),
+            store.openWithRecovery().project!!.prims.map { it.localId }.toSet(),
+        )
+    }
 }

@@ -112,6 +112,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.LocalShellOverlayInsets
 
 private fun preferredAccentForeground(
     accent: Color,
@@ -1090,6 +1091,16 @@ fun ThemedToolPanel(
                 val layoutDirection = LocalLayoutDirection.current
                 val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
                 val effectiveSpacing = bodySpacingOverride ?: style.bodySpacing
+                val shellOverlayBottom = if (embeddedInSheet) {
+                    0.dp
+                } else {
+                    LocalShellOverlayInsets.current.calculateBottomPadding()
+                }
+                val innerOverlayInsets = if (embeddedInSheet) {
+                    LocalShellOverlayInsets.current
+                } else {
+                    PaddingValues(0.dp)
+                }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     Box(
@@ -1104,11 +1115,14 @@ fun ThemedToolPanel(
                                     start = effectivePadding.calculateStartPadding(layoutDirection),
                                     end = effectivePadding.calculateEndPadding(layoutDirection),
                                     top = effectiveSpacing,
-                                    bottom = effectivePadding.calculateBottomPadding(),
+                                    bottom = effectivePadding.calculateBottomPadding() + shellOverlayBottom,
                                 ),
                             verticalArrangement = Arrangement.spacedBy(effectiveSpacing),
                         ) {
-                            CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                            CompositionLocalProvider(
+                                LocalPanelHeaderFocusRequester provides null,
+                                LocalShellOverlayInsets provides innerOverlayInsets,
+                            ) {
                                 footerContent()
                             }
                         }
@@ -1489,21 +1503,25 @@ internal fun PanelChromeHeader(
                 titleModifier
             }
             Column(modifier = Modifier.weight(1f)) {
+                val formattedTitle = style.formatTitle(title)
                 Text(
-                    text = style.formatTitle(title),
+                    text = formattedTitle,
                     style = style.titleStyle,
                     color = style.titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = effectiveTitleModifier,
+                    modifier = if (formattedTitle != title) effectiveTitleModifier.semantics { contentDescription = title } else effectiveTitleModifier,
                 )
                 if (showSubtitleInHeader) {
+                    val rawSubtitle = subtitle.orEmpty()
+                    val formattedSubtitle = style.formatSubtitle(rawSubtitle)
                     Text(
-                        text = style.formatSubtitle(subtitle.orEmpty()),
+                        text = formattedSubtitle,
                         style = style.subtitleStyle,
                         color = style.headerSubtitleColor,
                         maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
                         overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        modifier = if (formattedSubtitle != rawSubtitle) Modifier.semantics { contentDescription = rawSubtitle } else Modifier,
                     )
                 }
             }
@@ -1588,11 +1606,14 @@ internal fun PanelChromeHeader(
     if (showDividerAndBelowSubtitle) {
         PanelDividerRule(style)
         if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
+            val formattedSubtitle = style.formatSubtitle(subtitle)
             Text(
-                text = style.formatSubtitle(subtitle),
+                text = formattedSubtitle,
                 style = style.subtitleStyle,
                 color = style.subtitleColor,
-                modifier = Modifier.padding(style.subtitleBelowPadding),
+                modifier = Modifier
+                    .padding(style.subtitleBelowPadding)
+                    .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
             )
         }
     }
