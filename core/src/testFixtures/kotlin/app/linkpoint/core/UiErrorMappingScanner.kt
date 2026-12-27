@@ -87,7 +87,7 @@ object UiErrorMappingScanner {
      */
     val LEGACY_RAW_MESSAGE_ALLOWLIST: Map<String, Int> = mapOf(
         "AddCustomGridDialog.kt" to 2,
-        "AssetUploadBulkQueue.kt" to 7,
+        "AssetUploadBulkQueue.kt" to 6,
         "BomLayerManagerTab.kt" to 1,
         "BuildStudioMediaSection.kt" to 2,
         "BuildStudioPbrSection.kt" to 1,
@@ -97,7 +97,7 @@ object UiErrorMappingScanner {
         "EepCameraLightingCaptureDialog.kt" to 1,
         "EepEditorDialog.kt" to 3,
         "ExperiencesScreen.kt" to 2,
-        "GestureEditorDialog.kt" to 5,
+        "GestureEditorDialog.kt" to 4,
         "GesturesScreen.kt" to 6,
         "GridSplashPanel.kt" to 2,
         "InventoryLinkManagerSheet.kt" to 2,
