@@ -564,6 +564,14 @@ internal fun RadarScreenContent(
 
         val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit =
             { mod, isPortrait, showFilterChips, scrollableHeader ->
+                LaunchedEffect(scrollableHeader, isObjectMode) {
+                    if (scrollableHeader) {
+                        val activeListState = if (isObjectMode) objectListState else listState
+                        if (activeListState.firstVisibleItemIndex <= 1 && activeListState.firstVisibleItemScrollOffset == 0) {
+                            activeListState.scrollToItem(0)
+                        }
+                    }
+                }
                 val filterHeader: @Composable () -> Unit = {
                     RadarNearbyFilterHeader(
                         host = host,
@@ -726,7 +734,7 @@ internal fun RadarScreenContent(
                         if (useTwoPaneRadar) {
                             nearbyList(paneMod, false, true, availH < 460.dp)
                         } else {
-                            nearbyList(paneMod, true, availH >= 240.dp, isCompactHeight)
+                            nearbyList(paneMod, true, true, isCompactHeight)
                         }
                     },
                 ) { movableRadarPlot, movableNearbyList ->
