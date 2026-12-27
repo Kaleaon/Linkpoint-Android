@@ -78,12 +78,20 @@ import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator
 
 /**
- * Propagates the paired semantic `on*Container` contrast color from a colored [ThemedSurface]
- * (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`, or `errorContainer`) to
- * descendant [ThemedButton] controls with [ThemedButtonVariant.OUTLINED]. Standard surfaces reset
+ * Propagates the paired semantic contrast color from a colored [ThemedSurface]
+ * (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`, or `errorContainer`) or an opaque
+ * colored [PanelChromeHeader] (such as `HeadStyle.SWEEP`) to descendant [ThemedButton] controls
+ * with [ThemedButtonVariant.OUTLINED] or [ThemedButtonVariant.PRIMARY]. Standard surfaces reset
  * this local to `null` so nested cards restore default surface calibration.
  */
 internal val LocalThemedContainerContrastColor = compositionLocalOf<Color?> { null }
+
+/**
+ * Propagates the opaque host container background color paired with
+ * [LocalThemedContainerContrastColor] so [ThemedButtonVariant.PRIMARY] only adapts when its
+ * default primary fill collides with the host container below [ResolvedLook.chromeFloor].
+ */
+internal val LocalThemedContainerBackgroundColor = compositionLocalOf<Color?> { null }
 
 internal fun resolveThemedContainerContrastColor(
     containerColor: Color,
@@ -220,6 +228,22 @@ fun ThemedButton(
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
     val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
     val containerContrastColor = LocalThemedContainerContrastColor.current
+    val containerBackgroundColor = LocalThemedContainerBackgroundColor.current
+    val adaptedPrimaryColors = if (
+        colors == null &&
+        variant == ThemedButtonVariant.PRIMARY &&
+        containerContrastColor != null
+    ) {
+        resolveThemedContainerPrimaryButtonColors(
+            containerContrastColor = containerContrastColor,
+            containerBackgroundColor = containerBackgroundColor,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+    } else {
+        null
+    }
     val resolvedColors = if (colors != null) {
         calibrateThemedButtonColors(
             colors = colors,
@@ -234,6 +258,13 @@ fun ThemedButton(
             look = look,
             colorScheme = cs,
             stateTokens = stateTokens,
+        )
+    } else if (adaptedPrimaryColors != null) {
+        ButtonDefaults.buttonColors(
+            containerColor = adaptedPrimaryColors.first,
+            contentColor = adaptedPrimaryColors.second,
+            disabledContainerColor = stateTokens.buttonPrimaryDisabledContainerColor,
+            disabledContentColor = stateTokens.buttonPrimaryDisabledContentColor,
         )
     } else {
         resolveThemedButtonColors(variant, look, cs, stateTokens)
@@ -573,6 +604,71 @@ fun ThemedButton(
             )
         }
     }
+}
+
+internal fun resolveThemedContainerPrimaryButtonColors(
+    containerContrastColor: Color,
+    containerBackgroundColor: Color?,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+): Pair<Color, Color>? {
+    val hostBg = containerBackgroundColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?.copy(alpha = 1f)
+        ?: return null
+    val defaultFill = look.primaryButtonContainer.copy(alpha = 1f)
+    if (ColorContrast.contrastRatio(defaultFill, hostBg) >= look.chromeFloor) {
+        return null
+    }
+    val adaptedContainer = ColorContrast.ensureMinContrast(
+        fg = containerContrastColor.copy(alpha = 1f),
+        bg = hostBg,
+        minRatio = look.chromeFloor,
+    )
+    val textFloor = ColorContrast.textFloor(stateTokens.highContrast)
+    val adaptedContent = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+        ColorContrast.bestOnGlossedColor(
+            base = adaptedContainer,
+            highlight = ColorContrast.specularHighlightFor(colorScheme),
+            preferred = hostBg,
+            alternate = colorScheme.onSurface,
+            minRatio = textFloor,
+        )
+    } else {
+        ColorContrast.bestOnColor(
+            container = adaptedContainer,
+            preferred = hostBg,
+            alternate = colorScheme.onSurface,
+            minRatio = textFloor,
+        )
+    }
+    return adaptedContainer to adaptedContent
+}
+
+internal fun resolvePanelHeaderContainerContrastColor(style: PanelChromeStyle): Color? = if (
+    !style.useMacAquaPinstripeHeader &&
+    style.headerBackground != Color.Transparent &&
+    style.headerBackground != Color.Unspecified &&
+    style.headerBackground.alpha >= 1f
+) {
+    style.titleColor
+} else {
+    null
+}
+
+@Composable
+internal fun ProvidePanelHeaderActionContrast(
+    style: PanelChromeStyle,
+    content: @Composable () -> Unit,
+) {
+    val headerContainerContrast = resolvePanelHeaderContainerContrastColor(style)
+    val headerContainerBg = if (headerContainerContrast != null) style.headerBackground else null
+    CompositionLocalProvider(
+        LocalContentColor provides style.closeIconTint,
+        LocalThemedContainerContrastColor provides headerContainerContrast,
+        LocalThemedContainerBackgroundColor provides headerContainerBg,
+        content = content,
+    )
 }
 
 @Composable

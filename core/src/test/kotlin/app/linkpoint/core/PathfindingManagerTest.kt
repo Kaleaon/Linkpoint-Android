@@ -12,6 +12,9 @@ import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.SimEvent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -313,7 +316,7 @@ class PathfindingManagerTest {
         assertTrue(session.pathfindingState.value.rebaking)
 
         // EventQueue NavMeshStatusUpdate transitions to COMPLETE immediately.
-        session.teleportHandlerForTest().onEvent(
+        session.onEvent(
             SimEvent("NavMeshStatusUpdate", mapOf("status" to "complete", "version" to 8)),
         )
         assertEquals(NavMeshStatusState.COMPLETE, session.pathfindingState.value.navMeshStatus.state)
@@ -335,7 +338,7 @@ class PathfindingManagerTest {
         assertEquals(PathfindingWalkability(75, 70, 60, 50), session.pathfindingState.value.terrainWalkability)
 
         // EventQueue AgentStateUpdate revokes modify permission immediately.
-        session.teleportHandlerForTest().onEvent(
+        session.onEvent(
             SimEvent("AgentStateUpdate", mapOf("can_modify_navmesh" to false)),
         )
         assertFalse(session.pathfindingState.value.canModifyNavMesh)
@@ -452,9 +455,63 @@ class PathfindingManagerTest {
         assertEquals(PathfindingError.RefreshFailed, session.pathfindingState.value.lastErrorReason)
     }
 
-    private fun ViewerSession.teleportHandlerForTest(): ViewerSessionTeleportHandler {
-        val field = ViewerSession::class.java.getDeclaredField("teleportHandler")
-        field.isAccessible = true
-        return field.get(this) as ViewerSessionTeleportHandler
+    @Test
+    fun cancellingRequestRebakeNavMeshResetsRebakingToFalse() = runTest {
+        val postStarted = CompletableDeferred<Unit>()
+        val holdPostForever = CompletableDeferred<HttpResponse>()
+        val caps = mapOf(
+            Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/src",
+            Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent",
+            Caps.CAP_NAV_MESH_GENERATION_STATUS to "https://sim.example.org/cap/nav-status",
+        )
+        val suspendingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = if (url == caps[Caps.CAP_AGENT_STATE]) {
+                HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to true)).toByteArray())
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postStarted.complete(Unit)
+                return holdPostForever.await()
+            }
+
+            override suspend fun put(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val session = createTestViewerSession(http = suspendingHttp, scope = backgroundScope)
+        session.setCapabilitiesForTest(caps)
+        val canModify = session.fetchPathfindingAgentState()
+        assertTrue(canModify)
+
+        val rebakeJob = launch {
+            val _ = session.requestRebakeNavMesh()
+        }
+        postStarted.await()
+        assertTrue(session.pathfindingState.value.rebaking)
+
+        rebakeJob.cancelAndJoin()
+        assertTrue(rebakeJob.isCancelled)
+        assertFalse(session.pathfindingState.value.rebaking)
+        assertEquals(NavMeshStatusState.UNKNOWN, session.pathfindingState.value.navMeshStatus.state)
     }
 }

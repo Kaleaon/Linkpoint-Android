@@ -906,11 +906,17 @@ internal fun NotificationCardBodyContent(
     host: ViewerHost,
     item: NotificationRecord,
     isCautionCard: Boolean,
+    hideNames: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
-    if (item.subtitle.isNotBlank()) {
+    val displaySubtitle = resolveNotificationCardSubtitle(
+        item = item,
+        hideNames = hideNames,
+        anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident),
+    )
+    if (displaySubtitle.isNotBlank()) {
         Text(
-            text = item.subtitle,
+            text = displaySubtitle,
             style = MaterialTheme.typography.bodySmall,
             color = if (isCautionCard && item.isActive) cs.error else cs.onSurfaceVariant,
         )

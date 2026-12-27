@@ -39,6 +39,9 @@ configurations.configureEach {
 
 dependencies {
     api(project(":viewer-host"))
+    implementation(project(":core"))
+    implementation(project(":viewer-data"))
+    implementation(project(":media-audio"))
     api(platform(libs.compose.bom))
     api(libs.compose.ui)
     api(libs.compose.material3)

@@ -200,21 +200,30 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - name: Cache Firestore Emulator JAR
-        id: cache-firestore-emulator
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore Firestore Emulator JAR
+        id: restore-firestore-emulator
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/linkpoint-firestore-emulator
           key: firestore-emulator-v1.23.0-${{ runner.os }}-05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a
 
       - name: Download Firestore Emulator JAR on cache miss
-        if: steps.cache-firestore-emulator.outputs.cache-hit != 'true'
+        if: steps.restore-firestore-emulator.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p "${HOME}/.cache/linkpoint-firestore-emulator"
           curl --fail --silent --show-error --location --retry 2 --max-time 180 \
             --output "${HOME}/.cache/linkpoint-firestore-emulator/cloud-firestore-emulator-v1.23.0.jar" \
             "https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.23.0.jar"
+
+      - name: Save Firestore Emulator JAR
+        id: save-firestore-emulator
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-firestore-emulator.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/linkpoint-firestore-emulator
+          key: firestore-emulator-v1.23.0-${{ runner.os }}-05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a
 
       - name: Run Firestore rules tests
         run: |

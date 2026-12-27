@@ -1,4 +1,0 @@
-radar|foldable_tabletop_600dp_shell_chrome_ime_open|structural|tag='radar_filter_all'
-radar|foldable_tabletop_600dp_shell_chrome_ime_open|structural|tag='radar_search_input'
-radar|unfolded_foldable_768dp_shell_chrome_ime_open|structural|tag='radar_filter_all'
-radar|unfolded_foldable_768dp_shell_chrome_ime_open|structural|tag='radar_search_input'

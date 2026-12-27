@@ -69,6 +69,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -567,7 +568,7 @@ fun resolveOfflineAttachmentFaceCount(
     val sculpt = obj.sculpt ?: return null
     if (sculpt.kind != SculptKind.MESH) return null
     val decoded = loadedMeshes[sculpt.assetId] ?: return null
-    return decoded.faces.size.takeIf { it > 0 }
+    return LlMesh.faceSlotCount(decoded.faces).takeIf { it > 0 }
 }
 
 /**
@@ -828,7 +829,7 @@ fun resolveOfflineAttachmentPlacement(
     )
     val defaultPos = if (isRigged && !isRiggedAnimesh) Vec3.ZERO else obj.position
     val defaultRot = if (isRigged && !isRiggedAnimesh) Quat.IDENTITY else obj.rotation
-    val defaultScale = if (isRigged) Vec3(1f, 1f, 1f) else obj.scale
+    val defaultScale = if (isRigged) Vec3(1f, 1f, 1f) else Vec3(abs(obj.scale.x), abs(obj.scale.y), abs(obj.scale.z))
     return OfflineAttachmentPlacement(
         rigOwnerLocalId = rigOwnerLocalId,
         isRiggedAnimesh = isRiggedAnimesh,

@@ -67,7 +67,6 @@ import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.hypot
 
@@ -428,6 +427,8 @@ internal fun RadarScreenContent(
                 hideLocation = hideLocation,
             )
         }
+        val activeLocale = LocalConfiguration.current.locales.get(0)
+            ?: LocaleFormatters.defaultLocale()
         val displayedObjects by produceState<List<AreaSearchItem>>(
             initialValue = emptyList(),
             keys = arrayOf(
@@ -441,10 +442,10 @@ internal fun RadarScreenContent(
                 nearbyObjects,
                 hasActiveObjectFilter,
                 LocalConfiguration.current.locales.toLanguageTags(),
-                Locale.getDefault(),
+                activeLocale,
             ),
         ) {
-            val defaultLocale = Locale.getDefault()
+            val defaultLocale = activeLocale
             value = if (!isObjectMode) {
                 emptyList()
             } else if (!hasActiveObjectFilter && effectiveObjectSort == RadarObjectSort.DISTANCE) {
@@ -475,7 +476,7 @@ internal fun RadarScreenContent(
         }
 
         val radarLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-        val radarDefaultLocale = Locale.getDefault()
+        val radarDefaultLocale = activeLocale
         val filteredSortedNearby = remember(
             nearby,
             searchQuery,
@@ -563,6 +564,14 @@ internal fun RadarScreenContent(
 
         val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit =
             { mod, isPortrait, showFilterChips, scrollableHeader ->
+                LaunchedEffect(scrollableHeader, isObjectMode) {
+                    if (scrollableHeader) {
+                        val activeListState = if (isObjectMode) objectListState else listState
+                        if (activeListState.firstVisibleItemIndex <= 1 && activeListState.firstVisibleItemScrollOffset == 0) {
+                            activeListState.scrollToItem(0)
+                        }
+                    }
+                }
                 val filterHeader: @Composable () -> Unit = {
                     RadarNearbyFilterHeader(
                         host = host,
@@ -725,7 +734,7 @@ internal fun RadarScreenContent(
                         if (useTwoPaneRadar) {
                             nearbyList(paneMod, false, true, availH < 460.dp)
                         } else {
-                            nearbyList(paneMod, true, availH >= 240.dp, isCompactHeight)
+                            nearbyList(paneMod, true, true, isCompactHeight)
                         }
                     },
                 ) { movableRadarPlot, movableNearbyList ->

@@ -1058,7 +1058,7 @@ internal fun GraphicsSettingsPanel(
                     summary = stringResource(skyAuroraSummaryRes(controlCap.skyAuroraSummaryKey)),
                     checked = skyAuroraChecked,
                     enabled = controlCap.skyAuroraEnabled,
-                    onCheckedChange = host::setAuroraSkyEnabled,
+                    onCheckedChange = host.auroraWeather::setAuroraSkyEnabled,
                     titleAccessory = skyAuroraBadgeLabel?.let { badgeLabel ->
                         { BackendCapabilityBadge(badgeLabel) }
                     },
@@ -1068,7 +1068,7 @@ internal fun GraphicsSettingsPanel(
                     ThemedLabeledSlider(
                         label = stringResource(R.string.settings_graphics_sky_aurora_intensity_label),
                         value = auroraSettings.skyAuroraIntensity,
-                        onValueChange = host::setAuroraSkyIntensity,
+                        onValueChange = host.auroraWeather::setAuroraSkyIntensity,
                         valueRange = 0f..1f,
                         unit = SliderValueUnit.PERCENT,
                         sliderModifier = Modifier.testTag("settings_sky_aurora_intensity"),

@@ -42,6 +42,8 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalInsideHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
@@ -130,6 +132,8 @@ internal fun WorldCameraPassthroughOverlay(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val performUiAudio = LocalUiAudioFeedback.current
+    val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
     val paneTitle = stringResource(R.string.enum_studio_backdrop_mode_camera_passthrough)
     val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val backSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
@@ -193,6 +197,11 @@ internal fun WorldCameraPassthroughOverlay(
                         canDismiss = true,
                     )
                 ) {
+                    if (modalTransitionCloseAudio != null) {
+                        modalTransitionCloseAudio()
+                    } else {
+                        performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                    }
                     onExitPassthrough()
                     true
                 } else {

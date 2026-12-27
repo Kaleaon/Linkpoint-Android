@@ -72,7 +72,7 @@ internal class GlesHudPass(
     showHudsInMouselookProvider: () -> Boolean = { false },
     private val materialFetcher: MaterialFetcher? = null,
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
-    private val drawOps: GlesHudDrawOps = RealGlesHudDrawOps,
+    private val drawOps: GlesHudDrawOps = RealGlesHudDrawOps(),
     private val uniformUploader: GlesHudUniformUploader = RealGlesHudUniformUploader,
     private val drawMeshOverride: ((GlesProgram, GlesMeshBuffer) -> Unit)? = null,
     private val uploadPackedFace: (PackedGlesMeshFace, Boolean, Boolean) -> GlesMeshBuffer? = { packed, dynamicUsage, es3 ->
@@ -981,6 +981,7 @@ internal data class GlesHudDrawCommand<T>(
     val khrEmissiveCos: Float = khrEmissive?.rotation?.takeIf { it != 0f }?.let { cos(it) } ?: 1f,
     val khrEmissiveSin: Float = khrEmissive?.rotation?.takeIf { it != 0f }?.let { sin(it) } ?: 0f,
     val glow: Float = 0f,
+    val blendAlpha: Boolean = false,
 )
 
 internal data class GlesHudDrawPlan<T>(
@@ -1013,6 +1014,7 @@ internal interface GlesHudUniformUploader {
     fun uniformUvTransform(loc: Int, repeatU: Float, repeatV: Float, offsetU: Float, offsetV: Float)
     fun uniformUvRot(loc: Int, cosVal: Float, sinVal: Float)
     fun uniformAlphaCutoff(loc: Int, value: Float)
+    fun uniformBlendAlpha(loc: Int, value: Float)
     fun uniformKhrBaseXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float)
     fun uniformKhrBaseRot(loc: Int, cosVal: Float, sinVal: Float)
     fun uniformEmissiveFactor(loc: Int, r: Float, g: Float, b: Float)
@@ -1035,6 +1037,7 @@ private object RealGlesHudUniformUploader : GlesHudUniformUploader {
     override fun uniformUvTransform(loc: Int, repeatU: Float, repeatV: Float, offsetU: Float, offsetV: Float) = GLES20.glUniform4f(loc, repeatU, repeatV, offsetU, offsetV)
     override fun uniformUvRot(loc: Int, cosVal: Float, sinVal: Float) = GLES20.glUniform2f(loc, cosVal, sinVal)
     override fun uniformAlphaCutoff(loc: Int, value: Float) = GLES20.glUniform1f(loc, value)
+    override fun uniformBlendAlpha(loc: Int, value: Float) = GLES20.glUniform1f(loc, value)
     override fun uniformKhrBaseXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) = GLES20.glUniform4f(loc, offsetU, offsetV, scaleU, scaleV)
     override fun uniformKhrBaseRot(loc: Int, cosVal: Float, sinVal: Float) = GLES20.glUniform2f(loc, cosVal, sinVal)
     override fun uniformEmissiveFactor(loc: Int, r: Float, g: Float, b: Float) = GLES20.glUniform3f(loc, r, g, b)
@@ -1064,6 +1067,7 @@ internal class GlesHudDrawStateTracker {
     private var lastUvCos: Float = Float.NaN
     private var lastUvSin: Float = Float.NaN
     private var lastAlphaCutoff: Float = Float.NaN
+    private var lastBlendAlpha: Float = Float.NaN
     private var lastKhrOffsetU: Float = Float.NaN
     private var lastKhrOffsetV: Float = Float.NaN
     private var lastKhrScaleU: Float = Float.NaN
@@ -1098,6 +1102,7 @@ internal class GlesHudDrawStateTracker {
         lastUvCos = Float.NaN
         lastUvSin = Float.NaN
         lastAlphaCutoff = Float.NaN
+        lastBlendAlpha = Float.NaN
         lastKhrOffsetU = Float.NaN
         lastKhrOffsetV = Float.NaN
         lastKhrScaleU = Float.NaN
@@ -1192,6 +1197,13 @@ internal class GlesHudDrawStateTracker {
                 uploader.uniformAlphaCutoff(program.uAlphaCutoffLoc, cmd.alphaCutoff)
             }
         }
+        val blendAlpha = if (cmd.blendAlpha) 1f else 0f
+        if (blendAlpha != lastBlendAlpha) {
+            lastBlendAlpha = blendAlpha
+            if (program.uBlendAlphaLoc >= 0) {
+                uploader.uniformBlendAlpha(program.uBlendAlphaLoc, blendAlpha)
+            }
+        }
         val khr = cmd.khrBase
         val khrOffsetU = khr?.offsetU ?: 0f
         val khrOffsetV = khr?.offsetV ?: 0f
@@ -1271,14 +1283,21 @@ internal class GlesHudDrawStateTracker {
     }
 }
 
-private object RealGlesHudDrawOps : GlesHudDrawOps {
+internal class RealGlesHudDrawOps(
+    private val blendFuncSeparate: (Int, Int, Int, Int) -> Unit = GLES20::glBlendFuncSeparate,
+) : GlesHudDrawOps {
     override fun clearDepthBuffer() = GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
     override fun enableDepthTest() = GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     override fun disableCullFace() = GLES20.glDisable(GLES20.GL_CULL_FACE)
     override fun depthMask(flag: Boolean) = GLES20.glDepthMask(flag)
     override fun enableBlend() = GLES20.glEnable(GLES20.GL_BLEND)
     override fun disableBlend() = GLES20.glDisable(GLES20.GL_BLEND)
-    override fun blendFuncSrcAlphaOneMinusSrcAlpha() = GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+    override fun blendFuncSrcAlphaOneMinusSrcAlpha() = blendFuncSeparate(
+        GLES20.GL_SRC_ALPHA,
+        GLES20.GL_ONE_MINUS_SRC_ALPHA,
+        GLES20.GL_ZERO,
+        GLES20.GL_ONE,
+    )
     override fun bindTexture2d(glTextureId: Int) = GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTextureId)
 }
 
@@ -1457,6 +1476,7 @@ internal object GlesHudDrawPlanner {
                 khrEmissiveCos = khrEmissiveCos,
                 khrEmissiveSin = khrEmissiveSin,
                 glow = (app?.glow ?: 0f).coerceAtLeast(0f),
+                blendAlpha = resolvedAlpha.isBlended,
             )
             if (isAnimated) {
                 val list = animated ?: ArrayList<GlesHudDrawCommand<T>>().also { animated = it }

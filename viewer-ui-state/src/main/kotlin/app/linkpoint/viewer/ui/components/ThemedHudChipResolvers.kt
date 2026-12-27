@@ -271,10 +271,19 @@ fun hudChipBorderColor(
         }
     }
     return when (chipChrome.borderColorRole) {
-        HudChipBorderColorRole.ACCENT_ALWAYS -> if (highContrast) {
-            ColorContrast.ensureMinContrast(fg = accent, bg = referenceBg, minRatio = chromeFloor)
+        HudChipBorderColorRole.ACCENT_ALWAYS -> if (active) {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = accent,
+                bg1 = referenceBg,
+                bg2 = colorScheme.background,
+                minRatio = chromeFloor,
+            )
         } else {
-            accent
+            ColorContrast.ensureMinContrast(
+                fg = accent,
+                bg = referenceBg,
+                minRatio = chromeFloor,
+            )
         }
 
         HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS -> if (highContrast) {
@@ -504,7 +513,7 @@ fun hudChipBackgroundColor(
     }
     return when {
         isActive -> activeBaseBg
-        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.lcars.hudChipInactiveAlpha)
+        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.hudChipInactiveAlpha)
         else -> resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
     }
 }

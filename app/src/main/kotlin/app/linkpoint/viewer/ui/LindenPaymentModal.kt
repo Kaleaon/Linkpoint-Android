@@ -46,6 +46,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
+import app.linkpoint.viewer.data.biometricPaymentConfirmEnabled
+import app.linkpoint.viewer.data.biometricPaymentThresholdLinden
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity

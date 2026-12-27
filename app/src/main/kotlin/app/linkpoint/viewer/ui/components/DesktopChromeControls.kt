@@ -717,6 +717,7 @@ internal fun DesktopInlineChatInput(
     val inputInteractionSource = remember { MutableInteractionSource() }
     val sayInteractionSource = remember { MutableInteractionSource() }
     val focusManager = LocalFocusManager.current
+    val performUiAudio = LocalUiAudioFeedback.current
     val isSayPressed by sayInteractionSource.collectIsPressedAsState()
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
@@ -793,6 +794,13 @@ internal fun DesktopInlineChatInput(
     )
 
     val effectiveHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
+    val density = LocalLinkpointDensity.current
+    val leadingTextPadding = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+        layout = layout,
+        basePadding = density.textButtonHorizontalPadding,
+        barHeight = effectiveHeight,
+        verticalPadding = density.microSpacing,
+    )
 
     ThemedSurface(
         modifier = modifier
@@ -838,8 +846,10 @@ internal fun DesktopInlineChatInput(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = effectiveHeight)
                             .padding(
-                                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                vertical = LocalLinkpointDensity.current.microSpacing,
+                                start = leadingTextPadding,
+                                end = density.textButtonHorizontalPadding,
+                                top = density.microSpacing,
+                                bottom = density.microSpacing,
                             ),
                         contentAlignment = Alignment.CenterStart,
                     ) {
@@ -877,6 +887,7 @@ internal fun DesktopInlineChatInput(
                         when {
                             keyEvent.type == KeyEventType.KeyDown &&
                                 (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
+                                submitSound?.let { performUiAudio(it) }
                                 onSubmit()
                                 true
                             }

@@ -152,7 +152,7 @@ fun EepEditorDialog(
         errorText = null
         statusText = null
         try {
-            val applied = host.applyInventorySettingsLocally(item)
+            val applied = host.auroraWeather.applyInventorySettingsLocally(item)
             if (applied == null) {
                 errorText = eepContext.getString(R.string.social_info_notice_env_restricted_rlva)
             } else {
@@ -184,7 +184,7 @@ fun EepEditorDialog(
     LaunchedEffect(host) {
         host.pendingEepEditorSettingsItem.collect { pending ->
             if (pending != null) {
-                val item = host.consumePendingEepEditorSettingsItem() ?: return@collect
+                val item = host.auroraWeather.consumePendingEepEditorSettingsItem() ?: return@collect
                 loadSettingsItemIntoEditor(item)
             }
         }
@@ -219,7 +219,7 @@ fun EepEditorDialog(
         }
         draft = matched
         previewLocally(matched)
-        host.setPhototoolsSkyPreset(
+        host.auroraWeather.setPhototoolsSkyPreset(
             preset = "Matched",
             azimuthDeg = matched.sunAzimuth,
             elevationDeg = matched.sunElevation,
@@ -508,7 +508,7 @@ fun EepEditorDialog(
                 showSaveDialog = true
             },
             onRevert = {
-                host.useSharedEnvironment()
+                host.auroraWeather.useSharedEnvironment()
                 val reverted = EepDraftState.fromEnvironment(host.session.environment.value)
                 draft = reverted
                 baselineDraft = reverted

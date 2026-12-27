@@ -5,11 +5,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -17,11 +19,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
-import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
@@ -68,6 +70,7 @@ object WearCompanionTestTags {
     const val BUSY_CHIP = "wear_busy_chip"
     const val TELEPORT_HOME_CHIP = "wear_teleport_home_chip"
     const val SYNC_CHIP = "wear_sync_chip"
+    const val LOCAL_AUDIO_MUTE_CHIP = "wear_local_audio_mute_chip"
     const val TELEPORT_CONFIRM_DIALOG = "wear_teleport_confirm_dialog"
     const val TELEPORT_CONFIRM_YES = "wear_teleport_confirm_yes"
     const val TELEPORT_CONFIRM_CANCEL = "wear_teleport_confirm_cancel"
@@ -256,17 +259,37 @@ fun WearCompanionScreen(
     cameraStatus: WearCameraStatusSnapshot = WearCameraStatusSnapshot.IDLE,
     pendingOffers: WearOffersSnapshot = WearOffersSnapshot.EMPTY,
     savedOutfits: WearOutfitsSnapshot = WearOutfitsSnapshot.EMPTY,
+    localUiAudioMuted: Boolean = false,
+    onToggleLocalUiAudioMuted: (Boolean) -> Unit = {},
     initialDestination: WearDestination = WearDestination.OVERVIEW,
 ) {
     val norm = snapshot.normalized()
     val navController = rememberSwipeDismissableNavController()
+    val performAudio = rememberWearUiAudioFeedback()
+    val latestPerformAudio by rememberUpdatedState(performAudio)
     var appliedInitialDestination by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val emitFeedback = rememberWearFeedback()
     var showTeleportConfirm by rememberSaveable { mutableStateOf(false) }
     var commandFeedback by remember { mutableStateOf<WearCommandFeedback?>(null) }
 
     val inFlightCommand = (commandFeedback as? WearCommandFeedback.Sending)?.command
     val isSending = inFlightCommand != null
+
+    DisposableEffect(navController) {
+        var lastRoute: String? = null
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            val route = destination.route
+            if (lastRoute != null && route != lastRoute) {
+                latestPerformAudio(WearUiAudioCue.NAVIGATION)
+            }
+            lastRoute = route
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+        }
+    }
 
     LaunchedEffect(initialDestination) {
         if (!appliedInitialDestination && initialDestination != WearDestination.OVERVIEW) {
@@ -289,11 +312,17 @@ fun WearCompanionScreen(
                 WearCommandResult.Failed(error.message)
             }
             commandFeedback = when (result) {
-                WearCommandResult.Sent -> WearCommandFeedback.Sent(command)
+                WearCommandResult.Sent -> {
+                    emitFeedback(WearFeedbackCue.SUCCESS)
+                    WearCommandFeedback.Sent(command)
+                }
 
                 WearCommandResult.NoConnectedPhone,
                 is WearCommandResult.Failed,
-                -> WearCommandFeedback.Failed(command, result)
+                -> {
+                    emitFeedback(WearFeedbackCue.ERROR)
+                    WearCommandFeedback.Failed(command, result)
+                }
             }
         }
     }
@@ -345,6 +374,8 @@ fun WearCompanionScreen(
                             commandFeedback = commandFeedback,
                             inFlightCommand = inFlightCommand,
                             isSending = isSending,
+                            localUiAudioMuted = localUiAudioMuted,
+                            onToggleLocalUiAudioMuted = onToggleLocalUiAudioMuted,
                             onCommand = ::dispatchCommand,
                             onNavigate = { target ->
                                 navController.navigate(target.toRoute()) {
@@ -461,7 +492,7 @@ fun WearCompanionScreen(
                 showTeleportConfirm = false
             }
 
-            AlertDialog(
+            WearAudioAlertDialog(
                 visible = showTeleportConfirm,
                 onDismissRequest = { showTeleportConfirm = false },
                 modifier = Modifier.testTag(WearCompanionTestTags.TELEPORT_CONFIRM_DIALOG),

@@ -60,10 +60,10 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import kotlin.math.abs
 
 /**
- * Computes a WCAG 2.2 AA (>= 4.5:1) subtitle foreground color for the Orbital HUD canopy bar
- * against its `surfaceContainerHigh` backdrop (and against the plain + damped AGSL frosted
- * composite envelope over `#000000` and `#FFFFFF` scenes when [glassEnabled] is true) across
- * all canonical palettes.
+ * Computes a WCAG 2.2 contrast-compliant subtitle foreground color (`>= 4.5:1` AA, or `>= 7.0:1`
+ * when [highContrast] is true) for the Orbital HUD canopy bar against its `surfaceContainerHigh`
+ * backdrop (and against the plain + damped AGSL frosted composite envelope over `#000000` and
+ * `#FFFFFF` scenes when [glassEnabled] is true) across all canonical palettes.
  */
 internal fun resolveOrbitalCanopySubtitleColor(
     colorScheme: ColorScheme,
@@ -72,20 +72,23 @@ internal fun resolveOrbitalCanopySubtitleColor(
     isLight: Boolean = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35,
     glassAlpha: Float = 0.82f,
     refractionStrength: Float = 0.95f,
+    highContrast: Boolean = false,
 ): Color {
+    val minRatio = ColorContrast.textFloor(highContrast)
     if (!glassEnabled) {
         return ColorContrast.ensureMinContrast(
             fg = colorScheme.primary,
             bg = colorScheme.surfaceContainerHigh,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = minRatio,
         )
     }
     val resolvedHighlight = highlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
-    val frostedTint = ColorContrast.resolveLiquidGlassTint(
+    val frostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
         baseTint = colorScheme.surfaceContainerHigh,
         alpha = glassAlpha,
         highlight = resolvedHighlight,
         isLight = isLight,
+        highContrast = highContrast,
         refractionStrength = refractionStrength,
     )
     val backgrounds = listOf(colorScheme.surfaceContainerHigh.copy(alpha = 1f)) +
@@ -98,31 +101,38 @@ internal fun resolveOrbitalCanopySubtitleColor(
     return ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = backgrounds,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minRatio,
     )
 }
 
 /**
- * Resolves the Orbital HUD canopy, dock capsule, and active nav pill accent border color so
- * [ColorScheme.primary] meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against opaque
- * [ColorScheme.surfaceContainerHigh] and [ColorScheme.background] as well as the frosted
+ * Resolves the Orbital HUD outer shell chrome (canopy, dock capsule, wide rail) and beacon dot
+ * accent border color so [ColorScheme.primary] meets [ColorContrast.chromeFloor] (`3.0:1` AA, or
+ * `4.5:1` when [highContrast] is true) against opaque [ColorScheme.surfaceContainerHigh],
+ * [ColorScheme.surfaceContainer], and [ColorScheme.background] as well as the frosted
  * composite envelopes over `#000000` and `#FFFFFF` scenes.
  */
-internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
+internal fun resolveOrbitalCapsuleBorderColor(
+    colorScheme: ColorScheme,
+    highContrast: Boolean = false,
+): Color {
+    val minRatio = ColorContrast.chromeFloor(highContrast)
     val isLight = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35
     val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
-    val capsuleFrostedTint = ColorContrast.resolveLiquidGlassTint(
+    val capsuleFrostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
         baseTint = colorScheme.surfaceContainerHigh,
         alpha = 0.82f,
         highlight = highlight,
         isLight = isLight,
+        highContrast = highContrast,
         refractionStrength = 0.95f,
     )
-    val railFrostedTint = ColorContrast.resolveLiquidGlassTint(
+    val railFrostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
         baseTint = colorScheme.surfaceContainer,
         alpha = 0.82f,
         highlight = highlight,
         isLight = isLight,
+        highContrast = highContrast,
         refractionStrength = 0.95f,
     )
     val backgrounds = buildList {
@@ -149,19 +159,34 @@ internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
     return ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = backgrounds,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = minRatio,
     )
 }
 
 /**
- * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) divider color for [OrbitalHudShell]'s
- * wide start rail.
+ * Resolves the Orbital HUD active navigation pill border color by clamping
+ * [resolveOrbitalCapsuleBorderColor] against the opaque [ContainerTone.PRIMARY] pill fill via
+ * [ResolvedLook.resolveInteractiveBorderColor], ensuring >= 3.0:1 non-text contrast (4.5:1 in
+ * high-contrast mode) across all canonical palettes in both frosted and opaque modes.
+ */
+internal fun resolveOrbitalActiveNavPillBorderColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+): Color = look.resolveInteractiveBorderColor(
+    color = resolveOrbitalCapsuleBorderColor(colorScheme, highContrast = look.highContrast),
+    containerColor = colorScheme.opaqueContainerColors(ContainerTone.PRIMARY).container,
+)
+
+/**
+ * Resolves a WCAG 2.2 non-text contrast-compliant (`look.chromeFloor`: `>= 3.0:1` AA, or
+ * `>= 4.5:1` in System High Contrast) divider color for [OrbitalHudShell]'s wide start rail.
  *
  * Inside the rail (`onBackground = false`), returns [ResolvedLook.liquidGlassRimBorder] when
  * frosted glass is enabled and clamps [ColorScheme.outlineVariant] against opaque
  * [ColorScheme.surfaceContainerHigh] (and [ColorScheme.surfaceContainer]) when glass is disabled.
  * For dividers drawn over [ColorScheme.background] (`onBackground = true`), clamps the resolved
- * divider color against opaque [ColorScheme.background] so dividers pass 3.0:1 on all palettes.
+ * divider color against opaque [ColorScheme.background] so dividers pass [ResolvedLook.chromeFloor]
+ * on all palettes.
  */
 internal fun resolveOrbitalRailDividerColor(
     colorScheme: ColorScheme,
@@ -178,14 +203,14 @@ internal fun resolveOrbitalRailDividerColor(
                 colorScheme.surfaceContainerHigh.copy(alpha = 1f),
                 colorScheme.surfaceContainer.copy(alpha = 1f),
             ),
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
     }
     return if (onBackground) {
         ColorContrast.ensureMinContrast(
             fg = railDivider,
             bg = colorScheme.background.copy(alpha = 1f),
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
     } else {
         railDivider
@@ -357,7 +382,8 @@ internal fun OrbitalHudShell(
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
-    val accentBorderColor = resolveOrbitalCapsuleBorderColor(cs)
+    val accentBorderColor = resolveOrbitalCapsuleBorderColor(cs, highContrast = look.highContrast)
+    val activePillContainerColor = cs.opaqueContainerColors(ContainerTone.PRIMARY).container
     val capsuleBorder = look.borderStroke(accentBorderColor, width = chromeRuleWidth)
     val canopyTitleColor = if (glassEnabled) look.liquidGlassForeground else cs.onSurface
     val inactiveTabColor = if (glassEnabled) look.liquidGlassSecondaryForeground else cs.onSurfaceVariant
@@ -487,10 +513,11 @@ internal fun OrbitalHudShell(
                             active = active,
                             chromeRuleWidth = chromeRuleWidth,
                             activeColor = accentBorderColor,
+                            activeContainerColor = activePillContainerColor,
                             inactiveColor = inactivePillBorderColor,
                             shape = tabShape,
                         ).background(
-                            if (active) cs.opaqueContainerColors(ContainerTone.PRIMARY).container else Color.Transparent,
+                            if (active) activePillContainerColor else Color.Transparent,
                         ).shellTabSelectable(
                             selected = active,
                             shape = tabShape,
@@ -563,6 +590,7 @@ internal fun OrbitalHudShell(
                     glassEnabled = glassEnabled,
                     highlight = lp.specularHighlight,
                     isLight = lp.isLight,
+                    highContrast = look.highContrast,
                 ),
                 leadingContent = {
                     Box(
@@ -648,9 +676,10 @@ internal fun OrbitalHudShell(
                                 active = active,
                                 chromeRuleWidth = chromeRuleWidth,
                                 activeColor = accentBorderColor,
+                                activeContainerColor = activePillContainerColor,
                                 inactiveColor = inactivePillBorderColor,
                                 shape = tabShape,
-                            ).background(if (active) cs.opaqueContainerColors(ContainerTone.PRIMARY).container else Color.Transparent)
+                            ).background(if (active) activePillContainerColor else Color.Transparent)
                             .shellTabSelectable(
                                 selected = active,
                                 shape = tabShape,
@@ -910,6 +939,12 @@ private fun Modifier.orbitalNavPillBorder(
     active: Boolean,
     chromeRuleWidth: Dp,
     activeColor: Color,
+    activeContainerColor: Color,
     inactiveColor: Color,
     shape: Shape,
-): Modifier = this.themedBorder(color = if (active) activeColor else inactiveColor, width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth, shape = shape)
+): Modifier = this.themedBorder(
+    color = if (active) activeColor else inactiveColor,
+    width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
+    shape = shape,
+    containerColor = if (active) activeContainerColor else null,
+)

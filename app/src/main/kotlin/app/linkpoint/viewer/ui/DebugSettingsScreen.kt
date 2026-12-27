@@ -3,11 +3,12 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,13 +37,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,9 +67,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -178,123 +179,102 @@ internal fun DebugSettingsScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("debug_settings_screen"),
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = densityTokens.screenPadding, vertical = densityTokens.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                .fillMaxSize()
+                .testTag("debug_settings_screen"),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = SettingsThemeStyle.formatTitle(stringResource(R.string.debug_settings_title), layout),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
-                )
-                val countLabel = if (filteredEntries.size == allEntries.size) {
-                    stringResource(R.string.debug_settings_key_count, allEntries.size)
-                } else {
-                    stringResource(R.string.debug_settings_filtered_count, filteredEntries.size, allEntries.size)
-                }
-                Text(
-                    text = countLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = monoFontFamily),
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("debug_settings_key_count"),
-                )
-            }
-
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("debug_settings_search_input"),
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = monoFontFamily),
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.debug_settings_search_placeholder),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("debug_settings_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(R.string.debug_settings_clear_search_cd),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                accessibilityLabel = stringResource(R.string.debug_settings_search_label),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    .padding(bottom = densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ThemedChip(
-                        onClick = { selectedCategory = null },
-                        selected = selectedCategory == null,
-                        leadingIcon = if (selectedCategory == null) {
-                            {
+                    Text(
+                        text = SettingsThemeStyle.formatTitle(stringResource(R.string.debug_settings_title), layout),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface,
+                    )
+                    val countLabel = if (filteredEntries.size == allEntries.size) {
+                        stringResource(R.string.debug_settings_key_count, allEntries.size)
+                    } else {
+                        stringResource(R.string.debug_settings_filtered_count, filteredEntries.size, allEntries.size)
+                    }
+                    Text(
+                        text = countLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = monoFontFamily),
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("debug_settings_key_count"),
+                    )
+                }
+
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("debug_settings_search_input"),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = monoFontFamily),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.debug_settings_search_placeholder),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            ThemedIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("debug_settings_search_clear"),
+                            ) {
                                 Icon(
-                                    imageVector = LinkpointIcons.Status.Confirm,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.debug_settings_clear_search_cd),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
-                        } else {
-                            null
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.debug_settings_category_all),
-                                maxLines = 1,
-                            )
-                        },
-                        modifier = Modifier.testTag("debug_settings_cat_all"),
-                    )
-                    for (category in SettingsCategory.entries) {
-                        val isSelected = selectedCategory == category
+                        }
+                    } else {
+                        null
+                    },
+                    accessibilityLabel = stringResource(R.string.debug_settings_search_label),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         ThemedChip(
-                            onClick = { selectedCategory = if (isSelected) null else category },
-                            selected = isSelected,
-                            leadingIcon = if (isSelected) {
+                            onClick = { selectedCategory = null },
+                            selected = selectedCategory == null,
+                            leadingIcon = if (selectedCategory == null) {
                                 {
                                     Icon(
                                         imageVector = LinkpointIcons.Status.Confirm,
@@ -307,146 +287,168 @@ internal fun DebugSettingsScreen(
                             },
                             label = {
                                 Text(
-                                    text = categoryLabels[category] ?: category.wireKey,
+                                    text = stringResource(R.string.debug_settings_category_all),
                                     maxLines = 1,
                                 )
                             },
-                            modifier = Modifier.testTag("debug_settings_cat_${category.wireKey}"),
+                            modifier = Modifier.testTag("debug_settings_cat_all"),
                         )
-                    }
-                }
-                ThemedVerticalDivider(
-                    modifier = Modifier.height(24.dp),
-                    color = cs.outlineVariant,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.debug_settings_changed_only),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    ThemedSwitch(
-                        checked = changedOnly,
-                        onCheckedChange = { changedOnly = it },
-                        modifier = Modifier.testTag("debug_settings_changed_only_switch"),
-                    )
-                }
-            }
-
-            val activeUndo = undoBanner
-            if (activeUndo != null) {
-                val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-                ThemedSurface(
-                    containerColor = bannerColors.container,
-                    contentColor = bannerColors.content,
-                    shape = look.cardShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(activeUndo.message)
-                        .testTag("debug_settings_undo_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = activeUndo.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val reverted = host.restoreDebugSettingRollback(activeUndo.rollback)
-                                undoBanner = null
-                                if (reverted) {
-                                    refreshSeq += 1
-                                    statusMessage = ctx.getString(
-                                        R.string.debug_settings_undid_status,
-                                        activeUndo.rollback.key,
+                        for (category in SettingsCategory.entries) {
+                            val isSelected = selectedCategory == category
+                            ThemedChip(
+                                onClick = { selectedCategory = if (isSelected) null else category },
+                                selected = isSelected,
+                                leadingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Status.Confirm,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                label = {
+                                    Text(
+                                        text = categoryLabels[category] ?: category.wireKey,
+                                        maxLines = 1,
                                     )
-                                }
-                            },
-                            shape = buttonShape,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("debug_settings_undo_button"),
-                        ) {
-                            Text(stringResource(R.string.shell_undo_action))
+                                },
+                                modifier = Modifier.testTag("debug_settings_cat_${category.wireKey}"),
+                            )
                         }
                     }
+                    ThemedVerticalDivider(
+                        modifier = Modifier.height(24.dp),
+                        color = cs.outlineVariant,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.debug_settings_changed_only),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        ThemedSwitch(
+                            checked = changedOnly,
+                            onCheckedChange = { changedOnly = it },
+                            modifier = Modifier.testTag("debug_settings_changed_only_switch"),
+                        )
+                    }
                 }
-            } else if (!statusMessage.isNullOrBlank()) {
-                val infoColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-                ThemedSurface(
-                    containerColor = infoColors.container,
-                    contentColor = infoColors.content,
-                    shape = look.cardShape,
+
+                val activeUndo = undoBanner
+                if (activeUndo != null) {
+                    val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+                    ThemedSurface(
+                        containerColor = bannerColors.container,
+                        contentColor = bannerColors.content,
+                        shape = look.cardShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointPoliteStatus(activeUndo.message)
+                            .testTag("debug_settings_undo_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ) {
+                            Text(
+                                text = activeUndo.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            ThemedButton(
+                                onClick = {
+                                    val reverted = host.restoreDebugSettingRollback(activeUndo.rollback)
+                                    undoBanner = null
+                                    if (reverted) {
+                                        refreshSeq += 1
+                                        statusMessage = ctx.getString(
+                                            R.string.debug_settings_undid_status,
+                                            activeUndo.rollback.key,
+                                        )
+                                    }
+                                },
+                                shape = buttonShape,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("debug_settings_undo_button"),
+                            ) {
+                                Text(stringResource(R.string.shell_undo_action))
+                            }
+                        }
+                    }
+                } else if (!statusMessage.isNullOrBlank()) {
+                    val infoColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+                    ThemedSurface(
+                        containerColor = infoColors.container,
+                        contentColor = infoColors.content,
+                        shape = look.cardShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointPoliteStatus(statusMessage.orEmpty())
+                            .testTag("debug_settings_status_banner"),
+                    ) {
+                        Text(
+                            text = statusMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
+                        )
+                    }
+                }
+            }
+
+            if (filteredEntries.isEmpty()) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(statusMessage.orEmpty())
-                        .testTag("debug_settings_status_banner"),
+                        .fillMaxSize()
+                        .padding(densityTokens.sectionSpacing)
+                        .testTag("debug_settings_empty_state"),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = statusMessage.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
+                        text = if (searchQuery.isNotBlank()) {
+                            stringResource(R.string.debug_settings_empty_search, searchQuery.trim())
+                        } else {
+                            stringResource(R.string.debug_settings_empty_changed)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
                     )
                 }
-            }
-        }
-
-        if (filteredEntries.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(densityTokens.sectionSpacing)
-                    .testTag("debug_settings_empty_state"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (searchQuery.isNotBlank()) {
-                        stringResource(R.string.debug_settings_empty_search, searchQuery.trim())
-                    } else {
-                        stringResource(R.string.debug_settings_empty_changed)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("debug_settings_list"),
-                contentPadding = PaddingValues(
-                    start = densityTokens.screenPadding,
-                    end = densityTokens.screenPadding,
-                    top = densityTokens.compactSpacing,
-                    bottom = densityTokens.sectionSpacing,
-                ),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                items(
-                    items = filteredEntries,
-                    key = { it.key },
-                ) { entry ->
-                    DebugSettingRow(
-                        entry = entry,
-                        categoryLabel = categoryLabels[entry.category] ?: entry.category.wireKey,
-                        typeLabel = prefTypeLabel(entry.valueType),
-                        borderColor = cs.outlineVariant,
-                        onClick = { selectedEntryKey = entry.key },
-                    )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("debug_settings_list"),
+                    contentPadding = PaddingValues(
+                        top = densityTokens.compactSpacing,
+                        bottom = densityTokens.sectionSpacing,
+                    ).withShellOverlayBottom(),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                ) {
+                    items(
+                        items = filteredEntries,
+                        key = { it.key },
+                    ) { entry ->
+                        DebugSettingRow(
+                            entry = entry,
+                            categoryLabel = categoryLabels[entry.category] ?: entry.category.wireKey,
+                            typeLabel = prefTypeLabel(entry.valueType),
+                            onClick = { selectedEntryKey = entry.key },
+                        )
+                    }
                 }
             }
         }
@@ -508,28 +510,25 @@ private fun DebugSettingRow(
     entry: DebugSettingEntry,
     categoryLabel: String,
     typeLabel: String,
-    borderColor: Color,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val monoFontFamily = look.monoFontFamily
-    ThemedSurface(
-        containerColor = cs.surfaceContainer,
-        contentColor = cs.onSurface,
-        border = look.borderStroke(color = borderColor, width = 1.dp, enforceMinWidth = false),
-        shape = look.cardShape,
+    ThemedCard(
+        onClick = onClick,
+        contentPadding = PaddingValues(
+            horizontal = densityTokens.cardPadding,
+            vertical = densityTokens.listSpacing,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clickable(role = Role.Button, onClick = onClick)
             .testTag("debug_setting_row_${entry.key}"),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(densityTokens.cardPadding),
         ) {
@@ -574,7 +573,7 @@ private fun DebugSettingRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun DebugSettingEditorSheet(
     entry: DebugSettingEntry,
@@ -681,10 +680,11 @@ private fun DebugSettingEditorSheet(
                 )
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = {
@@ -720,7 +720,6 @@ private fun DebugSettingEditorSheet(
                     shape = buttonShape,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("debug_settings_editor_reset_button"),
                 ) {

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-
 sealed class SlashCommandDispatchResult {
     abstract val clearInput: Boolean
 

@@ -596,27 +596,30 @@ object AccessibleControlsDefaults {
         rawText: Color = tintSource,
         rawIcon: Color = tintSource,
         rawBorder: Color = tintSource,
+        highContrast: Boolean = false,
     ): StatusBadgeColors {
         val opaqueParent = parentSurface.copy(alpha = 1f)
         val clampedFraction = blendFraction.coerceIn(0f, 1f)
-        val containerColor = tintSource.copy(alpha = clampedFraction)
         val effectiveBg = ColorContrast.blend(opaqueParent, tintSource, clampedFraction)
+        val containerColor = if (highContrast) effectiveBg else tintSource.copy(alpha = clampedFraction)
+        val chromeFloor = ColorContrast.chromeFloor(highContrast)
+        val textFloor = ColorContrast.textFloor(highContrast)
 
         val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = rawBorder,
             bg1 = opaqueParent,
             bg2 = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val safeIcon = ColorContrast.ensureMinContrast(
             fg = rawIcon,
             bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val safeText = ColorContrast.ensureMinContrast(
             fg = rawText,
             bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
 
         return StatusBadgeColors(
@@ -629,7 +632,8 @@ object AccessibleControlsDefaults {
     }
 
     /**
-     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for
+     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border, or `>= 7.0:1`
+     * text and `>= 4.5:1` icon and border when [highContrast] is `true`) for
      * [ThemedStatusBadge] across all palettes and layout packs (WCAG 2.2 G207).
      */
     fun resolveStatusBadgeColors(
@@ -644,6 +648,7 @@ object AccessibleControlsDefaults {
         warn: Color,
         outlineVariant: Color,
         blendFraction: Float? = null,
+        highContrast: Boolean = false,
     ): StatusBadgeColors {
         val accent = when (tone) {
             StatusBadgeTone.NEUTRAL -> onSurfaceVariant
@@ -664,6 +669,7 @@ object AccessibleControlsDefaults {
             rawText = rawText,
             rawIcon = accent,
             rawBorder = rawBorder,
+            highContrast = highContrast,
         )
     }
 
@@ -1744,6 +1750,7 @@ fun LinkpointInlineTextField(
                     .linkpointFieldLabel(fieldLabel)
                     .then(
                         if (onSubmit != null) {
+                            // ui-audio-primitive: inline text field delegates Enter submission to caller onSubmit callback
                             Modifier.onPreviewKeyEvent { keyEvent ->
                                 if (keyEvent.type == KeyEventType.KeyDown &&
                                     (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
@@ -1933,6 +1940,7 @@ fun Modifier.linkpointDpadCapture(
                 }
             }
         }
+        // ui-audio-primitive: exits D-pad capture via exitCapture(true) which dispatches TOGGLE_OFF audio
         .onPreviewKeyEvent { event ->
             val pendingUp = swallowNextExitKeyUp
             if (pendingUp != null && event.type == KeyEventType.KeyUp && event.key == pendingUp) {
@@ -3403,6 +3411,7 @@ fun ThemedLabeledSlider(
                             commitNumericDraft(explicitDismiss = false)
                         }
                     }
+                    // ui-audio-quiet: Escape cancels inline numeric slider draft and restores focus
                     .onPreviewKeyEvent { keyEvent ->
                         if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
                             dismissEditingExplicitly()
@@ -4150,6 +4159,7 @@ fun ThemedStatusBadge(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
         tone = tone,
         surface = surface,
@@ -4162,6 +4172,7 @@ fun ThemedStatusBadge(
         warn = lp.warn,
         outlineVariant = cs.outlineVariant,
         blendFraction = blendFraction,
+        highContrast = look.highContrast,
     )
     ThemedSurface(
         modifier = modifier.semantics(

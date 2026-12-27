@@ -108,31 +108,6 @@ internal fun resolveDesktopScreenMode(screenId: String): DesktopScreenMode = whe
 }
 
 /**
- * Maps a `More` subscreen route key (such as `"SETTINGS"`, `"AREA_SEARCH"`, or `"CACHE"`) to its
- * dedicated desktop floater panel ID, or returns `null` when it should open inside the desktop
- * `More` modal overlay.
- */
-internal fun resolveDesktopFloaterPanelIdForMoreScreen(moreScreen: String): String? = when (moreScreen.trim().uppercase()) {
-    "INVENTORY" -> "inventory"
-    "OUTFITS" -> "outfits"
-    "TELEPORT" -> "teleport"
-    "AREA_SEARCH", "OBJECTS" -> "objects"
-    "PARCEL" -> "parcel"
-    "GROUPS" -> "groups"
-    "NOTICES" -> "notices"
-    "PROFILE" -> "profile"
-    "GRID_SEARCH", "SEARCH" -> "search"
-    "TRANSACTIONS" -> "transactions"
-    "MUTE_LIST" -> "mute_list"
-    "SETTINGS" -> "settings"
-    "CACHE" -> "cache"
-    "DIAGNOSTICS" -> "diagnostics"
-    "LOCAL_GRID", "OFFLINE_GRID" -> "offline_grid"
-    "GRID_CONSOLE" -> "grid_console"
-    else -> null
-}
-
-/**
  * Resolves the on-canvas floating rectangle for [panelId] in [DesktopFloatersHost].
  *
  * Uses persisted `floatRectDp` when present; otherwise derives a deterministic, non-overlapping
@@ -666,6 +641,7 @@ internal fun DesktopModalOverlayDialog(
         closeContentDescription = stringResource(R.string.desktop_floater_modal_close_cd),
         scrollableBody = false,
         maxWidth = 720.dp,
+        applyReadingMeasure = false,
         modifier = modifier.testTag("desktop_modal_overlay_dialog"),
     ) {
         Box(
@@ -917,7 +893,14 @@ private fun DesktopFloaterAvatarAndEconomyContent(
 
         DesktopFloaterContentTarget.OUTFITS -> OutfitsAppearanceScreen(host)
 
-        DesktopFloaterContentTarget.PROFILE -> ProfileScreen(host)
+        DesktopFloaterContentTarget.PROFILE -> {
+            val activeProfileTarget by host.profileTarget.collectAsStateWithLifecycle()
+            ProfileScreen(
+                host = host,
+                targetId = activeProfileTarget?.first,
+                targetName = activeProfileTarget?.second,
+            )
+        }
 
         DesktopFloaterContentTarget.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }
 
@@ -937,10 +920,7 @@ private fun DesktopFloaterSystemAndToolsContent(
     target: DesktopFloaterContentTarget,
 ) {
     when (target) {
-        DesktopFloaterContentTarget.SETTINGS -> SettingsScreen(
-            host = host,
-            onOpenBugReports = { host.floatLayoutPanel("diagnostics") },
-        )
+        DesktopFloaterContentTarget.SETTINGS -> DesktopSettingsFloaterRouter(host = host)
 
         DesktopFloaterContentTarget.CACHE -> CacheScreen(host)
 

@@ -15,6 +15,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -23,6 +26,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.http.EndpointPolicy
+import app.linkpoint.core.http.UrlConnectionHttp
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.model.CapabilityResourceResult
+import app.linkpoint.core.scene.BatchObjectCostProgress
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParcelBudgetMetric
@@ -32,21 +43,32 @@ import app.linkpoint.core.scene.ParcelBudgetSnapshot
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.mockgrid.LocalGridServer
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
+import java.nio.file.Files
 import java.util.Locale
 import java.util.UUID
 
@@ -519,5 +541,359 @@ class ParcelBudgetInspectorComposeRobolectricTest {
         composeRule.onNodeWithTag("world_budget_badge_606")
             .assertIsDisplayed()
             .assertContentDescriptionEquals(expectedCd)
+    }
+
+    @Test
+    fun costScanExceptionClearsProgressHidesBarAndShowsRetryableErrorBanner() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val snapshot = sampleSnapshot()
+        var scanProgress by mutableStateOf<BatchObjectCostProgress?>(null)
+        var costScanFeedback by mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
+        var scanGeneration = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("amber")) {
+                Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ParcelBudgetInspectorContent(
+                        snapshot = snapshot,
+                        parcelName = "Builder Sandbox",
+                        parcelMaxPrims = 500,
+                        parcelTotalPrims = 51,
+                        activeMetric = ParcelBudgetMetric.LAND_IMPACT,
+                        onSelectMetric = {},
+                        xrayEnabled = false,
+                        onToggleXRay = {},
+                        isConnected = true,
+                        canManage = true,
+                        scanProgress = scanProgress,
+                        getObjectCostAvailable = true,
+                        landResourcesAvailable = true,
+                        activeBeacon = null,
+                        highlightedLocalId = null,
+                        onRefresh = { scanGeneration += 1 },
+                        onFocusObject = null,
+                        onToggleBeacon = {},
+                        onInspectObject = null,
+                        onRequestReturn = {},
+                        costScanFeedback = costScanFeedback,
+                        onRetryCostScan = {
+                            costScanFeedback = AsyncActionFeedback.Idle
+                            scanGeneration += 1
+                        },
+                        onDismissCostScan = { costScanFeedback = AsyncActionFeedback.Idle },
+                    )
+                }
+            }
+        }
+
+        val rawSensitiveDetail = "https://sim.example.com/cap/12345678-1234-1234-1234-1234567890ab HTTP 500"
+        costScanFeedback = runParcelBudgetCostScan(
+            context = context,
+            requestCosts = { onProgress ->
+                onProgress(BatchObjectCostProgress(completedCount = 1, totalCount = 4, cachedCount = 0, fetchedCount = 1))
+                throw RuntimeException(rawSensitiveDetail)
+            },
+            onProgress = { scanProgress = it },
+            onCompleted = {},
+            onClearProgress = { scanProgress = null },
+        )
+
+        assertNull("scanProgress must be cleared in finally after mid-scan exception", scanProgress)
+        val errorFeedback = costScanFeedback as AsyncActionFeedback.Error
+        assertFalse(
+            "Error banner must not leak raw capability URL or UUID",
+            errorFeedback.message.contains("sim.example.com") || errorFeedback.message.contains("12345678"),
+        )
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_budget_scan_progress").assertDoesNotExist()
+        composeRule.onNodeWithTag("parcel_budget_cost_scan_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_budget_row_101").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_budget_vram_disclaimer").performScrollTo().assertIsDisplayed()
+
+        // Tapping Retry increments scanGeneration and clears the error banner.
+        composeRule.onNode(
+            hasText(context.getString(R.string.action_retry)) and
+                hasAnyAncestor(hasTestTag("parcel_budget_cost_scan_banner")),
+        ).performScrollTo().performClick()
+        assertEquals(1, scanGeneration)
+        assertEquals(AsyncActionFeedback.Idle, costScanFeedback)
+        composeRule.onNodeWithTag("parcel_budget_cost_scan_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun capabilityResourceErrorsRenderLocalizedRetryableAndDismissibleBanners() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val snapshot = sampleSnapshot()
+        var costScanFeedback by mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
+        var landResourcesFeedback by mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
+        var scanGeneration = 0
+
+        costScanFeedback = runParcelBudgetCostScan(
+            context = context,
+            requestCosts = { CapabilityResourceResult.Error("Batch object cost request failed") },
+            onProgress = {},
+            onCompleted = {},
+            onClearProgress = {},
+        )
+        landResourcesFeedback = runParcelBudgetLandResourcesFetch(
+            context = context,
+            requestLandResources = { CapabilityResourceResult.Error("Parcel ID unavailable") },
+            onAvailable = {},
+        )
+
+        assertTrue(costScanFeedback is AsyncActionFeedback.Error)
+        assertTrue(landResourcesFeedback is AsyncActionFeedback.Error)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("amber")) {
+                Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ParcelBudgetInspectorContent(
+                        snapshot = snapshot,
+                        parcelName = "Builder Sandbox",
+                        parcelMaxPrims = 500,
+                        parcelTotalPrims = 51,
+                        activeMetric = ParcelBudgetMetric.LAND_IMPACT,
+                        onSelectMetric = {},
+                        xrayEnabled = false,
+                        onToggleXRay = {},
+                        isConnected = true,
+                        canManage = true,
+                        scanProgress = null,
+                        getObjectCostAvailable = true,
+                        landResourcesAvailable = true,
+                        activeBeacon = null,
+                        highlightedLocalId = null,
+                        onRefresh = { scanGeneration += 1 },
+                        onFocusObject = null,
+                        onToggleBeacon = {},
+                        onInspectObject = null,
+                        onRequestReturn = {},
+                        costScanFeedback = costScanFeedback,
+                        onRetryCostScan = {
+                            costScanFeedback = AsyncActionFeedback.Idle
+                            scanGeneration += 1
+                        },
+                        onDismissCostScan = { costScanFeedback = AsyncActionFeedback.Idle },
+                        landResourcesFeedback = landResourcesFeedback,
+                        onRetryLandResources = {
+                            landResourcesFeedback = AsyncActionFeedback.Idle
+                            scanGeneration += 1
+                        },
+                        onDismissLandResources = { landResourcesFeedback = AsyncActionFeedback.Idle },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("parcel_budget_cost_scan_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_budget_land_resources_banner").performScrollTo().assertIsDisplayed()
+
+        // Retry on LandResources banner increments scanGeneration and clears the banner.
+        composeRule.onNode(
+            hasText(context.getString(R.string.action_retry)) and
+                hasAnyAncestor(hasTestTag("parcel_budget_land_resources_banner")),
+        ).performScrollTo().performClick()
+        assertEquals(1, scanGeneration)
+        assertEquals(AsyncActionFeedback.Idle, landResourcesFeedback)
+        composeRule.onNodeWithTag("parcel_budget_land_resources_banner").assertDoesNotExist()
+
+        // Dismiss on cost scan banner clears it without incrementing scanGeneration.
+        composeRule.onNode(
+            hasText(context.getString(R.string.social_info_dismiss)) and
+                hasAnyAncestor(hasTestTag("parcel_budget_cost_scan_banner")),
+        ).performScrollTo().performClick()
+        assertEquals(1, scanGeneration)
+        assertEquals(AsyncActionFeedback.Idle, costScanFeedback)
+        composeRule.onNodeWithTag("parcel_budget_cost_scan_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun costScanAndLandResourcesRethrowCancellationAndClearProgress() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        var cleared = false
+        var costCancelled = false
+        try {
+            val _ = runParcelBudgetCostScan(
+                context = context,
+                requestCosts = { onProgress ->
+                    onProgress(BatchObjectCostProgress(completedCount = 1, totalCount = 3, cachedCount = 0, fetchedCount = 1))
+                    throw CancellationException("cancelled")
+                },
+                onProgress = {},
+                onCompleted = {},
+                onClearProgress = { cleared = true },
+            )
+        } catch (_: CancellationException) {
+            costCancelled = true
+        }
+        assertTrue("Cost scan must rethrow CancellationException", costCancelled)
+        assertTrue("Cost scan finally must clear scanProgress on cancellation", cleared)
+
+        var landCancelled = false
+        try {
+            val _ = runParcelBudgetLandResourcesFetch(
+                context = context,
+                requestLandResources = { throw CancellationException("cancelled") },
+                onAvailable = {},
+            )
+        } catch (_: CancellationException) {
+            landCancelled = true
+        }
+        assertTrue("LandResources fetch must rethrow CancellationException", landCancelled)
+    }
+
+    @Test
+    fun returnObjectFeedbackCoversSuccessDisconnectedUnauthorizedAndThrownFailure() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val snapshot = sampleSnapshot()
+        var returnFeedback by mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("amber")) {
+                Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ParcelBudgetInspectorContent(
+                        snapshot = snapshot,
+                        parcelName = "Builder Sandbox",
+                        parcelMaxPrims = 500,
+                        parcelTotalPrims = 51,
+                        activeMetric = ParcelBudgetMetric.LAND_IMPACT,
+                        onSelectMetric = {},
+                        xrayEnabled = false,
+                        onToggleXRay = {},
+                        isConnected = true,
+                        canManage = true,
+                        scanProgress = null,
+                        getObjectCostAvailable = true,
+                        landResourcesAvailable = true,
+                        activeBeacon = null,
+                        highlightedLocalId = null,
+                        onRefresh = {},
+                        onFocusObject = null,
+                        onToggleBeacon = {},
+                        onInspectObject = null,
+                        onRequestReturn = {},
+                        returnFeedback = returnFeedback,
+                        onDismissReturnFeedback = { returnFeedback = AsyncActionFeedback.Idle },
+                    )
+                }
+            }
+        }
+
+        val dir = Files.createTempDirectory("linkpoint-parcel-budget-return-test").toFile()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+
+            // 1. Disconnected session produces localized error banner.
+            val disconnectedFeedback = executeParcelBudgetObjectReturn(
+                context = context,
+                session = session,
+                canManage = true,
+                objectLabel = "Crystal Fountain",
+            ) {}
+            assertEquals(
+                AsyncActionFeedback.Error(context.getString(R.string.shell_reconnecting_action_unavailable)),
+                disconnectedFeedback,
+            )
+
+            LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
+                server.start()
+                val grid = Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
+                val login = LoginClient.login(http, LoginRequest(grid, "Budget Tester", "local", deviceId = "dev-budget"))
+                session.connect(login)
+
+                // 2. Unauthorized user produces localized error banner.
+                val unauthorizedFeedback = executeParcelBudgetObjectReturn(
+                    context = context,
+                    session = session,
+                    canManage = false,
+                    objectLabel = "Crystal Fountain",
+                ) {}
+                assertEquals(
+                    AsyncActionFeedback.Error(context.getString(R.string.world_parcel_budget_return_unauthorized)),
+                    unauthorizedFeedback,
+                )
+
+                // 3. Connected & authorized dispatch produces dismissible success banner.
+                var dispatchedCount = 0
+                val successFeedback = executeParcelBudgetObjectReturn(
+                    context = context,
+                    session = session,
+                    canManage = true,
+                    objectLabel = "Crystal Fountain",
+                ) {
+                    dispatchedCount += 1
+                }
+                assertEquals(1, dispatchedCount)
+                assertEquals(
+                    AsyncActionFeedback.Success(
+                        context.getString(R.string.world_parcel_budget_return_sent, "Crystal Fountain"),
+                    ),
+                    successFeedback,
+                )
+
+                returnFeedback = successFeedback
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("parcel_budget_return_feedback_banner").performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithText(
+                    context.getString(R.string.world_parcel_budget_return_sent, "Crystal Fountain"),
+                ).performScrollTo().assertIsDisplayed()
+                composeRule.onNode(
+                    hasText(context.getString(R.string.social_info_dismiss)) and
+                        hasAnyAncestor(hasTestTag("parcel_budget_return_feedback_banner")),
+                ).performScrollTo().performClick()
+                assertEquals(AsyncActionFeedback.Idle, returnFeedback)
+                composeRule.onNodeWithTag("parcel_budget_return_feedback_banner").assertDoesNotExist()
+
+                // 4. Thrown IOException produces sanitized dismissible error banner.
+                val thrownFeedback = executeParcelBudgetObjectReturn(
+                    context = context,
+                    session = session,
+                    canManage = true,
+                    objectLabel = "Crystal Fountain",
+                ) {
+                    throw IOException("raw circuit failure 9999-aaaa")
+                }
+                val thrownError = thrownFeedback as AsyncActionFeedback.Error
+                assertFalse(
+                    "Return error banner must not expose raw exception text",
+                    thrownError.message.contains("raw circuit failure"),
+                )
+
+                returnFeedback = thrownError
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("parcel_budget_return_feedback_banner").performScrollTo().assertIsDisplayed()
+                composeRule.onNode(
+                    hasText(context.getString(R.string.social_info_dismiss)) and
+                        hasAnyAncestor(hasTestTag("parcel_budget_return_feedback_banner")),
+                ).performScrollTo().performClick()
+                assertEquals(AsyncActionFeedback.Idle, returnFeedback)
+
+                // 5. Mid-call disconnect IllegalStateException produces disconnected error banner.
+                val raceFeedback = executeParcelBudgetObjectReturn(
+                    context = context,
+                    session = session,
+                    canManage = true,
+                    objectLabel = "Crystal Fountain",
+                ) {
+                    throw IllegalStateException("Not connected")
+                }
+                assertEquals(
+                    AsyncActionFeedback.Error(context.getString(R.string.shell_reconnecting_action_unavailable)),
+                    raceFeedback,
+                )
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
     }
 }

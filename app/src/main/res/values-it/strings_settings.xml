@@ -593,6 +593,7 @@
     <string name="settings_appearance_expand_all">Espandi tutto</string>
     <string name="settings_appearance_expand_group_action">Espandi %1$s</string>
     <string name="settings_appearance_featured_combos_title">Combinazioni di design in evidenza</string>
+    <string name="settings_appearance_glass_high_contrast_paused_note">In pausa mentre il contrasto elevato è attivo</string>
     <string name="settings_appearance_glass_summary">Rifrazione fluida AGSL su Android 13+ con ripiego in vetro speculare nitido</string>
     <string name="settings_appearance_glass_title">Vetro rifrattivo e sfocatura speculare</string>
     <string name="settings_appearance_layout_pack_title">Pacchetto layout (%1$d)</string>

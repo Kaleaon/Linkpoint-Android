@@ -56,7 +56,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress

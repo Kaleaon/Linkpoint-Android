@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
+import kotlin.math.sqrt
 
 /**
  * Constructs a semantic [BorderStroke] from a [LayoutPack]'s [LayoutPack.borderWidth] (or an
@@ -108,6 +110,49 @@ object LookResolver {
     fun usesFrostedCapsuleFloaterCorners(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD
 
     /**
+     * Computes the minimum horizontal inset required for inner content at vertical inset
+     * [verticalPadding] inside a full-pill (`999.dp` corner radius) bar of total height
+     * [barHeight] to clear the semicircular endcaps without clipping corners or focus rings.
+     *
+     * For a semicircle of radius `r = barHeight / 2` and clamped vertical inset `v`:
+     * `x_clear = r - sqrt(v * (2r - v))`, rounded up with [ceil] to whole [Dp].
+     */
+    internal fun resolveCapsuleEndcapHorizontalInset(
+        barHeight: Dp,
+        verticalPadding: Dp = 0.dp,
+    ): Dp {
+        if (barHeight <= 0.dp) return 0.dp
+        val radius = barHeight.value / 2f
+        val clampedVerticalInset = verticalPadding.value.coerceIn(0f, radius)
+        val horizontalSpan = sqrt((clampedVerticalInset * (2f * radius - clampedVerticalInset)).toDouble())
+        val clearance = (radius - horizontalSpan).coerceAtLeast(0.0)
+        return ceil(clearance).toFloat().dp
+    }
+
+    /**
+     * Resolves horizontal row padding for frosted capsule desktop bars (`NavChrome.LIQUID_GLASS`
+     * and `NavChrome.ORBITAL_HUD`), guaranteeing at least [resolveCapsuleEndcapHorizontalInset]
+     * whenever [usesFrostedCapsuleFloaterCorners] is true while leaving non-capsule packs on
+     * [basePadding].
+     */
+    fun resolveDesktopCapsuleBarHorizontalPadding(
+        layout: LayoutPack,
+        basePadding: Dp,
+        barHeight: Dp,
+        verticalPadding: Dp = 0.dp,
+    ): Dp = if (usesFrostedCapsuleFloaterCorners(layout)) {
+        maxOf(
+            basePadding,
+            resolveCapsuleEndcapHorizontalInset(
+                barHeight = barHeight,
+                verticalPadding = verticalPadding,
+            ),
+        )
+    } else {
+        basePadding
+    }
+
+    /**
      * Resolves semantic focus ring stroke style from [LayoutPack.look], matching
      * `[data-card-look="bevel"][data-head-look="titlebar"]` in `linkpoint-design`.
      */
@@ -148,7 +193,7 @@ object LookResolver {
 
         CardStyle.FROSTED -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
 
-        CardStyle.SOFT -> if (layout.navChrome == NavChrome.MAC_AQUA || layout.cornerSmall >= 10.dp) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
+        CardStyle.SOFT -> if (layout.navChrome == NavChrome.MAC_AQUA || layout.cornerProfile == CornerProfile.PILLED) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
 
         CardStyle.TONAL -> RoundedCornerShape(999.dp)
     }
@@ -1396,6 +1441,7 @@ object LookResolver {
             lcars = lcarsTokens,
             desktopAdaptation = resolvedDesktopAdaptation,
             floaterChromeStates = floaterChromeStates,
+            frostedCardEnvelope = frostedCardEnvelope,
         )
     }
 

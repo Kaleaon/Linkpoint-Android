@@ -30,6 +30,7 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.SpatialPinStore
+import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.LandmarkIndexEntry
 import app.linkpoint.viewer.security.GateDecision

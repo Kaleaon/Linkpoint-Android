@@ -20,6 +20,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -992,29 +995,51 @@ class OxpImportCoordinator(
                     rootIndex = archive.rootIndex,
                 )
                 session.linkObjects(rootFirstIds)
-                linked = true
-            }
-
-            // Phase 5: Apply deferred physics/temporary flags after linking (or after placement/restore for single-prim builds).
-            for ((localId, flags) in deferredFlagFinalizations) {
-                currentCoroutineContext().ensureActive()
+                val linkConfirmed = awaitLinksetConfirmed(rootFirstIds)
                 if (session.state.value != ConnectionState.CONNECTED) {
                     return OxpImportOutcome.Interrupted(
                         rezzedPrimsCount = rezzedLocalIds.size,
                         uploadedAssetsCount = uploadedAssetsCount,
                         restoredItemsCount = restoredItemsCount,
                         localIds = rezzedLocalIds.toList(),
-                        reason = "Disconnected while finalizing flags for ${rezzedLocalIds.size} prims",
+                        reason = "Disconnected while waiting for link confirmation of ${rezzedLocalIds.size} prims",
                         skippedItemsCount = skippedItemsCount,
                     )
                 }
-                session.updateObjectFlags(
-                    localId = localId,
-                    usePhysics = flags.usePhysics,
-                    isTemporary = flags.isTemporary,
-                    isPhantom = flags.isPhantom,
-                    castShadows = flags.castShadows,
-                )
+                linked = linkConfirmed
+                if (!linkConfirmed) {
+                    warnings += if (deferredFlagFinalizations.isNotEmpty()) {
+                        "Linkset confirmation timed out after ${rezObjectTimeoutMs}ms for ${rezzedLocalIds.size} prims; " +
+                            "skipped enabling deferred physics/temporary flags to prevent prims from scattering or expiring."
+                    } else {
+                        "Linkset confirmation timed out after ${rezObjectTimeoutMs}ms for ${rezzedLocalIds.size} prims; " +
+                            "imported prims may remain unlinked."
+                    }
+                }
+            }
+
+            // Phase 5: Apply deferred physics/temporary flags only for single-prim builds or confirmed linksets.
+            if (rezzedLocalIds.size < 2 || linked) {
+                for ((localId, flags) in deferredFlagFinalizations) {
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        return OxpImportOutcome.Interrupted(
+                            rezzedPrimsCount = rezzedLocalIds.size,
+                            uploadedAssetsCount = uploadedAssetsCount,
+                            restoredItemsCount = restoredItemsCount,
+                            localIds = rezzedLocalIds.toList(),
+                            reason = "Disconnected while finalizing flags for ${rezzedLocalIds.size} prims",
+                            skippedItemsCount = skippedItemsCount,
+                        )
+                    }
+                    session.updateObjectFlags(
+                        localId = localId,
+                        usePhysics = flags.usePhysics,
+                        isTemporary = flags.isTemporary,
+                        isPhantom = flags.isPhantom,
+                        castShadows = flags.castShadows,
+                    )
+                }
             }
 
             OxpImportOutcome.Completed(
@@ -1066,6 +1091,31 @@ class OxpImportCoordinator(
                 )
             }
         }
+    }
+
+    private fun isLinksetConfirmedInScene(rootFirstIds: List<Long>): Boolean {
+        if (rootFirstIds.size < 2) return true
+        val rootLiveId = rootFirstIds.first()
+        return rootFirstIds.drop(1).all { childLiveId ->
+            session.scene.get(childLiveId)?.parentId == rootLiveId
+        }
+    }
+
+    private suspend fun awaitLinksetConfirmed(rootFirstIds: List<Long>): Boolean {
+        if (isLinksetConfirmedInScene(rootFirstIds)) return true
+        return withTimeoutOrNull(rezObjectTimeoutMs) {
+            val _ = combine(
+                session.state,
+                session.scene.structuralRevision,
+            ) { connState, _ ->
+                connState
+            }.first { connState ->
+                connState != ConnectionState.CONNECTED ||
+                    isLinksetConfirmedInScene(rootFirstIds)
+            }
+            session.state.value == ConnectionState.CONNECTED &&
+                isLinksetConfirmedInScene(rootFirstIds)
+        } ?: false
     }
 
     private fun isSupportedUploadAsset(asset: OxpBundledAsset): Boolean = when (asset.assetType) {

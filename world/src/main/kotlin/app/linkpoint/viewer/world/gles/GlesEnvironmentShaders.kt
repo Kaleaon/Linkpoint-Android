@@ -413,6 +413,7 @@ internal object GlesEnvironmentShaders {
                 uniform vec4 uPbrMapFlipY;
                 uniform vec4 uColor;
                 uniform float uAlphaCutoff;
+                uniform float uBlendAlpha;
                 uniform vec4 uKhrBaseXform;
                 uniform vec2 uKhrBaseRot;
                 uniform vec3 uEmissiveFactor;
@@ -437,7 +438,7 @@ internal object GlesEnvironmentShaders {
                     vec2 emSampleUv = vec2(emUv.x, mix(emUv.y, 1.0 - emUv.y, uPbrMapFlipY.z));
                     vec3 emissiveLinear = uEmissiveFactor * srgbToLinear(clamp(${d.texFn}(uEmissiveMap, emSampleUv).rgb, 0.0, 1.0));
                     vec3 finalLinear = baseLinear + baseLinear * uGlow + emissiveLinear;
-                    ${d.outAssign} = vec4(linearToSrgb(finalLinear), uAlphaCutoff > 0.0 ? alpha : 1.0);
+                    ${d.outAssign} = vec4(linearToSrgb(finalLinear), uBlendAlpha > 0.5 ? alpha : 1.0);
                 }
             """.trimIndent(),
         )

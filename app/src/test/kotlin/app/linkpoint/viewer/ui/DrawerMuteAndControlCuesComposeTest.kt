@@ -24,6 +24,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.uiInteractionSoundsOn
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes

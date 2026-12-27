@@ -1051,7 +1051,6 @@ internal fun PeopleSearchResultRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTagForPersonId("grid_search_people_row", person.agentId),
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

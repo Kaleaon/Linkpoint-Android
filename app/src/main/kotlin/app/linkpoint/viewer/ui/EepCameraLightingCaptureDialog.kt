@@ -401,7 +401,7 @@ internal fun PhototoolsEepActionsSection(
         val matchedSky = matched.buildSky()
         val preservedWater = matched.buildWater()
         host.session.setFixedEnvironment(matchedSky, preservedWater, null)
-        host.setPhototoolsSkyPreset(
+        host.auroraWeather.setPhototoolsSkyPreset(
             preset = "Matched",
             azimuthDeg = matched.sunAzimuth,
             elevationDeg = matched.sunElevation,

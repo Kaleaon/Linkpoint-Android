@@ -53,6 +53,10 @@ import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.saveContacts
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -959,12 +963,13 @@ class OfflineOutboxUiAndHostTest {
             host.queueOfflineStudioBuildSync(
                 projectId = "proj-host-retarget",
                 projectName = "Dock",
-                pfsFilePath = "/tmp/dock.pfs",
                 targetRegionName = "Ahern",
                 targetRegionHandle = 42L,
                 targetParcelName = "South Pier",
                 conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
-            ) as OfflineOutboxResult.Ok
+            ) { out ->
+                out.write("dock-pfs-bytes".toByteArray())
+            } as OfflineOutboxResult.Ok
             ).value
         val updated = host.updatePendingOutboxStudioBuild(
             itemId = item.id,

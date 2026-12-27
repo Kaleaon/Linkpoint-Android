@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -130,6 +131,8 @@ fun AutoPilotStatusBanner(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     val tracker = remember { AutoPilotAnnouncementTracker() }
     var liveAnnouncement by remember { mutableStateOf("") }
     val snapshot = AutoPilotAnnouncementHelper.snapshotForAutoPilot(
@@ -173,14 +176,14 @@ fun AutoPilotStatusBanner(
                         stringResource(
                             R.string.autopilot_following_status,
                             autoPilot.targetName,
-                            LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+                            LocaleFormatters.formatMeters(autoPilot.distanceMeters, locale = activeLocale),
                         )
 
                     is AutoPilotState.WalkingTo ->
                         stringResource(
                             R.string.autopilot_walking_status,
                             autoPilot.label,
-                            LocaleFormatters.formatMeters(autoPilot.distanceMeters),
+                            LocaleFormatters.formatMeters(autoPilot.distanceMeters, locale = activeLocale),
                         )
 
                     AutoPilotState.Idle -> ""

@@ -276,10 +276,15 @@ fun WinampEqVisualizer(
         val bands = bandCount
         val segments = WinampEqMath.SEGMENTS
         val gapX = 2.dp.toPx()
-        val gapY = 1.5.dp.toPx()
+        val verticalGeometry = WinampEqMath.resolveVerticalGeometry(
+            canvasHeightPx = size.height,
+            preferredGapYPx = 1.5.dp.toPx(),
+            segments = segments,
+        )
+        val gapY = verticalGeometry.gapYPx
         val barW = ((size.width - gapX * (bands - 1)) / bands).coerceAtLeast(2f)
-        val segH = ((size.height - gapY * (segments - 1)) / segments).coerceAtLeast(1.5f)
-        val peakCapH = (segH * 0.55f).coerceAtLeast(1.5f)
+        val segH = verticalGeometry.segmentHeightPx
+        val peakCapH = verticalGeometry.peakCapHeightPx
 
         for (b in 0 until bands) {
             val level = WinampEqMath.resolveBandLevel(

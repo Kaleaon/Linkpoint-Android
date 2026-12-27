@@ -674,6 +674,8 @@ class GlesProgram(
         private set
     var uMirrorViewProjLoc: Int = -1
         private set
+    var uBlendAlphaLoc: Int = -1
+        private set
 
     // Cached vertex attribute locations for the ES 2.0 VBO fallback path.
     var aPositionLoc: Int = -1
@@ -745,6 +747,7 @@ class GlesProgram(
         uRevealParamsLoc = uniformLookup("uRevealParams")
         uMirrorParamsLoc = uniformLookup("uMirrorParams")
         uMirrorViewProjLoc = uniformLookup("uMirrorViewProj")
+        uBlendAlphaLoc = uniformLookup("uBlendAlpha")
 
         aPositionLoc = attribLookup("aPosition")
         aNormalLoc = attribLookup("aNormal")
@@ -818,6 +821,7 @@ class GlesProgram(
         uRevealParamsLoc = -1
         uMirrorParamsLoc = -1
         uMirrorViewProjLoc = -1
+        uBlendAlphaLoc = -1
         aPositionLoc = -1
         aNormalLoc = -1
         aUvLoc = -1

@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
@@ -33,6 +35,7 @@ import app.linkpoint.viewer.ui.components.resolveOrbitalCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveOrbitalRadioColors
 import app.linkpoint.viewer.ui.components.resolveOrbitalSliderThumbColors
 import app.linkpoint.viewer.ui.components.resolveOrbitalSwitchColors
+import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -62,12 +65,14 @@ class OrbitalHudFrostedContrastTest {
         isLight: Boolean,
         alpha: Float = ORBITAL_GLASS_ALPHA,
         refractionStrength: Float = ORBITAL_GLASS_REFRACTION,
+        highContrast: Boolean = false,
     ): List<Color> {
-        val tint = ColorContrast.resolveLiquidGlassTint(
+        val tint = ColorContrast.resolveLiquidGlassTintForContrast(
             baseTint = baseSurface,
             alpha = alpha,
             highlight = highlight,
             isLight = isLight,
+            highContrast = highContrast,
             refractionStrength = refractionStrength,
         )
         return ColorContrast.liquidGlassCompositeEnvelope(
@@ -404,6 +409,54 @@ class OrbitalHudFrostedContrastTest {
                 activePillColors.content,
                 activePillColors.container,
                 ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val opaqueActivePillBorder = resolveOrbitalActiveNavPillBorderColor(scheme, look)
+            assertEquals(
+                "${palette.key} opaque active pill border must match themedBorder(containerColor = primaryContainer)",
+                resolveThemedBorderSpec(
+                    look = look,
+                    color = resolveOrbitalCapsuleBorderColor(scheme),
+                    containerColor = activePillColors.container,
+                ).color,
+                opaqueActivePillBorder,
+            )
+            assertMinContrast(
+                "${palette.key} opaque active pill border vs opaque primaryContainer",
+                opaqueActivePillBorder,
+                activePillColors.container,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val frostedSpec = resolveFrostedSurfaceTreatment(
+                resolvedContainer = scheme.surfaceContainerHigh,
+                isLight = extra.isLight,
+                colorScheme = scheme,
+                rawContentColor = scheme.onSurface,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+            val frostedLook = calibrateFrostedControlLook(
+                look = look,
+                frostedSpec = frostedSpec,
+                colorScheme = scheme,
+            )
+            val frostedActivePillBorder = resolveOrbitalActiveNavPillBorderColor(scheme, frostedLook)
+            assertEquals(
+                "${palette.key} frosted active pill border must match themedBorder(containerColor = primaryContainer)",
+                resolveThemedBorderSpec(
+                    look = frostedLook,
+                    color = resolveOrbitalCapsuleBorderColor(scheme),
+                    containerColor = activePillColors.container,
+                ).color,
+                frostedActivePillBorder,
+            )
+            assertMinContrast(
+                "${palette.key} frosted active pill border vs opaque primaryContainer",
+                frostedActivePillBorder,
+                activePillColors.container,
+                ColorContrast.WCAG_AA_CHROME,
             )
 
             if (palette.key in auditRegressionPalettes) {
@@ -1443,7 +1496,14 @@ class OrbitalHudFrostedContrastTest {
     @Test
     fun orbitalBeaconControls_meetWcagContrastAndAlignmentInFrostedPanelCardAndOpaqueModesAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
-        val regressionPalettes = setOf("stargate_atlantis", "liquid_glass_dark", "liquid_glass")
+        val regressionPalettes = setOf(
+            "stargate_atlantis",
+            "liquid_glass_dark",
+            "noir",
+            "liquid_glass",
+            "aero_aurora",
+            "lcars_blue",
+        )
         var checkedRegressions = 0
 
         for (palette in Palettes.ALL) {
@@ -1493,6 +1553,31 @@ class OrbitalHudFrostedContrastTest {
                 look.controlTrackOn,
                 ColorContrast.WCAG_AA_TEXT,
             )
+            assertEquals(
+                "${palette.key} baseline look.frostedCardEnvelope must match frostedControlCompositeEnvelope",
+                baselineFrostedCardEnvelope,
+                look.frostedCardEnvelope,
+            )
+            assertTrue(
+                "${palette.key} highContrastLook.frostedCardEnvelope must be empty when frosted glass is disabled",
+                highContrastLook.frostedCardEnvelope.isEmpty(),
+            )
+            val baselineRadioOn = resolveOrbitalRadioColors(
+                resolved = look,
+                activeSurface = look.cardContrastSurface,
+                selected = true,
+                surfaceEnvelope = look.frostedCardEnvelope,
+            )
+            look.frostedCardEnvelope.forEachIndexed { idx, bg ->
+                val surfaceLabel = if (idx == 0) "opaque" else "frosted[$idx]"
+                val compositedRingBg = ColorContrast.compositeOver(baselineRadioOn.ringFill, bg)
+                assertMinContrast(
+                    "${palette.key} baseline radio inner dot vs composited ring fill on $surfaceLabel",
+                    baselineRadioOn.dotFill,
+                    compositedRingBg,
+                    look.chromeFloor,
+                )
+            }
 
             // 2. Frosted panel & frosted card modes via FrostedSurfaceTreatmentSpec + calibrateFrostedControlLook
             val frostedModes = listOf(
@@ -1518,6 +1603,11 @@ class OrbitalHudFrostedContrastTest {
                     "${palette.key} $modeLabel controlTrackOn must align with frostedSpec.primary",
                     spec.primary,
                     calibratedLook.controlTrackOn,
+                )
+                assertEquals(
+                    "${palette.key} $modeLabel calibratedLook.frostedCardEnvelope must align with frostedSpec.compositeEnvelope",
+                    spec.compositeEnvelope,
+                    calibratedLook.frostedCardEnvelope,
                 )
                 assertMinContrast(
                     "${palette.key} $modeLabel controlThumbOn vs controlTrackOn",
@@ -1665,6 +1755,432 @@ class OrbitalHudFrostedContrastTest {
         }
 
         assertEquals(regressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun orbitalHudResolvers_meetHighContrastFloorsInFrostedAndOpaqueModesAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val hcTextFloor = ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+        val hcChromeFloor = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL, scheme = scheme, highContrast = true)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra, highContrast = true)
+            val opaqueCardSurface = look.cardSurface.copy(alpha = 1f)
+            val opaqueRailSurfaceHigh = scheme.surfaceContainerHigh.copy(alpha = 1f)
+            val opaqueRailSurface = scheme.surfaceContainer.copy(alpha = 1f)
+            val opaqueBackground = scheme.background.copy(alpha = 1f)
+
+            val capsuleEnvelope = orbitalFrostedEnvelope(
+                baseSurface = scheme.surfaceContainerHigh,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                highContrast = true,
+            )
+            val railEnvelope = orbitalFrostedEnvelope(
+                baseSurface = scheme.surfaceContainer,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                highContrast = true,
+            )
+            val loginEnvelope = orbitalFrostedEnvelope(
+                baseSurface = scheme.surfaceContainerHigh,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                alpha = LOGIN_CARD_GLASS_ALPHA,
+                refractionStrength = LOGIN_CARD_GLASS_REFRACTION,
+                highContrast = true,
+            )
+
+            // 1. resolveOrbitalCanopySubtitleColor >= 7.0:1 (opaque + frosted)
+            val opaqueSubtitle = resolveOrbitalCanopySubtitleColor(
+                colorScheme = scheme,
+                glassEnabled = false,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                highContrast = true,
+            )
+            assertMinContrast(
+                "${palette.key} HC opaque canopy subtitle vs surfaceContainerHigh",
+                opaqueSubtitle,
+                opaqueRailSurfaceHigh,
+                hcTextFloor,
+            )
+            val frostedSubtitle = resolveOrbitalCanopySubtitleColor(
+                colorScheme = scheme,
+                glassEnabled = true,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                highContrast = true,
+            )
+            assertMinContrast(
+                "${palette.key} HC frosted canopy subtitle vs opaque surfaceContainerHigh",
+                frostedSubtitle,
+                opaqueRailSurfaceHigh,
+                hcTextFloor,
+            )
+            capsuleEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} HC frosted canopy subtitle vs capsule envelope[$idx]",
+                    frostedSubtitle,
+                    bg,
+                    hcTextFloor,
+                )
+            }
+
+            // 2. resolveOrbitalCapsuleBorderColor >= 4.5:1 (opaque + frosted capsule & rail envelopes)
+            val accentBorder = resolveOrbitalCapsuleBorderColor(scheme, highContrast = true)
+            assertMinContrast(
+                "${palette.key} HC capsule border vs surfaceContainerHigh",
+                accentBorder,
+                opaqueRailSurfaceHigh,
+                hcChromeFloor,
+            )
+            assertMinContrast(
+                "${palette.key} HC capsule border vs surfaceContainer",
+                accentBorder,
+                opaqueRailSurface,
+                hcChromeFloor,
+            )
+            assertMinContrast(
+                "${palette.key} HC capsule border vs background",
+                accentBorder,
+                opaqueBackground,
+                hcChromeFloor,
+            )
+            capsuleEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} HC capsule border vs capsule envelope[$idx]",
+                    accentBorder,
+                    bg,
+                    hcChromeFloor,
+                )
+            }
+            railEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} HC capsule border vs rail envelope[$idx]",
+                    accentBorder,
+                    bg,
+                    hcChromeFloor,
+                )
+            }
+
+            // 3. resolveOrbitalRailDividerColor >= 4.5:1 (opaque + frosted, rail + background)
+            val opaqueHeaderDivider = resolveOrbitalRailDividerColor(
+                colorScheme = scheme,
+                look = look,
+                glassEnabled = false,
+            )
+            assertMinContrast(
+                "${palette.key} HC opaque rail header divider vs surfaceContainerHigh",
+                opaqueHeaderDivider,
+                opaqueRailSurfaceHigh,
+                hcChromeFloor,
+            )
+            assertMinContrast(
+                "${palette.key} HC opaque rail header divider vs surfaceContainer",
+                opaqueHeaderDivider,
+                opaqueRailSurface,
+                hcChromeFloor,
+            )
+            val frostedHeaderDivider = resolveOrbitalRailDividerColor(
+                colorScheme = scheme,
+                look = look,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "${palette.key} HC frosted rail header divider must use look.liquidGlassRimBorder",
+                look.liquidGlassRimBorder,
+                frostedHeaderDivider,
+            )
+            assertMinContrast(
+                "${palette.key} HC frosted rail header divider vs surfaceContainerHigh",
+                frostedHeaderDivider,
+                opaqueRailSurfaceHigh,
+                hcChromeFloor,
+            )
+            val opaqueVerticalDivider = resolveOrbitalRailDividerColor(
+                colorScheme = scheme,
+                look = look,
+                glassEnabled = false,
+                onBackground = true,
+            )
+            assertMinContrast(
+                "${palette.key} HC opaque vertical rail divider vs background",
+                opaqueVerticalDivider,
+                opaqueBackground,
+                hcChromeFloor,
+            )
+            val frostedVerticalDivider = resolveOrbitalRailDividerColor(
+                colorScheme = scheme,
+                look = look,
+                glassEnabled = true,
+                onBackground = true,
+            )
+            assertMinContrast(
+                "${palette.key} HC frosted vertical rail divider vs background",
+                frostedVerticalDivider,
+                opaqueBackground,
+                hcChromeFloor,
+            )
+
+            // 4. resolveOrbitalLoginBeaconColor >= 7.0:1 (opaque + frosted)
+            val opaqueBeacon = resolveOrbitalLoginBeaconColor(
+                colorScheme = scheme,
+                opaqueCardSurface = opaqueCardSurface,
+                glassEnabled = false,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                highContrast = true,
+            )
+            assertMinContrast(
+                "${palette.key} HC opaque login beacon vs cardSurface",
+                opaqueBeacon,
+                opaqueCardSurface,
+                hcTextFloor,
+            )
+            val frostedBeacon = resolveOrbitalLoginBeaconColor(
+                colorScheme = scheme,
+                opaqueCardSurface = opaqueCardSurface,
+                glassEnabled = true,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                highContrast = true,
+            )
+            assertMinContrast(
+                "${palette.key} HC frosted login beacon vs opaque cardSurface",
+                frostedBeacon,
+                opaqueCardSurface,
+                hcTextFloor,
+            )
+            loginEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} HC frosted login beacon vs login envelope[$idx]",
+                    frostedBeacon,
+                    bg,
+                    hcTextFloor,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun orbitalHudResolvers_clampSyntheticUnclampedColorSchemesToHighContrastFloors() {
+        val hcTextFloor = ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+        val hcChromeFloor = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+        val syntheticCases = listOf(
+            "synthetic_dark" to darkColorScheme(
+                primary = Color(0xFF4B5563),
+                onSurface = Color(0xFFE5E7EB),
+                background = Color(0xFF1A1D24),
+                surface = Color(0xFF1F232B),
+                surfaceContainerLow = Color(0xFF222730),
+                surfaceContainer = Color(0xFF262B36),
+                surfaceContainerHigh = Color(0xFF2B313D),
+                outlineVariant = Color(0xFF3E4554),
+            ),
+            "synthetic_light" to lightColorScheme(
+                primary = Color(0xFF9CA3AF),
+                onSurface = Color(0xFF111827),
+                background = Color(0xFFF3F4F6),
+                surface = Color(0xFFEBECEF),
+                surfaceContainerLow = Color(0xFFE5E7EB),
+                surfaceContainer = Color(0xFFE0E2E7),
+                surfaceContainerHigh = Color(0xFFDADCE2),
+                outlineVariant = Color(0xFFBFC4CE),
+            ),
+        )
+
+        for ((label, scheme) in syntheticCases) {
+            val isLight = ColorContrast.relativeLuminance(scheme.surfaceContainerHigh) >= 0.35
+            val highlight = ColorContrast.defaultLiquidGlassHighlight(scheme.onSurface, isLight)
+            val basePalette = Palettes.dynamicFallbackFor(darkTheme = !isLight)
+            val extra = buildLinkpointExtraColors(
+                palette = basePalette,
+                layout = LayoutPacks.ORBITAL,
+                scheme = scheme,
+                highContrast = true,
+            )
+            val look = LookResolver.resolve(
+                layout = LayoutPacks.ORBITAL,
+                colorScheme = scheme,
+                extra = extra,
+                highContrast = true,
+            )
+
+            // Verify synthetic inputs are intentionally unclamped before resolution.
+            assertTrue(
+                "$label primary should start below 4.5:1 against surfaceContainerHigh",
+                ColorContrast.contrastRatio(scheme.primary, scheme.surfaceContainerHigh) < ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "$label outlineVariant should start below 3.0:1 against surfaceContainerHigh",
+                ColorContrast.contrastRatio(scheme.outlineVariant, scheme.surfaceContainerHigh) < ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val capsuleEnvelope = orbitalFrostedEnvelope(
+                baseSurface = scheme.surfaceContainerHigh,
+                highlight = highlight,
+                isLight = isLight,
+                highContrast = true,
+            )
+            val railEnvelope = orbitalFrostedEnvelope(
+                baseSurface = scheme.surfaceContainer,
+                highlight = highlight,
+                isLight = isLight,
+                highContrast = true,
+            )
+            val loginEnvelope = orbitalFrostedEnvelope(
+                baseSurface = scheme.surfaceContainerHigh,
+                highlight = highlight,
+                isLight = isLight,
+                alpha = LOGIN_CARD_GLASS_ALPHA,
+                refractionStrength = LOGIN_CARD_GLASS_REFRACTION,
+                highContrast = true,
+            )
+
+            // 1. Canopy subtitle >= 7.0:1 (opaque + frosted)
+            val opaqueSubtitle = resolveOrbitalCanopySubtitleColor(
+                colorScheme = scheme,
+                glassEnabled = false,
+                highlight = highlight,
+                isLight = isLight,
+                highContrast = true,
+            )
+            assertMinContrast("$label HC opaque canopy subtitle", opaqueSubtitle, scheme.surfaceContainerHigh, hcTextFloor)
+
+            val frostedSubtitle = resolveOrbitalCanopySubtitleColor(
+                colorScheme = scheme,
+                glassEnabled = true,
+                highlight = highlight,
+                isLight = isLight,
+                highContrast = true,
+            )
+            assertMinContrast("$label HC frosted canopy subtitle vs opaque", frostedSubtitle, scheme.surfaceContainerHigh, hcTextFloor)
+            capsuleEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast("$label HC frosted canopy subtitle vs envelope[$idx]", frostedSubtitle, bg, hcTextFloor)
+            }
+
+            // 2. Capsule border >= 4.5:1 (opaque + frosted capsule & rail envelopes)
+            val accentBorder = resolveOrbitalCapsuleBorderColor(scheme, highContrast = true)
+            assertMinContrast("$label HC capsule border vs surfaceContainerHigh", accentBorder, scheme.surfaceContainerHigh, hcChromeFloor)
+            assertMinContrast("$label HC capsule border vs surfaceContainer", accentBorder, scheme.surfaceContainer, hcChromeFloor)
+            assertMinContrast("$label HC capsule border vs background", accentBorder, scheme.background, hcChromeFloor)
+            capsuleEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast("$label HC capsule border vs capsule envelope[$idx]", accentBorder, bg, hcChromeFloor)
+            }
+            railEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast("$label HC capsule border vs rail envelope[$idx]", accentBorder, bg, hcChromeFloor)
+            }
+
+            // 3. Rail divider >= 4.5:1 (opaque + frosted, rail + background)
+            val opaqueDivider = resolveOrbitalRailDividerColor(scheme, look, glassEnabled = false)
+            assertMinContrast("$label HC opaque rail divider vs surfaceContainerHigh", opaqueDivider, scheme.surfaceContainerHigh, hcChromeFloor)
+            assertMinContrast("$label HC opaque rail divider vs surfaceContainer", opaqueDivider, scheme.surfaceContainer, hcChromeFloor)
+
+            val frostedDivider = resolveOrbitalRailDividerColor(scheme, look, glassEnabled = true)
+            assertMinContrast("$label HC frosted rail divider vs surfaceContainerHigh", frostedDivider, scheme.surfaceContainerHigh, hcChromeFloor)
+
+            val opaqueBgDivider = resolveOrbitalRailDividerColor(scheme, look, glassEnabled = false, onBackground = true)
+            assertMinContrast("$label HC opaque bg divider vs background", opaqueBgDivider, scheme.background, hcChromeFloor)
+
+            val frostedBgDivider = resolveOrbitalRailDividerColor(scheme, look, glassEnabled = true, onBackground = true)
+            assertMinContrast("$label HC frosted bg divider vs background", frostedBgDivider, scheme.background, hcChromeFloor)
+
+            // 4. Login beacon >= 7.0:1 (opaque + frosted)
+            val opaqueCardSurface = scheme.surfaceContainerLow.copy(alpha = 1f)
+            val opaqueBeacon = resolveOrbitalLoginBeaconColor(
+                colorScheme = scheme,
+                opaqueCardSurface = opaqueCardSurface,
+                glassEnabled = false,
+                highlight = highlight,
+                isLight = isLight,
+                highContrast = true,
+            )
+            assertMinContrast("$label HC opaque login beacon", opaqueBeacon, opaqueCardSurface, hcTextFloor)
+
+            val frostedBeacon = resolveOrbitalLoginBeaconColor(
+                colorScheme = scheme,
+                opaqueCardSurface = opaqueCardSurface,
+                glassEnabled = true,
+                highlight = highlight,
+                isLight = isLight,
+                highContrast = true,
+            )
+            assertMinContrast("$label HC frosted login beacon vs opaque card", frostedBeacon, opaqueCardSurface, hcTextFloor)
+            loginEnvelope.forEachIndexed { idx, bg ->
+                assertMinContrast("$label HC frosted login beacon vs envelope[$idx]", frostedBeacon, bg, hcTextFloor)
+            }
+
+            // Default highContrast=false single-arg compatibility check
+            assertEquals(
+                "$label default resolveOrbitalCanopySubtitleColor must match highContrast=false",
+                resolveOrbitalCanopySubtitleColor(scheme),
+                resolveOrbitalCanopySubtitleColor(scheme, highContrast = false),
+            )
+            assertEquals(
+                "$label default resolveOrbitalCapsuleBorderColor must match highContrast=false",
+                resolveOrbitalCapsuleBorderColor(scheme),
+                resolveOrbitalCapsuleBorderColor(scheme, highContrast = false),
+            )
+            assertEquals(
+                "$label default resolveOrbitalLoginBeaconColor must match highContrast=false",
+                resolveOrbitalLoginBeaconColor(scheme),
+                resolveOrbitalLoginBeaconColor(scheme, highContrast = false),
+            )
+        }
+    }
+
+    @Test
+    fun orbitalRadioColors_enforceHighContrastChromeFloorOnLowHeadroomCustomPalette() {
+        val palette = Palettes.ALL.first { it.key == "stargate_atlantis" }
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+        val highContrastLook = LookResolver.resolve(
+            LayoutPacks.ORBITAL,
+            scheme,
+            extra,
+            palette.effects,
+            highContrast = true,
+        )
+        assertEquals(
+            "High-contrast mode must raise chromeFloor to WCAG_AA_TEXT (4.5:1)",
+            ColorContrast.WCAG_AA_TEXT,
+            highContrastLook.chromeFloor,
+            0.001,
+        )
+        assertTrue(
+            "High-contrast mode must disable frostedCardEnvelope",
+            highContrastLook.frostedCardEnvelope.isEmpty(),
+        )
+
+        // Simulate a custom palette with low-headroom accent that passes 3.0:1 (~3.4:1)
+        // against the opaque card surface, but falls short of the 4.5:1 high-contrast floor.
+        val opaqueSurface = Color(0xFF1E222B)
+        val lowHeadroomAccent = Color(0xFF6B80A3)
+        val customHighContrastLook = highContrastLook.copy(
+            cardContrastSurface = opaqueSurface,
+            controlTrackOn = lowHeadroomAccent,
+        )
+
+        val resolved = resolveOrbitalRadioColors(
+            resolved = customHighContrastLook,
+            activeSurface = customHighContrastLook.cardContrastSurface,
+            selected = true,
+            surfaceEnvelope = customHighContrastLook.frostedCardEnvelope,
+        )
+        val compositedRingBg = ColorContrast.compositeOver(resolved.ringFill, opaqueSurface)
+        assertTrue(
+            "Raw low-headroom accent should start below 4.5:1 against composited ring background",
+            ColorContrast.contrastRatio(lowHeadroomAccent, compositedRingBg) < ColorContrast.WCAG_AA_TEXT,
+        )
+        assertMinContrast(
+            "High-contrast orbital radio dotFill must meet resolved.chromeFloor (4.5:1)",
+            resolved.dotFill,
+            compositedRingBg,
+            customHighContrastLook.chromeFloor,
+        )
     }
 
     @Test

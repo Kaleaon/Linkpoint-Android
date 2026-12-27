@@ -129,6 +129,7 @@ internal fun ProxySettingsSheet(
 
     var statusBanner by remember { mutableStateOf<ProxyStatusBanner?>(null) }
     var isTesting by remember { mutableStateOf(false) }
+    var isApplying by remember { mutableStateOf(false) }
 
     fun buildDraftConfig(): ProxyConfig {
         val parsedSocks5Port = socks5PortText.trim().toIntOrNull() ?: -1
@@ -149,7 +150,9 @@ internal fun ProxySettingsSheet(
 
     val sheetTitle = stringResource(R.string.settings_proxy_title)
     val testingLabel = stringResource(R.string.settings_proxy_test_running)
+    val applyingLabel = stringResource(R.string.settings_proxy_apply_running)
     val savedBannerLabel = stringResource(R.string.settings_proxy_saved_banner)
+    val rebindFailedBannerLabel = stringResource(R.string.settings_proxy_rebind_failed_banner)
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -214,7 +217,7 @@ internal fun ProxySettingsSheet(
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = density.sectionSpacing, vertical = density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
             ) {
                 // Card 1: SOCKS5 UDP Proxy
                 ThemedCard(
@@ -223,9 +226,7 @@ internal fun ProxySettingsSheet(
                         .testTag("proxy_socks5_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
@@ -365,9 +366,7 @@ internal fun ProxySettingsSheet(
                         .testTag("proxy_http_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
@@ -431,9 +430,7 @@ internal fun ProxySettingsSheet(
                         .testTag("proxy_other_http_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
@@ -554,7 +551,7 @@ internal fun ProxySettingsSheet(
                             }
                         }
                     },
-                    enabled = !isTesting,
+                    enabled = !isTesting && !isApplying,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .weight(1f)
@@ -565,6 +562,7 @@ internal fun ProxySettingsSheet(
                 }
                 ThemedButton(
                     onClick = {
+                        if (isApplying) return@ThemedButton
                         val draft = buildDraftConfig()
                         when (val validation = draft.validate()) {
                             is ProxyValidationResult.Invalid -> {
@@ -572,13 +570,24 @@ internal fun ProxySettingsSheet(
                                 return@ThemedButton
                             }
 
-                            ProxyValidationResult.Valid -> {
-                                val _ = host.updateProxyConfig(draft)
-                                statusBanner = ProxyStatusBanner.Success(savedBannerLabel)
+                            ProxyValidationResult.Valid -> Unit
+                        }
+                        isApplying = true
+                        statusBanner = ProxyStatusBanner.Running(applyingLabel)
+                        coroutineScope.launch {
+                            try {
+                                val result = host.applyProxyConfig(draft)
+                                statusBanner = if (result.transportRebindSucceeded) {
+                                    ProxyStatusBanner.Success(savedBannerLabel)
+                                } else {
+                                    ProxyStatusBanner.Error(rebindFailedBannerLabel)
+                                }
+                            } finally {
+                                isApplying = false
                             }
                         }
                     },
-                    enabled = !isTesting,
+                    enabled = !isTesting && !isApplying,
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
                         .weight(1f)

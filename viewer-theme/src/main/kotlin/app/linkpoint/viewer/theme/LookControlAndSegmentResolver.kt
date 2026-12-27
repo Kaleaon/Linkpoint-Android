@@ -358,7 +358,11 @@ fun resolveControlAndSegmentTokens(
             chromeFloor,
         )
     } else {
-        colorScheme.primary
+        ColorContrast.ensureMinContrast(
+            colorScheme.primary,
+            cardContrastSurface,
+            chromeFloor,
+        )
     }
     val controlTrackOff = colorScheme.surfaceContainerHighest
     val controlThumbOn = ColorContrast.bestOnColor(

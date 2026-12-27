@@ -249,12 +249,14 @@ internal fun calibrateFrostedControlLook(
     return if (
         calibratedControlTrackOn != look.controlTrackOn ||
         calibratedControlThumbOn != look.controlThumbOn ||
-        calibratedControlBorder != look.controlBorder
+        calibratedControlBorder != look.controlBorder ||
+        frostedSpec.compositeEnvelope != look.frostedCardEnvelope
     ) {
         look.copy(
             controlTrackOn = calibratedControlTrackOn,
             controlThumbOn = calibratedControlThumbOn,
             controlBorder = calibratedControlBorder,
+            frostedCardEnvelope = frostedSpec.compositeEnvelope,
         )
     } else {
         look
@@ -598,17 +600,20 @@ fun ThemedSurface(
             propagateMinConstraints = true,
         ) {
             FrostedSurfaceContentTheme(frostedSpec = frostedSurfaceSpec, colorScheme = cs) {
+                val containerBackgroundColor = if (containerContrastColor != null) style.containerColor else null
                 if (becomesFrostedHost) {
                     CompositionLocalProvider(
                         LocalFrostedBackdropHost provides true,
                         LocalContentColor provides resolvedSurfaceColors.contentColor,
                         LocalThemedContainerContrastColor provides containerContrastColor,
+                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
                     ) {
                         content()
                     }
                 } else {
                     CompositionLocalProvider(
                         LocalThemedContainerContrastColor provides containerContrastColor,
+                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
                     ) {
                         content()
                     }

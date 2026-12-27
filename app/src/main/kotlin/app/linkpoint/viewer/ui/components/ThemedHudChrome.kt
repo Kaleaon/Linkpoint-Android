@@ -196,10 +196,11 @@ internal fun resolveCyberpunkChromeCornerRadii(
 internal fun resolveHudSurfaceTopStripColor(
     accentColor: Color,
     surfaceBackground: Color,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): Color = ColorContrast.ensureMinContrast(
     fg = accentColor,
     bg = surfaceBackground.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = chromeFloor,
 )
 
 /**
@@ -721,6 +722,10 @@ fun ThemedHudSurface(
         highContrast = resolvedLook.highContrast,
     )
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
+    val currentModalTransitionCloseAudio by rememberUpdatedState(modalTransitionCloseAudio)
     val overlayAccessibilityModifier = Modifier
         .then(
             if (!paneTitle.isNullOrBlank()) {
@@ -740,6 +745,12 @@ fun ThemedHudSurface(
                             canDismiss = true,
                         )
                     ) {
+                        val emitModalCloseAudio = currentModalTransitionCloseAudio
+                        if (emitModalCloseAudio != null) {
+                            emitModalCloseAudio()
+                        } else {
+                            currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        }
                         currentOnDismissRequest?.invoke()
                         true
                     } else {
@@ -813,6 +824,7 @@ fun ThemedHudSurface(
                 val clampedTopStripColor = resolveHudSurfaceTopStripColor(
                     accentColor = accentColor,
                     surfaceBackground = topStripBg,
+                    chromeFloor = resolvedLook.chromeFloor,
                 )
                 Column {
                     Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
