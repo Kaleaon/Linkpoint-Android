@@ -2812,8 +2812,11 @@ end
 required_common_verification_tasks = %w[
   :build-logic:compileKotlin
   :build-logic:compileTestKotlin
+  :wear-contract:compileTestKotlin
+  :core:compileTestKotlin
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
+  :mockgrid:compileTestKotlin
   resolveVerificationDependencies
   :viewer-contracts:compileDebugUnitTestKotlin
   :viewer-contracts:compileReleaseKotlin
@@ -2841,6 +2844,65 @@ required_common_verification_tasks = %w[
 required_write_verification_tasks = [":core:compileSettingsTestKotlin"] + required_common_verification_tasks
 required_strict_verification_tasks = [":core:settingsTest"] + required_common_verification_tasks
 
+require "shellwords"
+gradle_flags_with_value = %w[
+  --write-verification-metadata
+  --dependency-verification
+  --exclude-task
+  -x
+  --max-workers
+  --project-dir
+  -p
+  --build-file
+  -b
+  --settings-file
+  -c
+  --init-script
+  -I
+  --gradle-user-home
+  -g
+  --args
+  --tests
+  --console
+  --warning-mode
+  --configuration-cache-problems
+  --priority
+  --include-build
+  -D
+  -P
+  --system-prop
+  --project-prop
+]
+extract_gradle_verification_tasks = lambda do |cmd|
+  tokens = begin
+    Shellwords.split(cmd)
+  rescue ArgumentError
+    cmd.split(/\s+/)
+  end
+  gradlew_idx = tokens.index { |tok| tok == "./gradlew" || tok.end_with?("/gradlew") }
+  return [] unless gradlew_idx
+
+  tasks = []
+  skip_next = false
+  tokens[(gradlew_idx + 1)..].each do |tok|
+    if skip_next
+      skip_next = false
+      next
+    end
+    break if tok.match?(/\A(?:&&|\|\||;|\||[0-9]*>[>&]?|>>|<)\z/)
+
+    if gradle_flags_with_value.include?(tok)
+      skip_next = true
+      next
+    end
+    next if tok.start_with?("-")
+
+    tasks << tok
+  end
+  tasks.uniq
+end
+
+doc_write_verification_task_sets = {}
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   unfolded = file_text.gsub(/\\\r?\n/, " ")
@@ -2853,6 +2915,9 @@ required_strict_verification_tasks = [":core:settingsTest"] + required_common_ve
   if write_cmd_matches.empty?
     errors << "#{rel_path}: missing local ./gradlew --write-verification-metadata command"
   else
+    doc_write_verification_task_sets[rel_path] = write_cmd_matches.map do |cmd|
+      extract_gradle_verification_tasks.call(cmd)
+    end
     settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
     if write_cmd_matches.any? { |cmd| cmd.match?(settings_test_re) }
       errors << "#{rel_path}: local --write-verification-metadata command must use :core:compileSettingsTestKotlin instead of :core:settingsTest"
@@ -3382,6 +3447,22 @@ else
       end
       if strict_cmds.none? { |cmd| cmd.match?(mod_task_re) }
         errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include a task for settings.gradle.kts module #{mod}"
+      end
+    end
+  end
+
+  unless write_cmds.empty?
+    workflow_write_tasks = write_cmds.flat_map { |cmd| extract_gradle_verification_tasks.call(cmd) }.uniq - ["spotlessCheck"]
+    doc_write_verification_task_sets.each do |rel_path, cmd_task_lists|
+      cmd_task_lists.each do |doc_tasks|
+        missing_in_doc = workflow_write_tasks - doc_tasks
+        unless missing_in_doc.empty?
+          errors << "#{rel_path}: local --write-verification-metadata command is missing task(s) from refresh-verification-metadata.yml: #{missing_in_doc.join(', ')}"
+        end
+        extra_in_doc = doc_tasks - workflow_write_tasks
+        unless extra_in_doc.empty?
+          errors << "#{rel_path}: local --write-verification-metadata command has extra task(s) not in refresh-verification-metadata.yml: #{extra_in_doc.join(', ')}"
+        end
       end
     end
   end
@@ -4496,14 +4577,14 @@ else
   unless check_runs.include?("exit 1")
     errors << "publish.yml (job check-changes): must fail loud (exit 1) when unreleased non-docs changes are blocked"
   end
-  unless check_runs.include?("actions/workflows/ci.yml/runs?branch=main&status=success&per_page=100")
-    errors << "publish.yml (job check-changes): must query ci.yml runs with branch=main&status=success&per_page=100 so cancelled runs do not hide green runs"
+  unless check_runs.include?("actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100")
+    errors << "publish.yml (job check-changes): must query ci.yml runs for HEAD_SHA with branch=main&head_sha=${HEAD_SHA}&per_page=100"
   end
   if check_runs.include?("/commits?sha=")
-    errors << "publish.yml (job check-changes): must not rely on unpaginated /commits?sha= history scan; validate ancestry via /compare/ instead"
+    errors << "publish.yml (job check-changes): must not rely on unpaginated /commits?sha= history scan"
   end
-  unless check_runs.include?("/compare/${candidate_sha}...${HEAD_SHA}")
-    errors << "publish.yml (job check-changes): must validate candidate ancestry against HEAD_SHA via /compare/${candidate_sha}...${HEAD_SHA}"
+  if check_runs.include?("/compare/${candidate_sha}...${HEAD_SHA}") || check_runs.include?("SELECTED_SHA")
+    errors << "publish.yml (job check-changes): must not promote earlier ancestor commits; scheduled runs must target HEAD_SHA for SLSA OIDC parity"
   end
 end
 
@@ -4552,6 +4633,21 @@ if verify_job.is_a?(Hash)
   unless verify_runs.include?('!= "workflow_dispatch" ] && [ "${EVENT_NAME:-}" != "schedule"')
     errors << "publish.yml (job verify): must allow verification_mode=reusable-verify for both workflow_dispatch and schedule events"
   end
+  has_verify_head_parity = verify_steps.any? do |step|
+    next false unless step.is_a?(Hash)
+    step_env = step["env"].is_a?(Hash) ? step["env"] : {}
+    run_text = step["run"].to_s
+    parity_idx = run_text.index('if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then')
+    mode_idx = run_text.index('if [ "${VERIFICATION_MODE:-}" = "reusable-verify" ]; then')
+    step_env["HEAD_SHA"].to_s.strip == "${{ github.sha }}" &&
+      step_env["TARGET_SHA"].to_s.strip == "${{ needs.check-changes.outputs.target_sha }}" &&
+      !parity_idx.nil? &&
+      !mode_idx.nil? &&
+      parity_idx < mode_idx
+  end
+  unless has_verify_head_parity
+    errors << "publish.yml (job verify): must enforce fail-closed target_sha == github.sha parity for all verification modes before branching on VERIFICATION_MODE"
+  end
 end
 
 %w[build build-wear].each do |job_id|
@@ -4573,11 +4669,49 @@ end
       end
     end
   end
+
+  build_cache_restore_steps = job_steps.select do |step|
+    next false unless step.is_a?(Hash)
+    uses = step["uses"].to_s
+    with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+    uses.start_with?("actions/cache/restore@") && with_cfg["path"].to_s.strip == "~/.gradle/caches/build-cache-1"
+  end
+  if build_cache_restore_steps.empty?
+    errors << "publish.yml (job #{job_id}): missing actions/cache/restore step for ~/.gradle/caches/build-cache-1"
+  else
+    build_cache_restore_steps.each do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      cache_key = with_cfg["key"].to_s.strip
+      if !cache_key.include?("${{ needs.verify.outputs.target_sha }}") || cache_key.include?("${{ github.sha }}")
+        errors << "publish.yml (job #{job_id}): build-cache-1 restore key must use ${{ needs.verify.outputs.target_sha }} instead of ${{ github.sha }} (got #{with_cfg["key"].inspect})"
+      end
+    end
+  end
 end
 
 release_job = publish_jobs["release"]
 if release_job.is_a?(Hash)
   release_steps = release_job["steps"].is_a?(Array) ? release_job["steps"] : []
+  attest_idx = release_steps.index do |step|
+    step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/attest-build-provenance@")
+  end
+  if attest_idx.nil?
+    errors << "publish.yml (job release): missing actions/attest-build-provenance step"
+  else
+    prior_steps = release_steps[0...attest_idx]
+    has_release_parity_guard = prior_steps.any? do |step|
+      next false unless step.is_a?(Hash)
+      step_env = step["env"].is_a?(Hash) ? step["env"] : {}
+      run_text = step["run"].to_s
+      step_env["TARGET_SHA"].to_s.strip == "${{ needs.verify.outputs.target_sha }}" &&
+        step_env["HEAD_SHA"].to_s.strip == "${{ github.sha }}" &&
+        run_text.include?('"$TARGET_SHA" != "$HEAD_SHA"') &&
+        run_text.include?("exit 1")
+    end
+    unless has_release_parity_guard
+      errors << "publish.yml (job release): must enforce fail-closed target_sha == github.sha parity before actions/attest-build-provenance"
+    end
+  end
   publish_release_steps = release_steps.select do |step|
     step.is_a?(Hash) && step["name"].to_s == "Publish GitHub Release"
   end

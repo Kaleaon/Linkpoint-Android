@@ -208,13 +208,13 @@ internal fun rememberChromeArtDecoMetallicStyle(
     pack: LayoutPack,
     accentColor: Color,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = rememberHighContrastEnabled(),
 ): ArtDecoMetallicStyle? {
     if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
         return null
     }
     val metallic = LocalLinkpoint.current.metallic
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    val highContrast = rememberHighContrastEnabled()
     return remember(metallic, accentColor, reducedMotion, highContrast, surfaceBackground) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
@@ -249,12 +249,13 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
     topSurfaceColor: Color? = null,
     frameContainerColor: Color? = null,
 ): Modifier {
+    val highContrast = LocalLinkpointLook.current.highContrast
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
         surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+        highContrast = highContrast,
     )
-    val highContrast = LocalLinkpointLook.current.highContrast
     return themedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
@@ -395,6 +396,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
                 metallic = null,
                 fallbackAccent = accentColor,
+                highContrast = highContrast,
                 surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
             )
             treatmentModifier.artDecoSteppedFrame(

@@ -860,6 +860,8 @@ internal fun Modifier.chromeSurfaceFrame(
         val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
             metallic = null,
             fallbackAccent = accentColor,
+            highContrast = highContrast,
+            surfaceBackground = containerColor,
         )
         artDecoSteppedFrame(
             style = resolvedStyle,
@@ -937,6 +939,8 @@ internal fun Modifier.rememberChromeSurfaceFrame(
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
+        surfaceBackground = containerColor,
+        highContrast = highContrast,
     )
     return chromeSurfaceFrame(
         pack = pack,

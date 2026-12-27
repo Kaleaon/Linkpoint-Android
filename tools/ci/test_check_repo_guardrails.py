@@ -1862,6 +1862,44 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res_pub.returncode, 0)
         self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
 
+    def test_fails_when_publish_slsa_head_parity_or_build_cache_key_regresses(self) -> None:
+        cases = (
+            (
+                "verify_drops_head_parity",
+                '          if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then\n',
+                '          if false; then\n',
+                "publish.yml (job verify): must enforce fail-closed target_sha == github.sha parity for all verification modes",
+            ),
+            (
+                "release_drops_slsa_parity",
+                '          if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then\n            echo "ERROR: Refusing SLSA attestation',
+                '          if false; then\n            echo "ERROR: Refusing SLSA attestation',
+                "publish.yml (job release): must enforce fail-closed target_sha == github.sha parity before actions/attest-build-provenance",
+            ),
+            (
+                "build_reverts_cache_key_to_github_sha",
+                "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}",
+                "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+                "publish.yml (job build): build-cache-1 restore key must use ${{ needs.verify.outputs.target_sha }} instead of ${{ github.sha }}",
+            ),
+            (
+                "build_wear_reverts_cache_key_to_github_sha",
+                "key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}",
+                "key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}-${{ github.run_attempt }}",
+                "publish.yml (job build-wear): build-cache-1 restore key must use ${{ needs.verify.outputs.target_sha }} instead of ${{ github.sha }}",
+            ),
+        )
+        for case_name, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                pub_path = fixture / ".github/workflows/publish.yml"
+                content = pub_path.read_text(encoding="utf-8")
+                self.assertIn(target, content, msg=f"Missing expected snippet for {case_name}")
+                pub_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+                res = self._run_guardrails(fixture)
+                self.assertNotEqual(res.returncode, 0, msg=f"Expected guardrail failure for {case_name}")
+                self.assertIn(expected_msg, res.stderr)
+
     def test_fails_when_core_workflows_drop_scoped_label_concurrency_or_job_guards(self) -> None:
         cases = (
             (
@@ -7051,6 +7089,118 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "physical-device-lab.yml (job build-benchmark-apks): build job must upload Gradle build logs on failure()",
                 result.stderr,
             )
+
+    def test_fails_when_refresh_steps_or_docs_omit_jvm_compile_test_tasks(self) -> None:
+        jvm_tasks = (
+            ":wear-contract:compileTestKotlin",
+            ":core:compileTestKotlin",
+            ":mockgrid:compileTestKotlin",
+        )
+        for task in jvm_tasks:
+            target = f"            {task} \\\n"
+
+            with self.subTest(step="write", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertEqual(content.count(target), 2)
+                workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"write-verification-metadata step must include {task}",
+                    result.stderr,
+                )
+
+            with self.subTest(step="strict", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertEqual(content.count(target), 2)
+                first_idx = content.index(target)
+                second_idx = content.index(target, first_idx + len(target))
+                updated = content[:second_idx] + content[second_idx + len(target) :]
+                workflow_path.write_text(updated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"strict re-verification step must include {task}",
+                    result.stderr,
+                )
+
+            for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+                with self.subTest(doc=rel_path, missing=task):
+                    fixture = self._create_repo_fixture()
+                    doc_path = fixture / rel_path
+                    content = doc_path.read_text(encoding="utf-8")
+                    idx = content.index("--write-verification-metadata")
+                    start = content.rfind("`", 0, idx)
+                    end = content.find("`", idx)
+                    cmd = content[start : end + 1]
+                    self.assertIn(f" {task} ", cmd)
+                    updated_cmd = cmd.replace(f" {task} ", " ", 1)
+                    doc_path.write_text(
+                        content[:start] + updated_cmd + content[end + 1 :],
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f"{rel_path}: local --write-verification-metadata command must include {task}",
+                        result.stderr,
+                    )
+
+    def test_fails_when_verification_metadata_tasks_drift_between_workflow_and_docs(self) -> None:
+        with self.subTest(case="workflow-adds-extra-task-without-updating-docs"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            content = workflow_path.read_text(encoding="utf-8")
+            anchor = "            :mockgrid:compileTestKotlin \\\n"
+            extra_line = "            :core:compileExtraVerificationTaskKotlin \\\n"
+            self.assertEqual(content.count(anchor), 2)
+            workflow_path.write_text(
+                content.replace(anchor, anchor + extra_line, 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+                self.assertIn(
+                    f"{rel_path}: local --write-verification-metadata command is missing task(s) from refresh-verification-metadata.yml: :core:compileExtraVerificationTaskKotlin",
+                    result.stderr,
+                )
+
+        for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+            with self.subTest(case="doc-adds-extra-task-not-in-workflow", doc=rel_path):
+                fixture = self._create_repo_fixture()
+                doc_path = fixture / rel_path
+                content = doc_path.read_text(encoding="utf-8")
+                idx = content.index("--write-verification-metadata")
+                start = content.rfind("`", 0, idx)
+                end = content.find("`", idx)
+                cmd = content[start : end + 1]
+                anchor = " :mockgrid:compileTestKotlin "
+                self.assertIn(anchor, cmd)
+                updated_cmd = cmd.replace(
+                    anchor,
+                    " :mockgrid:compileTestKotlin :core:compileExtraDocOnlyTaskKotlin ",
+                    1,
+                )
+                doc_path.write_text(
+                    content[:start] + updated_cmd + content[end + 1 :],
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"{rel_path}: local --write-verification-metadata command has extra task(s) not in refresh-verification-metadata.yml: :core:compileExtraDocOnlyTaskKotlin",
+                    result.stderr,
+                )
 
 
 def load_tests(
