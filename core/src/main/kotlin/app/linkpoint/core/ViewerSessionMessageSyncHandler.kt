@@ -133,6 +133,7 @@ internal class ViewerSessionMessageSyncHandler(
                             if (!rlva.canReceiveChat()) clearLocalTypingPeers()
                             if (runStateCleared || !effectiveRunAllowed) syncSimulatorAlwaysRun()
                             if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+                            inventoryRlvaHandler.enforceRlvaPendingSitRestrictions()
                             dispatchRlvaEffects(effects)
                             return
                         }
