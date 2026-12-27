@@ -1741,13 +1741,12 @@ internal class WorldRendererFrameLoopDelegate(
                     // Camera Passthrough is active on hardware that supports translucent blending.
                     val flags = desiredWindowSwapChainFlags()
                     val _ = swapChainCoordinator.onSurfaceCreated {
-                        if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
-                            null
-                        } else {
-                            engine.createSwapChain(holder.surface, flags).also {
-                                appliedWindowSwapChainFlags = flags
-                            }
-                        }
+                        createSwapChainGuarded(
+                            isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                            isSurfaceValid = holder.surface?.isValid == true,
+                            create = { engine.createSwapChain(holder.surface, flags) },
+                            onFailure = { t -> android.util.Log.w("WorldRenderer", "Failed to create window Filament SwapChain", t) },
+                        )?.also { appliedWindowSwapChainFlags = flags }
                     }
                 }
                 surfaceFrameRateApplier.reset()
@@ -1786,13 +1785,12 @@ internal class WorldRendererFrameLoopDelegate(
             if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
                 val flags = desiredWindowSwapChainFlags()
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
-                        null
-                    } else {
-                        engine.createSwapChain(holder.surface, flags).also {
-                            appliedWindowSwapChainFlags = flags
-                        }
-                    }
+                    createSwapChainGuarded(
+                        isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                        isSurfaceValid = holder.surface?.isValid == true,
+                        create = { engine.createSwapChain(holder.surface, flags) },
+                        onFailure = { t -> android.util.Log.w("WorldRenderer", "Failed to create window Filament SwapChain", t) },
+                    )?.also { appliedWindowSwapChainFlags = flags }
                 }
             }
             view.viewport = Viewport(0, 0, width, height)
