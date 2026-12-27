@@ -12,6 +12,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,11 +22,19 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -117,6 +128,9 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
         composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
         assertFalse("LocalGlassEffectsEnabled must be false in high contrast", outerGlassEnabled)
         assertEquals(SurfaceTreatment.STANDARD, resolvedSurfaceTreatment)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_glass_paused)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_glass_on)).assertDoesNotExist()
 
         val bitmap = renderNodeToBitmap(rootView!!, "appearance_live_preview_card")
         try {
@@ -128,6 +142,194 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
             )
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun liveDesignPreviewCard_polishedDisablesGlassInHighContrastAndShowsPausedBadge() {
+        var rootView: View? = null
+        var outerGlassEnabled = true
+        var resolvedSurfaceTreatment: SurfaceTreatment? = null
+
+        val palette = Palettes.ALL.first()
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.POLISHED,
+                glassEffectsEnabled = true,
+                highContrastOverride = true,
+            ) {
+                outerGlassEnabled = LocalGlassEffectsEnabled.current
+                resolvedSurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Magenta),
+                ) {
+                    LiveDesignPreviewCardForTest(
+                        activeLayout = LayoutPacks.POLISHED,
+                        activePalette = palette,
+                        crtEffectsEnabled = false,
+                        glassEffectsEnabled = true,
+                    )
+                }
+            }
+        }
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        assertFalse("LocalGlassEffectsEnabled must be false in high contrast for Polished", outerGlassEnabled)
+        assertEquals(SurfaceTreatment.STANDARD, resolvedSurfaceTreatment)
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_glass_paused)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_glass_on)).assertDoesNotExist()
+
+        val bitmap = renderNodeToBitmap(rootView!!, "appearance_live_preview_card")
+        try {
+            val centerPixel = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+            assertEquals("Opaque Polished preview card must not bleed Magenta backdrop", 0xFF, android.graphics.Color.alpha(centerPixel))
+            assertTrue(
+                "Polished preview card center must not show magenta bleed-through",
+                centerPixel != Color.Magenta.toArgb(),
+            )
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun liveDesignPreviewCard_showsGlassPausedOffAndOnBadgesAcrossHighContrastAndToggleStates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val glassOn = app.getString(R.string.settings_appearance_badge_glass_on)
+        val glassOff = app.getString(R.string.settings_appearance_badge_glass_off)
+        val glassPaused = app.getString(R.string.settings_appearance_badge_glass_paused)
+        val palette = Palettes.ALL.first()
+
+        var activeLayout by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var highContrastOverride by mutableStateOf(false)
+        var glassEffectsEnabled by mutableStateOf(true)
+        var glassPausedByPowerPolicy by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activeLayout,
+                glassEffectsEnabled = glassEffectsEnabled,
+                highContrastOverride = highContrastOverride,
+            ) {
+                LiveDesignPreviewCardForTest(
+                    activeLayout = activeLayout,
+                    activePalette = palette,
+                    crtEffectsEnabled = false,
+                    glassEffectsEnabled = glassEffectsEnabled,
+                    glassPausedByPowerPolicy = glassPausedByPowerPolicy,
+                )
+            }
+        }
+
+        for (layout in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.POLISHED)) {
+            activeLayout = layout
+
+            // Normal contrast + glass enabled -> GLASS ON
+            highContrastOverride = false
+            glassEffectsEnabled = true
+            glassPausedByPowerPolicy = false
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(glassOn).assertIsDisplayed()
+            composeRule.onNodeWithText(glassPaused).assertDoesNotExist()
+            composeRule.onNodeWithText(glassOff).assertDoesNotExist()
+
+            // High Contrast + glass enabled -> GLASS PAUSED
+            highContrastOverride = true
+            glassEffectsEnabled = true
+            glassPausedByPowerPolicy = false
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(glassPaused).assertIsDisplayed()
+            composeRule.onNodeWithText(glassOn).assertDoesNotExist()
+            composeRule.onNodeWithText(glassOff).assertDoesNotExist()
+
+            // High Contrast + glass disabled (no power pause) -> GLASS OFF
+            highContrastOverride = true
+            glassEffectsEnabled = false
+            glassPausedByPowerPolicy = false
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(glassOff).assertIsDisplayed()
+            composeRule.onNodeWithText(glassPaused).assertDoesNotExist()
+            composeRule.onNodeWithText(glassOn).assertDoesNotExist()
+
+            // Power policy pause -> GLASS PAUSED even when toggle is off
+            highContrastOverride = false
+            glassEffectsEnabled = false
+            glassPausedByPowerPolicy = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(glassPaused).assertIsDisplayed()
+            composeRule.onNodeWithText(glassOn).assertDoesNotExist()
+            composeRule.onNodeWithText(glassOff).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun appearanceLayoutPackSection_showsHighContrastGlassPausedNoteForLiquidGlassAndPolished() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val highContrastNote = app.getString(R.string.settings_appearance_glass_high_contrast_paused_note)
+        val palette = Palettes.ALL.first()
+        var activeLayout by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var highContrastOverride by mutableStateOf(false)
+
+        app.host.setLayout(LayoutPacks.LIQUID_GLASS.key)
+        app.host.setPalette(palette.key)
+        app.host.setGlassEffectsEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activeLayout,
+                highContrastOverride = highContrastOverride,
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        for (layout in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.POLISHED)) {
+            activeLayout = layout
+            app.host.setLayout(layout.key)
+            app.host.setGlassEffectsEnabled(true)
+            highContrastOverride = false
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("appearance_glass_effects_switch"))
+            composeRule.waitForIdle()
+
+            // Normal contrast with glass enabled shows no paused note
+            composeRule.onNodeWithTag("appearance_glass_paused_note").assertDoesNotExist()
+
+            // High Contrast with glass enabled shows High Contrast paused note
+            highContrastOverride = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("appearance_glass_paused_note"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_glass_paused_note")
+                .assertIsDisplayed()
+                .assertTextContains(highContrastNote)
+
+            // High Contrast with glass disabled hides the paused note
+            app.host.setGlassEffectsEnabled(false)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_glass_paused_note").assertDoesNotExist()
+
+            // Re-enabling glass and disabling High Contrast hides the paused note
+            app.host.setGlassEffectsEnabled(true)
+            highContrastOverride = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_glass_paused_note").assertDoesNotExist()
         }
     }
 
