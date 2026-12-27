@@ -696,6 +696,7 @@
     <string name="settings_auto_replace_new_list">New List</string>
     <string name="settings_auto_replace_new_list_dialog_title">New Replacement List</string>
     <string name="settings_auto_replace_no_entries">No entries yet. Tap Add Entry to create a keyword replacement.</string>
+    <string name="settings_auto_replace_no_entries_title">No replacement entries</string>
     <string name="settings_auto_replace_no_lists">No replacement lists configured. Tap New List or Import List to add one.</string>
     <string name="settings_auto_replace_replacement_empty_error">Replacement text cannot be empty.</string>
     <string name="settings_auto_replace_replacement_label">Replacement</string>
@@ -2260,6 +2261,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Updates fitted-mesh collision volumes locally &amp; syncs VisualParams to the grid</string>
     <string name="settings_outfits_appearance_loading_wearable">Loading wearable…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">No textures loaded in inventory yet. Open your Textures folder or paste a texture UUID below.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">No textures loaded</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modify item — use Save As Copy</string>
     <string name="settings_outfits_appearance_outfits">Outfits</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Belly Bounce</string>
@@ -2317,6 +2319,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">Could not save body shape.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Clear search</string>
     <string name="settings_outfits_appearance_shape_search_empty">No shape sliders match \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">No matching sliders</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Search %1$d shape slider…</item>
         <item quantity="other">Search %1$d shape sliders…</item>
@@ -2550,6 +2553,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Choose Replace Texture</string>
     <string name="settings_parcel_admin_media_width">Width (px)</string>
     <string name="settings_parcel_admin_no_object_owners">No objects reported on this parcel yet.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">No parcel objects</string>
     <string name="settings_parcel_admin_not_authorized">You do not have permission to edit this parcel.</string>
     <string name="settings_parcel_admin_object_owners_title">Object Owners</string>
     <string name="settings_parcel_admin_objects_section_title">Parcel Objects &amp; Auto-Return</string>
