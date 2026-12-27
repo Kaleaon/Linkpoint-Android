@@ -2064,8 +2064,16 @@
     <string name="debug_settings_error_invalid_translation_lang">Digite um código de idioma de tradução compatível ou deixe em branco.</string>
     <string name="debug_settings_error_non_finite_float">Valores NaN e Infinity não são permitidos.</string>
     <string name="debug_settings_error_type_mismatch">O valor não corresponde a este tipo de preferência.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d chaves</string>
-    <string name="debug_settings_key_count">%1$d chaves</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="one">%1$d / %2$d chave</item>
+        <item quantity="many">%1$d / %2$d chaves</item>
+        <item quantity="other">%1$d / %2$d chaves</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="one">%1$d chave</item>
+        <item quantity="many">%1$d chaves</item>
+        <item quantity="other">%1$d chaves</item>
+    </plurals>
     <string name="debug_settings_modified_badge">Modificado</string>
     <string name="debug_settings_open_btn">Configurações de depuração</string>
     <string name="debug_settings_open_cd">Abrir inspetor pesquisável de configurações de depuração</string>
@@ -8276,7 +8284,11 @@
     <string name="settings_nav_layout_hide_cd">Ocultar %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Mover %1$s para baixo</string>
     <string name="settings_nav_layout_move_up_cd">Mover %1$s para cima</string>
-    <string name="settings_nav_layout_panel_subtitle">%1$d de %2$d visíveis · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="one">%1$d de %2$d visível · %3$s</item>
+        <item quantity="many">%1$d de %2$d visíveis · %3$s</item>
+        <item quantity="other">%1$d de %2$d visíveis · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">Layout de navegação</string>
     <string name="settings_nav_layout_preset_builder">Construtor</string>
     <string name="settings_nav_layout_preset_custom">Personalizado</string>

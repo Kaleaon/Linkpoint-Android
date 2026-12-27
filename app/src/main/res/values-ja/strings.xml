@@ -1942,8 +1942,12 @@
     <string name="debug_settings_error_invalid_translation_lang">サポートされている翻訳言語コードを入力するか、空欄にしてください。</string>
     <string name="debug_settings_error_non_finite_float">NaN および Infinity の値は使用できません。</string>
     <string name="debug_settings_error_type_mismatch">値がこの設定の型と一致しません。</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d キー</string>
-    <string name="debug_settings_key_count">%1$d キー</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="other">%1$d / %2$d キー</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="other">%1$d キー</item>
+    </plurals>
     <string name="debug_settings_modified_badge">変更済み</string>
     <string name="debug_settings_open_btn">デバッグ設定</string>
     <string name="debug_settings_open_cd">検索可能なデバッグ設定インスペクターを開く</string>
@@ -7816,7 +7820,9 @@
     <string name="settings_nav_layout_hide_cd">%1$sを非表示</string>
     <string name="settings_nav_layout_move_down_cd">%1$sを下に移動</string>
     <string name="settings_nav_layout_move_up_cd">%1$sを上に移動</string>
-    <string name="settings_nav_layout_panel_subtitle">%2$d件中%1$d件表示 · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="other">%2$d件中%1$d件表示 · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">ナビゲーションレイアウト</string>
     <string name="settings_nav_layout_preset_builder">ビルダー</string>
     <string name="settings_nav_layout_preset_custom">カスタム</string>
