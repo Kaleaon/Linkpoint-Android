@@ -235,6 +235,32 @@ internal object SamplerAnisotropyLogic {
         }
         return clamped
     }
+
+    /**
+     * Rebinds `uProjMap` with the repeating anisotropic sampler across lit instances when a direct
+     * (non-atlas) projector texture is active.
+     *
+     * Skips rebinding when [atlasPlan] uses the clamped 2-slot [ProjectorGoboAtlas]
+     * (`usesAtlas == true`) or when [ProjectorGoboAtlas.BindingPlan.boundTexture] is null or
+     * destroyed. For direct bindings, skips destroyed instances and materials without `uProjMap`.
+     */
+    inline fun <TEX : Any, MI> rebindProjectorMapForAnisotropy(
+        atlasPlan: ProjectorGoboAtlas.BindingPlan<TEX>,
+        isTextureAlive: (TEX) -> Boolean,
+        forEachLitInstance: ((MI) -> Unit) -> Unit,
+        crossinline isInstanceAlive: (MI) -> Boolean,
+        crossinline hasProjMap: (MI) -> Boolean,
+        crossinline rebindProjMap: (MI, TEX) -> Unit,
+    ) {
+        if (atlasPlan.usesAtlas) return
+        val boundTex = atlasPlan.boundTexture ?: return
+        if (!isTextureAlive(boundTex)) return
+        forEachLitInstance { instance ->
+            if (isInstanceAlive(instance) && hasProjMap(instance)) {
+                rebindProjMap(instance, boundTex)
+            }
+        }
+    }
 }
 
 /**

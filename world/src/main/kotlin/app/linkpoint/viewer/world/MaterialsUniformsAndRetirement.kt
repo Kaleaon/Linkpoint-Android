@@ -214,14 +214,24 @@ internal fun Materials.setAnisotropyImpl(level: Float): Boolean {
             slot.instance.setParameter(slot.textureParam, texture, sampler)
         },
     ) ?: return false
-    val projTex = projectorState.currentProjectorTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-    if (projTex != null) {
-        forEachLitAndMaskedInstance { mi ->
-            if (safeMaterialNativeObject(mi) != 0L) {
-                mi.setParameter("uProjMap", projTex, sampler)
-            }
-        }
-    }
+    val projTex0 = validBindableTexture(projectorState.currentProjectorTexture)
+    val projTex1 = validBindableTexture(projectorState.currentProjectorTexture1)
+    val atlasPlan = projectorGoboAtlas.resolvePlan(
+        hasProjector0 = projectorState.lastAppliedProjector != null && projTex0 != null,
+        tex0 = projTex0,
+        srgb0 = projectorState.currentProjectorRequiresShaderSrgbDecode,
+        hasProjector1 = projectorState.lastAppliedProjector1 != null && projTex1 != null,
+        tex1 = projTex1,
+        srgb1 = projectorState.currentProjectorRequiresShaderSrgbDecode1,
+    )
+    SamplerAnisotropyLogic.rebindProjectorMapForAnisotropy(
+        atlasPlan = atlasPlan,
+        isTextureAlive = { validBindableTexture(it) != null },
+        forEachLitInstance = { visit -> forEachLitAndMaskedInstance(visit) },
+        isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+        hasProjMap = { projectorParamCapsFor(it.material).hasProjMap },
+        rebindProjMap = { mi, boundTex -> mi.setParameter("uProjMap", boundTex, sampler) },
+    )
     return applied == currentAnisotropy
 }
 
