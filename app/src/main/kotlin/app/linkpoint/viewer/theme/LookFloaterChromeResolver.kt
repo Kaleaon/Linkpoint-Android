@@ -319,6 +319,7 @@ internal fun resolveFloaterChromeInternal(
             -> when {
                 isActive -> colorScheme.primary
                 isTitlebarChrome -> colorScheme.secondary
+                isTonalCard -> colorScheme.surfaceContainerHighest
                 else -> colorScheme.surfaceContainerHigh
             }
         }
