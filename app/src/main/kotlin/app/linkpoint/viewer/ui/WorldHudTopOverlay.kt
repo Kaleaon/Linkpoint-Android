@@ -60,6 +60,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.scriptDebugClearOnClose
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled

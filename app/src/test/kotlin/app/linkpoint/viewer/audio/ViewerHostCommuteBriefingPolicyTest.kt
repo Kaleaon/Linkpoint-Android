@@ -6,6 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.awaitState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.spokenReadoutEnabled
+import app.linkpoint.viewer.data.syncAndroidDndToBusy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

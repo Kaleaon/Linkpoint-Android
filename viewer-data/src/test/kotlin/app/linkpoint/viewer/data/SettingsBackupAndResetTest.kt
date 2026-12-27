@@ -22,7 +22,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.time.Instant
 import java.util.UUID
 
@@ -145,7 +144,7 @@ class SettingsBackupAndResetTest {
 
     @Test
     fun registryMapsAllNonSecretKeysInPrefsSourceAndExcludesSecretsAndDeviceKeys() {
-        val src = KotlinPackageSourceLookup.readSymbolSource("viewer-data", "app.linkpoint.viewer.data", "Prefs")
+        val src = KotlinPackageSourceLookup.readPackageSource("viewer-data", "app.linkpoint.viewer.data")
         val keyRegex = Regex("""sp\.(?:getString|getBoolean|getInt|getLong|getFloat|contains)\(\s*"([^"$]+)"\s*[),]""")
         val literalKeys = keyRegex.findAll(src).map { it.groupValues[1] }.toSet()
         assertTrue("Expected to discover literal keys in viewer-data Prefs sources", literalKeys.size >= 50)

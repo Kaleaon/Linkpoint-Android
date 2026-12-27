@@ -17,6 +17,7 @@ import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.core.tools.PoseStandTransition
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
+import app.linkpoint.viewer.data.saveAoProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map

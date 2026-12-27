@@ -2,6 +2,8 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.notificationChannelRevision
+import app.linkpoint.viewer.data.notificationToneUri
 import java.util.UUID
 
 /** Per-category Android notification channel revision and custom tone URI configuration. */
