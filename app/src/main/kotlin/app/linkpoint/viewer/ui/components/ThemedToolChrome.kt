@@ -372,6 +372,7 @@ internal fun panelChromeStyle(
             baseSurface = colorScheme.surfaceContainerHigh,
             colorScheme = colorScheme,
             extra = extra,
+            minTextContrast = resolved.textFloor,
         )
     } else {
         emptyList()
@@ -396,6 +397,7 @@ internal fun panelChromeStyle(
                 requestedAlpha = 0.10f,
                 panelEnvelope = orbitalPanelEnvelope,
                 isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35),
+                minTextContrast = resolved.textFloor,
             )
         } else {
             accentColor.copy(alpha = 0.10f)
@@ -581,6 +583,7 @@ internal fun panelChromeStyle(
             else -> ThemedDividerStyle.SINGLE
         },
         surfaceColor = containerColor,
+        highContrast = resolved.highContrast,
     )
 
     return PanelChromeStyle(
@@ -636,7 +639,11 @@ internal fun panelChromeStyle(
         subtitleSingleLine = pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.MAC_AQUA,
         subtitleBelowPadding = PaddingValues(horizontal = bodyPad, vertical = 4.dp),
         divider = divider,
-        dividerThickness = if (look.card == CardStyle.CHAMFER) 1.25.dp else resolvedDivider.thickness,
+        dividerThickness = if (look.card == CardStyle.CHAMFER) {
+            1.25.dp.coerceAtLeast(resolvedDivider.thickness)
+        } else {
+            resolvedDivider.thickness
+        },
         dividerColor = resolvedDivider.color,
         closeStyle = closeStyle,
         closeIconTint = closeIconTint,
@@ -652,12 +659,13 @@ private fun clampFrostedHeaderTintAlpha(
     requestedAlpha: Float,
     panelEnvelope: List<Color>,
     isLight: Boolean,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
     val anchorInk = ColorContrast.anchorInk(isLight)
     fun passes(alpha: Float): Boolean {
         val tint = accentColor.copy(alpha = alpha)
         return panelEnvelope.all { bg ->
-            ColorContrast.contrastRatio(anchorInk, ColorContrast.compositeOver(tint, bg)) >= ColorContrast.WCAG_AA_TEXT
+            ColorContrast.contrastRatio(anchorInk, ColorContrast.compositeOver(tint, bg)) >= minTextContrast
         }
     }
     if (passes(requestedAlpha)) return accentColor.copy(alpha = requestedAlpha)
@@ -676,6 +684,7 @@ internal fun frostedPanelCompositeEnvelope(
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
     isLightOverride: Boolean? = null,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): List<Color> {
     val opaqueBase = baseSurface.copy(alpha = 1f)
     val isLight = isLightOverride
@@ -688,6 +697,7 @@ internal fun frostedPanelCompositeEnvelope(
         highlight = highlight,
         isLight = isLight,
         refractionStrength = 0.95f,
+        minTextContrast = minTextContrast,
     )
     return ColorContrast.liquidGlassCompositeEnvelope(
         tint = frostedTint,

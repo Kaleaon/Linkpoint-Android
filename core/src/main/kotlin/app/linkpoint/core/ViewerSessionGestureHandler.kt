@@ -436,7 +436,7 @@ internal class ViewerSessionGestureHandler(
         if (claimed.isEmpty()) return
         try {
             val loadedById = coroutineScope {
-                val semaphore = Semaphore(ViewerSession.GESTURE_FETCH_CONCURRENCY)
+                val semaphore = Semaphore(GESTURE_FETCH_CONCURRENCY)
                 claimed.map { req ->
                     async {
                         semaphore.withPermit {
@@ -539,7 +539,7 @@ internal class ViewerSessionGestureHandler(
         }
         if (validEntries.isEmpty()) return emptyList()
 
-        for (chunk in validEntries.chunked(ViewerSession.GESTURE_BATCH_SIZE)) {
+        for (chunk in validEntries.chunked(GESTURE_BATCH_SIZE)) {
             session.circuit!!.send(
                 Messages.activateGestures(session.agentId, session.sessionId, chunk.map { it.itemId to it.assetId }),
             )
@@ -673,7 +673,7 @@ internal class ViewerSessionGestureHandler(
                 val _ = deactivateIds.add(deactivateId)
             }
         }
-        for (chunk in deactivateIds.chunked(ViewerSession.GESTURE_BATCH_SIZE)) {
+        for (chunk in deactivateIds.chunked(GESTURE_BATCH_SIZE)) {
             session.circuit!!.send(Messages.deactivateGestures(session.agentId, session.sessionId, chunk))
         }
         val removedSet = buildSet(rawIds.size + deactivateIds.size) {

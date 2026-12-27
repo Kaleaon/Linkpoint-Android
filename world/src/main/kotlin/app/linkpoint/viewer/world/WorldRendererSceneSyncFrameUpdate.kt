@@ -32,7 +32,7 @@ internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(filter: RenderD
     pbrAlphaModeForFace = occlusionPbrAlphaResolver,
     textureHasAlpha = occlusionTextureHasAlphaResolver,
     meshOccluderProxyBox = occlusionMeshProxyBoxResolver,
-    heightmapSnapshot = snapshotHeightmapForFoliage(),
+    heightmapSnapshot = if (filter.showTerrain) snapshotHeightmapForFoliage() else null,
 )
 
 internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {

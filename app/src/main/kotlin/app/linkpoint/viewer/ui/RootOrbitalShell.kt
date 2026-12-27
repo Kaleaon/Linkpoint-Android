@@ -106,9 +106,9 @@ internal fun resolveOrbitalCanopySubtitleColor(
 }
 
 /**
- * Resolves the Orbital HUD canopy, dock capsule, and active nav pill accent border color so
- * [ColorScheme.primary] meets [ColorContrast.chromeFloor] (`3.0:1` AA, or `4.5:1` when
- * [highContrast] is true) against opaque [ColorScheme.surfaceContainerHigh],
+ * Resolves the Orbital HUD outer shell chrome (canopy, dock capsule, wide rail) and beacon dot
+ * accent border color so [ColorScheme.primary] meets [ColorContrast.chromeFloor] (`3.0:1` AA, or
+ * `4.5:1` when [highContrast] is true) against opaque [ColorScheme.surfaceContainerHigh],
  * [ColorScheme.surfaceContainer], and [ColorScheme.background] as well as the frosted
  * composite envelopes over `#000000` and `#FFFFFF` scenes.
  */
@@ -162,6 +162,20 @@ internal fun resolveOrbitalCapsuleBorderColor(
         minRatio = minRatio,
     )
 }
+
+/**
+ * Resolves the Orbital HUD active navigation pill border color by clamping
+ * [resolveOrbitalCapsuleBorderColor] against the opaque [ContainerTone.PRIMARY] pill fill via
+ * [ResolvedLook.resolveInteractiveBorderColor], ensuring >= 3.0:1 non-text contrast (4.5:1 in
+ * high-contrast mode) across all canonical palettes in both frosted and opaque modes.
+ */
+internal fun resolveOrbitalActiveNavPillBorderColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+): Color = look.resolveInteractiveBorderColor(
+    color = resolveOrbitalCapsuleBorderColor(colorScheme, highContrast = look.highContrast),
+    containerColor = colorScheme.opaqueContainerColors(ContainerTone.PRIMARY).container,
+)
 
 /**
  * Resolves a WCAG 2.2 non-text contrast-compliant (`look.chromeFloor`: `>= 3.0:1` AA, or
@@ -369,6 +383,7 @@ internal fun OrbitalHudShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val accentBorderColor = resolveOrbitalCapsuleBorderColor(cs, highContrast = look.highContrast)
+    val activePillContainerColor = cs.opaqueContainerColors(ContainerTone.PRIMARY).container
     val capsuleBorder = look.borderStroke(accentBorderColor, width = chromeRuleWidth)
     val canopyTitleColor = if (glassEnabled) look.liquidGlassForeground else cs.onSurface
     val inactiveTabColor = if (glassEnabled) look.liquidGlassSecondaryForeground else cs.onSurfaceVariant
@@ -498,10 +513,11 @@ internal fun OrbitalHudShell(
                             active = active,
                             chromeRuleWidth = chromeRuleWidth,
                             activeColor = accentBorderColor,
+                            activeContainerColor = activePillContainerColor,
                             inactiveColor = inactivePillBorderColor,
                             shape = tabShape,
                         ).background(
-                            if (active) cs.opaqueContainerColors(ContainerTone.PRIMARY).container else Color.Transparent,
+                            if (active) activePillContainerColor else Color.Transparent,
                         ).shellTabSelectable(
                             selected = active,
                             shape = tabShape,
@@ -660,9 +676,10 @@ internal fun OrbitalHudShell(
                                 active = active,
                                 chromeRuleWidth = chromeRuleWidth,
                                 activeColor = accentBorderColor,
+                                activeContainerColor = activePillContainerColor,
                                 inactiveColor = inactivePillBorderColor,
                                 shape = tabShape,
-                            ).background(if (active) cs.opaqueContainerColors(ContainerTone.PRIMARY).container else Color.Transparent)
+                            ).background(if (active) activePillContainerColor else Color.Transparent)
                             .shellTabSelectable(
                                 selected = active,
                                 shape = tabShape,
@@ -922,6 +939,12 @@ private fun Modifier.orbitalNavPillBorder(
     active: Boolean,
     chromeRuleWidth: Dp,
     activeColor: Color,
+    activeContainerColor: Color,
     inactiveColor: Color,
     shape: Shape,
-): Modifier = this.themedBorder(color = if (active) activeColor else inactiveColor, width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth, shape = shape)
+): Modifier = this.themedBorder(
+    color = if (active) activeColor else inactiveColor,
+    width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
+    shape = shape,
+    containerColor = if (active) activeContainerColor else null,
+)

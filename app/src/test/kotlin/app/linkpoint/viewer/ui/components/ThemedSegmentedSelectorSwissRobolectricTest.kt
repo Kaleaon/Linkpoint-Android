@@ -476,7 +476,7 @@ class ThemedSegmentedSelectorSwissRobolectricTest {
                 detectedGlesMinor = 2,
             ),
         )
-        host.updateCinematicLook(CinematicLookSettings(dofEnabled = true, dofFocusMode = DofFocusMode.AUTO))
+        host.auroraWeather.updateCinematicLook(CinematicLookSettings(dofEnabled = true, dofFocusMode = DofFocusMode.AUTO))
         var activeContentColor = Color.Unspecified
         var hostView: View? = null
         val lightPalette = Palettes.ALL.first { it.light }
