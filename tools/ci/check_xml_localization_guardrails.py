@@ -117,6 +117,11 @@ BASE_LETTER_A_PREFIX_RE = re.compile(r"^\s*\([Aa]\)")
 FREE_SPACE_OR_ORBIT_BASE_RE = re.compile(r"\bfree\s+(?:orbit|storage|disk|space)\b", re.IGNORECASE)
 HEADROOM_BASE_RE = re.compile(r"\bheadroom\b", re.IGNORECASE)
 ARABIC_EJECT_OR_KICK_BASE_RE = re.compile(r"\b(?:eject|kick)\w*\b", re.IGNORECASE)
+FINANCIAL_BALANCE_BASE_RE = re.compile(r"\bbalances?\b", re.IGNORECASE)
+NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE = re.compile(
+    r"\b(?:white\s+balance|to\s+balance\b|dynamically\s+balances\b|balances?\s+(?:sharpness|frame\s+latency))",
+    re.IGNORECASE,
+)
 _KOTLIN_TOKEN_RE = re.compile(
     r'"""[\s\S]*?"""'
     r'|"(?:\\.|[^"\\])*"'
@@ -342,6 +347,49 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
         category="glossary_ar_domain_mistranslation",
         base_pattern=re.compile(r"\bcach(?:e|ed|ing)\b", re.IGNORECASE),
         banned_pattern=re.compile(r"مخبأ|المخبأ|المخبأة|مخبأة|مخبئ|المخابئ"),
+    ),
+    # Physical equilibrium mistranslations for financial account balance
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"\bGleichgewicht\w*\b", re.IGNORECASE),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"\bEquilibrio\w*\b", re.IGNORECASE),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"(?<![A-Za-zÀ-ÖØ-öø-ÿ])[ÉEé]quilibre", re.IGNORECASE),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"\bEquil[íÍi]brio\w*\b", re.IGNORECASE),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"平衡"),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"توازن"),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
     ),
 )
 

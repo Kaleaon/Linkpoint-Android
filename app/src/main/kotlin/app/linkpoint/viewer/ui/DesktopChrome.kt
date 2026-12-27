@@ -420,7 +420,12 @@ internal fun DesktopWorkspaceShell(
                 .background(MaterialTheme.colorScheme.background),
         ) {
             // Serene PSP XMB undulating silk wave ribbon atmosphere (paused behind the 3D world viewport)
-            XmbSilkWaveBackdrop(animate = LocalGlassEffectsEnabled.current && state.selectedDestination != NavDestination.WORLD)
+            XmbSilkWaveBackdrop(
+                animate = shouldAnimateDesktopSilkWaveBackdrop(
+                    glassEffectsEnabled = LocalGlassEffectsEnabled.current,
+                    selectedDestination = state.selectedDestination,
+                ),
+            )
             scaffold()
         }
     } else {
@@ -1814,3 +1819,8 @@ internal fun clickDesktopFloaterPillInWorkspace(
         )
     }
 }
+
+internal fun shouldAnimateDesktopSilkWaveBackdrop(
+    glassEffectsEnabled: Boolean,
+    selectedDestination: NavDestination,
+): Boolean = glassEffectsEnabled && selectedDestination != NavDestination.WORLD

@@ -38,6 +38,27 @@ int32_t rasterize_occluders_and_build_hiz(
     int32_t hiz_capacity);
 
 /**
+ * Clears the [width] x [height] depth buffer to 1.0f (far plane), rasterizes optional conservative
+ * terrain heightfield cells ([terrain_grid_dim] x [terrain_grid_dim] minimum heights, NaN for
+ * unloaded cells) and [occluder_count] oriented boxes (12 floats each), and builds the Hi-Z mip
+ * pyramid in [hiz_pyramid].
+ *
+ * Returns the number of terrain cells + occluder boxes rasterized, or -1 on invalid arguments.
+ */
+int32_t rasterize_terrain_and_occluders_and_build_hiz(
+    int32_t width,
+    int32_t height,
+    const float* view_proj_col_major,
+    const float* occluder_boxes,
+    int32_t occluder_count,
+    const float* terrain_min_heights,
+    int32_t terrain_grid_dim,
+    float terrain_cell_size,
+    float terrain_skirt_depth,
+    float* hiz_pyramid,
+    int32_t hiz_capacity);
+
+/**
  * Tests [test_count] oriented bounding boxes (12 floats each) conservatively against [hiz_pyramid].
  * Writes 1 into [out_occluded[i]] iff box i is strictly occluded behind the Hi-Z pyramid, else 0.
  *

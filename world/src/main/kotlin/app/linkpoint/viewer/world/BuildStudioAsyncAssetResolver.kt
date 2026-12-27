@@ -18,9 +18,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 /** Summary of offline Build Studio assets resolved in a background batch. */
 data class BuildStudioResolvedAssetsSummary(
@@ -88,12 +90,29 @@ class BuildStudioAsyncAssetResolver(
     },
 ) {
     private val lock = Any()
+    private val generation = AtomicLong(0L)
     private val resolvedBaseMaterials = LinkedHashMap<UUID, GltfMaterial>()
     private val resolvedMeshes = LinkedHashMap<UUID, LlMesh.Decoded>()
     private val resolvedSculpts = LinkedHashMap<UUID, J2kImage>()
     private val attemptedBaseMaterials = HashSet<UUID>()
     private val attemptedMeshes = HashSet<UUID>()
     private val attemptedSculpts = HashSet<UUID>()
+
+    private fun isCurrentLocked(capturedGeneration: Long, effectiveGrid: String): Boolean = generation.get() == capturedGeneration && effectiveGridKeyProvider() == effectiveGrid
+
+    private fun isCurrent(capturedGeneration: Long, effectiveGrid: String): Boolean = synchronized(lock) { isCurrentLocked(capturedGeneration, effectiveGrid) }
+
+    private fun releaseUnfinishedAttemptsLocked(
+        capturedGeneration: Long,
+        remainingMaterialIds: Set<UUID>,
+        remainingMeshIds: Set<UUID>,
+        remainingSculptIds: Set<UUID>,
+    ) {
+        if (generation.get() != capturedGeneration) return
+        val _ = attemptedBaseMaterials.removeAll(remainingMaterialIds)
+        val _ = attemptedMeshes.removeAll(remainingMeshIds)
+        val _ = attemptedSculpts.removeAll(remainingSculptIds)
+    }
 
     /** BoM/invisible/default-avatar sentinels (and NULL) name no material, mesh, or sculpt map. */
     private fun isSentinelAssetId(assetId: UUID): Boolean = assetId == FaceAppearance.NULL_ID ||
@@ -185,7 +204,7 @@ class BuildStudioAsyncAssetResolver(
         val pending = collectPendingAssets(objects)
         if (pending.isEmpty) return null
 
-        synchronized(lock) {
+        val capturedGeneration = synchronized(lock) {
             for (id in pending.materialIds) {
                 val _ = attemptedBaseMaterials.add(id)
             }
@@ -195,68 +214,144 @@ class BuildStudioAsyncAssetResolver(
             for (id in pending.sculptIds) {
                 val _ = attemptedSculpts.add(id)
             }
+            generation.get()
         }
 
         val effectiveGrid = effectiveGridKeyProvider()
         val decodePolicy = OfflineAssetDecodePolicy.forDeviceTier(deviceTierProvider())
+        val remainingMaterialIds = LinkedHashSet(pending.materialIds)
+        val remainingMeshIds = LinkedHashSet(pending.meshIds)
+        val remainingSculptIds = LinkedHashSet(pending.sculptIds)
 
-        return scope.launch(ioDispatcher) {
-            var materialsResolved = 0
-            var meshesResolved = 0
-            var sculptsResolved = 0
+        val job = scope.launch(ioDispatcher) {
+            try {
+                var materialsResolved = 0
+                var meshesResolved = 0
+                var sculptsResolved = 0
 
-            for (matId in pending.materialIds) {
-                val parsed = projectBaseMaterialProvider(matId)
-                    ?: assetCacheManager
-                        ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
-                        ?.let(materialParser)
-                if (parsed != null) {
-                    synchronized(lock) {
-                        resolvedBaseMaterials[matId] = parsed
+                for (matId in pending.materialIds) {
+                    ensureActive()
+                    val parsed = projectBaseMaterialProvider(matId)
+                        ?: assetCacheManager
+                            ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
+                            ?.let(materialParser)
+                    ensureActive()
+                    val stillCurrent = synchronized(lock) {
+                        if (!isCurrentLocked(capturedGeneration, effectiveGrid)) {
+                            releaseUnfinishedAttemptsLocked(
+                                capturedGeneration = capturedGeneration,
+                                remainingMaterialIds = remainingMaterialIds,
+                                remainingMeshIds = remainingMeshIds,
+                                remainingSculptIds = remainingSculptIds,
+                            )
+                            false
+                        } else {
+                            if (parsed != null) {
+                                resolvedBaseMaterials[matId] = parsed
+                                materialsResolved++
+                            }
+                            val _ = remainingMaterialIds.remove(matId)
+                            true
+                        }
                     }
-                    materialsResolved++
+                    if (!stillCurrent) return@launch
                 }
-            }
 
-            for (meshId in pending.meshIds) {
-                val bytes = projectMeshBytesProvider(meshId)
-                    ?: assetCacheManager
-                        ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.MESHES_ASSETS, "mesh_$meshId")
-                val decoded = bytes?.let {
-                    meshDecoder(it, decodePolicy.preferredMeshLod, decodePolicy.meshMaxInflatedBytes)
-                }
-                if (decoded != null && decoded.faces.isNotEmpty()) {
-                    synchronized(lock) {
-                        resolvedMeshes[meshId] = decoded
+                for (meshId in pending.meshIds) {
+                    ensureActive()
+                    val bytes = projectMeshBytesProvider(meshId)
+                        ?: assetCacheManager
+                            ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.MESHES_ASSETS, "mesh_$meshId")
+                    val decoded = bytes?.let {
+                        meshDecoder(it, decodePolicy.preferredMeshLod, decodePolicy.meshMaxInflatedBytes)
                     }
-                    meshesResolved++
-                }
-            }
-
-            for (sculptId in pending.sculptIds) {
-                val bytes = projectSculptBytesProvider(sculptId)
-                    ?: assetCacheManager
-                        ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$sculptId")
-                val decoded = bytes?.let { sculptDecoder(it, decodePolicy.sculptMaxSourcePixels) }
-                if (decoded != null) {
-                    synchronized(lock) {
-                        resolvedSculpts[sculptId] = decoded
+                    ensureActive()
+                    val stillCurrent = synchronized(lock) {
+                        if (!isCurrentLocked(capturedGeneration, effectiveGrid)) {
+                            releaseUnfinishedAttemptsLocked(
+                                capturedGeneration = capturedGeneration,
+                                remainingMaterialIds = remainingMaterialIds,
+                                remainingMeshIds = remainingMeshIds,
+                                remainingSculptIds = remainingSculptIds,
+                            )
+                            false
+                        } else {
+                            if (decoded != null && decoded.faces.isNotEmpty()) {
+                                resolvedMeshes[meshId] = decoded
+                                meshesResolved++
+                            }
+                            val _ = remainingMeshIds.remove(meshId)
+                            true
+                        }
                     }
-                    sculptsResolved++
+                    if (!stillCurrent) return@launch
                 }
-            }
 
-            val summary = BuildStudioResolvedAssetsSummary(
-                materialsResolved = materialsResolved,
-                meshesResolved = meshesResolved,
-                sculptsResolved = sculptsResolved,
-            )
-            if (summary.anyResolved) {
-                withContext(mainDispatcher ?: Dispatchers.Main.immediate) {
-                    onResolved(summary)
+                for (sculptId in pending.sculptIds) {
+                    ensureActive()
+                    val bytes = projectSculptBytesProvider(sculptId)
+                        ?: assetCacheManager
+                            ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$sculptId")
+                    val decoded = bytes?.let { sculptDecoder(it, decodePolicy.sculptMaxSourcePixels) }
+                    ensureActive()
+                    val stillCurrent = synchronized(lock) {
+                        if (!isCurrentLocked(capturedGeneration, effectiveGrid)) {
+                            releaseUnfinishedAttemptsLocked(
+                                capturedGeneration = capturedGeneration,
+                                remainingMaterialIds = remainingMaterialIds,
+                                remainingMeshIds = remainingMeshIds,
+                                remainingSculptIds = remainingSculptIds,
+                            )
+                            false
+                        } else {
+                            if (decoded != null) {
+                                resolvedSculpts[sculptId] = decoded
+                                sculptsResolved++
+                            }
+                            val _ = remainingSculptIds.remove(sculptId)
+                            true
+                        }
+                    }
+                    if (!stillCurrent) return@launch
+                }
+
+                val summary = BuildStudioResolvedAssetsSummary(
+                    materialsResolved = materialsResolved,
+                    meshesResolved = meshesResolved,
+                    sculptsResolved = sculptsResolved,
+                )
+                if (summary.anyResolved && isCurrent(capturedGeneration, effectiveGrid)) {
+                    withContext(mainDispatcher ?: Dispatchers.Main.immediate) {
+                        if (isCurrent(capturedGeneration, effectiveGrid)) {
+                            onResolved(summary)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                synchronized(lock) {
+                    releaseUnfinishedAttemptsLocked(
+                        capturedGeneration = capturedGeneration,
+                        remainingMaterialIds = remainingMaterialIds,
+                        remainingMeshIds = remainingMeshIds,
+                        remainingSculptIds = remainingSculptIds,
+                    )
+                }
+                throw e
+            }
+        }
+        val _ = job.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                synchronized(lock) {
+                    releaseUnfinishedAttemptsLocked(
+                        capturedGeneration = capturedGeneration,
+                        remainingMaterialIds = remainingMaterialIds,
+                        remainingMeshIds = remainingMeshIds,
+                        remainingSculptIds = remainingSculptIds,
+                    )
                 }
             }
         }
+        return job
     }
 
     /**
@@ -274,6 +369,7 @@ class BuildStudioAsyncAssetResolver(
     /** Clears all cached decoded materials, meshes, sculpts, and attempt tracking. */
     fun clearAll() {
         synchronized(lock) {
+            val _ = generation.incrementAndGet()
             resolvedBaseMaterials.clear()
             resolvedMeshes.clear()
             resolvedSculpts.clear()

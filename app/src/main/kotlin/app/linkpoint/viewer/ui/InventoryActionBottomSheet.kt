@@ -847,6 +847,7 @@ internal fun InventoryActionBottomSheet(
                                     if (pendingDropHudConfirm) {
                                         DropHudConfirmDialog(
                                             hudName = item.name,
+                                            confirmEnabled = canDropAttached,
                                             confirmTestTag = "inventory_sheet_drop_hud_confirm",
                                             cancelTestTag = "inventory_sheet_drop_hud_cancel",
                                             onConfirm = {

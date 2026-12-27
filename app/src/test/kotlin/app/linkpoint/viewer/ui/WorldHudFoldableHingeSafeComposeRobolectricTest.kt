@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -34,7 +36,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.model.AutoPilotState
@@ -1191,6 +1196,256 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
                 .assertTextContains("secondlife://Ahern/128/128/24")
         } finally {
             host.closePlacesDrawer()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun tabletopImeRelocatesBottomAnchoredWorldOverlaysAboveHingeAndRestoresOnClose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        lateinit var density: Density
+        var rootView: View? = null
+
+        @Suppress("UNCHECKED_CAST")
+        val captionStateField = VoiceLiveCaptionController::class.java.getDeclaredField("_state").apply {
+            isAccessible = true
+        }
+        val captionEnabledField = VoiceLiveCaptionController::class.java.getDeclaredField("enabled").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val captionStateFlow = captionStateField.get(host.voiceLiveCaptions) as MutableStateFlow<VoiceCaptionState>
+        val originalCaptionState = captionStateFlow.value
+        val originalCaptionEnabled = captionEnabledField.getBoolean(host.voiceLiveCaptions)
+        val testMacroId = "foldable-ime-test-macro"
+
+        try {
+            val _ = host.addHudTapMacro(
+                HudTapMacro(
+                    id = testMacroId,
+                    label = "Wave",
+                    hudKey = HudStableKey.ObjectUuid(UUID.fromString("22222222-3333-4444-5555-666666666666")),
+                    hudLabel = "Wave HUD",
+                ),
+            )
+            host.setHudMacroStripVisible(true)
+            captionEnabledField.setBoolean(host.voiceLiveCaptions, true)
+            captionStateFlow.value = VoiceCaptionState(
+                supported = true,
+                enabled = true,
+                active = true,
+                activeSpeakerName = "Ada Resident",
+                segments = listOf(
+                    VoiceCaptionSegment(
+                        id = 2L,
+                        speakerId = UUID.randomUUID(),
+                        speakerName = "Ada Resident",
+                        text = "Tabletop IME caption relocation test.",
+                        timestampMs = 1_700_000_000_000L,
+                        isFinal = true,
+                    ),
+                ),
+            )
+            host.closePlacesDrawer()
+
+            composeRule.setContent {
+                density = LocalDensity.current
+                rootView = LocalView.current
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            WorldScreenHudTestHost(
+                                host = host,
+                                selection = selection,
+                            )
+                            HingeSafeOverlayFrame(
+                                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                                paneContentAlignment = Alignment.BottomCenter,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                WorldInlineSubViewOverlayHost(
+                                    host = host,
+                                    worldSubView = "cam",
+                                    camMode = CameraMode.ORBIT,
+                                    onSnapFront = {},
+                                    onSelectOrbit = {},
+                                    onSelectMouselook = {},
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(12.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val chatInput = composeRule.onNodeWithTag("world_chat_input")
+            val _ = chatInput.performClick()
+            chatInput.performTextInput("Tabletop IME chat")
+            composeRule.waitForIdle()
+
+            // IME closed: all bottom-anchored world overlays sit below the horizontal hinge.
+            assertDisjointFromTabletopHinge(
+                "Inline subview (IME closed)",
+                composeRule.onNodeWithTag("world_inline_cam_row").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            assertDisjointFromTabletopHinge(
+                "Voice captions (IME closed)",
+                composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.VOICE_CAPTIONS.key}").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            assertDisjointFromTabletopHinge(
+                "HUD macro strip (IME closed)",
+                composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MACRO_STRIP.key}").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            assertDisjointFromTabletopHinge(
+                "World chat bar (IME closed)",
+                composeRule.onNodeWithTag("world_chat_bar").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+
+            // Open IME (320px leaves 120px < 200dp below hinge) -> all bottom-anchored overlays relocate above hinge.
+            val view = requireNotNull(rootView)
+            composeRule.runOnIdle {
+                val imeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 320))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+            }
+            composeRule.waitForIdle()
+
+            assertDisjointFromTabletopHinge(
+                "Inline subview (IME open)",
+                composeRule.onNodeWithTag("world_inline_cam_row").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = true,
+            )
+            assertDisjointFromTabletopHinge(
+                "Voice captions (IME open)",
+                composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.VOICE_CAPTIONS.key}").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = true,
+            )
+            composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MACRO_STRIP.key}")
+                .assertDoesNotExist()
+            assertDisjointFromTabletopHinge(
+                "World chat bar (IME open)",
+                composeRule.onNodeWithTag("world_chat_bar").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = true,
+            )
+            val _ = composeRule.onNodeWithTag("world_chat_input")
+                .assertIsFocused()
+                .assertTextContains("Tabletop IME chat")
+
+            // Close IME -> all overlays return below the hinge with focus & draft preserved.
+            composeRule.runOnIdle {
+                val closedInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+            }
+            composeRule.waitForIdle()
+
+            assertDisjointFromTabletopHinge(
+                "HUD macro strip (IME closed again)",
+                composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MACRO_STRIP.key}").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            assertDisjointFromTabletopHinge(
+                "World chat bar (IME closed again)",
+                composeRule.onNodeWithTag("world_chat_bar").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            val _ = composeRule.onNodeWithTag("world_chat_input").assertTextContains("Tabletop IME chat")
+
+            // Open docked Places trailing drawer and verify it also relocates above the hinge under IME.
+            composeRule.runOnUiThread {
+                host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+            }
+            composeRule.waitForIdle()
+            assertDisjointFromTabletopHinge(
+                "Docked trailing drawer (IME closed)",
+                composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            composeRule.runOnIdle {
+                val imeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 320))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+            }
+            composeRule.waitForIdle()
+            assertDisjointFromTabletopHinge(
+                "Docked trailing drawer (IME open)",
+                composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = true,
+            )
+            composeRule.runOnIdle {
+                val closedInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+            }
+            composeRule.waitForIdle()
+            assertDisjointFromTabletopHinge(
+                "Docked trailing drawer (IME closed again)",
+                composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+        } finally {
+            host.closePlacesDrawer()
+            host.setHudMacroStripVisible(false)
+            val _ = host.deleteHudTapMacro(testMacroId)
+            captionStateFlow.value = originalCaptionState
+            captionEnabledField.setBoolean(host.voiceLiveCaptions, originalCaptionEnabled)
         }
     }
 
