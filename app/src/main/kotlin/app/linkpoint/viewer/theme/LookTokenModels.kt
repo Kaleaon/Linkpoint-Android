@@ -763,6 +763,7 @@ data class ResolvedFloaterChrome(
     val panelRadius: Dp = 10.dp,
     val controlRadius: Dp = 8.dp,
     val shape: Shape,
+    val titleBarFocusShape: Shape = shape,
     val border: BorderStroke?,
     val borderWidth: Dp,
     val elevation: Dp,
