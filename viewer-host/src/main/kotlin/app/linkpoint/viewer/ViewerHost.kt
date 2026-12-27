@@ -12299,8 +12299,9 @@ class ViewerHost(
             maxFriends = nextDefaults.appSearchMaxFriends,
         )
         appSearchSyncController.resetCachedSnapshots()
-        session.applyDeviceTier(newTier)
+        session.applyDeviceTier(newTier, syncLocalMeshBudget = false)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
+        localMeshController.syncLocalMeshBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
             maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
                 ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -13802,9 +13803,8 @@ class ViewerHost(
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
-        if (evictedLocalTextures.isNotEmpty()) {
-            evictLocalTextureIds(evictedLocalTextures)
-        }
+        if (evictedLocalTextures.isNotEmpty()) evictLocalTextureIds(evictedLocalTextures)
+        localMeshController.trimLocalMeshes(aggressive)
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
         voiceLiveCaptions.trimMemory(tier)
