@@ -1010,7 +1010,7 @@ class ClassificationTest(unittest.TestCase):
         skipped_contexts = (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SKIPPED",
                 "startedAt": "2026-12-26T10:00:00Z",
@@ -1018,7 +1018,7 @@ class ClassificationTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "COMPLETED",
                 "conclusion": "SKIPPED",
                 "startedAt": "2026-12-26T10:00:00Z",
@@ -1034,7 +1034,11 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(active_pending, ())
         self.assertEqual(
             missing,
-            ("Sensitive Path Gate", "verify / Verify Gate", "OpenSim Live Gate"),
+            (
+                "sensitive-path-gate / Sensitive Path Gate",
+                "verify / Verify Gate",
+                "opensim-live / OpenSim Live Gate",
+            ),
         )
 
         # Real failure conclusions must remain in failing.
@@ -1043,7 +1047,7 @@ class ClassificationTest(unittest.TestCase):
                 contexts = (
                     {
                         "__typename": "CheckRun",
-                        "name": "Sensitive Path Gate",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
                         "status": "COMPLETED",
                         "conclusion": "SUCCESS",
                         "startedAt": "2026-12-26T10:00:00Z",
@@ -1059,7 +1063,7 @@ class ClassificationTest(unittest.TestCase):
                     },
                     {
                         "__typename": "CheckRun",
-                        "name": "OpenSim Live Gate",
+                        "name": "opensim-live / OpenSim Live Gate",
                         "status": "COMPLETED",
                         "conclusion": "SKIPPED",
                         "startedAt": "2026-12-26T10:00:00Z",
@@ -1070,21 +1074,21 @@ class ClassificationTest(unittest.TestCase):
                     audit.DEFAULT_REQUIRED_CHECKS,
                     contexts,
                 )
-                self.assertEqual(p, ("Sensitive Path Gate",))
+                self.assertEqual(p, ("sensitive-path-gate / Sensitive Path Gate",))
                 self.assertEqual(f, ("verify / Verify Gate",))
                 self.assertEqual(ap, ())
-                self.assertEqual(m, ("OpenSim Live Gate",))
+                self.assertEqual(m, ("opensim-live / OpenSim Live Gate",))
 
         # Newer SUCCESS or FAILURE run overrides an older draft-era SKIPPED run.
         for newer_conclusion, expect_pass, expect_fail in (
-            ("SUCCESS", ("Sensitive Path Gate",), ()),
-            ("FAILURE", (), ("Sensitive Path Gate",)),
+            ("SUCCESS", ("sensitive-path-gate / Sensitive Path Gate",), ()),
+            ("FAILURE", (), ("sensitive-path-gate / Sensitive Path Gate",)),
         ):
             with self.subTest(newer_conclusion=newer_conclusion):
                 contexts = (
                     {
                         "__typename": "CheckRun",
-                        "name": "Sensitive Path Gate",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
                         "status": "COMPLETED",
                         "conclusion": "SKIPPED",
                         "startedAt": "2026-12-26T09:00:00Z",
@@ -1092,7 +1096,7 @@ class ClassificationTest(unittest.TestCase):
                     },
                     {
                         "__typename": "CheckRun",
-                        "name": "Sensitive Path Gate",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
                         "status": "COMPLETED",
                         "conclusion": newer_conclusion,
                         "startedAt": "2026-12-26T10:00:00Z",
@@ -1100,7 +1104,7 @@ class ClassificationTest(unittest.TestCase):
                     },
                 )
                 p, f, ap, m = audit.evaluate_required_checks_detailed(
-                    ("Sensitive Path Gate",),
+                    ("sensitive-path-gate / Sensitive Path Gate",),
                     contexts,
                 )
                 self.assertEqual(p, expect_pass)
@@ -1112,7 +1116,7 @@ class ClassificationTest(unittest.TestCase):
         skipped_draft_era_checks = (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SKIPPED",
                 "startedAt": "2026-12-26T10:00:00Z",
@@ -1120,7 +1124,7 @@ class ClassificationTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "COMPLETED",
                 "conclusion": "SKIPPED",
                 "startedAt": "2026-12-26T10:00:00Z",
@@ -1185,7 +1189,7 @@ class ClassificationTest(unittest.TestCase):
             check_contexts=(
                 {
                     "__typename": "CheckRun",
-                    "name": "Sensitive Path Gate",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
                     "status": "COMPLETED",
                     "conclusion": "SUCCESS",
                     "startedAt": "2026-12-26T10:00:00Z",
@@ -1201,7 +1205,7 @@ class ClassificationTest(unittest.TestCase):
                 },
                 {
                     "__typename": "CheckRun",
-                    "name": "OpenSim Live Gate",
+                    "name": "opensim-live / OpenSim Live Gate",
                     "status": "COMPLETED",
                     "conclusion": "SUCCESS",
                     "startedAt": "2026-12-26T10:00:00Z",
@@ -8126,7 +8130,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         skipped_draft_era_checks = (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SKIPPED",
                 "startedAt": "2026-12-26T10:00:00Z",
@@ -8134,7 +8138,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "COMPLETED",
                 "conclusion": "SKIPPED",
                 "startedAt": "2026-12-26T10:00:00Z",
@@ -8272,7 +8276,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             check_contexts=(
                 {
                     "__typename": "CheckRun",
-                    "name": "Sensitive Path Gate",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
                     "status": "COMPLETED",
                     "conclusion": "FAILURE",
                     "startedAt": "2026-12-26T10:00:00Z",
@@ -8288,7 +8292,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 },
                 {
                     "__typename": "CheckRun",
-                    "name": "OpenSim Live Gate",
+                    "name": "opensim-live / OpenSim Live Gate",
                     "status": "COMPLETED",
                     "conclusion": "SUCCESS",
                     "startedAt": "2026-12-26T10:00:00Z",
