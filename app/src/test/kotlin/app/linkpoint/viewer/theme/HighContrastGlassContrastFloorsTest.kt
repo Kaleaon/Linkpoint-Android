@@ -44,7 +44,7 @@ class HighContrastGlassContrastFloorsTest {
         val FROSTED_AND_GLOSS_PACKS: List<LayoutPack> = listOf(
             LayoutPacks.LIQUID_GLASS,
             LayoutPacks.POLISHED,
-            LayoutPacks.ORBITAL_HUD,
+            LayoutPacks.ORBITAL,
             LayoutPacks.PSP_XMB,
             LayoutPacks.FRUTIGER_AERO,
         )

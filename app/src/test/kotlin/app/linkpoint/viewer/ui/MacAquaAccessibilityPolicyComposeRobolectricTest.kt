@@ -61,7 +61,7 @@ class MacAquaAccessibilityPolicyComposeRobolectricTest {
             LinkpointTheme(
                 palette = Palettes.byKey("aqua_pinstripe"),
                 layout = LayoutPacks.MAC_AQUA,
-                highContrast = highContrast,
+                highContrastOverride = highContrast,
             ) {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
                     val look = LocalLinkpointLook.current

@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -63,7 +63,7 @@ class QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest {
             .toEpochMilli(),
     ): QueuedChatMessage = QueuedChatMessage(
         clientId = clientId,
-        target = OutboundChatTarget.Local(),
+        target = OutboundChatTarget.LocalChat(),
         text = text,
         enqueuedAtMs = enqueuedAtMs,
         status = status,
@@ -72,7 +72,7 @@ class QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest {
     private fun renderedFontSizeSp(text: String): Float {
         val node = composeRule.onNodeWithText(text).fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
-        val _ = node.config[SemanticsProperties.GetTextLayoutResult].action?.invoke(layouts)
+        val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         assertTrue("Expected text layout result for '$text'", layouts.isNotEmpty())
         return layouts.first().layoutInput.style.fontSize.value
     }
