@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -172,6 +173,7 @@ internal class AvatarRenderer(
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
         gpuMorphTargetsSupported: Boolean,
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -201,6 +203,7 @@ internal class AvatarRenderer(
         avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
         animeshCullRadiusLookup = animeshCullRadiusLookup,
+        deviceTier = deviceTier,
     )
 
     fun updatePoses(
@@ -233,6 +236,7 @@ internal class AvatarRenderer(
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
         gpuMorphTargetsSupported: Boolean,
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -263,6 +267,7 @@ internal class AvatarRenderer(
         avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
         animeshCullRadiusLookup = animeshCullRadiusLookup,
+        deviceTier = deviceTier,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)
