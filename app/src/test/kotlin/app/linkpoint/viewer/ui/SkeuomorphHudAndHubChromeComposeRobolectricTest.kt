@@ -723,4 +723,55 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             assertFalse("Active AlwaysRunToggleButton must depress (raised=false) (light=$light)", runActiveBevel.raised)
         }
     }
+
+    @Test
+    fun liveDesignPreviewCardRendersRaisedRoundedTactileBevelAndSingleShadowForSkeuomorphAcrossLightAndDark() {
+        var useLight by mutableStateOf(true)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH) {
+                LiveDesignPreviewCardForTest(
+                    activeLayout = LayoutPacks.SKEUOMORPH,
+                    activePalette = palette,
+                    crtEffectsEnabled = false,
+                    glassEffectsEnabled = true,
+                )
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                useLight = light
+            }
+            composeRule.waitForIdle()
+
+            val previewNode = composeRule.onNodeWithTag("appearance_live_preview_card")
+            val _ = previewNode.assertExists().assertIsDisplayed()
+            val previewModifiers = modifierInfoForTag("appearance_live_preview_card")
+            val bevelElements = previewModifiers.map { it.modifier }.filterIsInstance<RoundedTactileBevelElement>()
+            assertEquals(
+                "Skeuomorph live preview card must install one RoundedTactileBevelElement (light=$light)",
+                1,
+                bevelElements.size,
+            )
+            val bevel = bevelElements.single()
+            assertTrue("Skeuomorph live preview card bevel must be raised (light=$light)", bevel.raised)
+            assertEquals(
+                "Skeuomorph live preview card bevel corner radius must match cornerMedium (light=$light)",
+                LayoutPacks.SKEUOMORPH.cornerMedium,
+                bevel.cornerRadius,
+            )
+            assertFalse("Bordered Skeuomorph live preview card must not draw a duplicate bevel rim (light=$light)", bevel.drawRim)
+            assertTrue(
+                "Skeuomorph live preview card must not install rectangular Bevel3DFrameElement (light=$light)",
+                previewModifiers.map { it.modifier }.none { it is Bevel3DFrameElement },
+            )
+            assertEquals(
+                "Skeuomorph live preview card must render one non-zero shadow modifier without stacking (light=$light)",
+                1,
+                previewModifiers.count { it.isNonZeroShadowModifier() },
+            )
+        }
+    }
 }
