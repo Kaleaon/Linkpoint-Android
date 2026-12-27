@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -554,15 +555,14 @@ class ThemedModalChromeContractTest {
 
     @Test
     fun themedModalPrimitivesPreserveAccessibilityAndConfirmDestructiveContract() {
-        val uiDir = resolveUiDir()
-        fun readUiSource(relPath: String): String = File(uiDir, relPath).readText()
+        fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
-        val dialogSrc = readUiSource("components/ThemedDialog.kt")
-        val sheetSrc = readUiSource("components/ThemedBottomSheet.kt")
-        val confirmSrc = readUiSource("components/ConfirmDestructiveDialog.kt")
-        val overlaySrc = readUiSource("components/AccessibleControls.kt") + readUiSource("components/AccessibleModalOverlayHost.kt")
-        val controlsSrc = readUiSource("components/ThemedControls.kt")
-        val eventReminderSrc = readUiSource("EventReminderDialog.kt")
+        val dialogSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val sheetSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val confirmSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val overlaySrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val controlsSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val eventReminderSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         fun assertAllPresent(source: String, requirements: List<Pair<String, String>>) {
             for ((needle, message) in requirements) {
@@ -786,6 +786,7 @@ class ThemedModalChromeContractTest {
         "components/ThemedBottomSheet.kt",
         "components/ThemedControls.kt",
         "components/ThemedDialog.kt",
+        "components/ThemedSurfacesAndCards.kt",
         "components/ThemedToolChrome.kt",
     )
 

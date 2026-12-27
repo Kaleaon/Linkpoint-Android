@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Unit tests for [SystemInfoFormatter], [resolveGridStatusPageUrl], and UI/navigation contracts
@@ -14,12 +14,7 @@ import java.io.File
  */
 class HelpAndGridStatusTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun systemInfoFormatterFormatsConnectedSessionWithoutPii() {
@@ -234,9 +229,9 @@ class HelpAndGridStatusTest {
 
     @Test
     fun helpAndGridStatusRouteSharedDetailsAndDiagnosticsCopyButtonAreWired() {
-        val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
-        val helpSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/HelpAndGridStatusScreen.kt")
-        val bugSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
+        val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val helpSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val bugSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "MoreScreen must declare HELP_GRID_STATUS under VIEWER_SYSTEM",

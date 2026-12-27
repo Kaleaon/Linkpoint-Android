@@ -343,13 +343,32 @@ internal object BuildStudioTextureLogic {
         te: TextureEntry,
         faceIdx: Int,
         fetcher: LegacyMaterialFetcher?,
+    ): LegacyMaterial? = resolveInspectionLegacyMaterial(
+        localMaterials = localMaterials,
+        snapshotFaces = snapshotFaces,
+        te = te,
+        faceIdx = faceIdx,
+        legacyMaterialLookup = { matId -> fetcher?.peek(matId) },
+    )
+
+    /**
+     * Resolves the current face's [LegacyMaterial] for inspection in Build Studio:
+     * checks local offline/optimistic materials in [SceneStore] first, then snapshot overrides,
+     * then [legacyMaterialLookup] by the face's `materialId`.
+     */
+    fun resolveInspectionLegacyMaterial(
+        localMaterials: Map<Int, LegacyMaterial>?,
+        snapshotFaces: Map<Int, LegacyMaterial>,
+        te: TextureEntry,
+        faceIdx: Int,
+        legacyMaterialLookup: (UUID) -> LegacyMaterial?,
     ): LegacyMaterial? {
         val inspectFace = if (faceIdx < 0) 0 else faceIdx
         localMaterials?.get(inspectFace)?.let { return it }
         snapshotFaces[inspectFace]?.let { return it }
         val face = if (faceIdx < 0) te.default else te.face(faceIdx)
         val matId = face.materialId.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
-        return fetcher?.peek(matId)
+        return legacyMaterialLookup(matId)
     }
 
     /** Returns true if [material] matches the implicit default (no Blinn-Phong material assigned). */

@@ -37,12 +37,14 @@ internal data class ParticleSceneDepthDecision(
 )
 
 /**
- * Pure-Kotlin policy selecting the mono soft-particle scene depth source for the current frame.
+ * Pure-Kotlin policy selecting the shared mono scene depth source for soft particles and
+ * depth-occluded crepuscular god rays on the current frame.
  *
  * - Preserves the `DeviceTier.CONSTRAINED`, Battery Saver, and `CONSERVE` budget cutoffs in
  *   [shouldEnableParticleSoftDepthFade].
- * - When particles are inactive or soft depth fade is disallowed, selects [ParticleSceneDepthSource.NONE]
- *   and requests releasing any allocated [SceneDepthPass] target so idle scenes consume zero extra VRAM.
+ * - When neither particles nor god rays need scene depth, or when depth sampling is disallowed,
+ *   selects [ParticleSceneDepthSource.NONE] and requests releasing any allocated [SceneDepthPass]
+ *   target so idle scenes consume zero extra VRAM.
  * - Reuses [RefractionPass.depthTexture] whenever [RefractionPass] is active and holds a valid
  *   sampleable depth texture on this frame (including throttled refraction frames), and releases any
  *   allocated [SceneDepthPass] target so both half-resolution depth targets are never resident together.
@@ -62,6 +64,7 @@ internal fun resolveParticleSceneDepthPlan(
     sceneDepthPassReady: Boolean,
     redrawSceneDepthThisFrame: Boolean = true,
     hasValidSceneDepthTexture: Boolean = sceneDepthPassReady,
+    hasActiveGodRays: Boolean = false,
 ): ParticleSceneDepthDecision {
     val policyAllowed = shouldEnableParticleSoftDepthFade(
         deviceTier = deviceTier,
@@ -69,7 +72,7 @@ internal fun resolveParticleSceneDepthPlan(
         conserveBudget = conserveBudget,
         hasSceneDepthTexture = true,
     )
-    if (!hasActiveParticles || !policyAllowed) {
+    if ((!hasActiveParticles && !hasActiveGodRays) || !policyAllowed) {
         return ParticleSceneDepthDecision(
             source = ParticleSceneDepthSource.NONE,
             shouldRunSceneDepthPass = false,
@@ -118,15 +121,14 @@ internal fun <T : Any> selectParticleSceneDepthTexture(
 }
 
 /**
- * Decide whether particle scene-depth bindings must be cleared (`bindParticleSceneDepthMap(null)`)
- * before mono offscreen scene passes execute.
+ * Decide whether shared mono scene-depth bindings (particles and god rays) must be cleared before
+ * mono offscreen scene passes execute.
  *
  * - Always unbinds when [redrawRefraction] is `true` so [RefractionPass] never writes to a depth
- *   texture while particle materials still sample it.
- * - When [redrawRefraction] is `false`, unbinds only if a particle scene-depth texture is currently
- *   bound ([hasBoundParticleSceneDepthTexture]), active particles are present ([hasActiveParticles]),
- *   and at least one secondary scene pass ([redrawLocalProbe], [redrawPlanarMirror], or
- *   [redrawWaterPlanarReflection]) will redraw on this frame.
+ *   texture while particle or god-rays materials still sample it.
+ * - When [redrawRefraction] is `false`, unbinds only if a consumer currently holds a bound
+ *   scene-depth texture and at least one secondary scene pass ([redrawLocalProbe],
+ *   [redrawPlanarMirror], or [redrawWaterPlanarReflection]) will redraw on this frame.
  */
 internal fun shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
     redrawRefraction: Boolean,
@@ -135,11 +137,15 @@ internal fun shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
     redrawWaterPlanarReflection: Boolean,
     hasBoundParticleSceneDepthTexture: Boolean,
     hasActiveParticles: Boolean,
+    hasBoundGodRaysSceneDepthTexture: Boolean = false,
+    hasActiveGodRays: Boolean = false,
 ): Boolean {
     if (redrawRefraction) return true
     val anySecondarySceneRedraw =
         redrawLocalProbe || redrawPlanarMirror || redrawWaterPlanarReflection
-    return anySecondarySceneRedraw && hasBoundParticleSceneDepthTexture && hasActiveParticles
+    val particlesNeedUnbind = hasBoundParticleSceneDepthTexture && hasActiveParticles
+    val godRaysNeedUnbind = hasBoundGodRaysSceneDepthTexture && hasActiveGodRays
+    return anySecondarySceneRedraw && (particlesNeedUnbind || godRaysNeedUnbind)
 }
 
 /**

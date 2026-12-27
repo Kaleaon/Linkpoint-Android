@@ -4,6 +4,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.PredictiveTextureUsage
 import app.linkpoint.core.scene.ResolvedPbr
@@ -984,5 +985,91 @@ class GltfMaterialTest {
             defaultResolved.fingerprint(),
             defaultResolved.copy(attenuationColor = floatArrayOf(0.5f, 0.8f, 1f)).fingerprint(),
         )
+    }
+
+    @Test
+    fun referencedTextureIdsIncludesAllSlotsAndDeduplicates() {
+        val baseTex = UUID.fromString("aaaaaaaa-0001-4000-8000-000000000001")
+        val normalTex = UUID.fromString("aaaaaaaa-0002-4000-8000-000000000002")
+        val specTex = UUID.fromString("aaaaaaaa-0003-4000-8000-000000000003")
+        val specColorTex = UUID.fromString("aaaaaaaa-0004-4000-8000-000000000004")
+        val transmissionTex = UUID.fromString("aaaaaaaa-0005-4000-8000-000000000005")
+        val thicknessTex = UUID.fromString("aaaaaaaa-0006-4000-8000-000000000006")
+
+        val material = GltfMaterial(
+            textures = linkedMapOf(
+                TextureSlot.BASE_COLOR to baseTex,
+                TextureSlot.NORMAL to normalTex,
+                TextureSlot.SPECULAR to specTex,
+            ),
+            specularTextureId = specTex,
+            specularColorTextureId = specColorTex,
+            transmissionTextureId = transmissionTex,
+            thicknessTextureId = thicknessTex,
+        )
+
+        assertEquals(
+            listOf(baseTex, normalTex, specTex, specColorTex, transmissionTex, thicknessTex),
+            material.referencedTextureIds(),
+        )
+    }
+
+    @Test
+    fun resolvedPbrToGltfMaterialPreservesAllExtendedFieldsThroughGltfJson() {
+        val baseTex = UUID.fromString("bbbbbbbb-0001-4000-8000-000000000001")
+        val clearcoatTex = UUID.fromString("bbbbbbbb-0002-4000-8000-000000000002")
+        val clearcoatNormalTex = UUID.fromString("bbbbbbbb-0005-4000-8000-000000000005")
+        val transmissionTex = UUID.fromString("bbbbbbbb-0003-4000-8000-000000000003")
+        val thicknessTex = UUID.fromString("bbbbbbbb-0004-4000-8000-000000000004")
+        val transXform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.25f)
+        val thickXform = TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 1.5f, scaleV = 0.5f, rotation = 0.5f)
+
+        val base = GltfMaterial(
+            baseColor = floatArrayOf(0.8f, 0.7f, 0.6f, 1f),
+            metallicFactor = 0.25f,
+            roughnessFactor = 0.4f,
+            textures = linkedMapOf(
+                TextureSlot.BASE_COLOR to baseTex,
+                TextureSlot.CLEARCOAT to clearcoatTex,
+                TextureSlot.CLEARCOAT_NORMAL to clearcoatNormalTex,
+            ),
+            clearcoatFactor = 0.9f,
+            clearcoatRoughnessFactor = 0.15f,
+            clearcoatNormalScale = 0.75f,
+            sheenColorFactor = floatArrayOf(0.9f, 0.5f, 0.2f),
+            sheenRoughnessFactor = 0.35f,
+            anisotropyStrength = 0.65f,
+            anisotropyRotation = 1.1f,
+            unlit = true,
+            transmissionFactor = 0.8f,
+            transmissionTextureId = transmissionTex,
+            transmissionTextureTransform = transXform,
+            thicknessFactor = 0.45f,
+            thicknessTextureId = thicknessTex,
+            thicknessTextureTransform = thickXform,
+            attenuationDistance = 2.5f,
+            attenuationColor = floatArrayOf(0.3f, 0.6f, 0.9f),
+        )
+
+        val projected = ResolvedPbr.resolve(base, MaterialOverride(roughnessFactor = 0.2f)).toGltfMaterial()
+        val roundTripped = GltfMaterial.parseGltf(projected.toGltfJson())
+
+        assertEquals(0.2f, roundTripped.roughnessFactor, 1e-5f)
+        assertEquals(0.9f, roundTripped.clearcoatFactor, 1e-5f)
+        assertEquals(0.15f, roundTripped.clearcoatRoughnessFactor, 1e-5f)
+        assertEquals(0.75f, roundTripped.clearcoatNormalScale, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.9f, 0.5f, 0.2f), roundTripped.sheenColorFactor, 1e-5f)
+        assertEquals(0.35f, roundTripped.sheenRoughnessFactor, 1e-5f)
+        assertEquals(0.65f, roundTripped.anisotropyStrength, 1e-5f)
+        assertEquals(1.1f, roundTripped.anisotropyRotation, 1e-5f)
+        assertTrue(roundTripped.unlit)
+        assertEquals(0.8f, roundTripped.transmissionFactor, 1e-5f)
+        assertEquals(transmissionTex, roundTripped.transmissionTextureId)
+        assertEquals(transXform, roundTripped.transmissionTextureTransform)
+        assertEquals(0.45f, roundTripped.thicknessFactor, 1e-5f)
+        assertEquals(thicknessTex, roundTripped.thicknessTextureId)
+        assertEquals(thickXform, roundTripped.thicknessTextureTransform)
+        assertEquals(2.5f, roundTripped.attenuationDistance, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.3f, 0.6f, 0.9f), roundTripped.attenuationColor, 1e-5f)
     }
 }

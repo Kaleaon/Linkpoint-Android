@@ -486,6 +486,7 @@
     <string name="hud_layout_edit_2d_reset_undo">%1$sの2D HUD位置をデフォルトにリセットしました</string>
     <string name="hud_layout_global_scale_label">HUD全体の倍率</string>
     <string name="hud_layout_global_scale_summary">各HUDのピンチ拡大縮小と併用して、装着中のすべてのHUDオーバーレイに適用されます。</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">片手モード中は保存済みの縦画面カスタム配置が一時停止され、オフにすると復元されます。</string>
     <string name="hud_layout_one_handed_label">片手サムアーク</string>
     <string name="hud_layout_one_handed_left">左親指</string>
     <string name="hud_layout_one_handed_off">オフ</string>
@@ -4376,6 +4377,10 @@
     <string name="world_quick_prefs_audio_section">オーディオとチャイム</string>
     <string name="world_quick_prefs_audio_ui_chimes">UIチャイム</string>
     <string name="world_quick_prefs_audio_world">ワールド</string>
+    <string name="world_quick_prefs_avatar_group_titles">グループタイトル</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">一時表示</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">オフ</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">オン</string>
     <string name="world_quick_prefs_avatar_nameplates">アバターネームプレート</string>
     <string name="world_quick_prefs_ban_lines_collision">接触時</string>
     <string name="world_quick_prefs_ban_lines_hide">非表示</string>

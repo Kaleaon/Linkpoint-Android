@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
@@ -7,19 +8,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class ReportAbuseUiTest {
 
-    private fun readUiSource(fileName: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-        )
-        return candidates.firstOrNull { it.isFile }?.readText(Charsets.UTF_8)
-            ?: error("Could not locate $fileName from ${File(".").absolutePath}")
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun canSubmitRequiresCategoryAndNonBlankSummary() {
@@ -60,17 +53,10 @@ class ReportAbuseUiTest {
 
     @Test
     fun allFourEntryPointsExposeReportAbuse() {
-        val worldSheet = readUiSource("WorldActionSheet.kt")
-        val profileDialog = readUiSource("ProfileExtrasDialog.kt")
-        val peopleScreens = listOf(
-            "PeopleScreens.kt",
-            "PeopleFriendsTab.kt",
-            "PeopleRadarTab.kt",
-            "PeopleRadarPlotCanvas.kt",
-            "PeopleRadarListSections.kt",
-            "FriendDetailSheet.kt",
-        ).joinToString("\n") { readUiSource(it) }
-        val moreScreens = readUiSource("MoreScreens.kt")
+        val worldSheet = loadPackage("app", "app.linkpoint.viewer.ui")
+        val profileDialog = loadPackage("app", "app.linkpoint.viewer.ui")
+        val peopleScreens = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val moreScreens = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(worldSheet.contains("world_action_report_abuse"))
         assertTrue(worldSheet.contains("host.openAbuseReport"))
