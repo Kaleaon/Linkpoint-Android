@@ -45,6 +45,7 @@ internal fun renameSceneObjectMetadata(
     description: String,
 ) = with(session) {
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return@with
     val cleanName = name.trim().take(63)
     val cleanDesc = description.trim().take(127)
     if (cleanName.isNotEmpty()) {

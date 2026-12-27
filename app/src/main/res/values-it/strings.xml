@@ -406,6 +406,7 @@
     <string name="core_notice_rlva_detach_point_restricted">Lo scollegamento da %1$s è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_detach_restricted">Lo scollegamento di oggetti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_detach_shared_folder_restricted">Lo scollegamento della cartella condivisa %1$s è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_edit_restricted">La modifica di oggetti è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_environment_restricted">Restrizione RLVa attiva: impossibile modificare le impostazioni ambientali</string>
     <string name="core_notice_rlva_flying_restricted">Restrizione RLVa attiva: il volo è disabilitato</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sedersi a terra è bloccato dalle restrizioni RLVa.</string>
@@ -430,6 +431,7 @@
     <string name="core_notice_rlva_teleport_lure_restricted">Restrizione RLVa attiva: gli inviti di teletrasporto sono bloccati</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Restrizione RLVa attiva: impossibile teletrasportarsi da seduti</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrizione RLVa attiva: l\'oggetto è oltre la distanza di tocco di %1$s</string>
+    <string name="core_notice_rlva_touch_restricted">Toccare questo oggetto è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Impossibile salvare la nuova forma.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Impossibile salvare l\'outfit %1$s: tutto il %2$d collegamento non riuscito.</item>

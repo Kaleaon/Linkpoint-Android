@@ -442,6 +442,7 @@
     <string name="core_notice_rlva_detach_point_restricted">الفصل من %1$s محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_detach_restricted">فصل الكائنات محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_detach_shared_folder_restricted">فصل المجلد المشترك %1$s محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_edit_restricted">تعديل الكائنات محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_environment_restricted">قيود RLVa نشطة: لا يمكن تغيير إعدادات البيئة</string>
     <string name="core_notice_rlva_flying_restricted">قيود RLVa نشطة: الطيران معطّل</string>
     <string name="core_notice_rlva_ground_sitting_restricted">الجلوس على الأرض محظور بقيود RLVa.</string>
@@ -466,6 +467,7 @@
     <string name="core_notice_rlva_teleport_lure_restricted">قيود RLVa نشطة: دعوات الانتقال الفوري محظورة</string>
     <string name="core_notice_rlva_teleport_seated_restricted">قيود RLVa نشطة: لا يمكن الانتقال الفوري أثناء الجلوس</string>
     <string name="core_notice_rlva_touch_distance_exceeded">قيود RLVa نشطة: الكائن أبعد من مسافة اللمس المسموحة (%1$s)</string>
+    <string name="core_notice_rlva_touch_restricted">لمس هذا الكائن محظور بقيود RLVa.</string>
     <string name="core_notice_save_new_shape_failed">تعذر حفظ الشكل الجديد.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="zero">تعذر حفظ الزي %1$s: فشلت جميع الروابط (%2$d).</item>
