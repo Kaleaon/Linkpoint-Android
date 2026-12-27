@@ -657,7 +657,6 @@ class LocalizedContextAndStringsTest {
     @Test
     fun auditedUiScreenStringKeysExistInAllSupportedLocales() {
         val repoRoot = resolveRepoRoot()
-        val mainSrc = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer")
         val resDir = File(repoRoot, "app/src/main/res")
 
         val baseXml = loadLocaleStringsXml(File(resDir, "values"))
@@ -667,11 +666,9 @@ class LocalizedContextAndStringsTest {
             extractMatches(DECLARED_STRING_PATTERN, loadLocaleStringsXml(File(resDir, folder)))
         }
 
-        val uiStateSrc = File(repoRoot, "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer")
         val missing = mutableListOf<String>()
         for (relPath in AUDITED_UI_SCREEN_FILES) {
-            val file = File(mainSrc, relPath).takeIf { it.exists() } ?: File(uiStateSrc, relPath)
-            val src = readSource(file)
+            val src = readSource(resolveViewerSource(repoRoot, relPath))
             val referencedKeys = extractMatches(STRING_REF_PATTERN, src)
             for (key in referencedKeys) {
                 for (folder in SUPPORTED_LOCALE_FOLDERS) {
@@ -977,6 +974,7 @@ class LocalizedContextAndStringsTest {
             File(repoRoot, "media-audio/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "viewer-data/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "viewer-host/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+            File(repoRoot, "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/$relPath"),
         )
         return candidates.firstOrNull { it.isFile } ?: candidates.first()
     }

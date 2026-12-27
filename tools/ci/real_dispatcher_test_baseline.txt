@@ -63,8 +63,6 @@ core/src/test/kotlin/app/linkpoint/core/AccountMaturitySessionTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/AgentUpdateCoordinatorTest.kt 6
 core/src/test/kotlin/app/linkpoint/core/AgentWearablesAndCofSyncTest.kt 10
 core/src/test/kotlin/app/linkpoint/core/AgentWearablesAndCofTest.kt 20
-core/src/test/kotlin/app/linkpoint/core/AppearanceBakeCoordinatorTest.kt 63
-core/src/test/kotlin/app/linkpoint/core/AppearanceBakingPipelineTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/AreaPrefetchAndResidentLookupTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/AssetUploadFlowTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/AttachmentProtocolAndNameValueTest.kt 12

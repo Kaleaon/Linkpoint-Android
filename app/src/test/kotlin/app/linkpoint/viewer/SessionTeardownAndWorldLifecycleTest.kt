@@ -100,16 +100,22 @@ class SessionTeardownAndWorldLifecycleTest {
             logoutBody.contains("clearSessionTransientState(userInitiated = true)"),
         )
 
+        // switchToSavedAccount() delegates to the switchToSavedAccountImpl
+        // extension, which clears transient state via the bridge.
+        assertTrue(
+            "ViewerHost.switchToSavedAccount must delegate to switchToSavedAccountImpl(profile)",
+            hostSrc.contains("fun switchToSavedAccount(profile: SavedAccountProfile) = switchToSavedAccountImpl(profile)"),
+        )
         val switchStart = hostSrc.indexOf("internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile)")
         assertTrue("ViewerHost must define switchToSavedAccountImpl", switchStart >= 0)
-        val switchEnd = hostSrc.indexOf("activateGrid(profile.gridKey)", switchStart)
-        val switchBody = hostSrc.substring(switchStart, switchEnd)
+        val switchEnd = hostSrc.indexOf("\ninternal fun ViewerHost.", switchStart)
+        val switchBody = if (switchEnd > switchStart) hostSrc.substring(switchStart, switchEnd) else hostSrc.substring(switchStart)
         assertTrue(
-            "switchToSavedAccountImpl() must invoke clearSessionTransientStateBridge(userInitiated = true)",
+            "switchToSavedAccount() must invoke clearSessionTransientStateBridge(userInitiated = true)",
             switchBody.contains("clearSessionTransientStateBridge(userInitiated = true)"),
         )
         assertTrue(
-            "switchToSavedAccountImpl() must call clearSessionTransientStateBridge(userInitiated = true) before session.logout()",
+            "switchToSavedAccount() must call clearSessionTransientStateBridge(userInitiated = true) before session.logout()",
             switchBody.indexOf("clearSessionTransientStateBridge(userInitiated = true)") <
                 switchBody.indexOf("session.logout()"),
         )
@@ -342,14 +348,29 @@ class SessionTeardownAndWorldLifecycleTest {
             )
         }
 
-        val switchBody = sliceBetween(
+        // The mutex stays on the public switchActiveGridCache wrapper; the
+        // synchronization body moved to the switchActiveGridCacheLocked
+        // extension in ViewerHostCacheTopologyExtensions.kt.
+        val wrapperBody = sliceBetween(
             hostSrc,
             "suspend fun switchActiveGridCache(",
+            "fun reloadAutomationPrefs(",
+        )
+        assertTrue(
+            "switchActiveGridCache must serialize with gridCacheMutex.withLock",
+            wrapperBody.contains("gridCacheMutex.withLock"),
+        )
+        assertTrue(
+            "switchActiveGridCache must delegate to switchActiveGridCacheLocked",
+            wrapperBody.contains("switchActiveGridCacheLocked("),
+        )
+        val switchBody = sliceBetween(
+            hostSrc,
+            "internal suspend fun ViewerHost.switchActiveGridCacheLocked(",
             "internal fun ViewerHost.clearInMemoryAssetCaches(",
         )
 
         for (requiredSync in listOf(
-            "gridCacheMutex.withLock",
             "updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD",
             "if (updateLindenSession) {\n        session.setActiveGrid(grid)\n    }",
             "clearSessionTransientStateBridge(userInitiated = false)",

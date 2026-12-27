@@ -36,7 +36,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -624,7 +623,7 @@ class AppearanceBakingPipelineTest {
         }
 
         BakingFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, cofVersion = 1))
@@ -771,7 +770,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -1104,7 +1103,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -1268,7 +1267,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
@@ -1427,7 +1426,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
@@ -1922,7 +1921,7 @@ class AppearanceBakingPipelineTest {
                     }
                 },
             ).use { sim ->
-                val scope = CoroutineScope(SupervisorJob())
+                val scope = liveIoTestScope()
                 val session = ViewerSession(
                     http = http,
                     scope = scope,
@@ -2040,7 +2039,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -2184,7 +2183,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -2301,7 +2300,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -2507,7 +2506,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -2637,7 +2636,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -2863,7 +2862,7 @@ class AppearanceBakingPipelineTest {
                 }
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
@@ -3059,7 +3058,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -3205,7 +3204,7 @@ class AppearanceBakingPipelineTest {
                     sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
                 },
             ).use { sim ->
-                val scope = CoroutineScope(SupervisorJob())
+                val scope = liveIoTestScope()
                 val session = ViewerSession(
                     http,
                     scope,
@@ -3370,7 +3369,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -3456,7 +3455,7 @@ class AppearanceBakingPipelineTest {
                 )
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -3590,7 +3589,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.transferInfo(transferId, status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE, size = 0))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -3736,7 +3735,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.transferInfo(transferId, status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE, size = 0))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -3823,7 +3822,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.transferInfo(transferId, status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE, size = 0))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -3951,7 +3950,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -4135,7 +4134,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -4189,7 +4188,7 @@ class AppearanceBakingPipelineTest {
                     parameters = mapOf(800 to 0.8f),
                     textures = mapOf(AvatarTextureSlots.UPPER_SHIRT to shirtTexId),
                 )
-                val save1Job = async(Dispatchers.Default) {
+                val save1Job = async(liveIoTestDispatcher()) {
                     session.saveWearableInPlace(WearableType.SHIRT, editedShirt1)
                 }
                 withTimeout(5_000L) { firstBakeStarted.await() }
@@ -4339,7 +4338,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -4392,7 +4391,7 @@ class AppearanceBakingPipelineTest {
                     textures = mapOf(AvatarTextureSlots.UPPER_SHIRT to shirtTexId),
                 )
                 val savedAssetId = coroutineScope {
-                    val saveJob = async(Dispatchers.Default) {
+                    val saveJob = async(liveIoTestDispatcher()) {
                         session.saveWearableInPlace(WearableType.SHIRT, editedShirt)
                     }
                     withTimeout(5_000L) { saveBakeStarted.await() }
@@ -4488,7 +4487,7 @@ class AppearanceBakingPipelineTest {
                 val _ = timedOutSerial.compareAndSet(-1, serial)
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -4650,7 +4649,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -4828,7 +4827,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -4955,7 +4954,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, realEntries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -5069,7 +5068,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -5186,7 +5185,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -5427,7 +5426,7 @@ class AppearanceBakingPipelineTest {
                 }
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(
                     mapOf(
@@ -5486,7 +5485,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(
                     mapOf(
@@ -5627,7 +5626,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -5742,7 +5741,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Outgoing(Msg.TransferInfo, body, true))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -5842,7 +5841,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,
@@ -5979,7 +5978,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, response))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,

@@ -18,10 +18,8 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureStep
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -41,7 +39,7 @@ import java.util.UUID
 class GesturePlaybackSessionTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun scope() = CoroutineScope(SupervisorJob())
+    private fun scope() = liveIoTestScope()
 
     private fun login(port: Int, agent: UUID) = LoginResult(
         agentId = agent.toString(),

@@ -184,7 +184,7 @@ class RlvaWornOutfitPipelineTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val errorNotices = ArrayList<ViewerNotice.Error>()
             try {
                 val login = LoginClient.login(
@@ -335,7 +335,7 @@ class RlvaWornOutfitPipelineTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val errorNotices = ArrayList<ViewerNotice.Error>()
             try {
                 val login = LoginClient.login(
@@ -930,7 +930,7 @@ class RlvaWornOutfitPipelineTest {
         }
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1023,7 +1023,7 @@ class RlvaWornOutfitPipelineTest {
         }
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1081,7 +1081,7 @@ class RlvaWornOutfitPipelineTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1171,7 +1171,7 @@ class RlvaWornOutfitPipelineTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,

@@ -684,7 +684,7 @@ internal fun AdaptiveCompactNavBar(
                     }
                     return if (isScrollable) {
                         defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(initialScrollSnap.trackSelected(selected))
+                            .then(with(initialScrollSnap) { Modifier.trackSelected(selected) })
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -823,7 +823,7 @@ internal fun <T> AdaptiveCompactNavBar(
                     val baseSlotModifier = if (isScrollable) {
                         Modifier
                             .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(initialScrollSnap.trackSelected(isSelected))
+                            .then(with(initialScrollSnap) { Modifier.trackSelected(isSelected) })
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {

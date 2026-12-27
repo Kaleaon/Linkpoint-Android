@@ -1,6 +1,9 @@
 package app.linkpoint.core.net
 
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -134,6 +137,7 @@ internal class PriorityConcurrencyGate<P : Comparable<P>>(
     private var nextSequence: Long = 0L
     private var consecutiveHighPriorityGrants: Int = 0
     private val waiters = ArrayList<Waiter<P>>()
+    private val _waitingCount = MutableStateFlow(0)
 
     /** Current normal-priority permit ceiling. */
     val maxPermits: Int
@@ -154,6 +158,9 @@ internal class PriorityConcurrencyGate<P : Comparable<P>>(
     /** Number of coroutines currently waiting for a permit. */
     val waitingCount: Int
         get() = synchronized(lock) { waiters.size }
+
+    /** [waitingCount] as a flow, so tests/diagnostics can await a queued waiter event-driven. */
+    val waitingCountFlow: StateFlow<Int> = _waitingCount.asStateFlow()
 
     /**
      * Update the permit ceiling at runtime. Never cancels or fails active holders; lowering the
@@ -235,6 +242,7 @@ internal class PriorityConcurrencyGate<P : Comparable<P>>(
                         if (!registered.removed) {
                             registered.removed = true
                             val _ = waiters.remove(registered)
+                            _waitingCount.value = waiters.size
                         }
                     }
                 }
@@ -373,6 +381,7 @@ internal class PriorityConcurrencyGate<P : Comparable<P>>(
             }
             out += GrantedWaiter(chosen, permit)
         }
+        _waitingCount.value = waiters.size
     }
 
     private fun isHigherUrgency(candidate: Waiter<P>, incumbent: Waiter<P>): Boolean {
