@@ -550,6 +550,7 @@ class Materials(
         retireMirrorInstance(key.mirrorLocalId, mi)
     }
     internal val mirrorParamCapsCache = IdentityHashMap<Material, MirrorBindingLogic.MirrorParamCaps>()
+    internal val underwaterCausticsCapsCache = IdentityHashMap<Material, Boolean>()
     internal val mirrorBindingState = PlanarMirrorBindingState<Texture>()
     internal val retiredMaterials: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
     internal val instancedTintMaterials = HashMap<String, Material>()
@@ -803,7 +804,8 @@ class Materials(
         colorR: Float,
         colorG: Float,
         colorB: Float,
-    ) = updateUnderwaterCausticsImpl(strength, timeSeconds, colorR, colorG, colorB)
+        frozen: Boolean = false,
+    ) = updateUnderwaterCausticsImpl(strength, timeSeconds, colorR, colorG, colorB, frozen)
 
     /** Register an active particle [MaterialInstance] so [refog] and [reaerialFog] keep it in sync. */
     fun registerParticleInstance(mi: MaterialInstance) {
@@ -1513,6 +1515,8 @@ class Materials(
     internal fun iblDiffuseShCapsFor(mat: Material): IblDiffuseShBindingLogic.IblDiffuseShParamCaps = iblDiffuseShCapsCache.getOrPut(mat) {
         IblDiffuseShBindingLogic.IblDiffuseShParamCaps.resolve { name -> mat.hasParameter(name) }
     }
+
+    internal fun hasUnderwaterCausticsParam(mat: Material): Boolean = resolveUnderwaterCausticsSupport(underwaterCausticsCapsCache, mat) { name -> mat.hasParameter(name) }
 
     internal fun applyIblDiffuseShToInstance(mi: MaterialInstance) {
         val caps = iblDiffuseShCapsFor(mi.material)
