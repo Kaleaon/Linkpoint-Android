@@ -1612,6 +1612,18 @@ internal fun computeMeasuredBottomHudHeight(
 }
 
 /**
+ * Computes default-mode bottom padding for [VoiceLiveCaptionOverlay] so captions clear the full
+ * measured persistent chat chrome (input bar plus any active soundboard/roleplay strips).
+ *
+ * Reads only [measuredChatChromeHeightDp] (never live-caption height) to avoid layout feedback loops.
+ */
+internal fun computeVoiceLiveCaptionBottomPadding(
+    measuredChatChromeHeightDp: Dp,
+    chatBarMinHeight: Dp,
+    extraHudPadBottom: Dp = 0.dp,
+): Dp = maxOf(measuredChatChromeHeightDp, chatBarMinHeight) + 12.dp + extraHudPadBottom
+
+/**
  * Computes the protected top-end HUD bounds (Zen toggle / notification bell / MCP kill switch)
  * used by 2D HUD cluster drag-and-drop collision avoidance.
  */
