@@ -13,8 +13,8 @@ import java.io.File
  * `DropdownMenu`, `DropdownMenuItem`, `AlertDialog`, `ModalBottomSheet`, `NavigationBarItem`,
  * `NavigationRailItem`), interactive `Surface(onClick = ...)` / `Surface(onCheckedChange = ...)` /
  * `Card`/`ElevatedCard`/`OutlinedCard(onClick = ...)`, raw `Popup` / `Dialog`, direct
- * `SkinSlider` calls, unannotated silent `detectTapGestures` / `.onKeyEvent` blocks, and
- * `detectTapGestures` chained with `.audioClickable` across
+ * `SkinSlider` calls, unannotated silent `detectTapGestures` / `.onKeyEvent` / `.onPreviewKeyEvent`
+ * blocks or handler references, and `detectTapGestures` chained with `.audioClickable` across
  * `app/src/main/kotlin/app/linkpoint/viewer/` and `wear/src/main/kotlin/app/linkpoint/wear/ui/`.
  *
  * Inside designated audio primitive files, raw underlying Compose calls must carry a narrow
@@ -83,7 +83,7 @@ object UiInteractionAudioScanner {
                     "Dispatch LocalUiAudioFeedback/LinkpointUiAudio or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
 
             modifierName == SILENT_KEY_EVENT_VIOLATION ->
-                "$filePath:$lineNumber: .onKeyEvent block does not dispatch UI interaction audio. " +
+                "$filePath:$lineNumber: .onKeyEvent/.onPreviewKeyEvent handler does not dispatch UI interaction audio. " +
                     "Dispatch LocalUiAudioFeedback/LinkpointUiAudio or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
 
             modifierName == DOUBLE_FIRING_GESTURE_VIOLATION ->
@@ -204,8 +204,12 @@ object UiInteractionAudioScanner {
     private val PRIMITIVE_MARKER_REGEX = Regex("""//\s*ui-audio-primitive\s*:\s*\S+""")
     private val QUIET_MARKER_REGEX = Regex("""//\s*ui-audio-quiet\s*:\s*\S+""")
     private val AUDIO_DISPATCH_REGEX = Regex(
-        """(?<![A-Za-z0-9_])(?:(?:performUiAudio|currentPerformUiAudio|latestPerformUiAudio|performClickAudio|playSoundEffect)(?:\s*\.\s*invoke)?|(?:LocalUiAudioFeedback|LocalWearUiAudioFeedback)\s*\.\s*current(?:\s*\??\.\s*invoke)?|LinkpointUiAudio\s*\.\s*performToggle)\s*\(""",
+        """(?<![A-Za-z0-9_])(?:(?:performUiAudio|currentPerformUiAudio|latestPerformUiAudio|performClickAudio|playSoundEffect)(?:\s*\.\s*invoke)?|(?:LocalUiAudioFeedback|LocalWearUiAudioFeedback)\s*\.\s*current(?:\s*\??\.\s*invoke)?|LinkpointUiAudio\s*\.\s*performToggle)\s*\(|\.\s*let\s*\(\s*(?:performUiAudio|currentPerformUiAudio|latestPerformUiAudio)\s*\)""",
     )
+    private val AUDIO_DELEGATION_ARG_REGEX = Regex(
+        """(?<![A-Za-z0-9_])performUiAudio\s*=\s*(?:performUiAudio|currentPerformUiAudio|latestPerformUiAudio|(?:LocalUiAudioFeedback|LocalWearUiAudioFeedback)\s*\.\s*current)(?![A-Za-z0-9_])""",
+    )
+    private val SINGLE_IDENTIFIER_CALL_ARG_REGEX = Regex("""^\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*$""")
     private val RAW_MODIFIER_REGEX = Regex("""\.(clickable|combinedClickable|selectable|toggleable)\s*[\(\{]""")
     private val GLANCE_CLICKABLE_IMPORT_REGEX = Regex(
         """^\s*import\s+androidx\.glance\.action\.clickable\b""",
@@ -229,7 +233,7 @@ object UiInteractionAudioScanner {
     private val TOP_LEVEL_ON_CHECKED_CHANGE_REGEX = Regex("""(?<![A-Za-z0-9_])onCheckedChange\s*=""")
     private val TOP_LEVEL_ENABLED_FALSE_REGEX = Regex("""(?<![A-Za-z0-9_])enabled\s*=\s*false(?![A-Za-z0-9_])""")
     private val DETECT_TAP_GESTURES_REGEX = Regex("""(?<![A-Za-z0-9_])detectTapGestures\s*[\(\{]""")
-    private val ON_KEY_EVENT_MODIFIER_REGEX = Regex("""\.onKeyEvent\s*[\(\{]""")
+    private val ON_KEY_EVENT_MODIFIER_REGEX = Regex("""\.(?:onKeyEvent|onPreviewKeyEvent)\s*[\(\{]""")
     private val POINTER_INPUT_MODIFIER_REGEX = Regex("""\.pointerInput\s*[\(\{]""")
 
     fun resolveViewerRoot(): File {
@@ -508,9 +512,9 @@ object UiInteractionAudioScanner {
 
         for (match in ON_KEY_EVENT_MODIFIER_REGEX.findAll(sanitized)) {
             val (body, _) = extractCallBody(sanitized, match.range.last) ?: continue
-            if (!body.contains('{')) continue
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
-            if (AUDIO_DISPATCH_REGEX.containsMatchIn(body)) continue
+            if (hasKeyHandlerAudioDispatch(body)) continue
+            if (!body.contains('{') && isLocalAudioDispatchingKeyHandlerRef(sanitized, body)) continue
             if (hasQuietMarker(markers, lineNumber)) continue
             if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
             indexedViolations += match.range.first to Violation(
@@ -554,6 +558,21 @@ object UiInteractionAudioScanner {
             }
         }
         return MaskedAuditSource(sanitized, markers)
+    }
+
+    private fun hasKeyHandlerAudioDispatch(body: String): Boolean = AUDIO_DISPATCH_REGEX.containsMatchIn(body) ||
+        AUDIO_DELEGATION_ARG_REGEX.containsMatchIn(body)
+
+    private fun isLocalAudioDispatchingKeyHandlerRef(
+        sanitized: String,
+        body: String,
+    ): Boolean {
+        val identifier = SINGLE_IDENTIFIER_CALL_ARG_REGEX.matchEntire(body)?.groupValues?.get(1) ?: return false
+        val declarationRegex = Regex("""(?<![A-Za-z0-9_])val\s+${Regex.escape(identifier)}\b[^=\n]*=\s*\{""")
+        return declarationRegex.findAll(sanitized).any { declMatch ->
+            val (lambdaBody, _) = extractCallBody(sanitized, declMatch.range.last) ?: return@any false
+            hasKeyHandlerAudioDispatch(lambdaBody)
+        }
     }
 
     private fun hasPrimitiveMarker(
