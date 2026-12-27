@@ -186,7 +186,7 @@ internal fun LoginTopBar(
     }
     // Six chips need ~640dp single-row; below that the weighted
     // appearance chip collapses under the 48dp touch minimum.
-    if (wrapTopBar || maxWidth < 640.dp) {
+    if (shouldWrapLoginTopBarForWidth(barMaxWidth = maxWidth, wrapTopBar = wrapTopBar)) {
         FlowRow(
             modifier = topBarModifier,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),

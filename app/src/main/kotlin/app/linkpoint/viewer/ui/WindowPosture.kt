@@ -27,6 +27,7 @@ internal val COMPACT_MODERATION_ROSTER_ROW_MIN_WIDTH: Dp = 260.dp
 internal val COMPACT_STRIP_MAX_WIDTH: Dp = 360.dp
 internal val WIDE_DIAGRAM_MIN_WIDTH: Dp = 520.dp
 internal val LOGIN_TOP_BAR_WRAP_MIN_WIDTH: Dp = 480.dp
+internal val LOGIN_TOP_BAR_SINGLE_ROW_MIN_WIDTH: Dp = 640.dp
 internal val WIDE_MESH_UPLOAD_SPLIT_MIN_WIDTH: Dp = 820.dp
 internal val MAP_ZOOM_VERTICAL_MAX_WIDTH: Dp = 224.dp
 internal val MAP_ZOOM_HORIZONTAL_MAX_WIDTH: Dp = 300.dp
@@ -353,6 +354,16 @@ internal fun shouldWrapLoginTopBar(
     val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
     return safeScale >= HEADER_COLLAPSE_FONT_SCALE_THRESHOLD || containerWidth < LOGIN_TOP_BAR_WRAP_MIN_WIDTH
 }
+
+/**
+ * Returns `true` when the six-chip login top bar should wrap onto multiple rows due to explicit
+ * wrapping or narrow bar width (`< 640.dp`), below which the weighted appearance chip collapses
+ * under the `48.dp` touch minimum.
+ */
+internal fun shouldWrapLoginTopBarForWidth(
+    barMaxWidth: Dp,
+    wrapTopBar: Boolean,
+): Boolean = wrapTopBar || barMaxWidth < LOGIN_TOP_BAR_SINGLE_ROW_MIN_WIDTH
 
 /**
  * Returns `true` when the Mesh Upload dialog can open its wide two-pane layout (`>= 820.dp`).
