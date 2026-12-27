@@ -2014,7 +2014,8 @@ internal fun LiquidGlassShell(
             ShellTopBarFrame(
                 host = state.host,
                 applyStatusBarsPadding = false,
-                modifier = bookLeadingPaneOverlayHost(
+                modifier = Modifier.bookLeadingPaneOverlayHost(
+                    boxScope = this,
                     bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
                     bookAlignment = Alignment.TopStart,
                     defaultAlignment = Alignment.TopCenter,
@@ -2035,7 +2036,8 @@ internal fun LiquidGlassShell(
             ShellTopBarFrame(
                 host = state.host,
                 applyStatusBarsPadding = false,
-                modifier = bookLeadingPaneOverlayHost(
+                modifier = Modifier.bookLeadingPaneOverlayHost(
+                    boxScope = this,
                     bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
                     bookAlignment = Alignment.TopStart,
                     defaultAlignment = Alignment.TopCenter,
@@ -2136,7 +2138,8 @@ internal fun LiquidGlassShell(
         }
         LinkpointSnackbarHost(
             hostState = state.snack,
-            modifier = bookLeadingPaneOverlayHost(
+            modifier = Modifier.bookLeadingPaneOverlayHost(
+                boxScope = this,
                 bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
                 bookAlignment = Alignment.BottomStart,
                 defaultAlignment = Alignment.BottomCenter,
