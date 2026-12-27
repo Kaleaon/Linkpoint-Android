@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.content.Intent
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -28,10 +27,10 @@ internal fun ViewerHost.abortInFlightLindenLoginAndConnection(markUserInitiatedL
         }
         scope.launch {
             session.cancelConnection()
-            stopViewerService()
+            stopSessionForegroundService()
         }
     } else {
-        stopViewerService()
+        stopSessionForegroundService()
         null
     }
 }
@@ -58,11 +57,11 @@ internal fun ViewerHost.cancelLoginImpl() {
         userInitiatedLogout = true
         scope.launch {
             session.cancelConnection()
-            stopViewerService()
+            stopSessionForegroundService()
             syncActiveGridSelection()
         }
     } else if (session.state.value == ConnectionState.DISCONNECTED) {
-        stopViewerService()
+        stopSessionForegroundService()
         syncActiveGridSelection()
     }
 }
@@ -130,12 +129,12 @@ internal fun ViewerHost.cancelAutoReconnectImpl() {
         cancelConnectionAndStopService = {
             scope.launch {
                 session.cancelConnection()
-                stopViewerService()
+                stopSessionForegroundService()
                 syncActiveGridSelection()
             }
         },
         stopServiceAndSyncGrid = {
-            stopViewerService()
+            stopSessionForegroundService()
             syncActiveGridSelection()
         },
         failTrackedDirectReplies = { drainedIds ->
@@ -174,15 +173,6 @@ internal fun ViewerHost.canAutoReconnect(): Boolean {
 }
 
 internal fun ViewerHost.isAutoReconnectActive(): Boolean = isAutoReconnectStateActive(autoReconnectState.value)
-
-internal fun ViewerHost.stopViewerService() {
-    clearForegroundServiceTimeoutState()
-    backgroundKeepaliveScheduler.cancel()
-    connectivityObserver?.stop()
-    powerAndWifiLocks.releaseAll()
-    ViewerService.markStopPending()
-    val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
-}
 
 /**
  * Lumiya Reconnect(): after an unexpected disconnect, re-login at "last"
@@ -235,7 +225,7 @@ internal fun ViewerHost.scheduleAutoReconnect() {
                     loginUiState = loginUi,
                     onNeedsMfa = {
                         val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
-                        stopViewerService()
+                        stopSessionForegroundService(primaryAutoReconnectActive = false)
                         backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                             clearSessionNotifications()
                         }
@@ -249,7 +239,7 @@ internal fun ViewerHost.scheduleAutoReconnect() {
                     },
                     onPermanentFailure = {
                         val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
-                        stopViewerService()
+                        stopSessionForegroundService(primaryAutoReconnectActive = false)
                         backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                             clearSessionNotifications()
                         }
@@ -286,7 +276,7 @@ internal fun ViewerHost.scheduleAutoReconnect() {
             bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after $attempts attempts")
             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
             if (session.state.value == ConnectionState.DISCONNECTED) {
-                stopViewerService()
+                stopSessionForegroundService()
             }
             backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                 clearSessionNotifications()

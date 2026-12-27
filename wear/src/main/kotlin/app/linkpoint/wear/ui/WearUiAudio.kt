@@ -1,5 +1,6 @@
 package app.linkpoint.wear.ui
 
+import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
 import android.view.View
@@ -38,6 +39,15 @@ enum class WearUiAudioCue {
 }
 
 /**
+ * Semantic audio-haptic feedback cues emitted by Wear OS companion flows.
+ */
+enum class WearFeedbackCue {
+    COUNTDOWN_TICK,
+    SUCCESS,
+    ERROR,
+}
+
+/**
  * Lightweight Wear OS UI interaction audio feedback provider.
  *
  * Defaults to `null` so [rememberWearUiAudioFeedback] falls back to Android system sound effects
@@ -45,6 +55,15 @@ enum class WearUiAudioCue {
  * provides a policy-gated dispatcher, and tests may override this local to assert invocations.
  */
 val LocalWearUiAudioFeedback = staticCompositionLocalOf<((WearUiAudioCue) -> Unit)?> { null }
+
+/**
+ * Lightweight Wear OS semantic audio-haptic feedback provider.
+ *
+ * Defaults to `null` so [rememberWearFeedback] dispatches Android system sound and haptic cues
+ * via [LocalView] without pulling `:core` or native audio engines into `:wear`. Tests may
+ * override this local to assert emitted [WearFeedbackCue] values.
+ */
+val LocalWearFeedback = staticCompositionLocalOf<((WearFeedbackCue) -> Unit)?> { null }
 
 /**
  * Plays the Android system sound effect corresponding to [cue] on [view].
@@ -84,6 +103,59 @@ fun rememberWearUiAudioFeedback(): (WearUiAudioCue) -> Unit {
     val view = LocalView.current
     return remember(view) {
         { cue -> performWearUiAudioCue(view, cue) }
+    }
+}
+
+/**
+ * Returns the active Wear semantic feedback callback, falling back to system sound and haptic
+ * feedback via [LocalView].
+ */
+@Composable
+fun rememberWearFeedback(): (WearFeedbackCue) -> Unit {
+    val override = LocalWearFeedback.current
+    if (override != null) return override
+    val view = LocalView.current
+    return remember(view) {
+        { cue -> performDefaultWearFeedback(view, cue) }
+    }
+}
+
+internal fun resolveWearHapticConstant(
+    cue: WearFeedbackCue,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): Int = when (cue) {
+    WearFeedbackCue.COUNTDOWN_TICK -> HapticFeedbackConstants.CLOCK_TICK
+
+    WearFeedbackCue.SUCCESS ->
+        if (sdkInt >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.CONTEXT_CLICK
+        }
+
+    WearFeedbackCue.ERROR ->
+        if (sdkInt >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.REJECT
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+}
+
+internal fun performDefaultWearFeedback(
+    view: View,
+    cue: WearFeedbackCue,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+) {
+    try {
+        view.playSoundEffect(SoundEffectConstants.CLICK)
+    } catch (_: Throwable) {
+        // Ignore audio errors on headless or restricted environments.
+    }
+    val hapticConstant = resolveWearHapticConstant(cue, sdkInt)
+    try {
+        val _ = view.performHapticFeedback(hapticConstant)
+    } catch (_: Throwable) {
+        // Ignore haptic errors on devices without a vibrator.
     }
 }
 

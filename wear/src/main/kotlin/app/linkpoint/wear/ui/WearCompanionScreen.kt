@@ -269,6 +269,7 @@ fun WearCompanionScreen(
     val latestPerformAudio by rememberUpdatedState(performAudio)
     var appliedInitialDestination by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val emitFeedback = rememberWearFeedback()
     var showTeleportConfirm by rememberSaveable { mutableStateOf(false) }
     var commandFeedback by remember { mutableStateOf<WearCommandFeedback?>(null) }
 
@@ -311,11 +312,17 @@ fun WearCompanionScreen(
                 WearCommandResult.Failed(error.message)
             }
             commandFeedback = when (result) {
-                WearCommandResult.Sent -> WearCommandFeedback.Sent(command)
+                WearCommandResult.Sent -> {
+                    emitFeedback(WearFeedbackCue.SUCCESS)
+                    WearCommandFeedback.Sent(command)
+                }
 
                 WearCommandResult.NoConnectedPhone,
                 is WearCommandResult.Failed,
-                -> WearCommandFeedback.Failed(command, result)
+                -> {
+                    emitFeedback(WearFeedbackCue.ERROR)
+                    WearCommandFeedback.Failed(command, result)
+                }
             }
         }
     }

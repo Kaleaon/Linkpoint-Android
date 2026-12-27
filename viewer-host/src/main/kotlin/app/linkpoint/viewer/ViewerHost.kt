@@ -3979,14 +3979,7 @@ class ViewerHost(
                 companionState = companionSessionManager.effectiveConnectionState(),
             )
         },
-        isAgentPausedProvider = {
-            resolveKeepaliveAgentPaused(
-                primaryState = session.state.value,
-                primaryAgentPaused = session.isAgentPaused.value,
-                companionState = companionSessionManager.effectiveConnectionState(),
-                companionsAllPaused = companionSessionManager.areAllConnectedSessionsPaused(),
-            )
-        },
+        isAgentPausedProvider = { isEffectiveAgentPaused() },
         isOnlineProvider = { networkMonitor.isOnline.value },
         autoReconnectStateProvider = {
             resolveEffectiveAutoReconnectState(
@@ -4556,15 +4549,11 @@ class ViewerHost(
             override fun onCompanionStateChanged(activeCount: Int) {
                 syncPowerWifiLock()
                 syncBackgroundKeepalive()
-                val hasActiveOrRetrying = activeCount > 0 ||
-                    companionSessionManager.hasActiveAutoReconnect() ||
-                    session.state.value != ConnectionState.DISCONNECTED ||
-                    isAutoReconnectActive()
-                if (hasActiveOrRetrying) {
+                if (shouldRetainSessionForegroundService(session.state.value, loginUi.value is LoginUi.Working, isAutoReconnectActive(), activeCount > 0 || companionSessionManager.hasActiveCompanionSessions(), companionSessionManager.hasActiveAutoReconnect())) {
                     connectivityObserver?.start()
                     syncForegroundService()
                 } else if (ViewerService.isRunning && !ViewerService.stopPending) {
-                    stopViewerService()
+                    stopSessionForegroundService()
                 }
             }
 
@@ -4789,20 +4778,39 @@ class ViewerHost(
             companionSessionManager.hasReconnectingOrConnectingSessions()
     }
 
+    fun isEffectiveAgentPaused(
+        primaryState: ConnectionState = session.state.value,
+        primaryAgentPaused: Boolean = session.isAgentPaused.value,
+        companionState: ConnectionState = companionSessionManager.effectiveConnectionState(),
+        companionsAllPaused: Boolean = companionSessionManager.areAllConnectedSessionsPaused(),
+    ): Boolean = resolveKeepaliveAgentPaused(
+        primaryState = primaryState,
+        primaryAgentPaused = primaryAgentPaused,
+        companionState = companionState,
+        companionsAllPaused = companionsAllPaused,
+    )
+
     internal fun syncPowerWifiLock(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
-        agentPaused: Boolean = session.isAgentPaused.value,
+        primaryAgentPaused: Boolean = session.isAgentPaused.value,
         voiceContinuityActive: Boolean = session.voice.voiceContinuityActive.value,
         loginInProgress: Boolean = loginUi.value is LoginUi.Working,
         autoReconnectActive: Boolean = isAutoReconnectActive(),
         companionState: ConnectionState = companionSessionManager.effectiveConnectionState(),
+        companionsAllPaused: Boolean = companionSessionManager.areAllConnectedSessionsPaused(),
     ) {
         val sessionActive = isEffectiveSessionActive(
             connectionState = state,
             loginInProgress = loginInProgress,
             autoReconnectActive = autoReconnectActive,
             companionState = companionState,
+        )
+        val effectiveAgentPaused = isEffectiveAgentPaused(
+            primaryState = state,
+            primaryAgentPaused = primaryAgentPaused,
+            companionState = companionState,
+            companionsAllPaused = companionsAllPaused,
         )
         val reconnectActive = state == ConnectionState.CONNECTING ||
             state == ConnectionState.RECONNECTING ||
@@ -4813,7 +4821,7 @@ class ViewerHost(
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
-            agentPaused = agentPaused,
+            agentPaused = effectiveAgentPaused,
             voiceContinuityActive = voiceContinuityActive,
             reconnectActive = reconnectActive,
         )
@@ -5276,12 +5284,29 @@ class ViewerHost(
         canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
     )
 
-    internal fun stopSessionForegroundService() {
-        if (companionSessionManager.hasActiveCompanionSessions() || companionSessionManager.hasActiveAutoReconnect()) {
+    internal fun stopSessionForegroundService(
+        primaryConnectionState: ConnectionState = session.state.value,
+        primaryLoginInProgress: Boolean = loginUi.value is LoginUi.Working,
+        primaryAutoReconnectActive: Boolean = isAutoReconnectActive(),
+        hasActiveCompanionSessions: Boolean = companionSessionManager.hasActiveCompanionSessions(),
+        hasCompanionAutoReconnect: Boolean = companionSessionManager.hasActiveAutoReconnect(),
+    ) {
+        if (shouldRetainSessionForegroundService(primaryConnectionState, primaryLoginInProgress, primaryAutoReconnectActive, hasActiveCompanionSessions, hasCompanionAutoReconnect)) {
             syncForegroundService()
+            syncPowerWifiLock(state = primaryConnectionState, loginInProgress = primaryLoginInProgress, autoReconnectActive = primaryAutoReconnectActive)
+            syncBackgroundKeepalive()
             return
         }
         stopViewerService()
+    }
+
+    private fun stopViewerService() {
+        clearForegroundServiceTimeoutState()
+        backgroundKeepaliveScheduler.cancel()
+        connectivityObserver?.stop()
+        powerAndWifiLocks.releaseAll()
+        ViewerService.markStopPending()
+        val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
 
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
@@ -6446,12 +6471,12 @@ class ViewerHost(
                 if (e.mfaRequired) {
                     // Purge any stale or expired trusted-device hash so retries submit cleanly.
                     prefs.clearMfaHash(grid.key, name)
-                    stopViewerService()
                     loginUi.value = LoginUi.NeedsMfa(
                         message = e.debugMessage,
                         rejectedCode = e.code == "mfa_failed" || e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
                         typedReason = e.typedReason,
                     )
+                    stopSessionForegroundService(primaryAutoReconnectActive = false)
                 } else {
                     loginUi.value = LoginUi.Failed(
                         message = e.debugMessage,
@@ -6504,9 +6529,7 @@ class ViewerHost(
                 if (loginJob === kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]) {
                     loginJob = null
                 }
-                if (loginUi.value !is LoginUi.NeedsMfa) {
-                    syncPowerWifiLock()
-                }
+                syncPowerWifiLock()
                 refreshActiveGrid()
             }
         }
