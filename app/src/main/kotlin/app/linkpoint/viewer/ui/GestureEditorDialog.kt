@@ -1352,7 +1352,7 @@ internal fun GestureEditorDialogContent(
                         containerColor = cs.opaqueContainerColors(ContainerTone.SECONDARY).container,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .semantics(mergeDescendants = true) {}
+                            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }
                             .testTag("gesture_editor_readonly_notice"),
                     ) {
                         Row(
