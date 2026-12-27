@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,11 +59,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.evictSingleTexture
 import app.linkpoint.viewer.textureConsoleSnapshot
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -87,6 +90,15 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 internal const val TEXTURE_CONSOLE_POLL_INTERVAL_MS: Long = 500L
+
+internal fun resolveTextureConsoleControlBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(color = borderColor)
+}
 
 /**
  * Formats resident GPU byte count cleanly for Texture Console rows (`0 KB`, `256 KB`, `4.0 MB`).
@@ -289,7 +301,7 @@ fun TextureConsoleSheet(
                 onClick = onToggleFreeze,
                 shape = look.chipShape,
                 color = containerColor,
-                border = look.borderStroke(color = borderColor),
+                border = resolveTextureConsoleControlBorder(look = look, borderColor = borderColor),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics(mergeDescendants = true) { contentDescription = freezeCd }
@@ -387,13 +399,18 @@ fun TextureConsoleSheet(
 
                 val currentSortLabel = sortOrderLabel(sortOrder)
                 val sortMenuCd = stringResource(R.string.texture_console_sort_menu_cd, currentSortLabel)
+                val tonalSortExpanded = sortMenuExpanded && look.look.card == CardStyle.TONAL && !look.highContrast
+                val sortContainerColor = if (tonalSortExpanded) cs.secondaryContainer else cs.surfaceContainer
+                val sortContentColor = if (tonalSortExpanded) cs.onSecondaryContainer else cs.onSurface
+                val sortIconTint = if (tonalSortExpanded) cs.onSecondaryContainer else cs.onSurfaceVariant
                 Box {
                     ThemedClickableSurface(
                         onClick = { sortMenuExpanded = true },
                         shape = look.inputShape,
-                        color = cs.surfaceContainer,
-                        border = look.borderStroke(
-                            color = if (sortMenuExpanded) cs.primary else cs.outlineVariant,
+                        color = sortContainerColor,
+                        border = resolveTextureConsoleControlBorder(
+                            look = look,
+                            borderColor = if (sortMenuExpanded) cs.primary else cs.outlineVariant,
                         ),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -408,13 +425,13 @@ fun TextureConsoleSheet(
                             Text(
                                 text = stringResource(R.string.texture_console_sort_label, currentSortLabel),
                                 style = monoLabelMedium,
-                                color = cs.onSurface,
+                                color = sortContentColor,
                                 maxLines = 1,
                             )
                             Icon(
                                 imageVector = LinkpointIcons.Nav.ExpandMore,
                                 contentDescription = null,
-                                tint = cs.onSurfaceVariant,
+                                tint = sortIconTint,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
