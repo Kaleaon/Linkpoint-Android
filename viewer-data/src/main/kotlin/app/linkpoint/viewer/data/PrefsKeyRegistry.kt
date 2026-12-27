@@ -125,6 +125,12 @@ object PrefsKeyRegistry {
         "mcp_relay_token",
         "external_routine_trigger_token",
         ProxyPrefs.KEY_PROXY_SOCKS5_PASSWORD,
+        FlickrAccountStore.KEY_ACCESS_TOKEN,
+        FlickrAccountStore.KEY_ACCESS_TOKEN_SECRET,
+        FlickrAccountStore.KEY_CONSUMER_KEY,
+        FlickrAccountStore.KEY_CONSUMER_SECRET,
+        FlickrAccountStore.KEY_USERNAME,
+        FlickrAccountStore.KEY_USER_NSID,
         // Security-critical trust, authentication, remote-control, and diagnostic-upload controls
         "rlva_enabled",
         "rlva_owner_verification_mode",
@@ -304,6 +310,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
 
         // ---- Graphics & Phototools ----
+        add(ExactPrefKeySpec(FlickrAccountStore.KEY_DEFAULT_SAFETY_LEVEL, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(FlickrAccountStore.KEY_DEFAULT_INCLUDE_LOCATION, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("render_engine_backend", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("filament_graphics_api", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("pbr_materials_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
