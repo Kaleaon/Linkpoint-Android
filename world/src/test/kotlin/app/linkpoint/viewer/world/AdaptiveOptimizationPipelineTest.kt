@@ -913,7 +913,9 @@ class AdaptiveOptimizationPipelineTest {
 
         val filamentSource = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
             "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererSceneSyncDelegate") +
-            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate")
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "createPredictivePreloadCoordinator") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "patchMovedDrawnTransforms")
         assertFalse(
             "WorldRenderer should use indexed SceneStore queries instead of snapshot()",
             filamentSource.contains("session.scene.snapshot()"),

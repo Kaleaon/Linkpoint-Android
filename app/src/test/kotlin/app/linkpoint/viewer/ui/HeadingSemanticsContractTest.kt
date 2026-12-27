@@ -187,7 +187,7 @@ class HeadingSemanticsContractTest {
         )
 
         assertScreenExposesProgrammaticHeadings(
-            screenFile = "LoginScreen.kt",
+            screenFile = "LoginHeaderAndBanners.kt",
             minHeadings = 2,
             description = "attach linkpointHeading() to brandHeader and auto-reconnect title",
         )

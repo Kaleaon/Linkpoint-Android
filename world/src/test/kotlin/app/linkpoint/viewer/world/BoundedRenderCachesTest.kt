@@ -872,7 +872,9 @@ class BoundedRenderCachesTest {
             "\n" + loadPackage("world", "app.linkpoint.viewer.world", "flushStoppedTrimTexturesBounded") +
             "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererDiagnosticsDelegate") +
             "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererHudDelegate") +
-            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate")
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "createPrimCache") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "destroyWorldRenderer")
         val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
         val materials = loadPackage("world", "app.linkpoint.viewer.world")
         val host = loadPackage("viewer-host", "app.linkpoint.viewer")

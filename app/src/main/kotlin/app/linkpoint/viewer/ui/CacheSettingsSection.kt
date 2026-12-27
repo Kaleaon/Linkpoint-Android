@@ -75,7 +75,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -983,7 +982,7 @@ private fun CacheBudgetAndLocationControls(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         for (presetMb in CACHE_PRESETS_MB) {
-            ThemedHudChip(
+            ThemedChip(
                 label = cachePresetLabel(presetMb),
                 selected = sliderMb == presetMb,
                 role = Role.RadioButton,
@@ -1188,7 +1187,7 @@ private fun CacheBackgroundMaintenancePanel(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             for (presetMb in MIN_FREE_DISK_PRESETS_MB) {
-                ThemedHudChip(
+                ThemedChip(
                     label = cachePresetLabel(presetMb),
                     selected = minFreeMb == presetMb,
                     role = Role.RadioButton,

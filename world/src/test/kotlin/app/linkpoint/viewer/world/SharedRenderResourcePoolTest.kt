@@ -685,6 +685,7 @@ class SharedRenderResourcePoolTest {
         val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
         val glesTex = loadPackage("world", "app.linkpoint.viewer.world.gles")
         val glesEnv = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val glesHud = loadPackage("world", "app.linkpoint.viewer.world.gles")
         val preloadCoordinator =
             loadPackage("world", "app.linkpoint.viewer.world.shared")
 
@@ -763,8 +764,8 @@ class SharedRenderResourcePoolTest {
                 ),
         )
 
-        val hudPreIdx = glesEnv.indexOf("// Pre-upload HUD textures")
-        val hudClearIdx = glesEnv.indexOf("GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)")
+        val hudPreIdx = glesHud.indexOf("// Pre-upload HUD textures")
+        val hudClearIdx = glesHud.indexOf("GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)")
         assertTrue("GLES HUD pass must pre-upload HUD textures before drawing", hudPreIdx in 1 until hudClearIdx)
     }
 

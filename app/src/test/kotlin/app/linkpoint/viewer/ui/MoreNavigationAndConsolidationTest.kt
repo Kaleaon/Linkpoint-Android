@@ -200,8 +200,8 @@ class MoreNavigationAndConsolidationTest {
                 rowSrc.contains("area_search_more_"),
         )
         assertTrue(
-            "AreaSearchResultRow must render primary actions as labeled 48dp ThemedHudChip controls",
-            rowSrc.contains("ThemedHudChip(") && rowSrc.contains("minHeight = 48.dp"),
+            "AreaSearchResultRow must render primary actions as labeled 48dp ThemedChip controls",
+            rowSrc.contains("ThemedChip(") && rowSrc.contains("minHeight = 48.dp"),
         )
         for (tag in listOf(
             "area_search_row_",

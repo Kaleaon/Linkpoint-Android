@@ -355,6 +355,15 @@ class UiEffectsPolicyTest {
     }
 
     @Test
+    fun desktopWorkspaceShellPausesSilkWaveBackdropOn3dWorldDestination() {
+        val desktopChrome = loadPackage("app", "app.linkpoint.viewer.ui")
+        assertTrue(
+            "DesktopWorkspaceShell must pause XmbSilkWaveBackdrop when NavDestination.WORLD is selected",
+            "XmbSilkWaveBackdrop(animate = LocalGlassEffectsEnabled.current && state.selectedDestination != NavDestination.WORLD)" in desktopChrome,
+        )
+    }
+
+    @Test
     fun xmbSilkWaveTopAndBottomEdgesMatchAtZeroAndTwoPiWithoutLoopSeam() {
         val twoPi = (2.0 * PI).toFloat()
         val height = 800f

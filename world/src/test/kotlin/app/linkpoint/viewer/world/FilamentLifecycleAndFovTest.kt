@@ -78,7 +78,8 @@ class FilamentLifecycleAndFovTest {
     @Test
     fun `worldRenderer centralizes skybox in ReflectionsManager and preserves Studio Backdrop`() {
         val src = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
-            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererEnvironmentDelegate")
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererEnvironmentDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "destroyWorldRenderer")
         assertFalse(
             "WorldRenderer must not keep a separate stale skybox field",
             src.contains("private var skybox: Skybox"),

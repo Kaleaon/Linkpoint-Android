@@ -2640,7 +2640,8 @@ class WorldRenderOptimizationTest {
     @Test
     fun `WorldRenderer gates main View post-processing on software GL with unified HDR ColorGrading and Generic neutral tone mapper while RefractionPass stays off`() {
         val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
-            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererEnvironmentDelegate")
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererEnvironmentDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "initializeWorldRenderer")
         // Publish #646 (403ffa68) gated the whole Filament post-processing
         // stage off on software OpenGL ES renderers, whose post-processing
         // programs abort the process; Publish #648's unit job failed this

@@ -18,8 +18,6 @@ import java.io.File
  */
 class FilamentDeprecationGuardTest {
 
-    private fun loadSymbol(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("world", "app.linkpoint.viewer.world", symbolName)
-
     private fun worldDir(): File {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/world"),
@@ -31,7 +29,7 @@ class FilamentDeprecationGuardTest {
 
     @Test
     fun worldRendererUsesLinearToneMapperAndDestroysColorGradingWithoutSetToneMapping() {
-        val src = loadSymbol("WorldRenderer") + "\n" + loadSymbol("WorldRendererEnvironmentDelegate")
+        val src = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
 
         assertTrue("WorldRenderer must use ToneMapper.Linear", src.contains("ToneMapper.Linear"))
         assertTrue("WorldRenderer must use ColorGrading.Builder.toneMapper", src.contains(".toneMapper("))
@@ -41,7 +39,7 @@ class FilamentDeprecationGuardTest {
             src.contains(".toneMapping("),
         )
 
-        val destroyStart = src.indexOf("fun destroy()")
+        val destroyStart = src.indexOf("fun WorldRenderer.destroyWorldRenderer()")
         assertTrue("WorldRenderer.destroy() located", destroyStart >= 0)
         val destroyBody = src.substring(destroyStart)
         val clearGradingAt = destroyBody.indexOf("view.colorGrading = null")

@@ -1197,6 +1197,10 @@ class AccessibleControlsTest {
         val migratedScreens =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginCardShell.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginFailedErrorCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt",
@@ -1735,7 +1739,8 @@ class AccessibleControlsTest {
         // (GridSearchScreen's category tabs now live in Root.kt's unified shell bar.)
         val groupFiles =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",

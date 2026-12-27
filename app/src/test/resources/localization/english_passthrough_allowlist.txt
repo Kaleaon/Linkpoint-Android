@@ -407,6 +407,7 @@ string:world_build_studio_features_physics_material_metal
 string:spatial_pin_color_coral
 string:spatial_pin_drop_chip
 plurals:offline_hub_field_notes_pin_count_format[one]
+string:settings_nav_layout_preset_social
 [values-pt-rBR]
 string:bom_wardrobe_type_item
 string:enum_bom_channel_short_aux1
@@ -601,6 +602,7 @@ string:spatial_pin_drop_chip
 plurals:offline_hub_field_notes_pin_count_format[many]
 plurals:offline_hub_field_notes_pin_count_format[one]
 plurals:offline_hub_field_notes_pin_count_format[other]
+string:settings_nav_layout_preset_social
 [values-fr]
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
@@ -914,6 +916,8 @@ string:spatial_pin_category_photo
 string:spatial_pin_color_cyan
 string:spatial_pin_color_violet
 string:world_build_default_perms_category_scripts
+string:settings_nav_layout_preset_social
+string:settings_nav_layout_destinations_title
 [values-de]
 string:bom_wardrobe_type_mesh
 string:world_parcel_budget_unit_prim

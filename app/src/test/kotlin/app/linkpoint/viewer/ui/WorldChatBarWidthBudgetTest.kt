@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +60,74 @@ class WorldChatBarWidthBudgetTest {
                 ),
             )
         }
+    }
+
+    @Test
+    fun unspecifiedMeasurementsFallBackInsteadOfPoisoningBudget() {
+        val fixedChrome = 50.dp
+        // Unspecified/NaN target resolves to the 48dp minimum touch target, so the
+        // budget matches the measured 48dp case instead of turning NaN.
+        assertEquals(
+            590.dp,
+            computeNonCompactChatBarMinWidthDp(
+                targetSize = Dp.Unspecified,
+                itemSpacing = 4.dp,
+                inlineChromeWidth = fixedChrome,
+            ),
+        )
+        assertEquals(
+            590.dp,
+            computeNonCompactChatBarMinWidthDp(
+                targetSize = Float.NaN.dp,
+                itemSpacing = 4.dp,
+                inlineChromeWidth = fixedChrome,
+            ),
+        )
+        // Unspecified spacing/chrome contribute zero rather than NaN:
+        // 8 outer + 336 buttons + 0 gaps + 8 input-row + 0 chrome + 160 input.
+        assertEquals(
+            512.dp,
+            computeNonCompactChatBarMinWidthDp(
+                targetSize = 48.dp,
+                itemSpacing = Dp.Unspecified,
+                inlineChromeWidth = Dp.Unspecified,
+            ),
+        )
+        // Compact fallback still engages at 560dp and releases at 620dp when the
+        // target measurement is missing.
+        assertTrue(
+            shouldUseCompactChatBarForWidthBudget(
+                availableWidth = 560.dp,
+                targetSize = Dp.Unspecified,
+                itemSpacing = 4.dp,
+                inlineChromeWidth = fixedChrome,
+            ),
+        )
+        assertFalse(
+            shouldUseCompactChatBarForWidthBudget(
+                availableWidth = 620.dp,
+                targetSize = Float.NaN.dp,
+                itemSpacing = 4.dp,
+                inlineChromeWidth = fixedChrome,
+            ),
+        )
+        // Unknown available width never forces compact.
+        assertFalse(
+            shouldUseCompactChatBarForWidthBudget(
+                availableWidth = Dp.Unspecified,
+                targetSize = 48.dp,
+                itemSpacing = 4.dp,
+                inlineChromeWidth = fixedChrome,
+            ),
+        )
+        assertFalse(
+            shouldUseCompactChatBarForWidthBudget(
+                availableWidth = Float.NaN.dp,
+                targetSize = 48.dp,
+                itemSpacing = 4.dp,
+                inlineChromeWidth = fixedChrome,
+            ),
+        )
     }
 
     @Test
