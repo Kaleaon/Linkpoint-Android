@@ -27,6 +27,7 @@ internal val COMPACT_MODERATION_ROSTER_ROW_MIN_WIDTH: Dp = 260.dp
 internal val COMPACT_STRIP_MAX_WIDTH: Dp = 360.dp
 internal val WIDE_DIAGRAM_MIN_WIDTH: Dp = 520.dp
 internal val LOGIN_TOP_BAR_WRAP_MIN_WIDTH: Dp = 480.dp
+internal val LOGIN_TOP_BAR_SINGLE_ROW_MIN_WIDTH: Dp = 640.dp
 internal val WIDE_MESH_UPLOAD_SPLIT_MIN_WIDTH: Dp = 820.dp
 internal val MAP_ZOOM_VERTICAL_MAX_WIDTH: Dp = 224.dp
 internal val MAP_ZOOM_HORIZONTAL_MAX_WIDTH: Dp = 300.dp
