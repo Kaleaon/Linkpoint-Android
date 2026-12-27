@@ -521,11 +521,11 @@ class ViewerSession(
     /** User landmarks (from Inventory `Landmarks` & `Favorites`) resolved to World Map coordinates. */
     val resolvedLandmarks: StateFlow<Map<UUID, ResolvedLandmark>> = _resolvedLandmarks
 
-    /**
-     * Scoped inventory projection for the Outfits screen, updated only when COF, My Outfits,
-     * active base outfit link, or saved outfit folders/contents change.
-     */
+    /** Scoped inventory projection for the Outfits screen, updated only when outfit-relevant inventory changes. */
     val outfitsInventorySnapshot: StateFlow<OutfitsInventorySnapshot> = _outfitsInventorySnapshot.asStateFlow()
+
+    /** Scoped inventory projection for Places and Teleport UI, updated only when landmark-relevant inventory changes. */
+    val placesInventorySnapshot: StateFlow<PlacesInventorySnapshot> = _placesInventorySnapshot.asStateFlow()
 
     fun setFavoriteLandmarkOrder(order: List<UUID>) = setFavoriteLandmarkOrderImpl(order)
     init {
