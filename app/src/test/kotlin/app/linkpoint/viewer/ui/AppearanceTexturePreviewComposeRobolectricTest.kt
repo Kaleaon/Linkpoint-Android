@@ -697,4 +697,202 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             ShadowLooper.idleMainLooper()
         }
     }
+
+    @Test
+    fun appearanceWearableFetchEffectReactsToLayerOrderChangesWithConstantSlotAndItemId() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val shirt1Id = UUID.fromString("cccccccc-0001-4001-8001-000000000001")
+        val shirt2Id = UUID.fromString("cccccccc-0002-4002-8002-000000000002")
+        val shirt1AssetId = UUID.fromString("cccccccc-1001-4001-8001-000000000001")
+        val sleeveSpec = VisualParams.slidersFor(WearableType.SHIRT).first { it.paramIndex >= 0 }
+        val initialOrder = listOf<UUID?>(shirt1Id, shirt2Id)
+        val reordered = listOf<UUID?>(shirt2Id, shirt1Id)
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val shirt1 = LLWearable.createDefault(WearableType.SHIRT, "Shirt 1")
+                .withSliderNormalized(sleeveSpec, 0.20f)
+            val shirt2 = LLWearable.createDefault(WearableType.SHIRT, "Shirt 2")
+                .withSliderNormalized(sleeveSpec, 0.85f)
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, shirt1, shirt1Id, initialOrder)
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, shirt2, shirt2Id, initialOrder)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                shirt1,
+                shirt1.applyToVisualParams(host.appearanceDraft.state.value.params),
+                shirt1Id,
+            )
+
+            var fetchCount = 0
+            var layerOrder by mutableStateOf(initialOrder)
+            composeRule.setContent {
+                AppearanceWearableFetchEffect(
+                    host = host,
+                    selfId = selfId,
+                    selectedSlot = WearableType.SHIRT,
+                    wornItemId = shirt1Id,
+                    wornAssetId = shirt1AssetId,
+                    layerOrder = layerOrder,
+                    loadRetryNonce = 0,
+                    fetchWornWearableAction = { _, _ ->
+                        fetchCount += 1
+                        null
+                    },
+                    onClearError = {},
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(initialOrder, host.appearanceDraft.state.value.wornLayerOrder[WearableType.SHIRT])
+            assertEquals(0, fetchCount)
+
+            // Change ONLY layerOrder while selectedSlot, wornItemId, wornAssetId, and loadRetryNonce stay constant.
+            composeRule.runOnUiThread {
+                layerOrder = reordered
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "AppearanceWearableFetchEffect must sync wornLayerOrder when only layerOrder changes",
+                reordered,
+                host.appearanceDraft.state.value.wornLayerOrder[WearableType.SHIRT],
+            )
+            assertEquals("Cached wearable should not trigger a network refetch", 0, fetchCount)
+        } finally {
+            host.appearanceBomPreview.clearAll()
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun reorderingWornWearablesReactivelyUpdatesDraftOrderSceneStoreAndOwnedBomPreview() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId ?: UUID.fromString("dddddddd-0000-4000-8000-000000000001")
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+
+        val (redTexEntry, _) = host.session.localTextures.register(
+            displayName = "test_red_shirt",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgbaBytes(16, r = 220, g = 10, b = 10),
+            hasAlpha = false,
+        )
+        val (blueTexEntry, _) = host.session.localTextures.register(
+            displayName = "test_blue_shirt",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgbaBytes(16, r = 10, g = 10, b = 220),
+            hasAlpha = false,
+        )
+
+        val shirt1Id = UUID.fromString("dddddddd-0001-4001-8001-000000000001")
+        val shirt2Id = UUID.fromString("dddddddd-0002-4002-8002-000000000002")
+        val wornShirt1 = WornWearable(WearableType.SHIRT, shirt1Id, UUID.randomUUID(), "Red Shirt")
+        val wornShirt2 = WornWearable(WearableType.SHIRT, shirt2Id, UUID.randomUUID(), "Blue Shirt")
+        val sleeveSpec = VisualParams.slidersFor(WearableType.SHIRT).first { it.paramIndex >= 0 }
+
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(WearableType.SHIRT to listOf(wornShirt1, wornShirt2)),
+            )
+            // Let the collector observe the baseline [shirt1, shirt2] order.
+            ShadowLooper.idleMainLooper()
+
+            host.appearanceDraft.reset(
+                selfId = host.session.selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId,
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val redShirt = LLWearable.createDefault(WearableType.SHIRT, "Red Shirt")
+                .withTexture(AvatarTextureSlots.UPPER_SHIRT, redTexEntry.id)
+                .withSliderNormalized(sleeveSpec, 0.20f)
+            val blueShirt = LLWearable.createDefault(WearableType.SHIRT, "Blue Shirt")
+                .withTexture(AvatarTextureSlots.UPPER_SHIRT, blueTexEntry.id)
+                .withSliderNormalized(sleeveSpec, 0.85f)
+            val initialOrder = listOf<UUID?>(shirt1Id, shirt2Id)
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, redShirt, shirt1Id, initialOrder)
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, blueShirt, shirt2Id, initialOrder)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                redShirt,
+                redShirt.applyToVisualParams(host.appearanceDraft.state.value.params),
+                shirt1Id,
+            )
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                blueShirt,
+                blueShirt.applyToVisualParams(host.appearanceDraft.state.value.params),
+                shirt2Id,
+            )
+
+            // Trigger an owned BoM preview on UPPER_BAKED (blueShirt is on top initially).
+            host.appearanceBomPreview.previewTextureSlotEdit(AvatarTextureSlots.UPPER_SHIRT)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                val id = host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+                    ?: return@waitUntil false
+                val px = host.session.localTextures.get(id)?.textureData?.levels?.firstOrNull()
+                    ?: return@waitUntil false
+                (px[2].toInt() and 0xFF) > 180
+            }
+
+            // Reorder wornWearables to [wornShirt2, wornShirt1] so redShirt moves to the top.
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(WearableType.SHIRT to listOf(wornShirt2, wornShirt1)),
+            )
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                val id = host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+                    ?: return@waitUntil false
+                val px = host.session.localTextures.get(id)?.textureData?.levels?.firstOrNull()
+                    ?: return@waitUntil false
+                (px[0].toInt() and 0xFF) > 180 &&
+                    host.appearanceDraft.state.value.wornLayerOrder[WearableType.SHIRT] == listOf<UUID?>(shirt2Id, shirt1Id)
+            }
+
+            val draftAfter = host.appearanceDraft.state.value
+            assertEquals(listOf<UUID?>(shirt2Id, shirt1Id), draftAfter.wornLayerOrder[WearableType.SHIRT])
+            assertEquals(
+                setOf(WearableType.SHIRT to shirt1Id, WearableType.SHIRT to shirt2Id),
+                draftAfter.dirtySlots,
+            )
+            val expectedRedSleeveByte = redShirt.applyToVisualParams(VisualParams.defaultParams())[sleeveSpec.paramIndex]
+            assertEquals(expectedRedSleeveByte, draftAfter.previewParams[sleeveSpec.paramIndex])
+            val currentSelfId = host.session.selfId
+            if (currentSelfId != null) {
+                val sceneAppearance = host.session.scene.avatarAppearance(currentSelfId)
+                assertNotNull(sceneAppearance)
+                assertEquals(expectedRedSleeveByte, sceneAppearance!!.visualParams[sleeveSpec.paramIndex])
+            }
+        } finally {
+            host.appearanceBomPreview.clearAll()
+            host.removeLocalTexture(redTexEntry.id)
+            host.removeLocalTexture(blueTexEntry.id)
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = host.session.selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
 }
