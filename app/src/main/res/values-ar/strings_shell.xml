@@ -1036,6 +1036,8 @@
     <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="parcel_shared_media_title">الوسائط المشتركة</string>
+    <string name="parcel_traffic_label">الزيارات: %1$s</string>
+    <string name="parcel_traffic_loading">الزيارات: جارٍ التحميل…</string>
     <string name="persistent_map_mini_footer">الشمال للأعلى · مدى الرسم %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_notification_title">إشعار خاص</string>

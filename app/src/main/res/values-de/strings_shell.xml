@@ -900,6 +900,8 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parzellen-Prim-Nutzung</string>
     <string name="parcel_shared_media_title">Geteilte Medien</string>
+    <string name="parcel_traffic_label">Besucher: %1$s</string>
+    <string name="parcel_traffic_loading">Besucher: Wird geladen…</string>
     <string name="persistent_map_mini_footer">Nordausrichtung · Sichtweite %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Bei aktivem Datenschutzschild ausgeblendet</string>
     <string name="privacy_shield_redacted_notification_title">Private Benachrichtigung</string>
