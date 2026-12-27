@@ -431,6 +431,9 @@ private fun NotificationExperiencePermissionActions(
     card: NotificationCardContext,
     liveExperiencePermission: ExperiencePermissionPrompt,
 ) {
+    // Localized fallback for experience-permission failures; raw exception
+    // text must not reach the UI (UiErrorMapping guardrail).
+    val experienceErrorFallback = stringResource(R.string.core_error_generic)
     with(card) {
         fun submitCardExperienceDecision(decision: ExperiencePermissionDecision) {
             if (experienceSubmitting) return
@@ -446,7 +449,7 @@ private fun NotificationExperiencePermissionActions(
                     val result = host.session.answerExperiencePermission(liveExperiencePermission, decision)
                     val err = result.exceptionOrNull()
                     if (err != null) {
-                        experienceActionError = err.message?.takeIf { it.isNotBlank() } ?: disconnectedMsg
+                        experienceActionError = experienceErrorFallback
                     }
                 } catch (e: CancellationException) {
                     throw e
