@@ -30,7 +30,7 @@ import java.util.UUID
  * favour of the resolved owner.
  */
 private class ResolvedSessionField(private val owner: Any, private val field: java.lang.reflect.Field) {
-    val type: Class<*> get() = field.type
+    val type: Class<*> = field.type
     fun get(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Any? {
         val value = field.get(owner)
         return if (value is Lazy<*>) value.value else value
