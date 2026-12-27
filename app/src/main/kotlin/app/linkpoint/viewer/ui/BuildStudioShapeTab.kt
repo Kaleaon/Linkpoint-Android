@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,6 +34,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -364,10 +364,9 @@ internal fun BuildStudioShapeTab(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
+    AdaptiveActionButtonGroup(
+        horizontalSpacing = density.listSpacing,
+    ) { buttonModifier ->
         ThemedButton(
             enabled = !isMeshObject,
             onClick = {
@@ -399,8 +398,7 @@ internal fun BuildStudioShapeTab(
                 }
             },
             variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
+            modifier = buttonModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("build_copy_shape"),
         ) {
@@ -464,8 +462,7 @@ internal fun BuildStudioShapeTab(
                 }
             },
             variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
+            modifier = buttonModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("build_paste_shape"),
         ) {

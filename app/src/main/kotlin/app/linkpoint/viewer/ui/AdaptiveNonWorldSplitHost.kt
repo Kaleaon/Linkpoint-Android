@@ -656,7 +656,7 @@ internal fun NonWorldSplitHost(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .defaultMinSize(minHeight = 48.dp)
                 .then(barSurfaceModifier)
                 .then(barFrameModifier)
                 .audioClickable(role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }

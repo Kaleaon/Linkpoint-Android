@@ -231,7 +231,8 @@ internal fun OfflineCompanionHubScreen(
         contentModifier = Modifier.testTag("offline_hub_screen"),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useCompactUnifiedHubScroll = maxHeight < 480.dp && selectedTab != OfflineHubTab.BUILD_STUDIO
+            val useCompactUnifiedHubScroll =
+                LocalWindowLayoutClass.current.isCompactHeight && selectedTab != OfflineHubTab.BUILD_STUDIO
             val hubHeader: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),

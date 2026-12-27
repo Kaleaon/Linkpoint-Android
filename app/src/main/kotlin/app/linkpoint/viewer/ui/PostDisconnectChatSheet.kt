@@ -238,7 +238,7 @@ internal fun PostDisconnectChatSheet(
                 .fillMaxWidth()
                 .fillMaxHeight(),
         ) {
-            val useUnifiedCompactList = maxHeight < 360.dp
+            val useUnifiedCompactList = shouldUseUnifiedCompactDisconnectList(maxHeight)
             val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
             val activeThreadKey: String

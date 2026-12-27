@@ -106,6 +106,15 @@
     "LslScriptEditorDialog.kt",
     "WorldMovementPadOverlay.kt"
   ],
+  "window_container_size_breakpoint_exempt_files": [
+    "GridSplashPanel.kt",
+    "ShellChromePrimitives.kt",
+    "SystemDialogSheetHost.kt",
+    "WindowPosture.kt",
+    "components/HingeSafeModalFrame.kt",
+    "components/ThemedBottomSheet.kt",
+    "components/ThemedDialog.kt"
+  ],
   "decorative_or_glass_gated_surface_fill_counts": {
     "ControllerMappingDiagram.kt": 1,
     "WorldPhototoolsOverlay.kt": 1,

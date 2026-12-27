@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -514,12 +515,12 @@ internal fun ProxySettingsSheet(
 
             // Sticky bottom action bar
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = density.sectionSpacing, vertical = density.listSpacing),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
+                horizontalSpacing = density.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         val draft = buildDraftConfig()
@@ -556,8 +557,7 @@ internal fun ProxySettingsSheet(
                     },
                     enabled = !isTesting,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("proxy_test_button"),
                 ) {
@@ -580,8 +580,7 @@ internal fun ProxySettingsSheet(
                     },
                     enabled = !isTesting,
                     variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("proxy_save_button"),
                 ) {

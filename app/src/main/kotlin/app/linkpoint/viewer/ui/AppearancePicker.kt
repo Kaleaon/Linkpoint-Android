@@ -41,8 +41,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -515,9 +513,11 @@ fun AppearanceBottomSheet(
                     },
                 )
                 val isCompactStudioViewport = rememberIsCompactViewport()
-                val density = LocalDensity.current
-                val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-                val compactTabLayout = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 360.dp
+                val windowClass = currentLinkpointWindowClass()
+                val compactTabLayout = shouldUseCompactThemeStudioTabs(
+                    windowClass = windowClass,
+                    effectiveFontScale = currentEffectiveFontScale(),
+                )
                 ThemedSegmentedSelector(
                     options = ThemeStudioTab.entries.map { tab ->
                         ThemedSegmentedOption(

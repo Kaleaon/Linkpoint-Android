@@ -311,7 +311,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 val gfxStripMode = resolveWorldInlineGfxStripMode(
                     availableVerticalClearanceDp = availableInlineVerticalClearance,
                 )
-                val visible = !(maxWidth < 340.dp && maxHeight < 420.dp) &&
+                val visible = !isCompactWorldOverlayViewport(maxWidth, maxHeight) &&
                     shouldShowWorldInlineSubViewOverlay(
                         showInlineCamGfxOverlay = hudVisibility.showInlineCamGfxOverlay,
                         zenMode = zenMode,
@@ -912,7 +912,7 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 joystickHorizontalMode = joystickHorizontalMode,
                 isNarrowActionStack = isNarrowActionStack,
                 isTabletViewport = isTabletViewport,
-                compactDpadToolbar = maxHeight > 0.dp && maxHeight < 400.dp,
+                compactDpadToolbar = shouldUseCompactDpadToolbar(maxHeight),
                 joystickDiameter = joystickDiameter,
                 dpadButtonSize = dpadButtonSize,
                 movementButtonSize = movementButtonSize,

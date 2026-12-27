@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +52,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -234,18 +234,16 @@ internal fun BackupRestoreResetSection(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+        AdaptiveActionButtonGroup(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        ) { buttonModifier ->
             ThemedButton(
                 onClick = {
                     exportSelectedCategories = SettingsCategory.entries.toSet()
                     showExportSheet = true
                 },
                 shape = buttonShape,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = buttonModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_backup_export_button"),
                 variant = ThemedButtonVariant.TONAL,
@@ -263,8 +261,7 @@ internal fun BackupRestoreResetSection(
                     }
                 },
                 shape = buttonShape,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = buttonModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_backup_restore_button"),
                 variant = ThemedButtonVariant.TONAL,
@@ -353,15 +350,13 @@ internal fun BackupRestoreResetSection(
                     )
                 }
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                AdaptiveActionButtonGroup(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { buttonModifier ->
                     ThemedButton(
                         onClick = { showExportSheet = false },
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -383,8 +378,7 @@ internal fun BackupRestoreResetSection(
                         },
                         enabled = exportSelectedCategories.isNotEmpty(),
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_backup_export_confirm_button"),
                     ) {
@@ -468,15 +462,14 @@ internal fun BackupRestoreResetSection(
                     }
                 }
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                Row(
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = { pendingRestoreDoc = null },
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -503,8 +496,7 @@ internal fun BackupRestoreResetSection(
                         },
                         enabled = doc.totalEntryCount > 0 && restoreSelectedCategories.isNotEmpty(),
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_backup_restore_confirm_button"),
                     ) {
@@ -574,15 +566,13 @@ internal fun BackupRestoreResetSection(
                     )
                 }
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                AdaptiveActionButtonGroup(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { buttonModifier ->
                     ThemedButton(
                         onClick = { showResetSheet = false },
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
@@ -595,8 +585,7 @@ internal fun BackupRestoreResetSection(
                         },
                         enabled = resetSelectedCategories.isNotEmpty(),
                         shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("settings_backup_reset_continue_button"),
                     ) {
@@ -643,15 +632,13 @@ private fun SelectAllNoneRow(
     onSelectNone: () -> Unit,
     buttonShape: androidx.compose.ui.graphics.Shape,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
+    AdaptiveActionButtonGroup(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) { buttonModifier ->
         ThemedButton(
             onClick = onSelectAll,
             shape = buttonShape,
-            modifier = Modifier
-                .weight(1f)
+            modifier = buttonModifier
                 .defaultMinSize(minHeight = 48.dp),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
@@ -660,8 +647,7 @@ private fun SelectAllNoneRow(
         ThemedButton(
             onClick = onSelectNone,
             shape = buttonShape,
-            modifier = Modifier
-                .weight(1f)
+            modifier = buttonModifier
                 .defaultMinSize(minHeight = 48.dp),
             variant = ThemedButtonVariant.OUTLINED,
         ) {

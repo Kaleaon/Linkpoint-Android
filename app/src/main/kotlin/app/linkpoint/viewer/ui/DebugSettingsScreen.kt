@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -681,11 +682,10 @@ private fun DebugSettingEditorSheet(
                 )
             }
 
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                horizontalSpacing = densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         val copyVal = if (entry.valueType == PrefValueType.BOOLEAN) {
@@ -699,7 +699,7 @@ private fun DebugSettingEditorSheet(
                     },
                     shape = buttonShape,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
+                    modifier = itemModifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("debug_settings_editor_copy_button"),
                 ) {
@@ -719,8 +719,7 @@ private fun DebugSettingEditorSheet(
                     },
                     shape = buttonShape,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("debug_settings_editor_reset_button"),
                 ) {
@@ -756,7 +755,7 @@ private fun DebugSettingEditorSheet(
                     },
                     shape = buttonShape,
                     variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
+                    modifier = itemModifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("debug_settings_editor_apply_button"),
                 ) {

@@ -2772,7 +2772,10 @@ fun GridConsoleScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = rowDensity.listSpacing, vertical = 6.dp),
                             ) {
-                                val useStackedLayout = stackMessageBelow || maxWidth < 300.dp
+                                val useStackedLayout = shouldUseStackedDestinationCard(
+                                    containerWidth = maxWidth,
+                                    stackMessageBelow = stackMessageBelow,
+                                )
                                 if (useStackedLayout) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),

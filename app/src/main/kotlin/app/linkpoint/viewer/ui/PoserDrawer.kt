@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -1337,52 +1338,52 @@ private fun PoserTimelineSection(
 
         if (selectedKf != null) {
             val selectedIndex = keyframes.indexOfFirst { it.id == selectedKf.id }.coerceAtLeast(0)
-            Row(
+            AdaptiveContentActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.world_poser_timeline_selected_time,
-                        selectedIndex + 1,
-                        LocaleFormatters.formatDecimal(selectedKf.timeSec, decimals = 2),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedButton(
-                    onClick = {
-                        host.avatarPoser.moveTimelineKeyframe(
-                            selectedKf.id,
-                            (selectedKf.timeSec - 0.1f).coerceAtLeast(0f),
-                        )
-                    },
-                    enabled = selectedKf.timeSec > 0f,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("poser_timeline_move_earlier_button"),
-                ) {
-                    Text(stringResource(R.string.world_poser_timeline_move_earlier))
-                }
-                ThemedButton(
-                    onClick = {
-                        host.avatarPoser.moveTimelineKeyframe(
-                            selectedKf.id,
-                            (selectedKf.timeSec + 0.1f).coerceAtMost(BvhToAnimEncoder.SL_MAX_ANIMATION_DURATION_SEC),
-                        )
-                    },
-                    enabled = selectedKf.timeSec < BvhToAnimEncoder.SL_MAX_ANIMATION_DURATION_SEC,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("poser_timeline_move_later_button"),
-                ) {
-                    Text(stringResource(R.string.world_poser_timeline_move_later))
-                }
-            }
+                content = {
+                    Text(
+                        text = stringResource(
+                            R.string.world_poser_timeline_selected_time,
+                            selectedIndex + 1,
+                            LocaleFormatters.formatDecimal(selectedKf.timeSec, decimals = 2),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                },
+                actions = {
+                    ThemedButton(
+                        onClick = {
+                            host.avatarPoser.moveTimelineKeyframe(
+                                selectedKf.id,
+                                (selectedKf.timeSec - 0.1f).coerceAtLeast(0f),
+                            )
+                        },
+                        enabled = selectedKf.timeSec > 0f,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("poser_timeline_move_earlier_button"),
+                    ) {
+                        Text(stringResource(R.string.world_poser_timeline_move_earlier))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            host.avatarPoser.moveTimelineKeyframe(
+                                selectedKf.id,
+                                (selectedKf.timeSec + 0.1f).coerceAtMost(BvhToAnimEncoder.SL_MAX_ANIMATION_DURATION_SEC),
+                            )
+                        },
+                        enabled = selectedKf.timeSec < BvhToAnimEncoder.SL_MAX_ANIMATION_DURATION_SEC,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("poser_timeline_move_later_button"),
+                    ) {
+                        Text(stringResource(R.string.world_poser_timeline_move_later))
+                    }
+                },
+            )
         }
 
         if (timelineState.hasMultiKeyframeTrack && durationSec > 1e-4f) {

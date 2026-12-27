@@ -85,6 +85,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -1016,49 +1018,47 @@ fun AreaSearchPanel(
 
                 if (selectMode) {
                     item(key = "area_search_selection_controls") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("area_search_selection_controls"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Text(
-                                text = pluralStringResource(
-                                    R.plurals.world_area_search_selected_count,
-                                    selectedItems.size,
-                                    selectedItems.size,
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.primary,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("area_search_selected_count"),
-                            )
-                            ThemedButton(
-                                onClick = {
-                                    selectedLocalIds = selectableDisplayedItems.mapTo(LinkedHashSet()) { it.localId }
-                                },
-                                enabled = selectableDisplayedItems.isNotEmpty(),
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("area_search_select_all"),
-                            ) {
-                                Text(stringResource(R.string.inventory_multi_select_select_all))
-                            }
-                            ThemedButton(
-                                onClick = { selectedLocalIds = emptySet() },
-                                enabled = selectedLocalIds.isNotEmpty(),
-                                variant = ThemedButtonVariant.TEXT,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("area_search_clear_selection"),
-                            ) {
-                                Text(stringResource(R.string.world_build_studio_clear_selection))
-                            }
-                        }
+                        AdaptiveContentActionRow(
+                            modifier = Modifier.testTag("area_search_selection_controls"),
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            content = {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.world_area_search_selected_count,
+                                        selectedItems.size,
+                                        selectedItems.size,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.primary,
+                                    modifier = Modifier.testTag("area_search_selected_count"),
+                                )
+                            },
+                            actions = {
+                                ThemedButton(
+                                    onClick = {
+                                        selectedLocalIds = selectableDisplayedItems.mapTo(LinkedHashSet()) { it.localId }
+                                    },
+                                    enabled = selectableDisplayedItems.isNotEmpty(),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("area_search_select_all"),
+                                ) {
+                                    Text(stringResource(R.string.inventory_multi_select_select_all))
+                                }
+                                ThemedButton(
+                                    onClick = { selectedLocalIds = emptySet() },
+                                    enabled = selectedLocalIds.isNotEmpty(),
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("area_search_clear_selection"),
+                                ) {
+                                    Text(stringResource(R.string.world_build_studio_clear_selection))
+                                }
+                            },
+                        )
                     }
                 }
 
@@ -1842,18 +1842,16 @@ internal fun AreaSearchFilterSheet(
         modifier = Modifier.testTag("area_search_filter_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { buttonModifier ->
                 ThemedButton(
                     onClick = {
                         draft = AreaSearchFilterDraft()
                         onReset()
                     },
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_filter_reset"),
                 ) {
@@ -1861,8 +1859,7 @@ internal fun AreaSearchFilterSheet(
                 }
                 ThemedButton(
                     onClick = { onApply(draft) },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_filter_apply"),
                 ) {

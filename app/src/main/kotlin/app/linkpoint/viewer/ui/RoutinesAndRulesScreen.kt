@@ -94,6 +94,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -1780,18 +1781,17 @@ private fun RoutineBuilderSheet(
             }
 
             if (editingStepIndex != null) {
-                Row(
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = {
                             editingStepIndex = null
                             resetComposerInputs(selectedStepKind)
                         },
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("routine_builder_cancel_edit_button"),
                     ) {
@@ -1801,8 +1801,7 @@ private fun RoutineBuilderSheet(
                         onClick = commitStep,
                         enabled = canCommitStep,
                         variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("routine_builder_update_step_button"),
                     ) {
@@ -1931,15 +1930,14 @@ private fun RoutineBuilderSheet(
 
             Spacer(Modifier.height(4.dp))
             val defaultRoutineName = stringResource(R.string.automation_custom_routine_default_name)
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = onDismiss,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text(stringResource(R.string.automation_cancel_button))
@@ -1960,8 +1958,7 @@ private fun RoutineBuilderSheet(
                         )
                     },
                     enabled = canSaveRoutine,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("routine_builder_save_button"),
                 ) {

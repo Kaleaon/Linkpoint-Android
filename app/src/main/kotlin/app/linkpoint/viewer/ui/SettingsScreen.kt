@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -1479,10 +1480,10 @@ internal fun SettingsScreen(
                                             valueFormatter = { v -> "${v.roundToInt()} / 20 (${v.roundToInt() * 5}%)" },
                                             summary = stringResource(R.string.settings_lovense_intensity_cap_summary),
                                         )
-                                        Row(
+                                        AdaptiveActionButtonGroup(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                        ) {
+                                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                        ) { itemModifier ->
                                             ThemedButton(
                                                 enabled = !lovenseBusy,
                                                 onClick = {
@@ -1519,8 +1520,7 @@ internal fun SettingsScreen(
                                                 shape = buttonShape,
                                                 variant = ThemedButtonVariant.TONAL,
                                                 modifier =
-                                                Modifier
-                                                    .weight(1f)
+                                                itemModifier
                                                     .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("settings_lovense_discover_button"),
                                             ) {
@@ -1547,8 +1547,7 @@ internal fun SettingsScreen(
                                                 shape = buttonShape,
                                                 variant = ThemedButtonVariant.OUTLINED,
                                                 modifier =
-                                                Modifier
-                                                    .weight(1f)
+                                                itemModifier
                                                     .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("settings_lovense_test_pulse_button"),
                                             ) {

@@ -101,6 +101,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -2210,22 +2211,22 @@ private fun NotificationCard(
                         }
 
                         NotificationKind.WEB_LINK -> {
-                            Row(
+                            AdaptiveActionButtonGroup(
                                 modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
+                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            ) { itemModifier ->
                                 ThemedButton(
                                     onClick = {
                                         host.session.markNotificationRead(item.id)
                                         host.openWebLinkCaution(item)
                                     },
-                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.shell_notification_center_open_link))
                                 }
                                 ThemedButton(
                                     onClick = { host.session.dismissNotification(item.id) },
-                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text(stringResource(R.string.shell_notification_center_dismiss))
@@ -2381,34 +2382,33 @@ private fun NotificationCard(
                                         sent
                                     },
                                 )
-                                Row(
+                                AdaptiveActionButtonGroup(
                                     modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                ) {
+                                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                ) { itemModifier ->
                                     ThemedButton(
                                         onClick = { reopenedInline = false },
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.script_dialog_history_close_preview))
                                     }
                                     ThemedButton(
                                         onClick = { host.session.dismissNotification(item.id) },
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_dismiss))
                                     }
                                 }
                             } else {
-                                Row(
+                                AdaptiveActionButtonGroup(
                                     modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                ) {
+                                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                ) { itemModifier ->
                                     ThemedButton(
                                         onClick = { reopenedInline = true },
-                                        modifier = Modifier
-                                            .weight(1f)
+                                        modifier = itemModifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("notif_script_dialog_reopen_${item.id}"),
                                         variant = ThemedButtonVariant.TONAL,
@@ -2417,7 +2417,7 @@ private fun NotificationCard(
                                     }
                                     ThemedButton(
                                         onClick = { host.session.dismissNotification(item.id) },
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_dismiss))
@@ -2446,10 +2446,10 @@ private fun NotificationCard(
                             val sessionUuid = notificationIdentityUuid(item.voiceSessionId)
                             val callerUuid = notificationIdentityUuid(item.senderId)
                             if (sessionUuid != null) {
-                                Row(
+                                AdaptiveActionButtonGroup(
                                     modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                ) {
+                                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                ) { itemModifier ->
                                     ThemedButton(
                                         onClick = {
                                             host.callBackMissedVoiceCall(
@@ -2460,8 +2460,7 @@ private fun NotificationCard(
                                                 notificationId = item.id,
                                             )
                                         },
-                                        modifier = Modifier
-                                            .weight(1f)
+                                        modifier = itemModifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("notif_missed_call_callback"),
                                     ) {
@@ -2469,7 +2468,7 @@ private fun NotificationCard(
                                     }
                                     ThemedButton(
                                         onClick = { host.session.dismissNotification(item.id) },
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_dismiss))
@@ -2693,10 +2692,10 @@ internal fun ScriptPermissionNotificationActions(
         modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(listSpacing),
-        ) {
+            horizontalSpacing = listSpacing,
+        ) { itemModifier ->
             if (isCautionCard) {
                 ThemedButton(
                     onClick = {
@@ -2705,8 +2704,7 @@ internal fun ScriptPermissionNotificationActions(
                         }
                     },
                     enabled = isConnected,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics {
                             contentDescription = grantPermCd
@@ -2727,8 +2725,7 @@ internal fun ScriptPermissionNotificationActions(
                         containerColor = cs.error,
                         contentColor = cs.onError,
                     ),
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics {
                             contentDescription = denyPermCd
@@ -2745,8 +2742,7 @@ internal fun ScriptPermissionNotificationActions(
                         }
                     },
                     enabled = isConnected,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics {
                             contentDescription = denyPermCd
@@ -2763,8 +2759,7 @@ internal fun ScriptPermissionNotificationActions(
                         }
                     },
                     enabled = isConnected,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics {
                             contentDescription = grantPermCd
