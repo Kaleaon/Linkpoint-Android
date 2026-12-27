@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.Immutable
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -14,6 +15,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.toGltfMaterial
+import app.linkpoint.viewer.ViewerHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +24,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import java.util.WeakHashMap
 
 /**
  * Selective channel mask controlling which material layers from a [MaterialSwatch] are written
@@ -221,6 +224,19 @@ internal class BuildStudioSwatchSessionRegistry {
         }
         return tray
     }
+}
+
+private val liveBuildStudioSwatchRegistries = WeakHashMap<ViewerHost, BuildStudioSwatchSessionRegistry>()
+
+internal fun ViewerHost.liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession {
+    val registry = synchronized(liveBuildStudioSwatchRegistries) {
+        liveBuildStudioSwatchRegistries.getOrPut(this) { BuildStudioSwatchSessionRegistry() }
+    }
+    return registry.bind(
+        activeDirectReplySessionScope().takeIf {
+            session.state.value == ConnectionState.CONNECTED && session.selfId != null
+        },
+    )
 }
 
 internal object BuildStudioMaterialSwatchLogic {

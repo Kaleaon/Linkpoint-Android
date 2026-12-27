@@ -2079,6 +2079,68 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertNotIn("if: ${{ success() }}", wf_text)
         self.assertNotIn("if-no-files-found: error", wf_text)
 
+    def test_aggregate_junit_class_timings_merges_nested_classes_and_prunes_stale(self):
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "test-results")
+            os.makedirs(results_dir, exist_ok=True)
+            with open(os.path.join(results_dir, "TEST-a.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.viewer.ui.AlphaTest" tests="3" time="2.5">\n'
+                    '  <testcase classname="app.linkpoint.viewer.ui.AlphaTest" name="t1" time="1.250"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.ui.AlphaTest$Nested" name="t2" time="0.750"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.ui.StaleTest" name="t3" time="0.500"/>\n'
+                    '</testsuite>\n'
+                )
+            with open(os.path.join(results_dir, "TEST-b.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.viewer.BetaTest" tests="1" time="0.420">\n'
+                    '  <testcase classname="app.linkpoint.viewer.BetaTest" name="noTimeAttr"/>\n'
+                    '</testsuite>\n'
+                )
+
+            timings = report_junit.aggregate_junit_class_timings([results_dir])
+            self.assertEqual(
+                timings,
+                {
+                    "app/linkpoint/viewer/BetaTest": 0.42,
+                    "app/linkpoint/viewer/ui/AlphaTest": 2.0,
+                    "app/linkpoint/viewer/ui/StaleTest": 0.5,
+                },
+            )
+
+            test_src = os.path.join(tmp, "src-test")
+            os.makedirs(os.path.join(test_src, "app", "linkpoint", "viewer", "ui"), exist_ok=True)
+            with open(os.path.join(test_src, "app", "linkpoint", "viewer", "ui", "AlphaTest.kt"), "w", encoding="utf-8") as fh:
+                fh.write("class AlphaTest\n")
+            with open(os.path.join(test_src, "app", "linkpoint", "viewer", "BetaTest.kt"), "w", encoding="utf-8") as fh:
+                fh.write("class BetaTest\n")
+
+            out_path = os.path.join(tmp, "app_test_shard_timings.json")
+            stdout_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf):
+                rc = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--write-shard-timings", out_path,
+                    "--test-src-dir", test_src,
+                ])
+            self.assertEqual(rc, 0)
+            with open(out_path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            self.assertEqual(manifest["schemaVersion"], 1)
+            self.assertEqual(manifest["classCount"], 2)
+            self.assertAlmostEqual(manifest["totalSeconds"], 2.42, places=3)
+            self.assertEqual(
+                manifest["classTimingsSeconds"],
+                {
+                    "app/linkpoint/viewer/BetaTest": 0.42,
+                    "app/linkpoint/viewer/ui/AlphaTest": 2.0,
+                },
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
