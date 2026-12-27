@@ -19,12 +19,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.model.GestureItem
+import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.ui.components.DesktopTaskbarChatInput
+import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
@@ -32,7 +32,6 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import app.linkpoint.viewer.world.CameraPassthroughState
-import app.linkpoint.viewer.world.PhototoolsCaptureMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,7 +70,7 @@ class PreviewKeyHandlerAudioComposeRobolectricTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
-                    DesktopTaskbarChatInput(
+                    DesktopInlineChatInput(
                         value = "Hello world",
                         onValueChange = {},
                         onSubmit = { submissions++ },
@@ -331,7 +330,7 @@ class PreviewKeyHandlerAudioComposeRobolectricTest {
         setActiveGestures(
             app.host.session,
             listOf(
-                GestureItem(
+                ActiveGesture(
                     itemId = UUID.randomUUID(),
                     assetId = UUID.randomUUID(),
                     name = "Wave Hello",
@@ -396,10 +395,10 @@ class PreviewKeyHandlerAudioComposeRobolectricTest {
     @Suppress("UNCHECKED_CAST")
     private fun setActiveGestures(
         session: app.linkpoint.core.ViewerSession,
-        gestures: List<GestureItem>,
+        gestures: List<ActiveGesture>,
     ) {
         val field = session.javaClass.getDeclaredField("_activeGestures").apply { isAccessible = true }
-        val flow = field.get(session) as MutableStateFlow<List<GestureItem>>
+        val flow = field.get(session) as MutableStateFlow<List<ActiveGesture>>
         flow.value = gestures
     }
 }
