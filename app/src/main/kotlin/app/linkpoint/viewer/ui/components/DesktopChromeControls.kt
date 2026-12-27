@@ -1093,13 +1093,18 @@ internal fun resolveMacAquaControlGelColors(
 
 /**
  * Resolves the default shape for [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton]
- * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS]
- * and [SurfaceTreatment.FROSTED], and preserving [defaultShape] for other themes.
+ * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS],
+ * [SurfaceTreatment.AQUA_PORCELAIN], and [SurfaceTreatment.FROSTED], and preserving [defaultShape]
+ * for other themes.
  */
 internal fun resolveDesktopTaskbarControlShape(
     look: ResolvedLook,
     defaultShape: Shape,
-): Shape = if (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+): Shape = if (
+    look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+    look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+    look.surfaceTreatment == SurfaceTreatment.FROSTED
+) {
     RoundedCornerShape(look.desktopAdaptation.taskbar.buttonRadius)
 } else {
     defaultShape

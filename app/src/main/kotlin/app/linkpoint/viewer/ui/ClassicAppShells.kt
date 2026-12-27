@@ -2081,10 +2081,13 @@ internal fun MacAquaShell(
                     .fillMaxHeight(),
             ) {
                 val railBaseGap = (panelGap * 0.8f).coerceIn(6.dp, 10.dp)
+                val compactRailHeaderTopPadding = LocalLinkpointDensity.current.microSpacing
+                val compactRailHeaderExtraHeight = compactRailHeaderTopPadding + 12.dp + SHELL_COMPACT_RAIL_HEADER_STACK_GAP
                 val railBudget = resolveShellRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     dividerThickness = chromeRuleWidth,
+                    baseExtraFixedHeight = if (compactPolicy.mergeHeaderIntoRail) compactRailHeaderExtraHeight else 0.dp,
                 )
                 DecoratedScrollableShellRail(
                     color = cs.surfaceContainerHigh,
@@ -2111,7 +2114,19 @@ internal fun MacAquaShell(
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
-                        ShellCompactRailHeaderSection(state = state)
+                        ShellCompactRailHeaderSection(
+                            state = state,
+                            modifier = Modifier
+                                .clip(navShape)
+                                .macAquaPinstripe(
+                                    base = cs.surfaceContainerHigh,
+                                    stripeColor = cs.onSurface,
+                                )
+                                .padding(top = compactRailHeaderTopPadding),
+                            topContent = {
+                                MacAquaTrafficLights()
+                            },
+                        )
                         ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     }
                     state.navLayout.wideItems.forEach { dest ->
