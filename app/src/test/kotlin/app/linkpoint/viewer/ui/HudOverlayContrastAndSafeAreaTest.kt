@@ -1404,6 +1404,83 @@ class HudOverlayContrastAndSafeAreaTest {
     }
 
     @Test
+    fun computeVoiceLiveCaptionBottomPaddingClearsMeasuredChatChromeAndReturnsToBaseline() {
+        // Before measurement (0.dp), falls back to chatBarMinHeight + 12.dp + extraHudPadBottom
+        assertEquals(
+            60.dp,
+            computeVoiceLiveCaptionBottomPadding(
+                measuredChatChromeHeightDp = 0.dp,
+                chatBarMinHeight = 48.dp,
+                extraHudPadBottom = 0.dp,
+            ),
+        )
+        // Single strip (~116.dp combined) shifts captions above the full persistent chrome
+        assertEquals(
+            136.dp,
+            computeVoiceLiveCaptionBottomPadding(
+                measuredChatChromeHeightDp = 116.dp,
+                chatBarMinHeight = 48.dp,
+                extraHudPadBottom = 8.dp,
+            ),
+        )
+        // Dual strips (~184.dp combined) shifts captions above both strips
+        assertEquals(
+            204.dp,
+            computeVoiceLiveCaptionBottomPadding(
+                measuredChatChromeHeightDp = 184.dp,
+                chatBarMinHeight = 48.dp,
+                extraHudPadBottom = 8.dp,
+            ),
+        )
+        // Returning to bare input bar (48.dp) restores baseline offset
+        assertEquals(
+            68.dp,
+            computeVoiceLiveCaptionBottomPadding(
+                measuredChatChromeHeightDp = 48.dp,
+                chatBarMinHeight = 48.dp,
+                extraHudPadBottom = 8.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun computeMeasuredBottomHudHeightAndClearanceScaleWithPersistentChatChromeStrips() {
+        val bareInput = computeMeasuredBottomHudHeight(
+            liveCaptionHeightDp = 0.dp,
+            chatInputBarHeightDp = 52.dp,
+            extraBottomPadding = 4.dp,
+        )
+        val singleStrip = computeMeasuredBottomHudHeight(
+            liveCaptionHeightDp = 0.dp,
+            chatInputBarHeightDp = 116.dp,
+            extraBottomPadding = 4.dp,
+        )
+        val dualStripWithCaptions = computeMeasuredBottomHudHeight(
+            liveCaptionHeightDp = 56.dp,
+            chatInputBarHeightDp = 184.dp,
+            extraBottomPadding = 4.dp,
+        )
+        assertTrue(singleStrip > bareInput)
+        assertTrue(dualStripWithCaptions > singleStrip)
+        assertEquals(
+            singleStrip + HUD_SLOT_VERTICAL_GUTTER,
+            computeHudBottomClearance(
+                measuredBottomHudHeight = singleStrip,
+                bottomColumnVisible = true,
+                extraBottomPadding = 4.dp,
+            ),
+        )
+        assertEquals(
+            dualStripWithCaptions + HUD_SLOT_VERTICAL_GUTTER,
+            computeHudBottomClearance(
+                measuredBottomHudHeight = dualStripWithCaptions,
+                bottomColumnVisible = true,
+                extraBottomPadding = 4.dp,
+            ),
+        )
+    }
+
+    @Test
     fun computeRadialMenuAnchorClampsInsideSafeDrawingInsets() {
         val margin = RADIAL_PIE_VIEWPORT_MARGIN_DP
         val width = 412f

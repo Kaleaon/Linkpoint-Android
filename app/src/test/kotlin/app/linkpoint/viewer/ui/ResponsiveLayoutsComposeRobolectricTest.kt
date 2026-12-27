@@ -3901,6 +3901,147 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertPortraitTabletShellAndWorldSplitCockpit()
     }
 
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun rootSplitCockpitContentTransitionsLiveAcrossFlatBookTabletopAndBackToFlat() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val density = composeRule.density.density
+        val viewportWidthPx = (840f * density).toInt()
+        val viewportHeightPx = (1200f * density).toInt()
+        val hingeHalfPx = (10f * density).toInt()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(
+                left = viewportWidthPx / 2 - hingeHalfPx,
+                top = 0,
+                right = viewportWidthPx / 2 + hingeHalfPx,
+                bottom = viewportHeightPx,
+            ),
+            isSeparating = true,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(
+                left = 0,
+                top = viewportHeightPx / 2 - hingeHalfPx,
+                right = viewportWidthPx,
+                bottom = viewportHeightPx / 2 + hingeHalfPx,
+            ),
+            isSeparating = true,
+        )
+        var activePosture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides activePosture) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    val windowClass = currentLinkpointWindowClass()
+                    val splitMode = resolveSplitCockpitMode(windowClass)
+                    val (worldWeight, dockedWeight) = splitCockpitWeights(windowClass)
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        RootSplitCockpitContent(
+                            host = app.host,
+                            splitMode = splitMode,
+                            currentPosture = windowClass.posture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerMaxWidthPx = constraints.maxWidth.toFloat(),
+                            containerMaxHeightPx = constraints.maxHeight.toFloat(),
+                            worldWeight = worldWeight,
+                            dockedWeight = dockedWeight,
+                            mountWorldViewport = true,
+                            splitPaneTab = SplitCockpitPane.CHAT,
+                            onSelectSplitPaneTab = {},
+                            onCollapseSplitCockpit = {},
+                            onNavigateToDestination = {},
+                            onNavigateToMoreSubscreen = {},
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        fun settle() {
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+        }
+
+        // 1. Initial FLAT (840dp): horizontal split without hinge spacer
+        settle()
+        assertTrue(
+            "Expected no hinge spacer in FLAT posture",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+        val flatPrimary = composeRule.onNodeWithTag("world_split_primary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val flatSecondary = composeRule.onNodeWithTag("world_split_secondary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("Expected positive FLAT primary/secondary widths", flatPrimary.width.value > 0f && flatSecondary.width.value > 0f)
+        assertTrue(
+            "Expected FLAT primary left of secondary (primary=$flatPrimary, secondary=$flatSecondary)",
+            flatPrimary.right.value <= flatSecondary.left.value + 2.5f,
+        )
+        val _ = composeRule.onNodeWithTag("stub_world_viewport", useUnmergedTree = true).assertIsDisplayed()
+
+        // 2. Fold into BOOK posture: vertical hinge spacer separates left/right panes
+        composeRule.runOnUiThread { activePosture = bookPosture }
+        settle()
+        val bookPrimary = composeRule.onNodeWithTag("world_split_primary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val bookHinge = composeRule.onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val bookSecondary = composeRule.onNodeWithTag("world_split_secondary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected BOOK primary left of hinge (primary=$bookPrimary, hinge=$bookHinge)",
+            bookPrimary.right.value <= bookHinge.left.value + 1.5f,
+        )
+        assertTrue(
+            "Expected BOOK secondary right of hinge (secondary=$bookSecondary, hinge=$bookHinge)",
+            bookSecondary.left.value >= bookHinge.right.value - 1.5f,
+        )
+        val _ = composeRule.onNodeWithTag("stub_world_viewport", useUnmergedTree = true).assertIsDisplayed()
+
+        // 3. Bend into TABLETOP posture: horizontal hinge spacer separates top/bottom panes
+        composeRule.runOnUiThread { activePosture = tabletopPosture }
+        settle()
+        val tabletopPrimary = composeRule.onNodeWithTag("world_split_primary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val tabletopHinge = composeRule.onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val tabletopSecondary = composeRule.onNodeWithTag("world_split_secondary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected TABLETOP primary above hinge (primary=$tabletopPrimary, hinge=$tabletopHinge)",
+            tabletopPrimary.bottom.value <= tabletopHinge.top.value + 1.5f,
+        )
+        assertTrue(
+            "Expected TABLETOP secondary below hinge (secondary=$tabletopSecondary, hinge=$tabletopHinge)",
+            tabletopSecondary.top.value >= tabletopHinge.bottom.value - 1.5f,
+        )
+        val _ = composeRule.onNodeWithTag("stub_world_viewport", useUnmergedTree = true).assertIsDisplayed()
+
+        // 4. Unfold back to FLAT posture: hinge spacer removed, horizontal split restored
+        composeRule.runOnUiThread { activePosture = WindowPostureState.FLAT }
+        settle()
+        assertTrue(
+            "Expected hinge spacer to be removed after unfolding back to FLAT",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+        val unfoldedPrimary = composeRule.onNodeWithTag("world_split_primary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val unfoldedSecondary = composeRule.onNodeWithTag("world_split_secondary_pane", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected unfolded FLAT panes side-by-side (primary=$unfoldedPrimary, secondary=$unfoldedSecondary)",
+            unfoldedPrimary.width.value > 0f &&
+                unfoldedSecondary.width.value > 0f &&
+                unfoldedPrimary.right.value <= unfoldedSecondary.left.value + 2.5f,
+        )
+        val _ = composeRule.onNodeWithTag("stub_world_viewport", useUnmergedTree = true).assertIsDisplayed()
+    }
+
     private fun assertPortraitTabletShellAndWorldSplitCockpit() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var fontScaleOverride by mutableFloatStateOf(1.0f)

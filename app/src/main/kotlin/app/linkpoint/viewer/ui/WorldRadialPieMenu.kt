@@ -613,7 +613,7 @@ fun WorldRadialPieMenu(
         sitLabel = stringResource(R.string.world_radial_pie_slice_sit),
         unavailableState = stringResource(R.string.world_radial_pie_state_unavailable),
         rlvaBlockedState = stringResource(R.string.world_radial_pie_state_rlva_blocked),
-        touchRlvaBlockedState = rlvaTouchBlockedNotice(touchReach.maxDistanceMeters).let { notice ->
+        touchRlvaBlockedState = rlvaTouchBlockedNotice(touchReach).let { notice ->
             notice.maxDistanceMeters?.let { limit ->
                 stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
             } ?: stringResource(notice.resId)

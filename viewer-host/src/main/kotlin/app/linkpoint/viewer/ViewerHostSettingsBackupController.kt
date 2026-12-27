@@ -32,6 +32,9 @@ import app.linkpoint.viewer.data.autoResponseMutedMessage
 import app.linkpoint.viewer.data.autoResponseNonFriendsEnabled
 import app.linkpoint.viewer.data.autoResponseNonFriendsMessage
 import app.linkpoint.viewer.data.autoSendDictatedChat
+import app.linkpoint.viewer.data.avatarGroupTitleMode
+import app.linkpoint.viewer.data.avatarNameplateBriefSeconds
+import app.linkpoint.viewer.data.avatarNameplateMode
 import app.linkpoint.viewer.data.avatarPhysicsDetail
 import app.linkpoint.viewer.data.awayMessage
 import app.linkpoint.viewer.data.batterySaverEnabled
@@ -58,6 +61,7 @@ import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
 import app.linkpoint.viewer.data.chatTranslationLocalAuto
 import app.linkpoint.viewer.data.chatTranslationTargetLanguage
 import app.linkpoint.viewer.data.chatTranslationWifiOnly
+import app.linkpoint.viewer.data.colorizeContactSetNameplates
 import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.developerModeEnabled
 import app.linkpoint.viewer.data.disableCameraConstraints
@@ -73,6 +77,7 @@ import app.linkpoint.viewer.data.gamepadRumbleEnabled
 import app.linkpoint.viewer.data.gpuSkinningEnabled
 import app.linkpoint.viewer.data.handheldGyroEnabled
 import app.linkpoint.viewer.data.hapticFeedbackEnabled
+import app.linkpoint.viewer.data.highlightFriendsNameplates
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
@@ -143,6 +148,7 @@ import app.linkpoint.viewer.data.sendLocalTypingIndicators
 import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
 import app.linkpoint.viewer.data.setNotificationToneUri
 import app.linkpoint.viewer.data.shadowResolutionScale
+import app.linkpoint.viewer.data.showOwnNameplate
 import app.linkpoint.viewer.data.showRenderStats
 import app.linkpoint.viewer.data.stereoPreviewEnabled
 import app.linkpoint.viewer.data.syncAndroidDndToBusy
@@ -268,6 +274,12 @@ class ViewerHostSettingsBackupController(
         host.glowOn.value = prefs.glowOn
         host.showHoverText.value = prefs.showHoverText
         host.showAvatarNameplates.value = prefs.showAvatarNameplates
+        host.avatarNameplateMode.value = prefs.avatarNameplateMode
+        host.avatarNameplateBriefSeconds.value = prefs.avatarNameplateBriefSeconds
+        host.avatarGroupTitleMode.value = prefs.avatarGroupTitleMode
+        host.showOwnNameplate.value = prefs.showOwnNameplate
+        host.highlightFriendsNameplates.value = prefs.highlightFriendsNameplates
+        host.colorizeContactSetNameplates.value = prefs.colorizeContactSetNameplates
         host.showChatBubbles.value = prefs.showChatBubbles
         host.chatBubbleOpacity.value = prefs.chatBubbleOpacity
         host.chatBubbleFadeSeconds.value = prefs.chatBubbleFadeSeconds

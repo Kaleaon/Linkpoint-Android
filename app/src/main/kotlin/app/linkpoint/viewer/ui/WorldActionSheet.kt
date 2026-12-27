@@ -457,34 +457,17 @@ fun WorldActionSheet(
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
-    val hideNames =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !session.rlva.canShowNames()
-        }
-    val touchReach =
-        remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
-            session.queryRlvaTouchReach(
-                localId = obj.localId,
-                position = hit.worldPoint,
-                rlvaEnabled = rlvaEnabled,
-            )
-        }
-    val maxTouchDist = touchReach.maxDistanceMeters
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) { rlvaEnabled && !session.rlva.canShowNames() }
+    val touchReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) { session.queryRlvaTouchReach(localId = obj.localId, position = hit.worldPoint, rlvaEnabled = rlvaEnabled) }
     val touchBlockedByRlva = touchReach.blockedByRlva
-    val unsitBlockedByRlva =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !session.rlva.canUnsit()
-        }
-    val sitReach =
-        remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
-            session.queryRlvaSitReach(
-                targetId = targetId,
-                rlvaEnabled = rlvaEnabled,
-            )
-        }
+    val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, obj.localId, targetId)
+    val unsitBlockedByRlva = remember(rlvaEnabled, rlvaRestrictions) { rlvaEnabled && !session.rlva.canUnsit() }
+    val sitReach = remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) { session.queryRlvaSitReach(targetId = targetId, rlvaEnabled = rlvaEnabled) }
     val maxSitDist = sitReach.maxDistanceMeters
     val sitTooFarByRlva = sitReach.blockedByDistance
     val sitBlockedByUnsitRlva = sitReach.blockedByUnsitRestriction
@@ -1026,7 +1009,7 @@ fun WorldActionSheet(
                             pointerInputKey = Triple(obj.localId, hit.faceIndex, touchBlockedByRlva),
                             onHoldStart = {
                                 if (touchBlockedByRlva) {
-                                    statusMsg = context.rlvaReachBlockedMessage(rlvaTouchBlockedNotice(maxTouchDist))
+                                    statusMsg = context.rlvaReachBlockedMessage(rlvaTouchBlockedNotice(touchReach))
                                 } else {
                                     var started = false
                                     val _ = runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
@@ -1046,7 +1029,7 @@ fun WorldActionSheet(
                             onHoldEnd = releaseHeldTouch,
                             onAccessibleActivate = {
                                 if (touchBlockedByRlva) {
-                                    statusMsg = context.rlvaReachBlockedMessage(rlvaTouchBlockedNotice(maxTouchDist))
+                                    statusMsg = context.rlvaReachBlockedMessage(rlvaTouchBlockedNotice(touchReach))
                                 } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                         val _ = session.touchObject(
                                             obj.localId,
@@ -1328,6 +1311,7 @@ fun WorldActionSheet(
                             label = stringResource(R.string.world_places_action_edit),
                             icon = LinkpointIcons.Action.Edit,
                             checked = showEdit,
+                            enabled = rlvaAllowsEdit,
                             onClick = {
                                 showEdit = !showEdit
                                 showDetails = false
@@ -1339,12 +1323,14 @@ fun WorldActionSheet(
                         ThemedChip(
                             label = stringResource(R.string.world_action_build_chip),
                             icon = LinkpointIcons.World.BuildTools,
+                            enabled = rlvaAllowsEdit,
                             onClick = { onOpenBuildStudio(hit, BuildStudioTab.OBJECT) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_build"),
                         )
                         ThemedChip(
                             label = stringResource(R.string.world_build_studio_tab_contents),
                             icon = LinkpointIcons.Action.CodeScript,
+                            enabled = rlvaAllowsEdit,
                             onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
                         )
@@ -1381,7 +1367,7 @@ fun WorldActionSheet(
                                 ThemedChip(
                                     label = stringResource(R.string.world_hud_action_drop),
                                     icon = LinkpointIcons.Nav.ArrowDownward,
-                                    enabled = isConnected && !isOutfitMutationBusy,
+                                    enabled = isConnected && !isOutfitMutationBusy && rlvaAllowsRez,
                                     onClick = {
                                         if (isHudAttachment) {
                                             showDropHudConfirm = true
@@ -1897,8 +1883,11 @@ fun WorldActionSheet(
                             .testTag("world_edit_desc_input"),
                     )
                     ThemedButton(
+                        enabled = rlvaAllowsEdit,
                         onClick = {
-                            if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                            if (!rlvaAllowsEdit) {
+                                statusMsg = context.getString(R.string.core_notice_rlva_edit_restricted)
+                            } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                     session.renameObject(obj.localId, editName, editDesc)
                                 }
                             ) {
@@ -2036,8 +2025,24 @@ fun WorldActionSheet(
     }
 
     if (showDropHudConfirm && attachRoot != null) {
+        val canConfirmDropHud = remember(
+            isConnected,
+            isOutfitMutationBusy,
+            rlvaAllowsRez,
+            attachRoot,
+            selfAttachmentRevision,
+        ) {
+            val selfLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
+            val liveAttachRoot = session.scene.get(attachRoot.localId)
+            isConnected &&
+                !isOutfitMutationBusy &&
+                rlvaAllowsRez &&
+                isLocalWornAttachment(liveAttachRoot, selfLocalId) &&
+                liveAttachRoot?.isTemporaryOnRez != true
+        }
         DropHudConfirmDialog(
             hudName = displayName,
+            confirmEnabled = canConfirmDropHud,
             confirmTestTag = "world_action_drop_hud_confirm",
             cancelTestTag = "world_action_drop_hud_cancel",
             onConfirm = {
@@ -2401,12 +2406,8 @@ fun ObjectDetailsDialog(
                 rlvaEnabled = rlvaEnabled,
             )
         }
-    val maxTouchDist = touchReach.maxDistanceMeters
     val touchBlockedByRlva = touchReach.blockedByRlva
-    val canUnsitByRlva =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            !rlvaEnabled || session.rlva.canUnsit()
-        }
+    val canUnsitByRlva = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canUnsit() }
     val sitReach =
         remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
             session.queryRlvaSitReach(
@@ -2577,7 +2578,7 @@ fun ObjectDetailsDialog(
             ) {
                 val detailsContext = LocalContext.current
                 val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
-                val dialogTouchNotice = rlvaTouchBlockedNotice(maxTouchDist)
+                val dialogTouchNotice = rlvaTouchBlockedNotice(touchReach)
                 val dialogTouchBlockedMaxMsg = dialogTouchNotice.maxDistanceMeters?.let { limit ->
                     stringResource(dialogTouchNotice.resId, LocaleFormatters.formatMeters(limit))
                 } ?: stringResource(dialogTouchNotice.resId)

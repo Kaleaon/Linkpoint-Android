@@ -46,6 +46,7 @@ internal fun WornAttachmentActionSheet(
     onFindOriginal: (UUID) -> Unit,
     onTakeOff: () -> Unit,
     onDrop: (() -> Unit)? = null,
+    rlvaAllowsRez: Boolean = true,
     attachToBlockReason: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -56,6 +57,7 @@ internal fun WornAttachmentActionSheet(
     }
     val canMutate = isConnected && !isOutfitMutationBusy
     val canActInScene = canMutate && liveLocalId != null
+    val canDrop = canActInScene && rlvaAllowsRez
     val sceneUnavailableText = stringResource(R.string.outfits_worn_attachment_scene_unavailable)
     val touchLabel = stringResource(R.string.outfits_worn_attachment_touch)
     val editLabel = stringResource(R.string.outfits_worn_attachment_edit)
@@ -197,10 +199,10 @@ internal fun WornAttachmentActionSheet(
                     headlineContent = { Text(dropLabel) },
                     supportingContent = {
                         Text(
-                            if (liveLocalId != null) {
-                                stringResource(R.string.world_action_drop_desc)
-                            } else {
-                                sceneUnavailableText
+                            when {
+                                !rlvaAllowsRez -> stringResource(R.string.core_notice_rlva_rez_restricted)
+                                liveLocalId != null -> stringResource(R.string.world_action_drop_desc)
+                                else -> sceneUnavailableText
                             },
                         )
                     },
@@ -208,16 +210,16 @@ internal fun WornAttachmentActionSheet(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ArrowDownward,
                             contentDescription = null,
-                            tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
+                            tint = if (canDrop) cs.primary else cs.onSurfaceVariant,
                         )
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .themedEnabledState(canActInScene)
+                        .themedEnabledState(canDrop)
                         .semantics(mergeDescendants = true) {
                             contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, entry.name)
                         }
-                        .audioClickable(enabled = canActInScene, role = Role.Button, onClick = onDrop)
+                        .audioClickable(enabled = canDrop, role = Role.Button, onClick = onDrop)
                         .testTag("worn_attachment_action_drop"),
                 )
             }

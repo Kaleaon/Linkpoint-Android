@@ -1002,7 +1002,9 @@ class ViewerHostTeleportRallyController(
         val hostRegionName = host.session.region.value?.name?.trim().orEmpty()
         val hostSlurl = currentHostSlurl()
         val cleanMessage = truncateUtf8Bytes(
-            message.trim().ifEmpty { "Join me" },
+            message.trim().ifEmpty {
+                host.localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE))
+            },
             254,
         )
         val nearbyIds = host.session.nearby.value.mapTo(HashSet()) { it.id }
@@ -1106,7 +1108,9 @@ class ViewerHostTeleportRallyController(
             return
         }
         val cleanMessage = truncateUtf8Bytes(
-            rally.inviteMessage.trim().ifEmpty { "Join me" },
+            rally.inviteMessage.trim().ifEmpty {
+                host.localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE))
+            },
             254,
         )
         teleportRallyTracker.markRequeued(targetIds)

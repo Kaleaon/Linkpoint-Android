@@ -499,6 +499,78 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_financial_balance_glossary_rejects_equilibrium_and_allows_non_financial(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_de_balance", "Insufficient balance: you need %1$s but have %2$s.", "values-de", "Unzureichendes Gleichgewicht: Sie benötigen %1$s, haben aber %2$s."),
+                ("bad_es_balance", "Insufficient balance: short by L$ %1$s", "values-es", "Equilibrio insuficiente: faltan L$ %1$s"),
+                ("bad_fr_balance", "Refresh Balance", "values-fr", "Restaurer l\\'équilibre"),
+                ("bad_pt_balance", "Balance: %1$s", "values-pt-rBR", "Equilíbrio: %1$s"),
+                ("bad_zh_balance", "Live balance &amp; session transfer log", "values-zh-rCN", "实时平衡与会话转账日志"),
+                ("bad_ar_balance", "Insufficient balance: you need %1$s but have %2$s.", "values-ar", "توازن غير كاف: تحتاج إلى %1$s ولكن لديك %2$s."),
+            ]
+            for name, base_text, target_locale, bad_text in bad_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[glossary_financial_balance_mistranslation]", result.stderr)
+            for name, _, target_locale, _ in bad_cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            good_cases = [
+                ("ok_zh_white_balance", "White Balance", "values-zh-rCN", "白平衡"),
+                ("ok_ar_white_balance", "White Balance", "values-ar", "توازن اللون الأبيض"),
+                (
+                    "ok_fr_sharpness_balance",
+                    "Caps decoded texture size to balance sharpness and memory",
+                    "values-fr",
+                    "Limite la taille des textures pour équilibrer netteté et mémoire",
+                ),
+                (
+                    "ok_zh_sharpness_balance",
+                    "Caps decoded texture size to balance sharpness and memory",
+                    "values-zh-rCN",
+                    "限制纹理尺寸以平衡清晰度与内存占用",
+                ),
+                (
+                    "ok_fr_vsync_balance",
+                    "Dynamically balances frame latency and tearing prevention",
+                    "values-fr",
+                    "Équilibre dynamiquement latence et anti-déchirement",
+                ),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1")
         self.assertEqual(result.returncode, 0, msg=result.stderr)

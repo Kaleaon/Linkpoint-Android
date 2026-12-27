@@ -23,6 +23,7 @@ import app.linkpoint.viewer.theme.clampMetadataLineHeight
 import app.linkpoint.viewer.theme.effectiveFontScale
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 
 internal val HUD_MIN_TOUCH_TARGET: Dp = 48.dp
 internal val HUD_SLOT_VERTICAL_GUTTER: Dp = 8.dp
@@ -484,6 +485,7 @@ internal fun computeNonCompactChatBarMinWidthDp(
     inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
     inlineChromeWidth: Dp = 0.dp,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+    layoutDensity: Float? = null,
 ): Dp {
     // Unspecified/NaN measurements must not poison the budget: NaN comparisons
     // are always false, so a NaN target or chrome width would pass coerceAtLeast
@@ -506,7 +508,27 @@ internal fun computeNonCompactChatBarMinWidthDp(
     val resolvedMinInput = (if (minInputWidth.isSpecified) minInputWidth else COMPACT_CHAT_BAR_MIN_INPUT_WIDTH)
         .coerceAtLeast(0.dp)
 
-    val buttonsWidth = (resolvedTarget * (resolvedButtonCount - 1)) + resolvedRangeWidth
+    // Compose rounds each child, gap and padding edge independently to actual pixels.
+    // Add them in pixels instead of comparing an idealized dp sum near the cutoff.
+    val safeDensity = layoutDensity?.takeIf { it.isFinite() && it > 0f }
+    if (safeDensity != null) {
+        // Keep the existing infinity sentinel and avoid Int overflow for unusually large widths.
+        fun px(value: Dp): Double = floor((value.value * safeDensity).toDouble() + 0.5)
+        val targetPixels = px(resolvedTarget)
+        val buttonPixels = if (resolvedButtonCount > 1) targetPixels * (resolvedButtonCount - 1) else 0.0
+        val requiredPixels = px(resolvedOuterPadding) * 2 +
+            buttonPixels + px(resolvedRangeWidth) +
+            px(resolvedItemSpacing) * resolvedButtonCount +
+            px(resolvedInputRowPadding) * 2 + px(resolvedInlineChrome) +
+            ceil(resolvedMinInput.value.toDouble() * safeDensity)
+        return (requiredPixels / safeDensity).toFloat().dp
+    }
+
+    val buttonsWidth = if (resolvedButtonCount > 1) {
+        (resolvedTarget * (resolvedButtonCount - 1)) + resolvedRangeWidth
+    } else {
+        resolvedRangeWidth
+    }
     val gapsWidth = resolvedItemSpacing * resolvedButtonCount
     return (resolvedOuterPadding * 2) +
         buttonsWidth +
@@ -514,6 +536,35 @@ internal fun computeNonCompactChatBarMinWidthDp(
         (resolvedInputRowPadding * 2) +
         resolvedInlineChrome +
         resolvedMinInput
+}
+
+/**
+ * Computes the remaining width available for the text input inside the non-compact single-row
+ * [WorldChatBar] layout for a given [availableWidth].
+ */
+internal fun computeNonCompactChatBarRemainingInputWidthDp(
+    availableWidth: Dp,
+    targetSize: Dp,
+    buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
+    rangeButtonWidth: Dp = targetSize,
+    outerHorizontalPadding: Dp = WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING,
+    itemSpacing: Dp = LookResolver.densityTokensFor(DensityProfile.STANDARD).microSpacing,
+    inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
+    inlineChromeWidth: Dp = 0.dp,
+    layoutDensity: Float? = null,
+): Dp {
+    val nonInputWidth = computeNonCompactChatBarMinWidthDp(
+        targetSize = targetSize,
+        buttonCount = buttonCount,
+        rangeButtonWidth = rangeButtonWidth,
+        outerHorizontalPadding = outerHorizontalPadding,
+        itemSpacing = itemSpacing,
+        inputRowHorizontalPadding = inputRowHorizontalPadding,
+        inlineChromeWidth = inlineChromeWidth,
+        minInputWidth = 0.dp,
+        layoutDensity = layoutDensity,
+    )
+    return (availableWidth - nonInputWidth).coerceAtLeast(0.dp)
 }
 
 /**
@@ -531,6 +582,7 @@ internal fun shouldUseCompactChatBarForWidthBudget(
     inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
     inlineChromeWidth: Dp = 0.dp,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+    layoutDensity: Float? = null,
 ): Boolean {
     // Unknown (unspecified/NaN) or non-positive width never forces compact:
     // the caller has not measured the container yet.
@@ -546,6 +598,7 @@ internal fun shouldUseCompactChatBarForWidthBudget(
             inputRowHorizontalPadding = inputRowHorizontalPadding,
             inlineChromeWidth = inlineChromeWidth,
             minInputWidth = minInputWidth,
+            layoutDensity = layoutDensity,
         ),
     )
     return availableWidth < requiredMinWidth
@@ -564,6 +617,7 @@ internal fun computeScaledChatBarCompactThresholdDp(
     fontScale: Float = 1f,
     buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+    layoutDensity: Float? = null,
 ): Dp {
     val safeFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(0.5f) ?: 1f
     val targetSize = computeScaledTouchTargetDp(scale = chatBarScale)
@@ -585,6 +639,7 @@ internal fun computeScaledChatBarCompactThresholdDp(
         inputRowHorizontalPadding = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
         inlineChromeWidth = channelBadgeChrome + commandPromptChrome + retroInputChrome + fontScaleSafetyBump,
         minInputWidth = minInputWidth,
+        layoutDensity = layoutDensity,
     )
     return maxOf(HUD_COMPACT_CHAT_BAR_MAX_WIDTH, budgetMinWidth)
 }
@@ -1640,6 +1695,18 @@ internal fun computeMeasuredBottomHudHeight(
     val interItemSpacing = if (liveCaptionHeightDp > 0.dp && chatInputBarHeightDp > 0.dp) 4.dp else 0.dp
     return liveCaptionHeightDp + chatInputBarHeightDp + interItemSpacing + 12.dp + extraBottomPadding
 }
+
+/**
+ * Computes default-mode bottom padding for [VoiceLiveCaptionOverlay] so captions clear the full
+ * measured persistent chat chrome (input bar plus any active soundboard/roleplay strips).
+ *
+ * Reads only [measuredChatChromeHeightDp] (never live-caption height) to avoid layout feedback loops.
+ */
+internal fun computeVoiceLiveCaptionBottomPadding(
+    measuredChatChromeHeightDp: Dp,
+    chatBarMinHeight: Dp,
+    extraHudPadBottom: Dp = 0.dp,
+): Dp = maxOf(measuredChatChromeHeightDp, chatBarMinHeight) + 12.dp + extraHudPadBottom
 
 /**
  * Computes the protected top-end HUD bounds (Zen toggle / notification bell / MCP kill switch)
@@ -3831,6 +3898,16 @@ object WorldHudSlotLayout {
     )
 
     /**
+     * Structured outcome of a directional grid-ray nudge from [resolveDirectionalNudge].
+     */
+    data class Hud2dDirectionalNudgeResult(
+        val moved: Boolean,
+        val position: Hud2dClusterPosition,
+        val hitBlockedBoundary: Boolean,
+        val bounds: HudRect,
+    )
+
+    /**
      * Combined output of solving active 2D HUD cluster placements and snapshotting the matching
      * [Hud2dDragPreviewContext] for zero-allocation drag preview queries.
      */
@@ -4054,16 +4131,11 @@ object WorldHudSlotLayout {
             gutterDp = context.gutterDp,
         )
 
-        fun isBlocked(candidate: HudRect): Boolean {
-            if (context.protectedTopEndBounds?.overlaps(candidate) == true) return true
-            for (i in context.fixedObstacles.indices) {
-                if (context.fixedObstacles[i].overlaps(candidate)) return true
-            }
-            for ((siblingId, siblingBounds) in context.resolvedSiblingBounds) {
-                if (siblingId != clusterId && siblingBounds.overlaps(candidate)) return true
-            }
-            return false
-        }
+        fun isBlocked(candidate: HudRect): Boolean = isHud2dRectBlocked(
+            clusterId = clusterId,
+            candidate = candidate,
+            context = context,
+        )
 
         val effectiveW = rect.width
         val effectiveH = rect.height
@@ -4275,6 +4347,29 @@ object WorldHudSlotLayout {
             context = context,
         )
     }
+
+    /**
+     * Resolves a TalkBack or D-pad directional grid nudge by scanning cells strictly ahead along
+     * the requested axis on the 6x6 safe-area grid, verifying commit-to-recomposition parity, and
+     * falling back to the forward half-plane when the entire forward ray on the starting axis is blocked.
+     */
+    fun resolveDirectionalNudge(
+        clusterId: Hud2dClusterId,
+        currentSnappedPosition: Hud2dClusterPosition,
+        dxCells: Int,
+        dyCells: Int,
+        clusterWidthDp: Float,
+        clusterHeightDp: Float,
+        context: Hud2dDragPreviewContext,
+    ): Hud2dDirectionalNudgeResult = resolveHud2dDirectionalNudge(
+        clusterId = clusterId,
+        currentSnappedPosition = currentSnappedPosition,
+        dxCells = dxCells,
+        dyCells = dyCells,
+        clusterWidthDp = clusterWidthDp,
+        clusterHeightDp = clusterHeightDp,
+        context = context,
+    )
 }
 
 /**

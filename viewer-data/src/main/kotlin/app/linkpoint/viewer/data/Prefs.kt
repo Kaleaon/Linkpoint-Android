@@ -385,8 +385,8 @@ class Prefs(
 
     /** Show projected nearby avatar nameplates over the 3D viewport (still gated by RLVa `shownames`). */
     var showAvatarNameplates: Boolean
-        get() = sp.getBoolean("show_avatar_nameplates", true)
-        set(v) = editPrefs { putBoolean("show_avatar_nameplates", v) }
+        get() = avatarNameplateMode.isEnabled
+        set(v) = setLegacyShowAvatarNameplates(v)
 
     /** Show fading in-world overhead chat bubbles above speaking avatars (separate from Android OS IM notification bubbles). */
     var showChatBubbles: Boolean

@@ -555,13 +555,12 @@ class ThemedModalChromeContractTest {
 
     @Test
     fun themedModalPrimitivesPreserveAccessibilityAndConfirmDestructiveContract() {
-        val uiDir = resolveUiDir()
-        private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+        fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
         val dialogSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val sheetSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val confirmSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
-        val overlaySrc = loadPackage("app", "app.linkpoint.viewer.ui.components") + loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val overlaySrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val controlsSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val eventReminderSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
@@ -787,6 +786,7 @@ class ThemedModalChromeContractTest {
         "components/ThemedBottomSheet.kt",
         "components/ThemedControls.kt",
         "components/ThemedDialog.kt",
+        "components/ThemedSurfacesAndCards.kt",
         "components/ThemedToolChrome.kt",
     )
 

@@ -203,6 +203,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         category = SettingsPanelCategory.ACCOUNT_SAFETY,
         defaultExpanded = false,
     ),
+    settingsAvatarNameplatesPanelDescriptor(),
     SettingsPanelDescriptor(
         key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY,
         titleRes = R.string.settings_chat_behavior_panel_title,
@@ -442,6 +443,7 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.social_display_name_format_display_only),
             stringResource(R.string.social_display_name_format_legacy_only),
         ).joinToString(" "),
+        SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY to settingsAvatarNameplatesSearchText(),
         SETTINGS_CHAT_BEHAVIOR_PANEL_KEY to listOf(
             stringResource(R.string.settings_chat_behavior_subtitle_default),
             stringResource(R.string.settings_chat_behavior_subtitle_typing),
@@ -1108,6 +1110,17 @@ internal fun SettingsScreen(
                                         )
                                     }
                                 }
+                            }
+
+                            SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY -> item(key = SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY) {
+                                SettingsAvatarNameplatesPanel(
+                                    host = host,
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
                             }
 
                             SETTINGS_CHAT_BEHAVIOR_PANEL_KEY -> item(key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY) {

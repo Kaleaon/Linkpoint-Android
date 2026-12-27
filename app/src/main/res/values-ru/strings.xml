@@ -418,6 +418,7 @@
     <string name="core_notice_rlva_detach_point_restricted">Открепление от «%1$s» заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_detach_restricted">Открепление объектов заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_detach_shared_folder_restricted">Открепление общей папки «%1$s» заблокировано ограничениями RLVa.</string>
+    <string name="core_notice_rlva_edit_restricted">Редактирование объектов заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_environment_restricted">Активно ограничение RLVa: нельзя изменить настройки окружения</string>
     <string name="core_notice_rlva_flying_restricted">Активно ограничение RLVa: полёт отключён</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Посадка на землю заблокирована ограничениями RLVa.</string>
@@ -442,6 +443,7 @@
     <string name="core_notice_rlva_teleport_lure_restricted">Активно ограничение RLVa: приглашения на телепортацию заблокированы</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Активно ограничение RLVa: нельзя телепортироваться сидя</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Активно ограничение RLVa: объект дальше допустимой дистанции касания (%1$s)</string>
+    <string name="core_notice_rlva_touch_restricted">Касание этого объекта заблокировано ограничениями RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Не удалось сохранить новую форму.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Не удалось сохранить наряд «%1$s»: ошибка в %2$d ссылке.</item>
@@ -1913,6 +1915,7 @@
     <string name="notecard_loading">Загрузка заметки…</string>
     <string name="notif_channel_radar_alerts_desc">Появление и уход аватаров на радаре, когда Linkpoint работает в фоне</string>
     <string name="notif_channel_radar_alerts_name">Присутствие на радаре</string>
+    <string name="notification_external_web_link">Внешняя веб-ссылка</string>
     <string name="notification_web_link_in_chat">Веб-ссылка в чате</string>
     <string name="offline_grid_account_setup_btn">НАСТРОЙКА АККАУНТА</string>
     <string name="offline_grid_accounts_empty">Локальные аккаунты жителей ещё не созданы.</string>
