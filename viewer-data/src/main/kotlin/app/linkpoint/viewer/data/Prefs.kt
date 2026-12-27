@@ -1929,6 +1929,11 @@ class Prefs(
         get() = sp.getString("update_skipped_tag", "") ?: ""
         set(v) = sp.edit { putString("update_skipped_tag", v) }
 
+    /** Deferred verified update (newline-encoded tag/name/apk asset, "" = none); restored on launch/foreground. */
+    var updateDeferredInstall: String
+        get() = sp.getString("update_deferred_install", "") ?: ""
+        set(v) = sp.edit { putString("update_deferred_install", v) }
+
     /** When the last GitHub update check ran; automatic checks throttle to one per 6 h. */
     var updateLastCheckMs: Long
         get() = sp.getLong("update_last_check_ms", 0L)

@@ -580,9 +580,7 @@ internal fun OrbitalHudShell(
                         reservedLeadingWidthDp = reservedLeadingWidthDp.coerceAtLeast(0.dp),
                     )
                 },
-                collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine ||
-                    currentEffectiveFontScale() >= 1.5f ||
-                    state.isUltraCompactWidth,
+                collapseToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state),
             )
         }
     }

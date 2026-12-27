@@ -416,6 +416,41 @@ class CompileMaterialsScriptTest(unittest.TestCase):
             self.assertIn("name : uComposition, precision : high", terrain_low)
             self.assertNotIn("reflections : screenspace", terrain_low)
 
+    def test_vsm_filter_only_on_classified_non_casters(self) -> None:
+        # Filament: variantFilter [vsm] removes depth-moment (MNT|DEP)
+        # programs. A renderable that casts shadows with VSM enabled then
+        # SIGABRTs in prepareProgramSlow (prim Dec 23, avatar_silhouette
+        # Dec 26, 2026). Every material filtering vsm must therefore be a
+        # classified non-caster (castShadows(false) at every bind site);
+        # adding vsm to any other material fails here until classified.
+        non_casters = {
+            "ar_camera_bg", "aurora_sky", "beacon", "clouds", "flat",
+            "god_rays", "particle", "particle_add", "particle_multiply",
+            "particle_screen", "probe_ggx_prefilter", "projector_gobo_blit",
+            "sky", "stars", "underwater", "water", "weather_precip",
+        }
+        materials = sorted((REPO_ROOT / "materials").glob("*.mat"))
+        self.assertTrue(materials, "No canonical material sources found")
+        names = {p.stem for p in materials}
+        self.assertFalse(non_casters - names,
+                         f"Unknown non-caster materials: {sorted(non_casters - names)}")
+        for path in materials:
+            match = re.search(r"variantFilter\s*:\s*\[([^\]]*)\]",
+                              path.read_text(encoding="utf-8"))
+            filters = {f.strip() for f in match.group(1).split(",")} if match else set()
+            with self.subTest(material=path.stem):
+                if "vsm" in filters:
+                    self.assertIn(path.stem, non_casters,
+                                  f"{path.stem} filters vsm (no MNT|DEP) but is "
+                                  "not a classified non-caster")
+                if path.stem.startswith(("prim", "avatar_")):
+                    self.assertNotIn("vsm", filters,
+                                     f"{path.stem} casts shadows; vsm filter "
+                                     "removes its depth-moment variant")
+                    if path.stem != "prim_mirror":  # unskinned mirror surface
+                        self.assertNotIn("skinning", filters,
+                                         f"{path.stem} must support skinned "
+                                         "shadow casting (MNT|DEP|SKN)")
     def test_conditional_directives_strip_guarded_params_in_includes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

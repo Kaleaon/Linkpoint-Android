@@ -927,6 +927,7 @@ class BackgroundKeepaliveScheduler(
         val mode: ScheduleMode,
         val delayMs: Long,
         val exact: Boolean,
+        val triggerAtElapsedMs: Long? = null,
     )
 
     private val lock = Any()
@@ -979,6 +980,7 @@ class BackgroundKeepaliveScheduler(
                 mode = ScheduleMode.RECONNECT_BACKOFF,
                 delayMs = autoReconnectState.delayMs.coerceAtLeast(0L),
                 exact = exact,
+                triggerAtElapsedMs = autoReconnectState.scheduledDeadlineElapsedMs,
             )
         }
         if (state == ConnectionState.CONNECTED && !agentPaused) {
@@ -1165,7 +1167,8 @@ class BackgroundKeepaliveScheduler(
     }
 
     private fun scheduleOneShotLocked(target: ScheduleTarget): Boolean {
-        val triggerAtMs = elapsedRealtimeMs() + target.delayMs
+        val nowMs = elapsedRealtimeMs()
+        val triggerAtMs = target.triggerAtElapsedMs?.coerceAtLeast(nowMs) ?: (nowMs + target.delayMs)
         if (target.exact) {
             try {
                 alarmBackend.setExactAndAllowWhileIdle(triggerAtMs)

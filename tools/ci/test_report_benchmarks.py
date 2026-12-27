@@ -6632,6 +6632,73 @@ jobs:
             self.assertEqual(macro_rec["tierId"], "dense-pbr")
             self.assertEqual(macro_rec["executionMode"], "android-device-frame-timing")
 
+    def test_build_baseline_document_emits_workload_contract_for_canonical_tiers_without_pending_calibration(self) -> None:
+        expected_contract = report_benchmarks.build_canonical_workload_contract()
+        with tempfile.TemporaryDirectory() as tmp:
+            opensim_dir = os.path.join(tmp, "opensim")
+            os.makedirs(opensim_dir)
+            for tier_id in ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn"):
+                _write_json(
+                    os.path.join(opensim_dir, f"{tier_id}.json"),
+                    {
+                        "manifestVersion": 1,
+                        "tierId": tier_id,
+                        "executionMode": "headless-jvm-protocol",
+                        "profile": tier_id,
+                        "loginDurationMs": 500.0,
+                        "streamSettleDurationMs": 200.0,
+                        "primGeometryBuildMs": 20.0,
+                        "textureDecodeTotalMs": 150.0,
+                        "heapDeltaMb": 12.0,
+                    },
+                )
+            records, errors, _ = report_benchmarks.parse_benchmark_reports(opensim_dir)
+            self.assertEqual(errors, [])
+
+            existing_with_pending = {
+                "schemaVersion": 1,
+                "workloadContract": {
+                    **expected_contract,
+                    "manifestSha256": "0" * 64,
+                    "pendingCalibration": {
+                        "targetManifestSha256": expected_contract["manifestSha256"],
+                        "targetTierFingerprints": dict(expected_contract["tierFingerprints"]),
+                        "reason": "Stale pending calibration marker.",
+                    },
+                },
+                "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 75.0},
+                "benchmarks": {},
+            }
+            doc = report_benchmarks.build_baseline_document(
+                records,
+                existing_baseline=existing_with_pending,
+                provenance_workflow="OpenSim Workload Baseline Refresh",
+                provenance_run_id="51999999999",
+            )
+            self.assertIn("workloadContract", doc)
+            self.assertEqual(doc["workloadContract"], expected_contract)
+            self.assertNotIn("pendingCalibration", doc["workloadContract"])
+            report_benchmarks.validate_workload_contract(
+                doc["workloadContract"],
+                allow_pending_calibration=False,
+                source="opensim-candidate.json",
+            )
+
+            # Non-canonical JVM benchmark records must not emit workloadContract.
+            jvm_records = {
+                "MeshDecodeBenchmark::decode_cube": {
+                    "suite": "MeshDecodeBenchmark",
+                    "metric": "decode_cube",
+                    "unit": "us",
+                    "direction": "lower_is_better",
+                    "sampleCount": 15,
+                    "median": 42.0,
+                    "p95": 55.0,
+                },
+            }
+            jvm_doc = report_benchmarks.build_baseline_document(jvm_records)
+            self.assertNotIn("workloadContract", jvm_doc)
+
 
 if __name__ == "__main__":
     unittest.main()

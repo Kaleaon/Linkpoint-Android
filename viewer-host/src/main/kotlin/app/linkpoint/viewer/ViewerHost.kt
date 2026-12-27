@@ -152,6 +152,9 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.NetworkTransport
+import app.linkpoint.core.net.ProxyConfig
+import app.linkpoint.core.net.ProxyReachabilityTester
+import app.linkpoint.core.net.ProxyTestResult
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AnimFetcher
@@ -374,10 +377,12 @@ import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
+import app.linkpoint.viewer.data.loadProxyConfig
 import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
+import app.linkpoint.viewer.data.saveProxyConfig
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -500,6 +505,7 @@ import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.VulkanAutoFallbackLatchCategory
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.resolveOverlayEngineTrimTier
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -966,6 +972,20 @@ class ViewerHost(
         )
     }
 
+    private val _proxyConfig = MutableStateFlow(prefs.loadProxyConfig())
+    val proxyConfig: StateFlow<ProxyConfig> = _proxyConfig.asStateFlow()
+
+    fun updateProxyConfig(config: ProxyConfig): ProxyConfig {
+        val saved = prefs.saveProxyConfig(config)
+        _proxyConfig.value = saved
+        evictAllHttpIdleConnections()
+        return saved
+    }
+
+    suspend fun testProxyConfig(config: ProxyConfig): ProxyTestResult = withContext(Dispatchers.IO) {
+        ProxyReachabilityTester.testProxy(config)
+    }
+
     /** Dedicated HTTP client for simulator capability RPCs, login, and legacy materials. */
     val capabilityHttp: Http = httpOverride ?: OkHttpViewerHttp(
         endpointPolicy = endpointPolicy,
@@ -980,6 +1000,7 @@ class ViewerHost(
             CAPABILITY_HTTP_MAX_REQUESTS_STANDARD
         },
         connectionPool = sharedHttpConnectionPool,
+        proxyConfigProvider = { _proxyConfig.value },
     )
 
     /** Dedicated HTTP client for `EventQueueGet` 45s long-polls so they never occupy capability slots. */
@@ -988,6 +1009,7 @@ class ViewerHost(
         maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
         maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
         connectionPool = sharedHttpConnectionPool,
+        proxyConfigProvider = { _proxyConfig.value },
     )
 
     /** Dedicated HTTP client for CDN asset streaming (textures, meshes, sculpts, materials, anims, sounds, tiles). */
@@ -1004,6 +1026,7 @@ class ViewerHost(
             ASSET_HTTP_MAX_REQUESTS_STANDARD
         },
         connectionPool = sharedHttpConnectionPool,
+        proxyConfigProvider = { _proxyConfig.value },
     )
 
     private val activeHttpClients: List<Http> = buildList {
@@ -1781,6 +1804,7 @@ class ViewerHost(
 
     val session = ViewerSession(
         capabilityHttp, scope,
+        socks5ProxyProvider = { _proxyConfig.value.activeSocks5UdpProxy() },
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
@@ -4431,6 +4455,7 @@ class ViewerHost(
         baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
         maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
         delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
+        monotonicClock = SystemClock::elapsedRealtime,
     )
 
     /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
@@ -12239,7 +12264,11 @@ class ViewerHost(
         return ChatSessionScope.ofOrNull(gridKey = activeChatSessionGridKey(), accountId = activeChatSessionAccountId())
     }
 
-    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(activeDirectReplySessionScope().takeIf { session.state.value == ConnectionState.CONNECTED && session.selfId != null })
+    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(
+        activeDirectReplySessionScope().takeIf {
+            session.state.value == ConnectionState.CONNECTED && session.selfId != null
+        },
+    )
 
     /**
      * Returns `true` if sending an IM to [targetId] / [targetName] is permitted under the active
@@ -16396,7 +16425,10 @@ class ViewerHost(
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo {
         gridLiveInfoFetcherOverride?.let { return it(grid) }
         return withContext(Dispatchers.IO) {
-            val gridHttp: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicyForGrid(grid))
+            val gridHttp: Http = OkHttpViewerHttp(
+                endpointPolicy = endpointPolicyForGrid(grid),
+                proxyConfigProvider = { _proxyConfig.value },
+            )
             GridInfoClient.fetchLiveInfo(gridHttp, grid)
         }
     }
@@ -17513,11 +17545,43 @@ class ViewerHost(
     fun networkTelemetrySnapshot(): NetworkTelemetry? = session.networkTelemetrySnapshot()
 
     fun registerActiveRenderEngine(engine: WorldRenderEngine) {
-        activeRenderEngineRegistry.register(engine)
+        activeRenderEngineRegistry.register(
+            engine = engine,
+            trimPriorEnginesTier = resolveOverlayEngineTrimTier(
+                deviceTier = deviceTierState.value,
+                memoryBudgetProfile = memoryBudgetProfile,
+            ),
+        )
     }
 
     fun registerActiveRenderEngine(engine: RenderMemoryTrimmable) {
-        activeRenderEngineRegistry.register(engine)
+        activeRenderEngineRegistry.register(
+            engine = engine,
+            trimPriorEnginesTier = resolveOverlayEngineTrimTier(
+                deviceTier = deviceTierState.value,
+                memoryBudgetProfile = memoryBudgetProfile,
+            ),
+        )
+    }
+
+    /**
+     * Proactively trims currently registered host renderers (such as a parked `WorldRenderer` or
+     * paused `OfflineBuildStudioRenderer`) before an overlapping overlay engine constructs its own
+     * native Filament `Engine`.
+     *
+     * Dispatches only to registered renderers via [activeRenderEngineRegistry]; does not destroy
+     * parked host engines, clear on-disk [caches], or trim [exclude].
+     */
+    fun prepareForOverlayRenderEngine(
+        deviceTier: DeviceTier = deviceTierState.value,
+        profile: MemoryBudgetProfile = memoryBudgetProfile,
+        exclude: RenderMemoryTrimmable? = null,
+    ): Boolean {
+        val tier = resolveOverlayEngineTrimTier(
+            deviceTier = deviceTier,
+            memoryBudgetProfile = profile,
+        )
+        return activeRenderEngineRegistry.dispatchTrimMemoryExcept(tier = tier, exclude = exclude)
     }
 
     fun unregisterActiveRenderEngine(engine: WorldRenderEngine) {
@@ -19880,6 +19944,9 @@ class ViewerHost(
         uploadBundledAssets: Boolean = true,
         approvedUploadFeeLinden: Int? = null,
         conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        manifestProvenanceToken: String? = null,
+        allowInPlaceUpdates: Boolean = false,
+        replaceExistingItemId: String? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val accountScope = activeAccountKey()
         val result = offlineOutboxStore.enqueueStudioBuildSync(
@@ -19893,6 +19960,9 @@ class ViewerHost(
             uploadBundledAssets = uploadBundledAssets,
             approvedUploadFeeLinden = approvedUploadFeeLinden,
             conflictResolution = conflictResolution,
+            manifestProvenanceToken = manifestProvenanceToken,
+            allowInPlaceUpdates = allowInPlaceUpdates,
+            replaceExistingItemId = replaceExistingItemId,
         )
         if (result is OfflineOutboxResult.Ok) {
             pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
@@ -20064,12 +20134,16 @@ class ViewerHost(
                 accountScope = activeAccountKey(),
                 assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,
             )
-            val preflight = coordinator.evaluatePreflight(project)
+            val manifestProvenance = payload.manifestProvenanceToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let { app.linkpoint.core.scene.StudioBuildManifestProvenance.VerifiedToken(it) }
+                ?: app.linkpoint.core.scene.StudioBuildManifestProvenance.UntrustedExternal
+            val preflight = coordinator.evaluatePreflight(project, provenance = manifestProvenance)
             if (!preflight.canRez) {
                 return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
             }
             val quoteSummary = if (payload.uploadBundledAssets) {
-                val quote = coordinator.quoteAssetUploads(project)
+                val quote = coordinator.quoteAssetUploads(project, provenance = manifestProvenance)
                 val approvedCap = payload.approvedUploadFeeLinden
                 if (quote.totalUploadPrice > 0 && (approvedCap == null || quote.totalUploadPrice > approvedCap)) {
                     return StudioBuildSyncGatewayResult.Failed(
@@ -20088,6 +20162,8 @@ class ViewerHost(
                     prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
                     prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
                     conflictResolution = payload.conflictResolution,
+                    manifestProvenance = manifestProvenance,
+                    approveInPlaceUpdates = payload.allowInPlaceUpdates,
                 )
             ) {
                 is StudioPlanRezOutcome.Completed -> StudioBuildSyncGatewayResult.Completed

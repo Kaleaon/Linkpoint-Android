@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.ControlCamera
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -308,7 +307,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     ThemedHudChip(
                         label = stringResource(R.string.world_hud_lower_offset_chip),
                         onClick = onToggle,
-                        icon = Icons.Filled.ViewInAr,
+                        icon = LinkpointIcons.World.Object3d,
                         selected = hudLowerOffsetActive,
                         enabled = inputEnabled,
                         contentDescription = lowerOffsetCd,

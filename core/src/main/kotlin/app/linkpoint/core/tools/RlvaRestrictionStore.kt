@@ -45,6 +45,13 @@ internal class RlvaRestrictionStore {
         removeMatchingFrom(exceptionsByObject, objectId, predicate)
     }
 
+    fun clearMatchingAndCollect(objectId: UUID, predicate: (String) -> Boolean): List<String> {
+        val removed = ArrayList<String>()
+        removeMatchingFrom(restrictionsByObject, objectId, predicate, removed)
+        removeMatchingFrom(exceptionsByObject, objectId, predicate, removed)
+        return removed
+    }
+
     fun clearRestrictionsMatching(objectId: UUID, predicate: (String) -> Boolean) {
         removeMatchingFrom(restrictionsByObject, objectId, predicate)
     }
@@ -76,12 +83,26 @@ internal class RlvaRestrictionStore {
 
     fun hasRestrictionKey(key: String): Boolean = restrictionsByObject.values.any { set -> key in set }
 
+    fun hasRestrictionKeyExcluding(key: String, excludedObjectIds: Set<UUID>): Boolean = restrictionsByObject.entries.any { (ownerId, set) ->
+        ownerId !in excludedObjectIds && key in set
+    }
+
     fun hasRestrictionKeyForObject(objectId: UUID, key: String): Boolean = restrictionsByObject[objectId]?.contains(key) == true
 
     fun objectIdsHoldingRestrictionKey(key: String): Set<UUID> {
         val out = LinkedHashSet<UUID>()
         for ((id, set) in restrictionsByObject) {
             if (key in set) {
+                val _ = out.add(id)
+            }
+        }
+        return out
+    }
+
+    fun objectIdsHoldingRestrictionMatching(predicate: (String) -> Boolean): Set<UUID> {
+        val out = LinkedHashSet<UUID>()
+        for ((id, set) in restrictionsByObject) {
+            if (set.any(predicate)) {
                 val _ = out.add(id)
             }
         }
@@ -156,9 +177,16 @@ internal class RlvaRestrictionStore {
         map: ConcurrentHashMap<UUID, MutableSet<String>>,
         objectId: UUID,
         predicate: (String) -> Boolean,
+        removedOut: MutableList<String>? = null,
     ) {
         val set = map[objectId] ?: return
-        val _ = set.removeIf(predicate)
+        val _ = set.removeIf { key ->
+            val matches = predicate(key)
+            if (matches) {
+                val _ = removedOut?.add(key)
+            }
+            matches
+        }
         if (set.isEmpty()) {
             val _ = map.remove(objectId)
         }

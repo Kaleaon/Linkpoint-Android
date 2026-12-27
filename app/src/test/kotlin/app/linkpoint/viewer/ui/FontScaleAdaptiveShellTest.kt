@@ -517,7 +517,7 @@ class FontScaleAdaptiveShellTest {
         }
 
         // Material 3 NavigationRail shells natively size width and wrap labels to 2 lines (clamping to 1 line when compressed)
-        for ((src, sig) in listOf(root to "private fun PolishedGlassShell(", design to "internal fun M3ExpressiveShell(")) {
+        for ((src, sig) in listOf(rootNav to "internal fun PolishedGlassShell(", design to "internal fun M3ExpressiveShell(")) {
             val body = sliceFunction(src, sig)
             val usesSharedVerticalItem = "ShellVerticalRailItemContent(" in body
             assertTrue(
@@ -861,6 +861,36 @@ class FontScaleAdaptiveShellTest {
                 dividerThickness = 1.5.dp,
                 fontScale = 1.5f,
             ),
+        )
+    }
+
+    @Test
+    fun frostedAndModernShells_useSharedHeaderCollapseResolver() {
+        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootOrbital = uiFile("RootOrbitalShell.kt")
+        val design = uiFile("DesignPackShells.kt")
+        val classic = uiFile("ClassicAppShells.kt")
+
+        val frostedAndModernShells = listOf(
+            rootNav to "internal fun PolishedGlassShell(",
+            rootOrbital to "internal fun OrbitalHudShell(",
+            design to "internal fun LiquidGlassShell(",
+            design to "internal fun M3ExpressiveShell(",
+            classic to "internal fun PspXmbShell(",
+        )
+
+        for ((src, sig) in frostedAndModernShells) {
+            val body = sliceFunction(src, sig)
+            assertTrue(
+                "$sig must use rememberShouldCollapseShellHeader and wire collapseToSingleLine on ShellHeaderRow",
+                "rememberShouldCollapseShellHeader(" in body && "collapseToSingleLine =" in body,
+            )
+        }
+
+        val pspXmbBody = sliceFunction(classic, "internal fun PspXmbShell(")
+        assertTrue(
+            "PspXmbShell must keep portrait pivot strip visibility gated on !compactPolicy.collapseHeaderToSingleLine",
+            "!compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine" in pspXmbBody,
         )
     }
 }
