@@ -77,6 +77,7 @@ enum class GraphicsPreset(
     val auroraSkyEnabled: Boolean = true,
     val pbrMaterialsEnabled: Boolean = true,
     val avatarPhysicsDetail: Float = 0.5f,
+    val maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
     @param:StringRes val labelRes: Int,
     @param:StringRes val shortLabelRes: Int,
     @param:StringRes val summaryRes: Int,
@@ -366,6 +367,7 @@ enum class GraphicsPreset(
         auroraSkyEnabled = auroraSkyEnabled,
         pbrMaterialsEnabled = pbrMaterialsEnabled,
         avatarPhysicsDetail = avatarPhysicsDetail,
+        maxNonImpostorAvatars = maxNonImpostorAvatars,
     )
 
     companion object {

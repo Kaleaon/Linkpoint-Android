@@ -1620,6 +1620,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Perfil de grupo no disponible para %1$s.</string>
     <string name="social_profile_groups_empty">No hay grupos públicos.</string>
+    <string name="social_profile_groups_empty_title">Sin grupos públicos</string>
     <string name="social_profile_groups_header">Grupos públicos (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">Pulsa para inspeccionar el grupo</string>
     <string name="social_profile_hidden_from_search">Oculto en la búsqueda</string>

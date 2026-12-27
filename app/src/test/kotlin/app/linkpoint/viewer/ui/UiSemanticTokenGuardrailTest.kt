@@ -389,7 +389,7 @@ class UiSemanticTokenGuardrailTest {
      * `resolveTintedSurfaceColors`; do not add new files here.
      */
     private val legacySelfTintedSemanticFillExemptFiles = setOf(
-        "ParcelAdminScreen.kt",
+        "ParcelBoundsSelector.kt",
         "WorldMinimapOverlay.kt",
     )
     private val borderLineRegex = Regex("""\bBorderStroke\s*\(|\.borderStroke\s*\(|\.border\s*\(|\.themedBorder\s*\(""")

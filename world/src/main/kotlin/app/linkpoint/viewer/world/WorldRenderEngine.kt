@@ -136,6 +136,9 @@ interface WorldRenderEngine :
     var avatarPhysicsDetail: Float
         get() = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
         set(_) {}
+    var maxNonImpostorAvatars: Int
+        get() = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean

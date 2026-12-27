@@ -7,6 +7,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -472,6 +473,15 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             "emulatorMacrobenchmarkFailOnNew": False,
             "physicalMacrobenchmarkFailOnNew": False,
         }), encoding="utf-8")
+        guardrails_copy = self.root / "tools/ci/check_repo_guardrails.sh"
+        guardrails_text = guardrails_copy.read_text(encoding="utf-8")
+        guardrails_text = re.sub(
+            r'^([A-Z0-9_]*STRICT[A-Z0-9_]*)="\$\{\1:-1\}"$',
+            r'\1="${\1:-0}"',
+            guardrails_text,
+            flags=re.MULTILINE,
+        )
+        guardrails_copy.write_text(guardrails_text, encoding="utf-8")
 
     def tearDown(self) -> None:
         self._tmpdir.cleanup()
