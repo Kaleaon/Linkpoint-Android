@@ -1977,4 +1977,130 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             val _ = host.performanceDeckStore.clearGrid(agniKey)
         }
     }
+
+    @Test
+    fun gestureSoundboardStoreAccountedPreservedAndClearedOnGridDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Soundboard Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val agniScope = "${agniKey}_${AccountKey.of(agniKey, "alice.resident")}"
+        var customKey: String? = null
+        try {
+            val label = app.getString(R.string.settings_cache_shared_gesture_soundboard_label)
+            assertTrue(label.isNotBlank())
+
+            val customGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Soundboard Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val resolvedCustomKey = GridCacheKey.fromGrid(customGrid)
+            customKey = resolvedCustomKey
+            val customScope = "${resolvedCustomKey}_${AccountKey.of(resolvedCustomKey, "bob.resident")}"
+
+            val customGesture = UUID.randomUUID()
+            val agniGesture = UUID.randomUUID()
+            val _ = host.gestureSoundboardStore.setFavorite(customScope, customGesture, true)
+            val _ = host.gestureSoundboardStore.setFavorite(agniScope, agniGesture, true)
+
+            val expectedBytes = host.gestureSoundboardStore.perGridBytesOnDisk()
+            val customBytes = expectedBytes[resolvedCustomKey] ?: 0L
+            val agniBytes = expectedBytes[agniKey] ?: 0L
+            assertTrue(customBytes > 0L)
+            assertTrue(agniBytes > 0L)
+
+            val overview = host.caches.overview()
+            assertEquals(
+                customBytes + agniBytes,
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD],
+            )
+            assertEquals(null, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD])
+
+            val byGrid = overview.gridEntries.associateBy { it.gridKey }
+            val customSummary = requireNotNull(byGrid[resolvedCustomKey])
+            val agniSummary = requireNotNull(byGrid[agniKey])
+            assertTrue(customSummary.preservedBytes >= customBytes)
+            assertTrue(agniSummary.preservedBytes >= agniBytes)
+
+            // Manual cache clears must preserve GestureSoundboardStore.
+            host.clearAllCaches()
+            awaitCacheOperationIdleBlocking(host)
+            host.clearAllGridCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(listOf(customGesture), host.gestureSoundboardStore.load(customScope).favoriteIds)
+            assertEquals(listOf(agniGesture), host.gestureSoundboardStore.load(agniScope).favoriteIds)
+
+            // Deleting the custom grid clears its soundboard data while preserving Agni.
+            host.deleteCustomGrid(customGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(host.gestureSoundboardStore.load(customScope).favoriteIds.isEmpty())
+            assertEquals(null, host.gestureSoundboardStore.perGridBytesOnDisk()[resolvedCustomKey])
+            assertEquals(listOf(agniGesture), host.gestureSoundboardStore.load(agniScope).favoriteIds)
+
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD],
+            )
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+            customKey?.let {
+                val _ = host.gestureSoundboardStore.clearGrid(it)
+            }
+            val _ = host.gestureSoundboardStore.clearGrid(agniKey)
+        }
+    }
+
+    @Test
+    fun deleteCustomGridSharedCacheKeyBranchPurgesOnlyRemovedGridGestureSoundboard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val aliasGrid = Grid(
+            key = "custom_agni_soundboard_alias",
+            label = "Agni Soundboard Alias",
+            loginUrl = Grid.AGNI.loginUrl,
+        )
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        try {
+            host.prefs.saveCustomGrids(host.prefs.loadCustomGrids().filterNot { it.key == aliasGrid.key } + aliasGrid)
+            host.customGrids.value = host.prefs.loadCustomGrids()
+            assertNotEquals(Grid.AGNI.key, aliasGrid.key)
+            assertEquals(agniKey, GridCacheKey.fromGrid(aliasGrid))
+
+            val _ = host.prefs.upsertSavedAccount(SavedAccountProfile(aliasGrid.key, aliasGrid.label, "Alice Soundboard"))
+            val _ = host.prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Soundboard"))
+            val aliasScope = host.prefs.canonicalAccountScope(aliasGrid.key, "Alice Soundboard")
+            val agniBobScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Soundboard")
+
+            val aliasGesture = UUID.randomUUID()
+            val bobGesture = UUID.randomUUID()
+            val _ = host.gestureSoundboardStore.setFavorite(aliasScope, aliasGesture, true)
+            val _ = host.gestureSoundboardStore.setFavorite(agniBobScope, bobGesture, true)
+
+            host.deleteCustomGrid(aliasGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(host.gestureSoundboardStore.load(aliasScope).favoriteIds.isEmpty())
+            assertEquals(listOf(bobGesture), host.gestureSoundboardStore.load(agniBobScope).favoriteIds)
+        } finally {
+            val _ = host.gestureSoundboardStore.clearGrid(agniKey)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
 }
