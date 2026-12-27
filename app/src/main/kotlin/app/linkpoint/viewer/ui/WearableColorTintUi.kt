@@ -72,7 +72,7 @@ internal fun wearableTintToHex(red: Float, green: Float, blue: Float): String {
     val r = (red.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
     val g = (green.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
     val b = (blue.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
-    return String.format(Locale.US, "#%02X%02X%02X", r, g, b)
+    return String.format(Locale.ROOT, "#%02X%02X%02X", r, g, b)
 }
 
 internal fun parseWearableTintHex(raw: String): Triple<Float, Float, Float>? {
