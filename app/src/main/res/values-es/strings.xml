@@ -409,6 +409,7 @@
     <string name="core_notice_rlva_edit_restricted">Editar objetos está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_environment_restricted">Restricción de RLVa activa: no se pueden cambiar los ajustes de entorno</string>
     <string name="core_notice_rlva_flying_restricted">Restricción de RLVa activa: volar está desactivado</string>
+    <string name="core_notice_rlva_gesture_restricted">Reproducir gestos está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sentarse en el suelo está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_im_restricted">Restricción de RLVa activa: los mensajes instantáneos están bloqueados</string>
     <string name="core_notice_rlva_outfit_restricted">Cambiar de atuendo está bloqueado por restricciones de RLVa.</string>

@@ -385,6 +385,7 @@
     <string name="core_notice_rlva_edit_restricted">오브젝트 편집이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_environment_restricted">RLVa 제한 활성화됨: 환경 설정을 변경할 수 없습니다</string>
     <string name="core_notice_rlva_flying_restricted">RLVa 제한 활성화됨: 비행이 비활성화되었습니다</string>
+    <string name="core_notice_rlva_gesture_restricted">제스처 재생이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">바닥에 앉기가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_im_restricted">RLVa 제한 활성화됨: 인스턴트 메시지가 차단되었습니다</string>
     <string name="core_notice_rlva_outfit_restricted">의상 변경이 RLVa 제한으로 차단되었습니다.</string>

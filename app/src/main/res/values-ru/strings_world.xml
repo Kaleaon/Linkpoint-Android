@@ -4727,6 +4727,7 @@
     <string name="world_phototools_quality_ssr_title">Экранные отражения (SSR)</string>
     <string name="world_phototools_quality_thermal_note">SSAO, TAA и SSR приостановлены при активной тепловой защите.</string>
     <string name="world_phototools_reset_cam">Сбросить камеру</string>
+    <string name="world_phototools_reset_cam_feedback">Камера сброшена к стандартному кадрированию (FOV 60°, крен 0°).</string>
     <string name="world_phototools_reset_look">Сбросить образ</string>
     <string name="world_phototools_saturation_label">Насыщенность</string>
     <string name="world_phototools_save_look">Сохранить образ</string>
