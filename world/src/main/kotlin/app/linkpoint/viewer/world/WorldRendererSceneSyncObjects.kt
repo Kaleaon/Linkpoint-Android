@@ -260,6 +260,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             }
         }
         sceneAddBatch.clear()
+        meshRequestTracker.beginSync()
         for (c in budgetedCandidates) {
             if (drawnCount >= maxObjects) break
             val o = c.obj
@@ -270,6 +271,9 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                 MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
             } else {
                 null
+            }
+            if (meshLod != null && o.sculpt?.kind == SculptKind.MESH) {
+                meshRequestTracker.markVisible(o.localId, o.sculpt!!.assetId, meshLod, meshes)
             }
             val ownerKey = c.ownerAvatar?.localId ?: 0L
             val animeshRoot = session.scene.animeshRoot(o)
@@ -716,6 +720,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                 }
             }
         }
+        meshRequestTracker.cancelUnseen(meshes)
         sceneAddBatch.flush { entities -> scene.addEntities(entities) }
         val (instancedBatches, staticSingletons) =
             StaticInstancingPolicy.partitionBatches(
