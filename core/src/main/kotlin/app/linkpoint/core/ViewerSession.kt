@@ -1693,17 +1693,14 @@ class ViewerSession(
         seeAvatars = seeAvatars,
     )
 
-    fun setParcelForSale(
-        forSale: Boolean,
-        salePrice: Int,
-        authBuyerId: UUID? = null,
-    ): Boolean = setParcelForSaleImpl(forSale, salePrice, authBuyerId)
+    fun setParcelForSale(forSale: Boolean, salePrice: Int, authBuyerId: UUID? = null): Boolean = setParcelForSaleImpl(forSale, salePrice, authBuyerId)
     fun requestParcelAccessLists() = requestParcelAccessListsImpl()
     fun updateParcelAccessList(isBanList: Boolean, entries: List<ParcelAccessEntry>): Boolean = updateParcelAccessListImpl(isBanList, entries)
     fun requestParcelExperienceLists() = requestParcelExperienceListsImpl()
     fun updateParcelExperienceList(blocked: Boolean, experienceIds: List<UUID>): Boolean = updateParcelExperienceListImpl(blocked, experienceIds)
     fun returnParcelObjects(returnType: Long, ownerIds: List<UUID> = emptyList()): Boolean = returnParcelObjectsImpl(returnType, ownerIds)
     fun requestParcelObjectOwners() = requestParcelObjectOwnersImpl()
+    fun requestParcelDwell() = requestParcelDwellImpl()
     fun setParcelAutoReturn(minutes: Int): Boolean = setParcelAutoReturnImpl(minutes)
 
     /** Unit forward look direction derived from the avatar's current body yaw. */

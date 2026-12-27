@@ -625,6 +625,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
         LaunchedEffect(activeTab, p?.localId) {
             if (p != null && p.localId >= 0) {
                 when (activeTab) {
+                    ParcelAdminTab.GENERAL -> {
+                        if (isConnected) {
+                            val _ = runCatching { host.session.requestParcelDwell() }
+                        }
+                    }
+
                     ParcelAdminTab.ACCESS -> {
                         val _ = runCatching { host.session.requestParcelAccessLists() }
                     }
@@ -1305,15 +1311,35 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                     .height(8.dp)
                     .testTag("parcel_prim_usage_meter"),
             )
-            Text(
-                text = stringResource(
-                    R.string.parcel_prim_remaining_label,
-                    remainingPrims?.toString() ?: "—",
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (remainingPrims == 0) cs.error else cs.onSurfaceVariant,
-                modifier = Modifier.testTag("parcel_prim_remaining"),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.parcel_prim_remaining_label,
+                        remainingPrims?.toString() ?: "—",
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (remainingPrims == 0) cs.error else cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_prim_remaining"),
+                )
+                val validDwell = p.dwell?.takeIf { it.isFinite() && it >= 0f }
+                Text(
+                    text = if (validDwell != null) {
+                        stringResource(
+                            R.string.parcel_traffic_label,
+                            LocaleFormatters.formatInteger(validDwell.roundToInt()),
+                        )
+                    } else {
+                        stringResource(R.string.parcel_traffic_loading)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (validDwell != null) cs.onSurface else cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_traffic_value"),
+                )
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
