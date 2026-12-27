@@ -11,6 +11,118 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
+ * Controls which core `.filamat` shader bundles [Materials] loads eagerly during construction
+ * and swaps across [DeviceTier] boundaries.
+ */
+enum class MaterialLoadProfile(
+    /** Whether world, environment, and particle shaders (`particle*`, `terrain*`, `sky`, `water`, `underwater`, `clouds`, `stars`) are loaded. */
+    val loadsWorldMaterials: Boolean,
+) {
+    /** Full live-world shader set used by `WorldRenderer`. */
+    WORLD(loadsWorldMaterials = true),
+
+    /** Minimal prim and flat shader set used by secondary studio and spatial-inspector renderers. */
+    STUDIO(loadsWorldMaterials = false),
+}
+
+/** Core shader names that are only needed for full live-world rendering and omitted under [MaterialLoadProfile.STUDIO]. */
+internal val WORLD_ONLY_CORE_MATERIAL_NAMES: Set<String> = setOf(
+    "particle",
+    "particle_add",
+    "particle_multiply",
+    "particle_screen",
+    Materials.MATERIAL_TERRAIN,
+    "sky",
+    "water",
+    "underwater",
+    "clouds",
+    "stars",
+)
+
+/** Holds the 10 world, environment, and particle [Material] bundles when [MaterialLoadProfile.WORLD] is active. */
+internal class WorldCoreMaterials(
+    val particle: Material,
+    val particleAdd: Material,
+    val particleMultiply: Material,
+    val particleScreen: Material,
+    var terrain: Material,
+    val sky: Material,
+    val water: Material,
+    val underwater: Material,
+    val clouds: Material,
+    val stars: Material,
+) {
+    fun all(): List<Material> = listOf(
+        particle,
+        particleAdd,
+        particleMultiply,
+        particleScreen,
+        terrain,
+        sky,
+        water,
+        underwater,
+        clouds,
+        stars,
+    )
+}
+
+internal fun Materials.loadWorldCoreMaterials(): WorldCoreMaterials = WorldCoreMaterials(
+    particle = load("particle"),
+    particleAdd = load("particle_add"),
+    particleMultiply = load("particle_multiply"),
+    particleScreen = load("particle_screen"),
+    terrain = load(Materials.resolveTerrainMaterialName(activeDeviceTier)),
+    sky = load("sky"),
+    water = load("water"),
+    underwater = load("underwater"),
+    clouds = load("clouds"),
+    stars = load("stars"),
+)
+
+internal fun <T> requireWorldCoreMaterials(
+    worldMaterials: T?,
+    loadProfile: MaterialLoadProfile,
+    materialName: String,
+): T = checkNotNull(worldMaterials) {
+    "World material '$materialName' is not loaded under loadProfile=$loadProfile"
+}
+
+internal fun Materials.requireWorldCoreMaterials(materialName: String): WorldCoreMaterials = requireWorldCoreMaterials(worldCoreMaterials, loadProfile, materialName)
+
+internal fun selectCoreStartupMaterialNamesForProfile(
+    deviceTier: DeviceTier,
+    loadProfile: MaterialLoadProfile,
+): List<String> {
+    val policy = RenderTierPolicy.forTier(deviceTier)
+    return Materials.CORE_MATERIAL_NAMES
+        .filter { name ->
+            (loadProfile.loadsWorldMaterials || name !in WORLD_ONLY_CORE_MATERIAL_NAMES) &&
+                policy.isMaterialEnabled(name)
+        }
+        .map { Materials.resolveCoreMaterialAssetName(it, deviceTier) }
+}
+
+internal fun <M> collectLoadedCoreMaterialsForDestroy(
+    prim: M,
+    primMask: M,
+    primBlend: M,
+    primLit: M,
+    primLitMask: M,
+    flat: M,
+    worldMaterials: List<M>?,
+): List<M> = buildList {
+    val _ = add(prim)
+    val _ = add(primMask)
+    val _ = add(primBlend)
+    val _ = add(primLit)
+    val _ = add(primLitMask)
+    val _ = add(flat)
+    if (worldMaterials != null) {
+        val _ = addAll(worldMaterials)
+    }
+}
+
+/**
  * Pure-Kotlin reclamation policy for retired [MaterialInstance]s, matching against active
  * renderable bindings by native handle (`Long`) rather than Java wrapper reference identity.
  */
@@ -118,7 +230,7 @@ internal object CoreLitMaterialSwapLogic {
         val outgoingMaterialNames: Set<String>,
         val targetPrimLitName: String,
         val targetPrimLitMaskName: String,
-        val targetTerrainName: String,
+        val targetTerrainName: String?,
     )
 
     /**
@@ -128,28 +240,31 @@ internal object CoreLitMaterialSwapLogic {
     fun planSwap(
         currentUsesLowTier: Boolean,
         targetTier: DeviceTier,
+        includeTerrain: Boolean = true,
     ): SwapPlan? {
         val nextUsesLowTier = Materials.usesLowTierLitMaterials(targetTier)
         if (nextUsesLowTier == currentUsesLowTier) return null
-        val outgoingNames = if (currentUsesLowTier) {
-            setOf(
-                Materials.MATERIAL_PRIM_LIT_LOW,
-                Materials.MATERIAL_PRIM_LIT_MASK_LOW,
-                Materials.MATERIAL_TERRAIN_LOW,
-            )
-        } else {
-            setOf(
-                Materials.MATERIAL_PRIM_LIT,
-                Materials.MATERIAL_PRIM_LIT_MASK,
-                Materials.MATERIAL_TERRAIN,
-            )
+        val outgoingNames = buildSet {
+            if (currentUsesLowTier) {
+                val _ = add(Materials.MATERIAL_PRIM_LIT_LOW)
+                val _ = add(Materials.MATERIAL_PRIM_LIT_MASK_LOW)
+                if (includeTerrain) {
+                    val _ = add(Materials.MATERIAL_TERRAIN_LOW)
+                }
+            } else {
+                val _ = add(Materials.MATERIAL_PRIM_LIT)
+                val _ = add(Materials.MATERIAL_PRIM_LIT_MASK)
+                if (includeTerrain) {
+                    val _ = add(Materials.MATERIAL_TERRAIN)
+                }
+            }
         }
         return SwapPlan(
             nextUsesLowTier = nextUsesLowTier,
             outgoingMaterialNames = outgoingNames,
             targetPrimLitName = Materials.resolvePrimLitMaterialName(targetTier),
             targetPrimLitMaskName = Materials.resolvePrimLitMaskMaterialName(targetTier),
-            targetTerrainName = Materials.resolveTerrainMaterialName(targetTier),
+            targetTerrainName = if (includeTerrain) Materials.resolveTerrainMaterialName(targetTier) else null,
         )
     }
 
@@ -168,7 +283,8 @@ internal object CoreLitMaterialSwapLogic {
         targetTier: DeviceTier,
         currentPrimLit: M,
         currentPrimLitMask: M,
-        currentTerrain: M,
+        currentTerrain: M?,
+        includeTerrain: Boolean = currentTerrain != null,
         cancelWarmups: (Set<String>) -> Unit,
         loadMaterial: (String) -> M,
         evictLitCaches: () -> Unit,
@@ -178,18 +294,25 @@ internal object CoreLitMaterialSwapLogic {
             nextGeneration: Int,
             nextPrimLit: M,
             nextPrimLitMask: M,
-            nextTerrain: M,
+            nextTerrain: M?,
         ) -> Unit,
     ): Boolean {
-        val plan = planSwap(currentUsesLowTier = currentUsesLowTier, targetTier = targetTier) ?: return false
+        val swapTerrain = includeTerrain && currentTerrain != null
+        val plan = planSwap(
+            currentUsesLowTier = currentUsesLowTier,
+            targetTier = targetTier,
+            includeTerrain = swapTerrain,
+        ) ?: return false
         cancelWarmups(plan.outgoingMaterialNames)
         val nextPrimLit = loadMaterial(plan.targetPrimLitName)
         val nextPrimLitMask = loadMaterial(plan.targetPrimLitMaskName)
-        val nextTerrain = loadMaterial(plan.targetTerrainName)
+        val nextTerrain = plan.targetTerrainName?.let(loadMaterial)
         evictLitCaches()
         retireMaterial(currentPrimLit)
         retireMaterial(currentPrimLitMask)
-        retireMaterial(currentTerrain)
+        if (swapTerrain) {
+            retireMaterial(currentTerrain)
+        }
         onSwapped(
             plan.nextUsesLowTier,
             currentGeneration + 1,
@@ -1217,7 +1340,7 @@ internal fun Materials.warmCoreVariantsImpl(
     val secondaryNames = Materials.selectSecondaryWarmupMaterialNames(
         deviceTier = activeDeviceTier,
         hasPrimLitRefract = primLitRefract != null,
-        hasUnderwater = true,
+        hasUnderwater = worldCoreMaterials != null,
         hasGodRays = godRays != null,
         hasPrimLitExtProbe = primLitExtProbe != null,
         hasPrimLitExtProbeMask = primLitExtProbeMask != null,

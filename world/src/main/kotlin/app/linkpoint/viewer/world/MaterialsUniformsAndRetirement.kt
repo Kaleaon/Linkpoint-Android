@@ -48,17 +48,17 @@ internal fun Materials.coreWarmupMaterialForName(name: String): Material? = when
 
     MATERIAL_TERRAIN,
     MATERIAL_TERRAIN_LOW,
-    -> terrain
+    -> worldCoreMaterials?.terrain
 
-    "sky" -> sky
+    "sky" -> worldCoreMaterials?.sky
 
-    "water" -> water
+    "water" -> worldCoreMaterials?.water
 
     RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit
 
-    "underwater" -> underwater
+    "underwater" -> worldCoreMaterials?.underwater
 
-    "clouds" -> clouds
+    "clouds" -> worldCoreMaterials?.clouds
 
     RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays
 
@@ -366,13 +366,15 @@ internal fun Materials.updateDeviceTierImpl(tier: DeviceTier) {
         val _ = warmupCoordinator.cancelMaterials(disabledNames)
         retireDisabledOptionalMaterials(disabledNames)
     }
+    val worldMats = worldCoreMaterials
     val _ = CoreLitMaterialSwapLogic.swapIfNeeded(
         currentUsesLowTier = usesLowTierLitMaterials,
         currentGeneration = coreLitMaterialGeneration,
         targetTier = tier,
         currentPrimLit = primLit,
         currentPrimLitMask = primLitMask,
-        currentTerrain = terrain,
+        currentTerrain = worldMats?.terrain,
+        includeTerrain = loadProfile.loadsWorldMaterials,
         cancelWarmups = { outgoingNames ->
             val _ = warmupCoordinator.cancelMaterials(outgoingNames)
         },
@@ -401,7 +403,9 @@ internal fun Materials.updateDeviceTierImpl(tier: DeviceTier) {
             }
             primLit = nextPrimLit
             primLitMask = nextPrimLitMask
-            terrain = nextTerrain
+            if (worldMats != null && nextTerrain != null) {
+                worldMats.terrain = nextTerrain
+            }
             usesLowTierLitMaterials = nextUsesLowTier
             coreLitMaterialGeneration = nextGeneration
         },
@@ -1916,7 +1920,9 @@ internal fun Materials.destroyImpl() {
     silhouetteParamCapsCache.clear()
     engine.destroyTexture(white)
     engine.destroyTexture(whiteCubemap)
-    for (m in listOf(prim, primMask, primBlend, primLit, primLitMask, particle, particleAdd, particleMultiply, particleScreen, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
+    for (m in collectLoadedCoreMaterialsForDestroy(prim, primMask, primBlend, primLit, primLitMask, flat, worldCoreMaterials?.all())) {
+        engine.destroyMaterial(m)
+    }
     val optionalAndRetired: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
     primBlend2Pass?.let { optionalAndRetired.add(it) }
     primLitBlend?.let { optionalAndRetired.add(it) }

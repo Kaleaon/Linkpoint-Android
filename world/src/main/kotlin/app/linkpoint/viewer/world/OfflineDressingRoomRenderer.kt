@@ -1187,6 +1187,7 @@ class OfflineDressingRoomRenderer(
             deferOptionalMaterials = true,
             targetApi = targetApi,
             deviceTier = deviceTier,
+            loadProfile = MaterialLoadProfile.STUDIO,
         )
         displayPowerMonitor.updateAppBatterySaver(currentSettings.batterySaverEnabled)
         view?.apply {
