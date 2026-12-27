@@ -576,6 +576,7 @@
     <string name="settings_appearance_badge_glass_paused">GLASS PAUSED</string>
     <string name="settings_appearance_colour_presets_title">Colour Presets (%1$d)</string>
     <string name="settings_appearance_corners_value">Corners: %1$s</string>
+    <string name="settings_appearance_crt_accessibility_paused_note">Paused while High Contrast or reduced motion is active</string>
     <string name="settings_appearance_crt_off">CRT Off</string>
     <string name="settings_appearance_crt_on">CRT On</string>
     <string name="settings_appearance_crt_summary">Subtle retro CRT texture over Pip-Boy chrome</string>

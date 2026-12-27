@@ -265,7 +265,7 @@ class SharedEffectsBudgetResolverTest {
         assertEquals(1, Regex("""IndexBuffer\.Builder\(""").findAll(weatherRendererSrc).count())
 
         // Verify GlesEnvironmentPasses scales glDrawElements index count without reallocating buffers.
-        val glesEnvSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val glesEnvSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTerrainAndWeatherPasses.kt")
         assertTrue(glesEnvSrc.contains("GLES20.glDrawElements(GLES20.GL_TRIANGLES, activeDropCount * 6"))
 
         // Verify both renderers wire SharedEffectsBudgetResolver for lights, particles, projector prefetch, and weather.

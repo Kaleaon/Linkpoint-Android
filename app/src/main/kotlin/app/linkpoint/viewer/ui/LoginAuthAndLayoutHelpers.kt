@@ -70,8 +70,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
@@ -515,7 +515,7 @@ internal fun LoginResponsiveLayout(
                                     verticalSpacing = 8.dp,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_sign_in),
                                         icon = signInIcon,
                                         selected = compactPane == CompactLoginPane.SIGN_IN,
@@ -523,7 +523,7 @@ internal fun LoginResponsiveLayout(
                                         onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
                                         modifier = Modifier.testTag("login_pane_signin"),
                                     )
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_splash_destinations),
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,
@@ -538,7 +538,7 @@ internal fun LoginResponsiveLayout(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                                 ) {
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_sign_in),
                                         icon = signInIcon,
                                         selected = compactPane == CompactLoginPane.SIGN_IN,
@@ -546,7 +546,7 @@ internal fun LoginResponsiveLayout(
                                         onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
                                         modifier = Modifier.weight(0.68f).testTag("login_pane_signin"),
                                     )
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_splash_destinations),
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,
