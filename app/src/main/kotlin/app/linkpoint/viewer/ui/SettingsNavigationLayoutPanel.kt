@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -79,8 +80,9 @@ internal fun SettingsNavigationLayoutPanel(
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_nav_layout_panel_title),
-        subtitle = stringResource(
-            R.string.settings_nav_layout_panel_subtitle,
+        subtitle = pluralStringResource(
+            R.plurals.settings_nav_layout_panel_subtitle,
+            visibleCount,
             visibleCount,
             totalCount,
             presetLabel,

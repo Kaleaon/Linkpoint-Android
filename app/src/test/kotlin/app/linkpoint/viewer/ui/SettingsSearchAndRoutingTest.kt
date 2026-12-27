@@ -64,7 +64,38 @@ class SettingsSearchAndRoutingTest {
     fun panelDescriptorsHaveUniqueKeysAndDefaultCollapseStateForNichePanels() {
         val keys = SETTINGS_PANEL_DESCRIPTORS.map { it.key }
         assertEquals("Every Settings panel key must be unique", keys.size, keys.toSet().size)
-        assertEquals(25, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(26, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(
+            listOf(
+                SETTINGS_BRAND_HEADER_KEY,
+                SETTINGS_APPEARANCE_PANEL_KEY,
+                SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY,
+                SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
+                SETTINGS_LANGUAGE_PANEL_KEY,
+                SETTINGS_DISPLAY_NAME_PANEL_KEY,
+                SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY,
+                SETTINGS_CHAT_BEHAVIOR_PANEL_KEY,
+                SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
+                SETTINGS_NOTIFICATIONS_PANEL_KEY,
+                SETTINGS_CONNECTION_PANEL_KEY,
+                SETTINGS_MATURITY_PANEL_KEY,
+                SETTINGS_AUDIO_VOICE_PANEL_KEY,
+                SETTINGS_GRAPHICS_PANEL_KEY,
+                SETTINGS_CONTROLS_PANEL_KEY,
+                SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+                SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
+                SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY,
+                SETTINGS_LOVENSE_PANEL_KEY,
+                SETTINGS_ADVANCED_PANEL_KEY,
+                SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY,
+                SETTINGS_LOCAL_REGION_PANEL_KEY,
+                SETTINGS_SECURITY_PANEL_KEY,
+                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
+                SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+                SETTINGS_DIAGNOSTICS_PANEL_KEY,
+            ),
+            keys,
+        )
 
         // Declutter slice 12 (#2444): only brand header + Appearance start expanded.
         val expectedExpanded = setOf(
@@ -220,8 +251,10 @@ class SettingsSearchAndRoutingTest {
         assertEquals(
             listOf(
                 SETTINGS_DISPLAY_NAME_PANEL_KEY,
+                SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY,
                 SETTINGS_MATURITY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
+                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
             ),
             keysFor("safety"),
         )
@@ -717,8 +750,10 @@ class SettingsSearchAndRoutingTest {
         assertEquals(
             listOf(
                 SETTINGS_DISPLAY_NAME_PANEL_KEY,
+                SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY,
                 SETTINGS_MATURITY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
+                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
             ),
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.ACCOUNT_SAFETY).map { it.key },
         )

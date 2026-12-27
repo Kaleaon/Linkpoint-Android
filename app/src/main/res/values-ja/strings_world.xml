@@ -1005,7 +1005,9 @@
     <string name="texture_console_state_stream">読み込み</string>
     <string name="texture_console_subtitle_format">%1$s 件常駐 · %2$s 件待機</string>
     <string name="texture_console_title">テクスチャコンソール</string>
-    <string name="texture_console_truncated_notice">%2$d 件中上位 %1$d 件のテクスチャを表示中</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="other">%2$d 件中上位 %1$d 件のテクスチャを表示中</item>
+    </plurals>
     <string name="texture_console_vram_summary">ビデオメモリ %1$s / %2$s MB (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="other">%1$sから受け入れました（%2$d件）。配達は未確認のためインベントリを確認してください。</item>
@@ -1752,7 +1754,9 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs スタジオプロジェクトアーカイブが無効または読み取り不可です。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">.pfs スタジオプランの JSON が無効です。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">ローカルテクスチャ項目に有効な localTextureId UUID がありません。</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">スタジオプランには%1$d個のプリムが含まれており、許可された上限（%2$d個）を超えています。</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="other">スタジオプランには%1$d個のプリムが含まれており、許可された上限（%2$d個）を超えています。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">ルートプリムインデックス %1$d は %2$d 個のプリムに対して範囲外です。</item>
     </plurals>
@@ -1869,7 +1873,9 @@
         <item quantity="other">編集可能なプリム %1$d 個</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">権限</string>
-    <string name="world_build_studio_bulk_content_perms_progress">%1$d / %2$d 件の一致アイテムを更新中 · %3$d 件スキップ</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="other">%1$d / %2$d 件の一致アイテムを更新中 · %3$d 件スキップ</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">対象範囲</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">リンクセット全体</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">選択中のプリム</string>
@@ -4205,6 +4211,7 @@
     <string name="world_phototools_quality_ssr_title">スクリーンスペースの反射(SSR)</string>
     <string name="world_phototools_quality_thermal_note">熱保護が有効な間、SSAO、TAA、SSR は一時停止します。</string>
     <string name="world_phototools_reset_cam">リセットカム</string>
+    <string name="world_phototools_reset_cam_feedback">カメラを標準フレーミングにリセットしました（FOV 60°、ロール 0°）。</string>
     <string name="world_phototools_reset_look">リセットルック</string>
     <string name="world_phototools_saturation_label">彩度</string>
     <string name="world_phototools_save_look">ルックを保存</string>

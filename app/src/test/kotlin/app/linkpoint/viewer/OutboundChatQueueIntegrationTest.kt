@@ -53,7 +53,9 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost must drain outboundChatQueue when AutoReconnectState.Exhausted settles disconnected",
-            hostSrc.contains("is AutoReconnectState.Exhausted -> {\n                        refreshActiveGrid()\n                        if (session.state.value == ConnectionState.DISCONNECTED) {\n                            val drainedIds = outboundChatQueue.drainAll().map { it.clientId }"),
+            Regex(
+                """is\s+AutoReconnectState\.Exhausted\s*->\s*\{\s*refreshActiveGrid\(\)\s*if\s*\(session\.state\.value\s*==\s*ConnectionState\.DISCONNECTED\)\s*\{\s*val\s+drainedIds\s*=\s*outboundChatQueue\.drainAll\(\)\.map\s*\{\s*it\.clientId\s*\}""",
+            ).containsMatchIn(hostSrc),
         )
     }
 
@@ -69,7 +71,9 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost.cancelLogin must clear outboundChatQueue and session notifications",
-            hostSrc.contains("loginUi.value = LoginUi.Idle\n        refreshActiveGrid()\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
+            Regex(
+                """loginUi\.value\s*=\s*LoginUi\.Idle\s*refreshActiveGrid\(\)\s*outboundChatQueue\.clear\(\)\s*clearSessionNotifications\(\)""",
+            ).containsMatchIn(hostSrc),
         )
         assertTrue(
             "ViewerHost.enterWorld must clear outboundChatQueue and session notifications",
@@ -79,7 +83,7 @@ class OutboundChatQueueIntegrationTest {
         // transition preparations (e.g. cancelling pending Lookbook writes) may
         // legitimately appear between the same-grid guard and the queue clear.
         val switchBody = Regex(
-            pattern = """private suspend fun switchActiveGridCacheLocked\(.*?(?=\n    private fun clearInMemoryAssetCaches\()""",
+            pattern = """internal suspend fun ViewerHost\.switchActiveGridCacheLocked\(.*?(?=\ninternal fun ViewerHost\.clearInMemoryAssetCaches\()""",
             option = RegexOption.DOT_MATCHES_ALL,
         ).find(hostSrc)?.value
         assertNotNull("ViewerHost must expose the grid-switch body", switchBody)
@@ -94,10 +98,10 @@ class OutboundChatQueueIntegrationTest {
     }
 
     private val gridSwitchOrderTokens = listOf(
-        "if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }",
-        "\n        outboundChatQueue.clear()",
-        "\n        clearSessionNotifications()",
-        "\n        withStreamingCacheResetLocked(",
+        "if (targetKey == caches.activeGridKey()) {\n        activeGridCacheKey.value = targetKey\n        return\n    }",
+        "\n    outboundChatQueue.clear()",
+        "\n    clearSessionNotifications()",
+        "\n    withStreamingCacheResetLocked(",
     )
 
     private fun gridSwitchOrderingIsValid(body: String): Boolean {
