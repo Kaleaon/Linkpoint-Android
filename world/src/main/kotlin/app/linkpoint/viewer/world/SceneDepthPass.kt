@@ -488,6 +488,7 @@ class SceneDepthPass(
  */
 inline fun runAggressiveOffscreenPassTeardown(
     unbindAndReleaseProjectorShadow: () -> Unit,
+    unbindAndReleaseProjectorGoboAtlas: () -> Unit = {},
     unbindAndReleaseRefraction: () -> Unit,
     unbindAndReleaseSceneDepth: () -> Unit = {},
     unbindPlanarMirror: () -> Unit,
@@ -501,6 +502,7 @@ inline fun runAggressiveOffscreenPassTeardown(
     teardownArCorePassthrough: () -> Unit = {},
 ) {
     unbindAndReleaseProjectorShadow()
+    unbindAndReleaseProjectorGoboAtlas()
     unbindAndReleaseRefraction()
     unbindAndReleaseSceneDepth()
     unbindPlanarMirror()
