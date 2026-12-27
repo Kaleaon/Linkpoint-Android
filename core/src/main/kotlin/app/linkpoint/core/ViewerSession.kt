@@ -4423,7 +4423,8 @@ class ViewerSession(
         item: InventoryItem,
         attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
-    ): OutfitActionResult = groupNotecardHandler.attachInventoryItemResultInternal(item, attachmentPt, add)
+        sourceItemId: UUID = item.id,
+    ): OutfitActionResult = groupNotecardHandler.attachInventoryItemResultInternal(item, attachmentPt, add, sourceItemId)
     fun attachInventoryItem(
         item: InventoryItem,
         attachmentPt: Int = 0,

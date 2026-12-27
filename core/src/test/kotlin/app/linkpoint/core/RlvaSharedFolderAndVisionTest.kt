@@ -15,6 +15,7 @@ import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.ViewerNotice
@@ -2783,5 +2784,191 @@ class RlvaSharedFolderAndVisionTest {
         val audit = unsupportedEngine.auditLog()
         assertEquals(3, audit.size)
         assertTrue(audit.all { it.outcome == RlvaAuditOutcome.UNSUPPORTED })
+    }
+
+    @Test
+    fun `bulk wear and attach preserve RLV link UUIDs under attach attachall and sharedwear locks`(): Unit = runBlocking {
+        val cofId = UUID(0, 260)
+        val clothingId = UUID(0, 261)
+        val objectsId = UUID(0, 262)
+        val rlvRootId = UUID(0, 263)
+        val outfitsId = UUID(0, 264)
+        val lockedId = UUID(0, 265)
+
+        val shapeId = UUID(131, 1)
+        val shapeAssetId = UUID(132, 1)
+        val shirtTargetId = UUID(131, 2)
+        val shirtAssetId = UUID(132, 2)
+        val cuffTargetId = UUID(131, 3)
+        val cuffAssetId = UUID(132, 3)
+
+        val shirtLinkId = UUID(133, 2)
+        val cuffLinkId = UUID(133, 3)
+
+        val rezAttachmentPackets = java.util.Collections.synchronizedList(mutableListOf<UUID>())
+        val wornPackets = java.util.Collections.synchronizedList(mutableListOf<List<Pair<UUID, Int>>>())
+
+        val grid = MockGrid().apply {
+            onUdpPacket = { pkt ->
+                when (pkt.messageId) {
+                    Msg.AgentIsNowWearing -> wornPackets += decodeAgentIsNowWearing(pkt.body)
+
+                    Msg.RezSingleAttachmentFromInv -> {
+                        val r = WireReader(pkt.body)
+                        val _ = r.uuid() // AgentID
+                        val _ = r.uuid() // SessionID
+                        rezAttachmentPackets += r.uuid() // ItemID
+                    }
+                }
+            }
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(clothingId, MockGrid.INV_ROOT, "Clothing", typeDefault = 5),
+                MockGrid.MockInventoryFolderSpec(objectsId, MockGrid.INV_ROOT, "Objects", typeDefault = 6),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedId, outfitsId, "Locked", typeDefault = -1),
+            )
+            // Target items live outside #RLV (in Clothing and Objects).
+            extraFolderItems[clothingId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = shirtTargetId,
+                    parentId = clothingId,
+                    name = "Silk Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    assetId = shirtAssetId,
+                    flags = WearableType.SHIRT.code,
+                ),
+            )
+            extraFolderItems[objectsId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = cuffTargetId,
+                    parentId = objectsId,
+                    name = "Wrist Cuff",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = cuffAssetId,
+                ),
+            )
+            // Links live inside #RLV/Outfits/Locked and point to targets outside #RLV.
+            extraFolderItems[lockedId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = shirtLinkId,
+                    parentId = lockedId,
+                    name = "Silk Shirt",
+                    assetType = 24,
+                    invType = 18,
+                    assetId = shirtTargetId,
+                    flags = WearableType.SHIRT.code,
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = cuffLinkId,
+                    parentId = lockedId,
+                    name = "Wrist Cuff",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = cuffTargetId,
+                ),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-bulk-link-lock-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                grid.sendAgentWearablesUpdate(
+                    listOf(WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape")),
+                )
+                val _ = session.wornWearables.awaitState(timeoutMs = 5_000L, what = "initial wearables synced") {
+                    WearableType.SHAPE in it
+                }
+                session.setRlvaEnabled(true)
+
+                // Load both the #RLV folder containing the links and the target folders outside #RLV.
+                session.fetchInventoryFolder(clothingId)
+                session.fetchInventoryFolder(objectsId)
+                session.fetchInventoryFolder(lockedId)
+                val lockedItems = session.inventory.value.items[lockedId].orEmpty()
+                val shirtLink = lockedItems.first { it.id == shirtLinkId }
+                val cuffLink = lockedItems.first { it.id == cuffLinkId }
+
+                val collarId = UUID.randomUUID()
+                val lockCommands = listOf(
+                    "@attach:Outfits/Locked=n",
+                    "@attachall:Outfits=n",
+                    "@sharedwear=n",
+                )
+
+                for (lockCmd in lockCommands) {
+                    val _ = session.rlva.processCommand(collarId, "Collar", "@clear")
+                    val _ = session.rlva.processCommand(collarId, "Collar", lockCmd)
+                    val wornBefore = wornPackets.size
+                    val rezBefore = rezAttachmentPackets.size
+
+                    // 1. Bulk wear/attach of both links must be blocked by the #RLV folder lock.
+                    val bulkResult = session.wearOrAddItemsBulkAsync(listOf(shirtLink, cuffLink))
+                    assertEquals("Bulk wear should allow 0 items under $lockCmd", 0, bulkResult.succeeded)
+                    assertEquals("Bulk wear should block both links under $lockCmd", 2, bulkResult.failed)
+                    assertEquals(setOf(shirtLinkId, cuffLinkId), bulkResult.failedIds)
+                    assertTrue(
+                        "All bulk failures must be BlockedByRlva under $lockCmd: ${bulkResult.outfitFailures}",
+                        bulkResult.outfitFailures.all { it is OutfitActionResult.BlockedByRlva },
+                    )
+
+                    // 2. Direct attachInventoryItemResult on a wearable link must be blocked by the #RLV folder lock.
+                    val attachWearableResult = session.attachInventoryItemResult(shirtLink, attachmentPt = 0, add = true)
+                    assertTrue(
+                        "attachInventoryItemResult on wearable link must be BlockedByRlva under $lockCmd, got $attachWearableResult",
+                        attachWearableResult is OutfitActionResult.BlockedByRlva,
+                    )
+
+                    // 3. Direct wearItemResult on an attachment link must also preserve sourceItemId and be blocked.
+                    val wearAttachmentResult = session.wearItemResult(cuffLink, replace = false)
+                    assertTrue(
+                        "wearItemResult on attachment link must be BlockedByRlva under $lockCmd, got $wearAttachmentResult",
+                        wearAttachmentResult is OutfitActionResult.BlockedByRlva,
+                    )
+
+                    assertEquals("No AgentIsNowWearing packet may be sent under $lockCmd", wornBefore, wornPackets.size)
+                    assertEquals("No RezSingleAttachmentFromInv packet may be sent under $lockCmd", rezBefore, rezAttachmentPackets.size)
+                    assertNull("Shirt must not be worn under $lockCmd", session.wornWearables.value[WearableType.SHIRT])
+                }
+
+                // 4. Clearing the RLVa lock restores normal bulk wear, wearable-link attach, and attachment-link wear.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@clear")
+                val unlockedBulk = session.wearOrAddItemsBulkAsync(listOf(shirtLink, cuffLink))
+                assertEquals("Unlocked bulk wear should succeed for both links", 2, unlockedBulk.succeeded)
+                assertEquals(0, unlockedBulk.failed)
+                assertTrue(
+                    "Unlocked wearable link must update wornWearables",
+                    session.wornWearables.value[WearableType.SHIRT]?.any { it.itemId == shirtTargetId } == true,
+                )
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "RezSingleAttachmentFromInv for cuff target") {
+                    cuffTargetId.takeIf { it in rezAttachmentPackets }
+                }
+
+                val unlockedAttachWearable = session.attachInventoryItemResult(shirtLink, attachmentPt = 0, add = true)
+                assertTrue(
+                    "Unlocked attachInventoryItemResult on wearable link should succeed, got $unlockedAttachWearable",
+                    unlockedAttachWearable.isSuccess,
+                )
+                val unlockedWearAttachment = session.wearItemResult(cuffLink, replace = false)
+                assertTrue(
+                    "Unlocked wearItemResult on attachment link should succeed, got $unlockedWearAttachment",
+                    unlockedWearAttachment.isSuccess,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
     }
 }
