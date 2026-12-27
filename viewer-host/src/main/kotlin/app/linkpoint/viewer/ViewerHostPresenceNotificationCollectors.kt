@@ -257,36 +257,31 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     scope.launch {
         session.teleportHistory.collect { hist ->
             if (hist.recentLocations.isEmpty()) return@collect
-            val sessionGridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }.trim()
-            if (sessionGridKey.isEmpty()) return@collect
+            val persistenceScope = connectedPersistenceScope() ?: return@collect
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
+            val sessionGridKey = persistenceScope.gridKey
             val merged = TeleportHistoryFilter.mergeRecent(
                 incoming = hist.recentLocations,
                 existing = prefs.loadRecentTeleportLocations(sessionGridKey),
             )
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
             prefs.saveRecentTeleportLocations(sessionGridKey, merged)
             if (prefs.canonicalGridCacheKey(sessionGridKey) == prefs.canonicalGridCacheKey(resolveActiveGrid().key)) {
                 recentTeleportLocations.value = merged
             }
-            val residentName = activeSessionResidentName.trim()
-                .ifEmpty { session.selfName?.trim().orEmpty() }
-                .ifEmpty { prefs.rememberedName.trim() }
-            if (residentName.isNotEmpty()) {
-                scheduleAppSearchLandmarksSync(
-                    accountScope = prefs.canonicalAccountScope(sessionGridKey, residentName),
-                    gridKey = sessionGridKey,
-                    residentName = residentName,
-                )
-            }
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
+            scheduleAppSearchLandmarksSync(
+                accountScope = persistenceScope.accountKey,
+                gridKey = sessionGridKey,
+                residentName = persistenceScope.residentName,
+            )
         }
     }
     scope.launch {
         session.resolvedFavoriteLandmarks.collect { snapshot ->
             if (!snapshot.loaded) return@collect
-            val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
-            val residentName = activeSessionResidentName.trim()
-                .ifEmpty { session.selfName?.trim().orEmpty() }
-                .ifEmpty { prefs.rememberedName.trim() }
-            if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
+            val persistenceScope = connectedPersistenceScope() ?: return@collect
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
             val cached = snapshot.items.map { lm ->
                 CachedFavoriteLandmark(
                     name = lm.name,
@@ -296,12 +291,13 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                     z = lm.z,
                 )
             }
-            prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
+            prefs.saveCachedFavoriteLandmarks(persistenceScope.gridKey, persistenceScope.residentName, cached)
             cachedFavoritesRevision.value += 1L
             scheduleAppSearchLandmarksSync(
-                accountScope = prefs.canonicalAccountScope(gridKey, residentName),
-                gridKey = gridKey,
-                residentName = residentName,
+                accountScope = persistenceScope.accountKey,
+                gridKey = persistenceScope.gridKey,
+                residentName = persistenceScope.residentName,
             )
         }
     }
@@ -328,8 +324,13 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             .distinctUntilChanged()
             .collect { entries ->
                 if (entries == null) return@collect
-                val accountScope = resolveActiveAccountScopeOrNull() ?: return@collect
-                syncOutfitMetadataAsync(entries, accountScope)?.join()
+                val persistenceScope = connectedPersistenceScope() ?: return@collect
+                if (!isPersistenceScopeActive(persistenceScope)) return@collect
+                syncOutfitMetadataAsync(
+                    entries = entries,
+                    accountScope = persistenceScope.accountKey,
+                    persistenceScope = persistenceScope,
+                )?.join()
             }
     }
     scope.launch {

@@ -156,6 +156,26 @@ class AppearanceBomPreviewCoordinator(
     }
 
     /**
+     * Re-composite only the baked channels affected by [wearableTypes] that already hold an active
+     * owned preview in [ownedPreviewIds] or an in-flight composite job in [activeJobs] (for
+     * example, when stacked worn layers are reordered while unsaved appearance edits remain open).
+     *
+     * Clean channels without owned previews and channels holding external Studio BoM overrides are
+     * left untouched.
+     */
+    fun recompositeOwnedPreviewsForWearableTypes(wearableTypes: Collection<WearableType>) {
+        if (wearableTypes.isEmpty()) return
+        for ((bakedIndex, loadingIndices) in loadingSlotsByBakedIndex(wearableTypes)) {
+            val bakedLayer = BakedTextureLayer.fromBakeIndex(bakedIndex) ?: continue
+            if (!hasActiveOwnedPreview(bakedLayer.textureEntrySlot)) continue
+            scheduleComposite(
+                bakedLayer = bakedLayer,
+                loadingTeIndices = loadingIndices,
+            )
+        }
+    }
+
+    /**
      * Observe [draftState] and clear all owned BoM preview overrides whenever
      * [BodyShapeEditorState.dirtySlots] becomes empty while this coordinator still holds owned
      * previews or in-flight composite jobs (for example, on `selfId` changes, `reset`,
