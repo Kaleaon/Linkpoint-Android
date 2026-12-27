@@ -5132,7 +5132,6 @@ class ViewerHost(
             updateLindenSession = effectiveGrid.kind != DestinationKind.LINKPOINT_WORLD,
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
-        val _ = drainPendingGridStoragePurgesLocked()
         return caches.activeGridKey() != previousCacheKey
     }
 
@@ -6741,6 +6740,7 @@ class ViewerHost(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
         clearUntilRelogGroupSnoozes: Boolean = true,
+        drainPendingPurges: Boolean = updateLindenSession || worldSession.value == null,
         shouldProceedLocked: () -> Boolean = { true },
     ) {
         gridCacheMutex.withLock {
@@ -6749,6 +6749,7 @@ class ViewerHost(
                 grid = grid,
                 updateLindenSession = updateLindenSession,
                 clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+                drainPendingPurges = drainPendingPurges,
             )
         }
     }
@@ -13050,6 +13051,7 @@ class ViewerHost(
         val removed = existingCustomGrids.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
             ?: customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        requireCustomGridDeletionAllowed(cleanKey = cleanKey, removedCacheKey = removedCacheKey)
         val gridLabel = removed?.label?.takeIf { it.isNotBlank() } ?: resolveGridDisplayLabel(removedCacheKey)
         val removingLabel = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_REMOVE_RUNNING), gridLabel)
         if (!cacheOperationCoordinator.tryBegin(removingLabel)) return
@@ -13153,15 +13155,27 @@ class ViewerHost(
                                     removedCacheKey == caches.activeGridKey() ||
                                     removedCacheKey == activeGridCacheKey.value ||
                                     removedCacheKey == prefs.activeGridCacheKey
-                                if (isActiveCache) {
-                                    switchActiveGridCacheLocked(Grid.AGNI)
+                                val primaryActive = isPrimarySessionActiveOrReconnecting()
+                                val primaryUsesRemovedCache = primaryActive &&
+                                    (
+                                        removedCacheKey == caches.activeGridKey() ||
+                                            removedCacheKey == GridCacheKey.fromGrid(resolveActiveGrid())
+                                        )
+                                val companionUsesRemovedCache =
+                                    companionSessionManager.hasActiveOrReconnectingCacheKey(removedCacheKey)
+                                if ((isActiveCache && primaryActive) || primaryUsesRemovedCache || companionUsesRemovedCache) {
+                                    prefs.addPendingGridStoragePurge(removedCacheKey)
+                                } else {
+                                    if (isActiveCache) {
+                                        switchActiveGridCacheLocked(Grid.AGNI)
+                                    }
+                                    purgeUnusedGridStorageLocked(
+                                        gridCacheKey = removedCacheKey,
+                                        exclusiveScopesToPurge = exclusiveScopesToPurge,
+                                        legacyGridKey = cleanKey,
+                                        clearDiskCache = { caches.clearGrid(removedCacheKey) },
+                                    )
                                 }
-                                purgeUnusedGridStorageLocked(
-                                    gridCacheKey = removedCacheKey,
-                                    exclusiveScopesToPurge = exclusiveScopesToPurge,
-                                    legacyGridKey = cleanKey,
-                                    clearDiskCache = { caches.clearGrid(removedCacheKey) },
-                                )
                             }
                             publishCacheOverview(caches.overview())
                         }

@@ -64,6 +64,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     grid: Grid,
     updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
     clearUntilRelogGroupSnoozes: Boolean = true,
+    drainPendingPurges: Boolean = true,
 ) {
     val _ = advanceCacheTopologyEpoch()
     val targetKey = GridCacheKey.fromGrid(grid)
@@ -90,6 +91,9 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     }
     if (targetKey == caches.activeGridKey()) {
         activeGridCacheKey.value = targetKey
+        if (drainPendingPurges) {
+            val _ = drainPendingGridStoragePurgesLocked()
+        }
         return
     }
     cancelPendingLookbookWritesForGrid(caches.activeGridKey())
@@ -134,6 +138,9 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
             synchronized(cacheOverviewLock) { cacheOverview.value = caches.overview() }
             backgroundCache.requestSweep(force = false)
         }
+    }
+    if (drainPendingPurges) {
+        val _ = drainPendingGridStoragePurgesLocked()
     }
 }
 
