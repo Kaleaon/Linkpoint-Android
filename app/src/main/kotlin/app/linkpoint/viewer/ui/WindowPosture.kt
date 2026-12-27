@@ -356,16 +356,6 @@ internal fun shouldWrapLoginTopBar(
 }
 
 /**
- * Returns `true` when the six-chip login top bar should wrap onto multiple rows due to explicit
- * wrapping or narrow bar width (`< 640.dp`), below which the weighted appearance chip collapses
- * under the `48.dp` touch minimum.
- */
-internal fun shouldWrapLoginTopBarForWidth(
-    barMaxWidth: Dp,
-    wrapTopBar: Boolean,
-): Boolean = wrapTopBar || barMaxWidth < LOGIN_TOP_BAR_SINGLE_ROW_MIN_WIDTH
-
-/**
  * Returns `true` when the Mesh Upload dialog can open its wide two-pane layout (`>= 820.dp`).
  */
 @Composable
