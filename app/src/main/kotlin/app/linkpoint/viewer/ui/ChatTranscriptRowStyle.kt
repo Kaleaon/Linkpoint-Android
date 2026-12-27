@@ -246,6 +246,44 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
     )
 }
 
+internal fun resolveQueuedChatRowSurfaceStyle(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    rawAccentColor: Color,
+    bubbleBg: Color,
+    bubbleBorder: Color,
+): ChatTranscriptRowSurfaceStyle {
+    if (look.look.card == CardStyle.QUIET) {
+        val accentBarColor = ColorContrast.ensureMinContrast(
+            fg = rawAccentColor,
+            bg = colorScheme.surface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        val bottomRuleColor = ColorContrast.ensureMinContrast(
+            fg = look.headerDividerColor,
+            bg = colorScheme.surface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        return ChatTranscriptRowSurfaceStyle(
+            containerColor = Color.Transparent,
+            border = null,
+            bottomRuleWidth = look.cardBottomRuleWidth.coerceAtLeast(1.dp),
+            bottomRuleColor = bottomRuleColor,
+            startAccentBarWidth = 3.dp,
+            startAccentBarColor = accentBarColor,
+        )
+    }
+    return ChatTranscriptRowSurfaceStyle(
+        containerColor = bubbleBg,
+        border = null,
+        bottomRuleWidth = 0.dp,
+        bottomRuleColor = Color.Transparent,
+        startAccentBarWidth = 0.dp,
+        startAccentBarColor = Color.Transparent,
+        borderColor = bubbleBorder,
+    )
+}
+
 internal fun resolveTranscriptBubbleBorder(
     colorScheme: ColorScheme,
     resolvedAlertStyle: ResolvedKeywordAlertStyle,
