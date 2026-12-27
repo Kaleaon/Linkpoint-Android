@@ -1930,6 +1930,9 @@ internal fun ImComposeResidentSheet(
             ImComposeSearchAsyncResults(
                 gridSearch = gridSearch,
                 rows = rows,
+                query = trimmedQuery,
+                isConnected = isConnected,
+                unavailableMessage = disconnectedSearchMessage,
                 onRetry = {
                     statusMessage = null
                     val _ = runConnectedSessionAction(
