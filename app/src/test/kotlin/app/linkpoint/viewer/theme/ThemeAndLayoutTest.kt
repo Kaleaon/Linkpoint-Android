@@ -4199,7 +4199,7 @@ class ThemeAndLayoutTest {
             val look = LookResolver.resolve(
                 layout = LayoutPacks.WINAMP,
                 colorScheme = winampCs,
-                extraColors = winampExtra,
+                extra = winampExtra,
                 highContrast = highContrast,
             )
             val style = resolveLinkpointSnackbarStyle(look = look, colorScheme = winampCs, pack = LayoutPacks.WINAMP)
@@ -4222,7 +4222,7 @@ class ThemeAndLayoutTest {
                 ColorContrast.relativeLuminance(bevel.outerDark.compositeOver(style.containerColor)) < containerLum,
             )
 
-            val minFloor = if (highContrast) ColorContrast.WCAG_AAA_TEXT else ColorContrast.WCAG_AA_TEXT
+            val minFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else ColorContrast.WCAG_AA_TEXT
             assertContrast("winamp_classic ($mode) snackbar content", style.contentColor, style.containerColor, minFloor)
             assertContrast("winamp_classic ($mode) snackbar action", style.actionContentColor, style.containerColor, minFloor)
         }

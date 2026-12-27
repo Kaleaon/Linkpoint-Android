@@ -159,6 +159,29 @@ object KotlinPackageSourceLookup {
         error("Declaration '$symbolName' not found in $moduleDir ($packageName, includeSubpackages=$includeSubpackages)")
     }
 
+    /**
+     * Read one app production source file by path relative to the repo root,
+     * `app/`, or `app/src/main/kotlin/` (legacy contract tests pass both forms).
+     */
+    fun readAppSource(relativePath: String): String {
+        val repoRoot = findRepoRoot()
+        val candidates =
+            listOf(
+                File(relativePath),
+                File("app/$relativePath"),
+                File("app/src/main/kotlin/$relativePath"),
+                File("src/main/kotlin/$relativePath"),
+                File("../app/src/main/kotlin/$relativePath"),
+                File(repoRoot, relativePath),
+                File(repoRoot, "app/$relativePath"),
+                File(repoRoot, "app/src/main/kotlin/$relativePath"),
+            )
+        val file =
+            candidates.firstOrNull { it.isFile }
+                ?: error("readAppSource: cannot resolve $relativePath from ${File(".").absolutePath}")
+        return readFileCached(file)
+    }
+
     /** Clear in-memory caches (for unit tests). */
     fun clearCache() {
         packageFilesCache.clear()
