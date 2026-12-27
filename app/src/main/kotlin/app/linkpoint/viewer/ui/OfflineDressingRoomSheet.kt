@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -883,7 +881,7 @@ private fun DressingRoomActionBar(
                 label = queueLabel,
                 onClick = onQueueForNextLogin,
                 variant = if (isQueuedForNextLogin) ThemedButtonVariant.TONAL else ThemedButtonVariant.PRIMARY,
-                icon = if (isQueuedForNextLogin) LinkpointIcons.Status.Confirm else Icons.Filled.ViewInAr,
+                icon = if (isQueuedForNextLogin) LinkpointIcons.Status.Confirm else LinkpointIcons.World.Object3d,
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 stateDescription = queueLabel,
                 testTag = "offline_dressing_room_queue_action",

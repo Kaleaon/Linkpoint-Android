@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -731,7 +730,7 @@ internal fun LocalTextureSketchpadDialog(
                         .testTag("sketchpad_reset_view_btn"),
                 ) {
                     Icon(
-                        Icons.Filled.CenterFocusStrong,
+                        LinkpointIcons.World.FocusCamera,
                         contentDescription = stringResource(R.string.sketchpad_reset_view_cd),
                     )
                 }

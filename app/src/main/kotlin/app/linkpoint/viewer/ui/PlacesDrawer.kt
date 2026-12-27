@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AddLocationAlt
@@ -770,7 +769,7 @@ fun PlacesDrawer(
                             ),
                             AdaptiveActionItem(
                                 label = stringResource(R.string.shell_root_tp_forward),
-                                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                icon = LinkpointIcons.Nav.Forward,
                                 enabled = canLocationTeleport && teleportHistory.canGoForward,
                                 onClick = {
                                     if (canLocationTeleport && runConnectedSessionAction(
