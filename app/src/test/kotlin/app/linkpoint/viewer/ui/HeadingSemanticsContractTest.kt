@@ -89,13 +89,13 @@ class HeadingSemanticsContractTest {
 
     @Test
     fun themedAlertDialogWrapsTitleWithHeadingSemanticsAndEnforcesMinTouchTarget() {
-        val themedControls = loadPackage("app", "app.linkpoint.viewer.ui.components")
-        val dialogFn = themedControls
+        val themedComponents = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val dialogFn = themedComponents
             .substringAfter("fun ThemedAlertDialog(")
             .substringBefore("\n/**")
         assertTrue(
-            "ThemedAlertDialog must exist in ThemedControls.kt",
-            themedControls.contains("fun ThemedAlertDialog("),
+            "ThemedAlertDialog must exist in app.linkpoint.viewer.ui.components",
+            themedComponents.contains("fun ThemedAlertDialog("),
         )
         assertTrue(
             "ThemedAlertDialog must wrap its title slot with Modifier.semantics { heading() }",

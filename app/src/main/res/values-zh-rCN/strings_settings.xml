@@ -631,6 +631,19 @@
     <string name="settings_auto_send_dictated_chat_summary_on">开启 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
     <string name="settings_auto_send_dictated_chat_title">自动发送听写消息</string>
     <string name="settings_automation_default_rule_name">自动规则</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_summary">将联系人分组颜色应用于 3D 名牌（已屏蔽居民保持无色）</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_title">联系人分组颜色</string>
+    <string name="settings_avatar_nameplates_fade_label">淡出时间</string>
+    <string name="settings_avatar_nameplates_group_titles_all">全部</string>
+    <string name="settings_avatar_nameplates_group_titles_label">群组头衔</string>
+    <string name="settings_avatar_nameplates_group_titles_off">关闭</string>
+    <string name="settings_avatar_nameplates_group_titles_own">仅自己</string>
+    <string name="settings_avatar_nameplates_highlight_friends_summary">使用暖色强调好友名牌</string>
+    <string name="settings_avatar_nameplates_highlight_friends_title">高亮好友</string>
+    <string name="settings_avatar_nameplates_panel_title">虚拟形象名牌</string>
+    <string name="settings_avatar_nameplates_show_own_summary">在自己的虚拟形象上方显示名称和群组头衔</string>
+    <string name="settings_avatar_nameplates_show_own_title">显示我的名牌</string>
+    <string name="settings_avatar_nameplates_visibility_label">显示模式</string>
     <string name="settings_background_battery_opt_badge_optimized">优化</string>
     <string name="settings_background_battery_opt_badge_restricted">受限</string>
     <string name="settings_background_battery_opt_badge_unrestricted">无限制</string>
@@ -2502,6 +2515,7 @@
     <string name="settings_search_keywords_advanced">高级 限制 所有者 命令</string>
     <string name="settings_search_keywords_appearance">外观 主题 布局 调色板 颜色 深色 浅色 样式</string>
     <string name="settings_search_keywords_audio_voice">音频 音量 静音 语音 空间 vivox 声音 音乐 地块 媒体 moap 自动播放</string>
+    <string name="settings_search_keywords_avatar_nameplates">名牌 群组头衔 好友 联系人分组 短暂显示 淡出 自己</string>
     <string name="settings_search_keywords_backup_restore_reset">备份 恢复 重置 导出 导入 默认设置 存储</string>
     <string name="settings_search_keywords_brand_header">概览 版本 频道 调色板 布局 应用信息</string>
     <string name="settings_search_keywords_chat_ai">聊天 ai 摘要 智能回复 aicore 设备端</string>

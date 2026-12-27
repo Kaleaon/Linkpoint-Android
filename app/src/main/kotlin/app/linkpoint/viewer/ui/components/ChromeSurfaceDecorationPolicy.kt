@@ -1,9 +1,16 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 
 internal enum class ChromeSurfaceDecorationKind {
@@ -124,4 +131,63 @@ internal fun resolveChromeSurfaceBorder(
     null
 } else {
     border
+}
+
+internal fun resolvePanelChromeBorder(
+    pack: LayoutPack,
+    resolved: ResolvedLook,
+    colorScheme: ColorScheme,
+    accentColor: Color,
+    containerColor: Color,
+    glassEnabled: Boolean,
+): BorderStroke? {
+    val look = pack.look
+    val chromeProfile = resolved.chromeProfile
+    return when {
+        (resolved.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) ||
+            resolved.surfaceTreatment == SurfaceTreatment.GLOSS ||
+            resolved.toolPanelChrome.frameOwnsOuterBorder -> null
+
+        pack.navChrome == NavChrome.LIQUID_GLASS ||
+            pack.navChrome == NavChrome.BOTTOM_DOCK ||
+            look.card == CardStyle.FROSTED ||
+            look.card == CardStyle.SOFT ||
+            look.card == CardStyle.GLOSS ->
+            resolved.borderStroke(
+                color = if (resolved.highContrast) {
+                    ColorContrast.ensureMinContrast(
+                        colorScheme.outlineVariant,
+                        if (containerColor.alpha == 0f) resolved.panelSurface.copy(alpha = 1f) else containerColor.copy(alpha = 1f),
+                        resolved.chromeFloor,
+                    )
+                } else {
+                    colorScheme.outlineVariant
+                },
+                width = 1.dp,
+            )
+
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> resolved.borderStroke(
+            color = resolveTerminalCrtBorderColor(
+                accentColor = accentColor,
+                panelSurface = if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
+                chromeFloor = resolved.chromeFloor,
+            ),
+            width = pack.borderWidth.coerceAtLeast(1.dp),
+        )
+
+        look.card == CardStyle.CHAMFER -> resolved.borderStroke(
+            color = ColorContrast.ensureMinContrast(
+                accentColor,
+                if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
+                resolved.chromeFloor,
+            ),
+            width = if (resolved.highContrast) resolved.controlBorderWidth else 1.25.dp,
+        )
+
+        look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
+
+        look.card == CardStyle.BEVEL -> resolved.panelBorder
+
+        else -> resolved.panelBorder
+    }
 }
