@@ -300,41 +300,15 @@ internal fun resolveFloaterChromeInternal(
     }
     val opaqueTitleBarBackground = ColorContrast.compositeOver(titleBarBackground, windowSurface)
     val titleBarForeground: Color = if (isMacAquaChrome) {
-        val pinstripeBase = colorScheme.surfaceContainerHigh
-        val pinstripeStripe = ColorContrast.compositeOver(
-            foreground = colorScheme.onSurface.copy(alpha = 0.10f),
-            background = pinstripeBase,
-        )
         val preferred = if (isActive) colorScheme.onSurface else colorScheme.onSurfaceVariant
-        val candidate = ColorContrast.bestOnColor(
-            container = opaqueTitleBarBackground,
+        ColorContrast.bestOnMacAquaPinstripeColor(
+            base = colorScheme.surfaceContainerHigh,
+            stripeColor = colorScheme.onSurface,
             preferred = preferred,
             alternate = colorScheme.onSurface,
+            additionalBackgrounds = listOf(opaqueTitleBarBackground),
             minRatio = textFloor,
         )
-        val meetsAll = ColorContrast.contrastRatio(candidate, opaqueTitleBarBackground) >= textFloor &&
-            ColorContrast.contrastRatio(candidate, pinstripeBase) >= textFloor &&
-            ColorContrast.contrastRatio(candidate, pinstripeStripe) >= textFloor
-        if (meetsAll) {
-            candidate
-        } else {
-            val safeAgainstHeaderAndPinstripe = ColorContrast.ensureMinContrastAgainstBoth(
-                fg = candidate,
-                bg1 = opaqueTitleBarBackground,
-                bg2 = pinstripeBase,
-                minRatio = textFloor,
-            )
-            if (ColorContrast.contrastRatio(safeAgainstHeaderAndPinstripe, pinstripeStripe) >= textFloor) {
-                safeAgainstHeaderAndPinstripe
-            } else {
-                ColorContrast.ensureMinContrastAgainstBoth(
-                    fg = safeAgainstHeaderAndPinstripe,
-                    bg1 = opaqueTitleBarBackground,
-                    bg2 = pinstripeStripe,
-                    minRatio = textFloor,
-                )
-            }
-        }
     } else if (isGlassChrome && !highContrast) {
         val opaqueTint = titleBarBackground.copy(alpha = 1f)
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)

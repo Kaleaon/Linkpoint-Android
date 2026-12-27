@@ -620,6 +620,69 @@ internal fun resolveWorldChatBarContentColors(
             disabledSendIcon = resolvedInactiveIcon.copy(alpha = WORLD_CHAT_DISABLED_SEND_ALPHA),
         )
     }
+    if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val textFloor = ColorContrast.textFloor(highContrast)
+        val chromeFloor = ColorContrast.chromeFloor(highContrast)
+        val pillBase = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+        val panelBase = look.panelSurface.copy(alpha = 1f)
+        val pillIsLight = ColorContrast.isLightSurface(pillBase)
+        val panelIsLight = ColorContrast.isLightSurface(panelBase)
+        val envelope = (
+            ColorContrast.aquaPorcelainCompositeEnvelope(
+                base = pillBase,
+                highlight = ColorContrast.aquaPorcelainHighlightFor(
+                    colorScheme = colorScheme,
+                    isLightBackdrop = pillIsLight,
+                    specularHighlight = extra.specularHighlight,
+                ),
+                shadow = colorScheme.scrim,
+                isLightBackdrop = pillIsLight,
+            ) + ColorContrast.aquaPorcelainCompositeEnvelope(
+                base = panelBase,
+                highlight = ColorContrast.aquaPorcelainHighlightFor(
+                    colorScheme = colorScheme,
+                    isLightBackdrop = panelIsLight,
+                    specularHighlight = extra.specularHighlight,
+                ),
+                shadow = colorScheme.scrim,
+                isLightBackdrop = panelIsLight,
+            )
+            ).distinct()
+        val resolvedInputText = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurface,
+            backgrounds = envelope,
+            minRatio = textFloor,
+        )
+        val resolvedPlaceholder = ColorContrast.ensureMinContrastAgainstAll(
+            fg = extra.mutedOnSurface,
+            backgrounds = envelope,
+            minRatio = textFloor,
+        )
+        val resolvedPrimary = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.primary,
+            backgrounds = envelope,
+            minRatio = chromeFloor,
+        )
+        val resolvedInactiveIcon = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurfaceVariant,
+            backgrounds = envelope,
+            minRatio = chromeFloor,
+        )
+        val resolvedError = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.error,
+            backgrounds = envelope,
+            minRatio = chromeFloor,
+        )
+        return WorldChatBarContentColors(
+            inputText = resolvedInputText,
+            placeholder = resolvedPlaceholder,
+            cursor = resolvedPrimary,
+            activeIcon = resolvedPrimary,
+            inactiveIcon = resolvedInactiveIcon,
+            listeningIcon = resolvedError,
+            disabledSendIcon = resolvedInactiveIcon.copy(alpha = WORLD_CHAT_DISABLED_SEND_ALPHA),
+        )
+    }
     val isFrostedActive = glassEnabled && look.surfaceTreatment == SurfaceTreatment.FROSTED
     if (!isFrostedActive) {
         return WorldChatBarContentColors(

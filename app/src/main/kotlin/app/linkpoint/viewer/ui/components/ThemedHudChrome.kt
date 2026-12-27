@@ -340,6 +340,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 cornerRadius = porcelainCornerRadius,
                 bottomCornerRadius = bottomCornerRadius ?: porcelainCornerRadius,
                 cornerRadii = cornerRadii,
+                containerColor = containerColorOverride ?: Color.Unspecified,
             )
         }
 

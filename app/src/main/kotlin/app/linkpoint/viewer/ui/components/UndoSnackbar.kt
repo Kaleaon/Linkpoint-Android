@@ -353,6 +353,22 @@ internal fun resolveLinkpointSnackbarStyle(
             )
         }
 
+        SurfaceTreatment.AQUA_PORCELAIN -> {
+            val opaqueContainer = containerColor.copy(alpha = 1f)
+            val isLightBackdrop = ColorContrast.isLightSurface(opaqueContainer)
+            val porcelainHighlight = ColorContrast.aquaPorcelainHighlightFor(
+                colorScheme = colorScheme,
+                isLightBackdrop = isLightBackdrop,
+                specularHighlight = look.specularHighlight,
+            )
+            ColorContrast.aquaPorcelainCompositeEnvelope(
+                base = opaqueContainer,
+                highlight = porcelainHighlight,
+                shadow = colorScheme.scrim,
+                isLightBackdrop = isLightBackdrop,
+            )
+        }
+
         else -> listOf(containerColor)
     }
     val contentColor = ColorContrast.ensureMinContrastAgainstAll(
