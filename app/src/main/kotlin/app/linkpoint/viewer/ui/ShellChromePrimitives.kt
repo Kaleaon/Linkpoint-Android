@@ -3279,7 +3279,6 @@ internal fun ShellVerticalRailItemContent(
     labelFontWeight: FontWeight? = null,
     labelMaxLines: Int = 2,
     labelSoftWrap: Boolean = true,
-    labelOverflow: TextOverflow = TextOverflow.Ellipsis,
     leadingChrome: (@Composable () -> Unit)? = null,
     trailingChrome: (@Composable () -> Unit)? = null,
     uncompressedVerticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
@@ -3327,7 +3326,7 @@ internal fun ShellVerticalRailItemContent(
                 textAlign = TextAlign.Start,
                 softWrap = labelSoftWrap,
                 maxLines = 1,
-                overflow = labelOverflow,
+                overflow = TextOverflow.Ellipsis,
                 modifier = labelModifier.weight(1f),
             )
             trailingChrome?.invoke()
@@ -3374,7 +3373,7 @@ internal fun ShellVerticalRailItemContent(
                 textAlign = TextAlign.Center,
                 softWrap = labelSoftWrap,
                 maxLines = if (isCompressed) 1 else labelMaxLines,
-                overflow = labelOverflow,
+                overflow = TextOverflow.Ellipsis,
                 modifier = labelModifier,
             )
         },

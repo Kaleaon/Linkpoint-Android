@@ -123,7 +123,12 @@ class LinkpointFirebaseAccountRepository(
         } catch (cancelled: GetCredentialCancellationException) {
             return FirebaseAccountResult.Failure(FirebaseAccountError.CANCELLED)
         } catch (_: NoCredentialException) {
-            return FirebaseAccountResult.Failure(FirebaseAccountError.UNKNOWN)
+            // No Google credential exists on this device to sign in with;
+            // that is not a user cancellation, so it is not CANCELLED.
+            return FirebaseAccountResult.Failure(
+                FirebaseAccountError.UNKNOWN,
+                "No Google credential is available on this device",
+            )
         } catch (_: Exception) {
             return FirebaseAccountResult.Failure(FirebaseAccountError.UNKNOWN)
         }

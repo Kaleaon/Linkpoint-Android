@@ -49,7 +49,9 @@ class SaveSettingsAssetTest {
     private fun configureSession(
         session: ViewerSession,
         caps: Map<String, String>,
+        scope: CoroutineScope,
     ) {
+        session.seedActiveUploadCircuitForTest(scope)
         session.agentIdBacking = agentId
         val sessionIdField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
         sessionIdField.isAccessible = true
@@ -106,7 +108,7 @@ class SaveSettingsAssetTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val session = createTestViewerSession(http = fakeHttp, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-            configureSession(session, mapOf("NewFileAgentInventory" to capUrl))
+            configureSession(session, mapOf("NewFileAgentInventory" to capUrl), scope)
 
             val settingsXml = "<llsd><map><key>type</key><string>sky</string></map></llsd>"
             val result = session.saveSettingsAsset(name = "New Sky", settingsXml = settingsXml)
@@ -163,7 +165,7 @@ class SaveSettingsAssetTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val session = createTestViewerSession(http = fakeHttp, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-            configureSession(session, mapOf("NewFileAgentInventory" to capUrl))
+            configureSession(session, mapOf("NewFileAgentInventory" to capUrl), scope)
 
             val settingsXml = "<llsd><map><key>type</key><string>water</string></map></llsd>"
             val result = session.saveSettingsAsset(
@@ -193,7 +195,7 @@ class SaveSettingsAssetTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val session = createTestViewerSession(http = fakeHttp, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-            configureSession(session, mapOf("NewFileAgentInventory" to "https://sim.example.org/cap/new-file-agent-inventory"))
+            configureSession(session, mapOf("NewFileAgentInventory" to "https://sim.example.org/cap/new-file-agent-inventory"), scope)
 
             assertThrows(IllegalArgumentException::class.java) {
                 runBlocking {
@@ -216,7 +218,7 @@ class SaveSettingsAssetTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val session = createTestViewerSession(http = fakeHttp, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-            configureSession(session, emptyMap())
+            configureSession(session, emptyMap(), scope)
 
             val ex = assertThrows(IOException::class.java) {
                 runBlocking {

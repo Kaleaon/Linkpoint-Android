@@ -197,15 +197,14 @@ internal fun WorldGesturesSoundboardView(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        LinkpointHorizontalScrollStrip(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("world_gestures_soundboard_filters"),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
+                    .weight(1f)
                     .selectableGroup()
                     .testTag("world_gestures_soundboard_filter_group"),
                 verticalAlignment = Alignment.CenterVertically,

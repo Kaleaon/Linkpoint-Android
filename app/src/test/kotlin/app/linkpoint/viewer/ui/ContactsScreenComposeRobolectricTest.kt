@@ -59,18 +59,26 @@ class ContactsScreenComposeRobolectricTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionFlow(session: Any, fieldName: String, value: T) {
-        val flow = try {
-            val field = session.javaClass.getDeclaredField(fieldName)
-            field.isAccessible = true
-            field.get(session) as MutableStateFlow<T>
-        } catch (_: NoSuchFieldException) {
-            val socialField = session.javaClass.getDeclaredField("socialState")
-            socialField.isAccessible = true
-            val socialState = socialField.get(session)
-            val field = socialState.javaClass.getDeclaredField(fieldName)
-            field.isAccessible = true
-            field.get(socialState) as MutableStateFlow<T>
+        // Session decomposition moved flows like _recentPeople/_friends onto
+        // *State delegates (socialState); resolve through them when the
+        // field no longer lives directly on ViewerSession.
+        val owner: Any = runCatching {
+            session.javaClass.getDeclaredField(fieldName)
+            session
+        }.getOrElse {
+            session.javaClass.declaredFields
+                .filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session)
+                    runCatching { delegate.javaClass.getDeclaredField(fieldName) }
+                        .map { delegate }
+                        .getOrNull()
+                }
         }
+        val field = owner.javaClass.getDeclaredField(fieldName)
+        field.isAccessible = true
+        val flow = field.get(owner) as MutableStateFlow<T>
         flow.value = value
     }
 

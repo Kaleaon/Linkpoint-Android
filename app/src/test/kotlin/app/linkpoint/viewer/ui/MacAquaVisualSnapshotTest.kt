@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
@@ -38,6 +40,8 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.SoundRadarBlip
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
@@ -50,6 +54,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
@@ -64,6 +69,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.world.ViewportHoverTarget
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -75,11 +84,15 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
+import java.util.UUID
+import kotlin.math.PI
 
 object MacAquaVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "MacAquaVisualSnapshotTest",
     testMethodNames = listOf(
         "compactPhone360dpMacAquaGelControlsDark",
+        "compactPhone360dpMacAquaGelControlsHighContrastDark",
+        "compactPhone360dpMacAquaGelControlsHighContrastLight",
         "compactPhone360dpMacAquaGelControlsLight",
         "compactPhone360dpMacAquaLoginDark",
         "compactPhone360dpMacAquaLoginLight",
@@ -96,8 +109,13 @@ object MacAquaVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "desktop1440dpMacAquaMenuBarViewDropdownLight",
         "desktop1440dpMacAquaWorkspaceWithCanonicalFloatersDark",
         "desktop1440dpMacAquaWorkspaceWithCanonicalFloatersLight",
+        "desktop1440dpMacAquaWorkspaceWithShadedFloaterDark",
+        "desktop1440dpMacAquaWorkspaceWithShadedFloaterLight",
         "tablet1024dpMacAquaHudAndChatDark",
         "tablet1024dpMacAquaHudAndChatLight",
+        "tablet1024dpMacAquaPorcelainOverlaysDark",
+        "tablet1024dpMacAquaPorcelainOverlaysLight",
+        "tablet1024dpMacAquaShellWideDark",
         "tablet1024dpMacAquaShellWideLight",
         "tablet1024dpMacAquaWorldOverlaysDark",
         "tablet1024dpMacAquaWorldOverlaysLight",
@@ -211,6 +229,7 @@ class MacAquaVisualSnapshotTest {
     private fun seedCanonicalDesktopFloaters(
         desktopHost: ViewerHost,
         palette: PaletteDef = aquaPinstripePalette,
+        shadeRadar: Boolean = false,
     ) {
         seedDeterministicHost(desktopHost, palette = palette)
         desktopHost.updateLayoutViewport(1440, 828)
@@ -222,6 +241,9 @@ class MacAquaVisualSnapshotTest {
         desktopHost.floatLayoutPanel("friends", LpRect(xDp = 16, yDp = 16, widthDp = 340, heightDp = 380))
         desktopHost.floatLayoutPanel("chat", LpRect(xDp = 16, yDp = 420, widthDp = 460, heightDp = 320))
         desktopHost.floatLayoutPanel("radar", LpRect(xDp = 520, yDp = 16, widthDp = 340, heightDp = 340))
+        if (shadeRadar && "radar" !in desktopHost.shadedLayoutPanels.value) {
+            desktopHost.toggleLayoutPanelShaded("radar")
+        }
         desktopHost.floatLayoutPanel("inventory", LpRect(xDp = 1056, yDp = 16, widthDp = 346, heightDp = 400))
         desktopHost.floatLayoutPanel("diagnostics", LpRect(xDp = 1056, yDp = 432, widthDp = 346, heightDp = 360))
         desktopHost.minimiseLayoutPanel("diagnostics")
@@ -297,6 +319,7 @@ class MacAquaVisualSnapshotTest {
         palette: PaletteDef = aquaPinstripePalette,
         fontScale: Float = 1.0f,
         glassEffectsEnabled: Boolean = true,
+        highContrastOverride: Boolean? = null,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
@@ -306,7 +329,11 @@ class MacAquaVisualSnapshotTest {
             LocalDecorativeMotionAllowed provides false,
             LocalGlassEffectsEnabled provides glassEffectsEnabled,
         ) {
-            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.MAC_AQUA,
+                highContrastOverride = highContrastOverride,
+            ) {
                 content()
             }
         }
@@ -319,6 +346,7 @@ class MacAquaVisualSnapshotTest {
         palette: PaletteDef = aquaPinstripePalette,
         fontScale: Float = 1.0f,
         glassEffectsEnabled: Boolean = true,
+        highContrastOverride: Boolean? = null,
         selectedDestination: NavDestination = NavDestination.CHAT,
         title: String = "Local Chat",
         subtitle: String = "Welcome Island · 128,128",
@@ -328,6 +356,7 @@ class MacAquaVisualSnapshotTest {
             palette = palette,
             fontScale = fontScale,
             glassEffectsEnabled = glassEffectsEnabled,
+            highContrastOverride = highContrastOverride,
         ) {
             val state = ShellChromeState(
                 title = title,
@@ -471,6 +500,72 @@ class MacAquaVisualSnapshotTest {
                         )
                         Text(
                             text = "Canonical daylight aqua_pinstripe palette with wide Aqua navigation rail.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ThemedHudSurface(
+                        showTopStrip = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "REGION TELEMETRY",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "Camera: Orbit · Fly: Off · Voice: Ready",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMacAquaShellWideDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicHost(host, palette = darkPalette)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaShellFixture(
+                host = host,
+                isWide = true,
+                palette = darkPalette,
+                selectedDestination = NavDestination.WORLD,
+                title = "Welcome Island",
+                subtitle = "Welcome Island · 128,128",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Aqua Wide Workspace",
+                        subtitle = "Sidebar Rail · Dark Baseline",
+                        onClose = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Active Avatars: 14 · Parcel Audio: Connected · Balance: L$1,250",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Dark palette baseline with wide Aqua navigation rail.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -946,11 +1041,107 @@ class MacAquaVisualSnapshotTest {
         }
     }
 
-    private fun captureDesktopFloatersSnapshot(palette: PaletteDef) {
+    @Composable
+    private fun MacAquaPorcelainOverlaysContent() {
+        val hoverFlow = remember {
+            MutableStateFlow<ViewportHoverTarget?>(
+                ViewportHoverTarget(
+                    label = "Aqua Fountain",
+                    screenX = 220f,
+                    screenY = 170f,
+                ),
+            )
+        }
+        val labelsFlow = remember {
+            MutableStateFlow(
+                listOf(
+                    ProjectedWorldLabel(
+                        kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                        localId = 101L,
+                        avatarFullId = UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                        text = "Alice Resident",
+                        secondaryText = "6m",
+                        screenX = 810f,
+                        screenY = 210f,
+                        distanceMeters = 6f,
+                    ),
+                    ProjectedWorldLabel(
+                        kind = ProjectedWorldLabelKind.HOVER_TEXT,
+                        localId = 102L,
+                        text = "Click to inspect fountain",
+                        textColorArgb = 0xFFFFFFFF.toInt(),
+                        screenX = 810f,
+                        screenY = 340f,
+                        distanceMeters = 8f,
+                    ),
+                ),
+            )
+        }
+        val blipsFlow = remember {
+            MutableStateFlow(
+                listOf(
+                    SoundRadarBlip(
+                        id = "voice:1",
+                        kind = SoundRadarBlipKind.VOICE,
+                        azimuthRad = 0f,
+                        elevationRad = (PI / 3.0).toFloat(),
+                        distanceMeters = 6f,
+                        intensity = 0.85f,
+                        label = "Harbour Radio",
+                    ),
+                ),
+            )
+        }
+        val snackbarHostState = remember { SnackbarHostState() }
+        LaunchedEffect(snackbarHostState) {
+            val _ = snackbarHostState.showSnackbar(
+                message = "Landmark saved to Aqua Places",
+                actionLabel = "Undo",
+                withDismissAction = true,
+                duration = SnackbarDuration.Indefinite,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            SoundRadarOverlay(
+                blipsFlow = blipsFlow,
+                visible = true,
+                hudTopClearance = 80.dp,
+                hudBottomClearance = 140.dp,
+            )
+            ViewportHoverTooltipOverlay(
+                hoveredTargetFlow = hoverFlow,
+                visible = true,
+            )
+            ProjectedWorldLabelOverlay(
+                labelsFlow = labelsFlow,
+                visible = true,
+                allowAvatarNames = true,
+            )
+            LinkpointSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp),
+            )
+        }
+    }
+
+    private fun captureDesktopFloatersSnapshot(
+        palette: PaletteDef,
+        shadeRadar: Boolean = false,
+    ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val desktopHost = ViewerHost(app)
         try {
-            seedCanonicalDesktopFloaters(desktopHost, palette = palette)
+            seedCanonicalDesktopFloaters(
+                desktopHost,
+                palette = palette,
+                shadeRadar = shadeRadar,
+            )
             composeRule.mainClock.autoAdvance = false
             composeRule.setContent {
                 MacAquaDesktopWorkspaceFixture(
@@ -1039,6 +1230,36 @@ class MacAquaVisualSnapshotTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MacAquaDeterministicFixture(palette = darkPalette) {
+                MacAquaGelControlsContent()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaGelControlsHighContrastLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(
+                palette = aquaPinstripePalette,
+                highContrastOverride = true,
+            ) {
+                MacAquaGelControlsContent()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaGelControlsHighContrastDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(
+                palette = darkPalette,
+                highContrastOverride = true,
+            ) {
                 MacAquaGelControlsContent()
             }
         }
@@ -1188,6 +1409,30 @@ class MacAquaVisualSnapshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMacAquaPorcelainOverlaysLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = aquaPinstripePalette) {
+                MacAquaPorcelainOverlaysContent()
+            }
+        }
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMacAquaPorcelainOverlaysDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = darkPalette) {
+                MacAquaPorcelainOverlaysContent()
+            }
+        }
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpMacAquaShellFontScale150Light() {
         val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
@@ -1236,6 +1481,24 @@ class MacAquaVisualSnapshotTest {
     @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktop1440dpMacAquaWorkspaceWithCanonicalFloatersDark() {
         captureDesktopFloatersSnapshot(palette = darkPalette)
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpMacAquaWorkspaceWithShadedFloaterLight() {
+        captureDesktopFloatersSnapshot(
+            palette = aquaPinstripePalette,
+            shadeRadar = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpMacAquaWorkspaceWithShadedFloaterDark() {
+        captureDesktopFloatersSnapshot(
+            palette = darkPalette,
+            shadeRadar = true,
+        )
     }
 
     @Test

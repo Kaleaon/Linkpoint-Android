@@ -18,8 +18,7 @@ object WearableCreationDiagnostic {
     ): String {
         val folderType = if (wearableType.isBodyPart) 13 else 5
         val assetType = if (wearableType.isBodyPart) 13 else 5
-        fun destination(state: InventoryState): UUID? =
-            state.personalSystemFolderId(folderType) ?: state.rootId
+        fun destination(state: InventoryState): UUID? = state.personalSystemFolderId(folderType) ?: state.rootId
         val folder = destination(before)
         val oldItems = folder?.let { before.items[it] }.orEmpty()
         val newItems = folder?.let { after.items[it] }.orEmpty()

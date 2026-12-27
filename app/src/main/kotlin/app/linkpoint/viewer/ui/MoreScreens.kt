@@ -900,6 +900,8 @@ fun MoreScreen(
                                 label = {
                                     Text(
                                         stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 respectLookChips = true,

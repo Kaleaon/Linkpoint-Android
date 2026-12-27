@@ -891,6 +891,7 @@ class SettingsSearchAndRoutingTest {
         val _ = connectionsIntegrationsPill.assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         val _ = connectionsIntegrationsPill.assertIsSelected()
+        val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_CONNECTION_PANEL_KEY}_header"))
         val _ = composeRule.onNodeWithTag("${SETTINGS_CONNECTION_PANEL_KEY}_header").assertIsDisplayed()
         val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_LOVENSE_PANEL_KEY}_header"))
         composeRule.waitForIdle()
@@ -1239,7 +1240,8 @@ class SettingsSearchAndRoutingTest {
             "settings_overhead_chat_bubbles_toggle",
         )) {
             val _ = prefsList.performScrollToNode(hasTestTag(toggleTag))
-            val _ = composeRule.onNodeWithTag(toggleTag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag(toggleTag).performScrollTo()
+                .assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         }
         val _ = prefsList.performScrollToNode(hasTestTag("${SETTINGS_KEYWORD_ALERTS_PANEL_KEY}_header"))
         val _ = composeRule.onNodeWithTag("${SETTINGS_KEYWORD_ALERTS_PANEL_KEY}_header").assertIsDisplayed()

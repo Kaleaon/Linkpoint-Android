@@ -297,9 +297,10 @@ internal fun PolishedGlassShell(
                                 if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
                                     ThemedChip(
                                         onClick = subscreenHeader.onReturnToTab,
-                                        label = { Text(subscreenHeader.returnToTabLabel) },
+                                        label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                         respectLookChips = true,
                                         modifier = Modifier
+                                            .widthIn(max = 176.dp)
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .testTag("more_return_tab_chip"),
                                     )
