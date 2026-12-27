@@ -4478,7 +4478,7 @@ class ViewerHost(
     /** Currently selected companion alt account scope inside the Alt Monitor bottom sheet. */
     val selectedCompanionAccountScope = MutableStateFlow<String?>(null)
 
-    private fun companionHttpClientsFor(
+    internal fun companionHttpClientsFor(
         grid: Grid,
         gridPolicy: EndpointPolicy,
     ): Pair<Http, Http> {
