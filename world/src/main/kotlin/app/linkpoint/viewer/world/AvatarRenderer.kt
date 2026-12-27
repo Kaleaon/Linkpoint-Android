@@ -367,7 +367,7 @@ internal class AvatarRenderer(
      */
     fun uploadAvatarBodyMorphWeights(
         weights: ClassicVertexMorphWeights,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         weights.writeToFloatArray(morphWeightsScratch)
@@ -427,7 +427,7 @@ internal class AvatarRenderer(
     fun uploadInitialAvatarBodyBones(
         avatarLocalId: Long,
         fallbackScaleZ: Float,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val pose = coordinator.poseFor(avatarLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
@@ -530,7 +530,7 @@ internal class AvatarRenderer(
         objectLocalId: Long,
         isAnimesh: Boolean,
         fallbackScaleZ: Float,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val skin = drawn.riggedSkin ?: return
@@ -825,7 +825,7 @@ internal class AvatarRenderer(
      */
     fun uploadBonesToEntity(
         entity: Int,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         isSystemAvatar: Boolean,
         objectLocalId: Long,
         fallbackScaleZ: Float,
@@ -861,7 +861,7 @@ internal class AvatarRenderer(
     private fun uploadBonePalette(
         skin: LlMesh.MeshSkin,
         pose: AvatarPose,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val boneCount = drawn.boneCount
@@ -934,7 +934,7 @@ internal class AvatarRenderer(
      */
     fun reskinAvatarBodyIfNeeded(
         avatarLocalId: Long,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val st = coordinator.stateFor(avatarLocalId) ?: return
@@ -986,7 +986,7 @@ internal class AvatarRenderer(
         isAnimesh: Boolean,
         skin: LlMesh.MeshSkin,
         cpuFaces: List<MeshFace>?,
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         rm: RenderableManager,
     ) {
         val pose: AvatarPose
@@ -1027,7 +1027,7 @@ internal class AvatarRenderer(
     }
 
     private fun applyCpuSkinnedBounds(
-        drawn: WorldRenderer.Drawn,
+        drawn: Drawn,
         minX: Float,
         minY: Float,
         minZ: Float,

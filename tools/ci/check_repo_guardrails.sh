@@ -904,27 +904,25 @@ if os.environ.get("THERMAL_STABILITY_STRICT") == "1" or baseline_has_calibrated_
     thermal_args.append("--require-run-provenance")
 run_tool("verify_thermal_stability_report.py", thermal_args)
 
-if os.environ.get("PHYSICAL_PSS_SOAK_STRICT") == "1" or Path("tools/ci/pss_soak_baseline_physical.json").is_file():
-    physical_pss_args = [
-        "--validate-baseline", "tools/ci/pss_soak_baseline_physical.json",
-        "--check-refresh-workflow", ".github/workflows/physical-device-lab.yml",
-    ]
-    if os.environ.get("PHYSICAL_PSS_SOAK_STRICT") == "1" or baseline_has_calibrated_metadata(
-        "tools/ci/pss_soak_baseline_physical.json", "provenance"
-    ):
-        physical_pss_args.append("--require-run-provenance")
-    run_tool("report_pss_soak.py", physical_pss_args)
+physical_pss_args = [
+    "--validate-baseline", "tools/ci/pss_soak_baseline_physical.json",
+    "--check-refresh-workflow", ".github/workflows/physical-device-lab.yml",
+]
+if os.environ.get("PHYSICAL_PSS_SOAK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/pss_soak_baseline_physical.json", "provenance"
+):
+    physical_pss_args.append("--require-run-provenance")
+run_tool("report_pss_soak.py", physical_pss_args)
 
-if os.environ.get("PHYSICAL_THERMAL_STABILITY_STRICT") == "1" or Path("tools/ci/thermal_stability_baseline_physical.json").is_file():
-    physical_thermal_args = [
-        "--validate-baseline", "tools/ci/thermal_stability_baseline_physical.json",
-        "--check-refresh-workflow", ".github/workflows/physical-device-lab.yml",
-    ]
-    if os.environ.get("PHYSICAL_THERMAL_STABILITY_STRICT") == "1" or baseline_has_calibrated_metadata(
-        "tools/ci/thermal_stability_baseline_physical.json", "provenance"
-    ):
-        physical_thermal_args.append("--require-run-provenance")
-    run_tool("verify_thermal_stability_report.py", physical_thermal_args)
+physical_thermal_args = [
+    "--validate-baseline", "tools/ci/thermal_stability_baseline_physical.json",
+    "--check-refresh-workflow", ".github/workflows/physical-device-lab.yml",
+]
+if os.environ.get("PHYSICAL_THERMAL_STABILITY_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/thermal_stability_baseline_physical.json", "provenance"
+):
+    physical_thermal_args.append("--require-run-provenance")
+run_tool("verify_thermal_stability_report.py", physical_thermal_args)
 
 opensim_latency_args = [
     "--validate-latency-baseline", "tools/ci/opensim_live_latency_baseline.json",
@@ -3568,11 +3566,25 @@ workflow_paths.each do |file_path|
         has_restore_config_cache_action = true if step["id"].to_s.strip == "restore-config-cache"
         scope = with_cfg["scope"].to_s.strip
         key_version = with_cfg["key-version"].to_s.strip
-        key_version = "v3" if key_version.empty?
+        key_version = "v4" if key_version.empty?
         if scope.empty?
           errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty scope"
         else
           config_cache_scopes_by_pair["#{key_version}:#{scope}"] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
+        end
+        task_signature = with_cfg["task-signature"].to_s.strip
+        if task_signature.empty?
+          errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty task-signature"
+        end
+        raw_restore_path = with_cfg["path"].to_s.strip
+        unless raw_restore_path.empty?
+          restore_paths = raw_restore_path.lines.map(&:strip).reject(&:empty?)
+          has_build_logic_path = restore_paths.any? do |p|
+            p == "build-logic/build" || p.end_with?("/build-logic/build")
+          end
+          unless has_build_logic_path
+            errors << "#{loc}: ./.github/actions/setup-gradle-config-cache path must include build-logic/build"
+          end
         end
         next
       end
@@ -3584,6 +3596,13 @@ workflow_paths.each do |file_path|
         p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
       end
       next unless targets_config_cache
+
+      has_build_logic_save_path = cache_paths.any? do |p|
+        p == "build-logic/build" || p.end_with?("/build-logic/build")
+      end
+      unless has_build_logic_save_path
+        errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must also include build-logic/build"
+      end
 
       cache_key = with_cfg["key"].to_s.strip
       if cache_key.empty?
@@ -3780,6 +3799,7 @@ if app_build_job.is_a?(Hash) && app_build_job["steps"].is_a?(Array)
 
     run_script = step["run"].to_s
     next [] unless run_script.match?(/\.\/gradlew\b/)
+    next [] if run_script.include?("--dry-run")
 
     run_script.scan(/(?:^|\s)(:[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)+)(?=\s|$)/).flatten
   end
@@ -4280,6 +4300,9 @@ unless ruleset_only
               unless build_scripts.include?(expected_abi_flag) && build_scripts.include?("--dependency-verification=strict")
                 errors << "physical-device-lab.yml (job #{job_id_s}): build job must invoke Gradle with #{expected_abi_flag} and --dependency-verification=strict"
               end
+              unless build_scripts.include?("--no-configuration-cache")
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must invoke Gradle with --no-configuration-cache"
+              end
               apk_uploads = job_steps.select { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@") }
               if apk_uploads.empty?
                 errors << "physical-device-lab.yml (job #{job_id_s}): build job must upload compiled APKs via actions/upload-artifact"
@@ -4294,6 +4317,14 @@ unless ruleset_only
                     errors << "physical-device-lab.yml (job #{job_id_s}): cross-job APK artifact name must be run-scoped without github.run_attempt"
                   end
                 end
+              end
+              has_failure_log_upload = apk_uploads.any? do |up|
+                up_if = up["if"].to_s
+                with_cfg = up["with"].is_a?(Hash) ? up["with"] : {}
+                up_if.include?("failure()") && with_cfg["path"].to_s.include?("gradle.log")
+              end
+              unless has_failure_log_upload
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must upload Gradle build logs on failure()"
               end
             end
 

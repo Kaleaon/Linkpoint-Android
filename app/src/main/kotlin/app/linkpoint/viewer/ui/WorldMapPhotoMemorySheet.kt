@@ -68,10 +68,10 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import kotlinx.coroutines.Dispatchers
@@ -365,7 +365,7 @@ internal fun WorldMapPhotoMemorySheet(
                                 locale = activeLocale,
                             )
                         }
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(
                                 R.string.world_map_photo_memory_item_label,
                                 idx + 1,

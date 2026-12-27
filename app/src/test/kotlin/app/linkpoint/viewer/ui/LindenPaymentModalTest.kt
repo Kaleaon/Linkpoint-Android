@@ -235,7 +235,13 @@ class LindenPaymentModalTest {
         val profileSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt").readText()
         assertTrue("ProfileScreen must offer Pay L$ action", profileSrc.contains("host.openPaymentModal(PaymentTarget.Resident("))
 
-        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSrc = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertEquals(
             "Both FriendsScreen and RadarScreen must wire Pay L$ modal actions",
             2,

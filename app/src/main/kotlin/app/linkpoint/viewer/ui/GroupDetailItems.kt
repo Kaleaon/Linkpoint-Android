@@ -48,7 +48,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -126,7 +125,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                 ) {
                     groupTitles.forEach { roleTitle ->
                         val label = roleTitle.title.ifBlank { "—" }
-                        ThemedHudChip(
+                        ThemedChip(
                             label = label,
                             icon = Icons.Filled.Badge,
                             selected = roleTitle.selected,
@@ -233,7 +232,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.group_action_leave),
                 icon = LinkpointIcons.System.Logout,
                 accent = cs.error,
