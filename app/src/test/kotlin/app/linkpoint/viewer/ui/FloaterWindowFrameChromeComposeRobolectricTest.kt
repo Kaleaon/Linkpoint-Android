@@ -1018,6 +1018,20 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         return result
     }
 
+    private fun collectModifierStrings(root: SemanticsNode): List<Pair<String, String>> {
+        val result = mutableListOf<Pair<String, String>>()
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            node.layoutInfo.getModifierInfo().forEach { info ->
+                result += info.modifier.javaClass.simpleName to info.modifier.toString()
+            }
+            stack.addAll(node.children)
+        }
+        return result
+    }
+
     @Test
     fun macAquaFloaterRendersPorcelainPinstripeAndLeftAlignedTrafficLights() {
         var isFocused by mutableStateOf(true)
@@ -1065,12 +1079,16 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(FloaterActionButtonStyle.TRAFFIC_LIGHT, activeExpanded.actionButtonStyle)
         assertEquals(RoundedCornerShape(LayoutPacks.MAC_AQUA.cornerMedium), activeExpanded.shape)
 
-        val floaterModifiers = collectModifierNames(
+        val expandedPorcelainMods = collectModifierStrings(
             composeRule.onNodeWithTag("desktop_floater_chat").fetchSemanticsNode(),
+        ).filter { it.first == "ThemedMacAquaPorcelainSurfaceElement" }
+        assertTrue(
+            "Expected MAC_AQUA floater panel to apply macAquaPorcelainSurface, got $expandedPorcelainMods",
+            expandedPorcelainMods.isNotEmpty(),
         )
         assertTrue(
-            "Expected MAC_AQUA floater panel to apply macAquaPorcelainSurface, got $floaterModifiers",
-            "ThemedMacAquaPorcelainSurfaceElement" in floaterModifiers,
+            "Expanded MAC_AQUA porcelain surface must match cornerMedium (12.0.dp), got ${expandedPorcelainMods.first().second}",
+            expandedPorcelainMods.first().second.contains("cornerRadius=12.0.dp"),
         )
         val titlebarModifiers = collectModifierNames(
             composeRule.onNodeWithTag("floater_titlebar_chat").fetchSemanticsNode(),
@@ -1131,6 +1149,17 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val inactiveShaded = requireNotNull(capturedChrome)
         assertTrue(inactiveShaded.isMacAquaChrome)
         assertEquals(RoundedCornerShape(LayoutPacks.MAC_AQUA.cornerSmall), inactiveShaded.shape)
+        val shadedPorcelainMods = collectModifierStrings(
+            composeRule.onNodeWithTag("desktop_floater_chat").fetchSemanticsNode(),
+        ).filter { it.first == "ThemedMacAquaPorcelainSurfaceElement" }
+        assertTrue(
+            "Shaded MAC_AQUA floater panel must apply macAquaPorcelainSurface",
+            shadedPorcelainMods.isNotEmpty(),
+        )
+        assertTrue(
+            "Shaded MAC_AQUA porcelain surface must match cornerSmall (8.0.dp) outer chrome.shape, got ${shadedPorcelainMods.first().second}",
+            shadedPorcelainMods.first().second.contains("cornerRadius=8.0.dp"),
+        )
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
 
         val _ = composeRule.onNodeWithTag("floater_shade_chat").performClick()

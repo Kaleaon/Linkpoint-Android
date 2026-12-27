@@ -3603,6 +3603,23 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun macAquaDesktopShell_rendersPinstripeMenuBarFloatingPorcelainDockAndAquaGelControls() {
+        val aquaPalette = Palettes.byKey("aqua_pinstripe")
+        val aquaCs = buildLinkpointColorScheme(aquaPalette, LayoutPacks.MAC_AQUA)
+        val aquaExtra = buildLinkpointExtraColors(aquaPalette, LayoutPacks.MAC_AQUA, aquaCs)
+        val aquaLook = LookResolver.resolve(
+            LayoutPacks.MAC_AQUA,
+            aquaCs,
+            aquaExtra,
+            aquaPalette.effects,
+            aquaPalette.desktopAdaptation,
+        )
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, aquaLook.surfaceTreatment)
+        assertEquals(
+            "MAC_AQUA taskbar controls must resolve 10dp rounded corners from taskbar.buttonRadius",
+            RoundedCornerShape(10.dp),
+            resolveDesktopTaskbarControlShape(aquaLook, RoundedCornerShape(4.dp)),
+        )
+
         val clickedPills = mutableListOf<String>()
         val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
         var camHudActive by mutableStateOf(true)
