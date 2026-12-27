@@ -113,7 +113,6 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
-import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DisconnectReason
@@ -312,7 +311,6 @@ import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
-import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.DoubleTapLandAction
@@ -757,6 +755,7 @@ class ViewerHost(
     networkMonitorOverride: NetworkMonitor? = null,
     @Volatile
     var notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val persistenceIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -2734,6 +2733,8 @@ class ViewerHost(
     @Volatile private var activeSessionGridKey: String = prefs.gridKey
 
     @Volatile private var activeSessionResidentName: String = prefs.rememberedName
+
+    private val sessionPersistenceScopeTracker = SessionPersistenceScopeTracker()
 
     /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
     val cachedFavoritesRevision = MutableStateFlow(0L)
@@ -6962,8 +6963,9 @@ class ViewerHost(
                                 ?: 0f
                             localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                         }
-                        val accountKey = activeAccountKey()
-                        val legacyAccount = legacyActiveAccountKey()
+                        val connectedScope = ensureConnectedPersistenceScope(selfId)
+                        val accountKey = connectedScope.accountKey
+                        val legacyAccount = connectedScope.legacyAccountKey
                         chatDrafts.bindAccount(accountKey)
                         chatSentHistory.bindAccount(accountKey)
                         dismissedImThreads.bindAccount(accountKey)
@@ -7008,14 +7010,16 @@ class ViewerHost(
                         }
                         if (chatLogsEnabled.value && selfId != null) {
                             launchLocalChatHistoryHydration(
-                                accountKey = accountKey,
-                                legacyAccount = legacyAccount,
+                                persistenceScope = connectedScope,
                                 selfId = selfId,
                                 includeGroupChat = !groupChatHydratedForSession.get(),
                             )
                         }
                     }
                     if (st == ConnectionState.DISCONNECTED) {
+                        if (session.state.value == ConnectionState.DISCONNECTED) {
+                            invalidateSessionPersistenceScope()
+                        }
                         clearConnectedOutboxUiState()
                         safeArrivalOverrideController.reset()
                         crowdDietController.clear()
@@ -7488,68 +7492,20 @@ class ViewerHost(
             }
         }
         // Persist local chat & 1-to-1 IMs into per-account app-private transcripts.
-        scope.launch(Dispatchers.IO) {
+        scope.launch(persistenceIoDispatcher) {
             var lastRecordedChatId = Long.MIN_VALUE
             session.chat.collect { entries ->
-                if (!chatLogsEnabled.value) {
-                    entries.latestLiveChatId()?.let {
-                        lastRecordedChatId = maxOf(lastRecordedChatId, it)
-                    }
-                    return@collect
-                }
-                var account: String? = null
-                var legacyAccount: String? = null
-                lastRecordedChatId = entries.forEachNewLiveChatEntry(lastRecordedChatId) { e ->
-                    if (e.kind == ChatKind.SYSTEM) return@forEachNewLiveChatEntry
-                    val resolvedAccount = account ?: activeAccountKey().also { account = it }
-                    val resolvedLegacyAccount = legacyAccount ?: legacyActiveAccountKey().also { legacyAccount = it }
-                    val (chKey, chLabel) = when (e.kind) {
-                        ChatKind.IM -> {
-                            val sid = e.sessionId?.toString() ?: e.fromId?.toString() ?: "im"
-                            val partner = if (!e.outgoing) {
-                                e.fromName.ifBlank { "IM" }
-                            } else {
-                                e.peerName?.takeIf { it.isNotBlank() }
-                                    ?: e.fromId?.let { session.knownName(it) }
-                                    ?: "IM"
-                            }
-                            val imChannelKey = "im_$sid"
-                            val selfId = session.selfId
-                            val peerId = when {
-                                e.fromId != null && e.fromId != selfId -> e.fromId
-
-                                e.sessionId != null && selfId != null -> UUID(
-                                    e.sessionId!!.mostSignificantBits xor selfId.mostSignificantBits,
-                                    e.sessionId!!.leastSignificantBits xor selfId.leastSignificantBits,
-                                )
-
-                                else -> null
-                            }
-                            if (peerId != null) {
-                                val _ = offlineOutboxStore.recordImPeer(resolvedAccount, imChannelKey, peerId, partner)
-                            }
-                            imChannelKey to "IM · $partner"
-                        }
-
-                        ChatKind.OBJECT_IM -> ChatLogStore.CHANNEL_LOCAL to "Local Chat"
-
-                        ChatKind.LOCAL -> ChatLogStore.CHANNEL_LOCAL to "Local Chat"
-
-                        ChatKind.SYSTEM -> return@forEachNewLiveChatEntry
-                    }
-                    chatLogStore.append(
-                        resolvedAccount,
-                        ChatLogRecord(
-                            timestampMs = e.timestampMs,
-                            channelKey = chKey,
-                            channelLabel = chLabel,
-                            senderName = e.fromName.ifBlank { "Resident" },
-                            message = e.text,
-                            outgoing = e.outgoing,
-                        ),
-                        legacyAccountKey = resolvedLegacyAccount,
-                    )
-                }
+                lastRecordedChatId = persistChatEntriesBatch(
+                    entries = entries,
+                    lastRecordedChatId = lastRecordedChatId,
+                    chatLogsEnabled = chatLogsEnabled.value,
+                    resolveConnectedScope = ::connectedPersistenceScope,
+                    isScopeActive = ::isPersistenceScopeActive,
+                    knownName = { session.knownName(it) },
+                    fallbackSelfId = { session.selfId },
+                    offlineOutboxStore = offlineOutboxStore,
+                    chatLogStore = chatLogStore,
+                )
             }
         }
         // Persist group chat transcripts into the same per-account app-private log store.
@@ -7566,56 +7522,31 @@ class ViewerHost(
         hydrateRecentPeopleForAccount(activeAccountKey())
         scope.launch {
             session.recentPeople.drop(1).collect { entries ->
-                persistRecentPeopleIfChanged(activeAccountKey(), entries)
+                val persistenceScope = connectedPersistenceScope() ?: return@collect
+                if (!isPersistenceScopeActive(persistenceScope)) return@collect
+                persistRecentPeopleIfChanged(persistenceScope.accountKey, entries)
             }
         }
         scope.launch {
             session.paymentNotices.drop(1).collect { notices ->
-                val account = activeAccountKey()
-                lindenLedger.onSessionNoticesChanged(account, notices)
-                performanceDeckController.onSessionPaymentNoticesChanged(account, notices)
+                val persistenceScope = connectedPersistenceScope() ?: return@collect
+                if (!isPersistenceScopeActive(persistenceScope)) return@collect
+                lindenLedger.onSessionNoticesChanged(persistenceScope.accountKey, notices)
+                performanceDeckController.onSessionPaymentNoticesChanged(persistenceScope.accountKey, notices)
             }
         }
-        scope.launch(Dispatchers.IO) {
+        scope.launch(persistenceIoDispatcher) {
             val lastRecordedGroupIds = HashMap<UUID, Long>()
             session.groupChat.collect { byGroup ->
-                if (!chatLogsEnabled.value) {
-                    for ((gid, list) in byGroup) {
-                        list.latestLiveGroupChatId()?.let { maxId ->
-                            val prev = lastRecordedGroupIds[gid] ?: Long.MIN_VALUE
-                            lastRecordedGroupIds[gid] = maxOf(prev, maxId)
-                        }
-                    }
-                    return@collect
-                }
-                var account: String? = null
-                var legacyAccount: String? = null
-                for ((gid, list) in byGroup) {
-                    val prev = lastRecordedGroupIds[gid] ?: Long.MIN_VALUE
-                    var groupName: String? = null
-                    val updatedId = list.forEachNewLiveGroupChatEntry(prev) { g ->
-                        val resolvedAccount = account ?: activeAccountKey().also { account = it }
-                        val resolvedLegacyAccount = legacyAccount ?: legacyActiveAccountKey().also { legacyAccount = it }
-                        val resolvedGroupName = groupName ?: (
-                            session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
-                            ).also { groupName = it }
-                        chatLogStore.append(
-                            resolvedAccount,
-                            ChatLogRecord(
-                                timestampMs = g.timestampMs,
-                                channelKey = "group_$gid",
-                                channelLabel = "Group · $resolvedGroupName",
-                                senderName = g.fromName.ifBlank { "Resident" },
-                                message = g.text,
-                                outgoing = g.outgoing,
-                            ),
-                            legacyAccountKey = resolvedLegacyAccount,
-                        )
-                    }
-                    if (updatedId != Long.MIN_VALUE) {
-                        lastRecordedGroupIds[gid] = updatedId
-                    }
-                }
+                persistGroupChatBatch(
+                    byGroup = byGroup,
+                    lastRecordedGroupIds = lastRecordedGroupIds,
+                    chatLogsEnabled = chatLogsEnabled.value,
+                    resolveConnectedScope = ::connectedPersistenceScope,
+                    isScopeActive = ::isPersistenceScopeActive,
+                    resolveGroupName = { gid -> session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group" },
+                    chatLogStore = chatLogStore,
+                )
             }
         }
         scope.launch {
@@ -9147,6 +9078,11 @@ class ViewerHost(
                 }
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
+                val _ = beginSessionPersistenceScope(
+                    gridKey = activeSessionGridKey,
+                    residentName = activeSessionResidentName,
+                    selfId = nextSelfId,
+                )
                 switchActiveGridCache(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
@@ -10891,50 +10827,20 @@ class ViewerHost(
      * [backgroundNotifications].
      */
     private fun startGroupNoticeChatLogging() {
-        scope.launch(Dispatchers.IO) {
+        scope.launch(persistenceIoDispatcher) {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
             session.groupNotices.collect { notices ->
-                if (notices.isEmpty()) {
-                    seenNoticeIds.clear()
-                    firstEmission = false
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for (n in notices) seenNoticeIds.add(n.id)
-                    return@collect
-                }
-                val account = activeAccountKey()
-                val legacyAccount = legacyActiveAccountKey()
-                for (notice in notices) {
-                    if (!seenNoticeIds.add(notice.id)) continue
-                    if (chatLogsEnabled.value) {
-                        val groupLabel = notice.groupName.takeIf { it.isNotBlank() && it != "—" } ?: "Group"
-                        val logText = buildString {
-                            if (notice.subject.isNotBlank()) append("[Notice] ").append(notice.subject.trim())
-                            if (notice.body.isNotBlank()) {
-                                if (isNotEmpty()) append(" — ")
-                                append(notice.body.trim())
-                            }
-                        }
-                        if (logText.isNotEmpty()) {
-                            chatLogStore.append(
-                                account,
-                                ChatLogRecord(
-                                    timestampMs = notice.timestampMs,
-                                    channelKey = "group_${notice.groupId}",
-                                    channelLabel = "Group · $groupLabel",
-                                    senderName = notice.senderName.ifBlank { groupLabel },
-                                    message = logText,
-                                    outgoing = false,
-                                ),
-                                legacyAccountKey = legacyAccount,
-                            )
-                        }
-                    }
-                    backgroundNotifications.onIncomingGroupNotice(notice)
-                }
+                firstEmission = persistGroupNoticesBatch(
+                    notices = notices,
+                    seenNoticeIds = seenNoticeIds,
+                    firstEmission = firstEmission,
+                    chatLogsEnabled = chatLogsEnabled.value,
+                    resolveConnectedScope = ::connectedPersistenceScope,
+                    isScopeActive = ::isPersistenceScopeActive,
+                    chatLogStore = chatLogStore,
+                    onIncomingGroupNotice = backgroundNotifications::onIncomingGroupNotice,
+                )
             }
         }
     }
@@ -11116,6 +11022,7 @@ class ViewerHost(
         session.clearRetainedChat()
         parcelAudio.clearReconnectMediaContinuity()
         clearSessionTransientState(userInitiated = true)
+        invalidateSessionPersistenceScope()
         scheduleAppSearchClearAccount(signedOutScope)
         logoutJob = scope.launch {
             withContext(Dispatchers.Main) {
@@ -18277,6 +18184,56 @@ class ViewerHost(
         return prefs.canonicalAccountScope(grid, name)
     }
 
+    internal fun beginSessionPersistenceScope(
+        gridKey: String,
+        residentName: String,
+        selfId: UUID?,
+    ): SessionPersistenceScope {
+        val cleanGrid = gridKey.trim().ifEmpty { Grid.AGNI.key }
+        val cleanName = residentName.trim().ifEmpty { "resident" }
+        return sessionPersistenceScopeTracker.beginSession(
+            gridKey = cleanGrid,
+            residentName = cleanName,
+            accountKey = prefs.canonicalAccountScope(cleanGrid, cleanName),
+            legacyAccountKey = "${cleanGrid}_$cleanName",
+            selfId = selfId,
+        )
+    }
+
+    private fun ensureConnectedPersistenceScope(selfId: UUID?): SessionPersistenceScope {
+        val (grid, name) = activeGridAndResident()
+        return sessionPersistenceScopeTracker.refineOrBeginConnected(
+            gridKey = grid,
+            residentName = name,
+            accountKey = prefs.canonicalAccountScope(grid, name),
+            legacyAccountKey = "${grid}_$name",
+            selfId = selfId,
+        )
+    }
+
+    internal fun invalidateSessionPersistenceScope() {
+        sessionPersistenceScopeTracker.invalidate()
+    }
+
+    /**
+     * Connected-only persistence scope resolver for async session collectors.
+     * Returns `null` whenever disconnected, tearing down, or invalidated instead of falling back
+     * to [Prefs.gridKey].
+     */
+    internal fun connectedPersistenceScope(): SessionPersistenceScope? {
+        if (session.state.value == ConnectionState.DISCONNECTED || session.isTearingDown) {
+            return null
+        }
+        return sessionPersistenceScopeTracker.currentOrNull()
+    }
+
+    internal fun isPersistenceScopeActive(captured: SessionPersistenceScope): Boolean {
+        if (session.state.value == ConnectionState.DISCONNECTED || session.isTearingDown) {
+            return false
+        }
+        return sessionPersistenceScopeTracker.isActive(captured)
+    }
+
     /** Load and apply the persisted custom Favorites order for the active avatar and grid. */
     fun syncFavoriteLandmarkOrderFromPrefs() {
         val (grid, name) = activeGridAndResident()
@@ -18790,18 +18747,25 @@ class ViewerHost(
     }
 
     private fun launchLocalChatHistoryHydration(
-        accountKey: String,
-        legacyAccount: String?,
+        persistenceScope: SessionPersistenceScope,
         selfId: UUID,
         includeGroupChat: Boolean = true,
     ) {
+        val accountKey = persistenceScope.accountKey
+        val legacyAccount = persistenceScope.legacyAccountKey
         chatHydrationJob?.cancel()
-        chatHydrationJob = scope.launch(Dispatchers.IO) {
+        chatHydrationJob = scope.launch(persistenceIoDispatcher) {
+            if (session.state.value != ConnectionState.CONNECTED ||
+                session.selfId != selfId ||
+                !isPersistenceScopeActive(persistenceScope)
+            ) {
+                return@launch
+            }
             chatLogStore.migrateLegacyAccountIfNeeded(accountKey, legacyAccount)
             val recent = chatLogStore.loadRecentByChannel(accountKey)
             if (session.state.value != ConnectionState.CONNECTED ||
                 session.selfId != selfId ||
-                activeAccountKey() != accountKey
+                !isPersistenceScopeActive(persistenceScope)
             ) {
                 return@launch
             }
@@ -18825,7 +18789,7 @@ class ViewerHost(
             if (coroutineContext[Job]?.isActive != true ||
                 session.state.value != ConnectionState.CONNECTED ||
                 session.selfId != selfId ||
-                activeAccountKey() != accountKey
+                !isPersistenceScopeActive(persistenceScope)
             ) {
                 return@launch
             }
@@ -18846,10 +18810,10 @@ class ViewerHost(
         session.setServerDmSyncEnabled(enabled)
         if (!enabled && chatLogsEnabled.value && session.state.value == ConnectionState.CONNECTED) {
             val selfId = session.selfId
-            if (selfId != null) {
+            val persistenceScope = connectedPersistenceScope()
+            if (selfId != null && persistenceScope != null) {
                 launchLocalChatHistoryHydration(
-                    accountKey = activeAccountKey(),
-                    legacyAccount = legacyActiveAccountKey(),
+                    persistenceScope = persistenceScope,
                     selfId = selfId,
                     includeGroupChat = !groupChatHydratedForSession.get(),
                 )
@@ -20371,6 +20335,7 @@ class ViewerHost(
             activeWorldGrid = null
         }
         clearSessionTransientState(userInitiated = true)
+        invalidateSessionPersistenceScope()
         if (session.state.value == ConnectionState.DISCONNECTED) {
             retainedGrid = null
             prefs.rememberedName = profile.residentName
