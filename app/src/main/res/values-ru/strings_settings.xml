@@ -664,6 +664,19 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Вкл. — голосовой ввод в 3D-чате отправляется сразу после распознавания</string>
     <string name="settings_auto_send_dictated_chat_title">Автоотправка надиктованных сообщений</string>
     <string name="settings_automation_default_rule_name">Автоправило</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_summary">Применять цвета наборов контактов к 3D-табличкам (заблокированные остаются без цвета)</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_title">Цвета наборов контактов</string>
+    <string name="settings_avatar_nameplates_fade_label">Скрывать через</string>
+    <string name="settings_avatar_nameplates_group_titles_all">Все</string>
+    <string name="settings_avatar_nameplates_group_titles_label">Титулы групп</string>
+    <string name="settings_avatar_nameplates_group_titles_off">Выкл.</string>
+    <string name="settings_avatar_nameplates_group_titles_own">Только мой</string>
+    <string name="settings_avatar_nameplates_highlight_friends_summary">Выделять таблички друзей тёплым акцентом</string>
+    <string name="settings_avatar_nameplates_highlight_friends_title">Выделять друзей</string>
+    <string name="settings_avatar_nameplates_panel_title">Таблички аватаров</string>
+    <string name="settings_avatar_nameplates_show_own_summary">Показывать ваше имя и титул группы над вашим аватаром</string>
+    <string name="settings_avatar_nameplates_show_own_title">Показывать мою табличку</string>
+    <string name="settings_avatar_nameplates_visibility_label">Режим отображения</string>
     <string name="settings_background_battery_opt_badge_optimized">Оптимизировано</string>
     <string name="settings_background_battery_opt_badge_restricted">Ограничено</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Без ограничений</string>
@@ -2688,6 +2701,7 @@
     <string name="settings_search_keywords_advanced">расширенные ограничения владельцы команды</string>
     <string name="settings_search_keywords_appearance">внешний вид тема макет палитра цвет тёмная светлая стиль</string>
     <string name="settings_search_keywords_audio_voice">аудио громкость без звука голос пространственный vivox звук музыка участок медиа moap автовоспроизведение</string>
+    <string name="settings_search_keywords_avatar_nameplates">таблички имена титулы групп друзья наборы контактов кратко скрывать аватар</string>
     <string name="settings_search_keywords_backup_restore_reset">резервная копия восстановить сбросить экспорт импорт по умолчанию хранилище</string>
     <string name="settings_search_keywords_brand_header">обзор версия канал палитра макет приложение информация</string>
     <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
