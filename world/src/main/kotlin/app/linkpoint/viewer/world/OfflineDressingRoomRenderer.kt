@@ -541,6 +541,36 @@ fun resolveReadyOfflineAttachmentIds(
 }
 
 /**
+ * Returns whether [obj] is backed by a decoded rigged mesh asset (`skin != null` and at least one
+ * face with `isRigged == true`), matching `AssetFetcher.peekIsRigged` for live renderers.
+ * Non-mesh prims and undecoded meshes return `false`.
+ */
+fun resolveOfflineAttachmentIsRigged(
+    obj: SimObject,
+    loadedMeshes: Map<UUID, LlMesh.Decoded>,
+): Boolean {
+    val sculpt = obj.sculpt ?: return false
+    if (sculpt.kind != SculptKind.MESH) return false
+    val decoded = loadedMeshes[sculpt.assetId] ?: return false
+    return decoded.skin != null && decoded.faces.any { it.isRigged }
+}
+
+/**
+ * Returns the decoded mesh face count for a `SculptKind.MESH` attachment when its cached
+ * [LlMesh.Decoded] asset is loaded with at least one face, or `null` otherwise so non-mesh prims
+ * and undecoded meshes fall back to `SimObject.resolvedFaceCount()`.
+ */
+fun resolveOfflineAttachmentFaceCount(
+    obj: SimObject,
+    loadedMeshes: Map<UUID, LlMesh.Decoded>,
+): Int? {
+    val sculpt = obj.sculpt ?: return null
+    if (sculpt.kind != SculptKind.MESH) return null
+    val decoded = loadedMeshes[sculpt.assetId] ?: return null
+    return decoded.faces.size.takeIf { it > 0 }
+}
+
+/**
  * Pure-Kotlin classic system body face routing decision matching `WorldRenderer.refreshAvatarTextures`
  * and `WorldRenderer.instanceForWithLabel` for BoM hiding, `IMG_INVISIBLE`, and classic alpha wearables.
  */
@@ -1066,8 +1096,16 @@ class OfflineDressingRoomRenderer(
 
     @Volatile
     private var decodedAssets: OfflineDecodedOutfitAssets? = null
+
+    @Volatile
+    private var decodedAssetsVersion: Long = 0L
     private var decodedTextureMetadata: Map<UUID, TextureData> = emptyMap()
     private var loadJob: Job? = null
+
+    private fun setDecodedAssets(assets: OfflineDecodedOutfitAssets?) {
+        decodedAssets = assets
+        decodedAssetsVersion++
+    }
 
     @Volatile
     private var attachedSurface: SurfaceView? = null
@@ -1161,7 +1199,7 @@ class OfflineDressingRoomRenderer(
                         isTopDown = texData.isTopDown,
                     )
                 }
-                decodedAssets = loaded.withoutTextureBuffers()
+                setDecodedAssets(loaded.withoutTextureBuffers())
                 registerRiggedJointOverrides(loaded.meshes)
                 frameScheduler.markSceneDirty()
                 onAssetsLoaded(loaded.audit)
@@ -1369,7 +1407,7 @@ class OfflineDressingRoomRenderer(
             },
             clearDecodedAssets = {
                 decodedTextureMetadata = emptyMap()
-                decodedAssets = null
+                setDecodedAssets(null)
             },
             markSceneDirty = {
                 if (!fromStoppedHandler || frameScheduler.isFrameCallbackScheduled) {
@@ -1732,11 +1770,19 @@ class OfflineDressingRoomRenderer(
             )
         if (needPose || needScene || coreLitDirty) {
             val loaded = decodedAssets
+            val meshDecodeVersion = decodedAssetsVersion
+            val loadedMeshes = loaded?.meshes.orEmpty()
             val readyAttachmentIds = resolveReadyOfflineAttachmentIds(
                 scene = offlineScene,
                 attachmentLocalIds = hydrated.attachmentLocalIds,
-                loadedMeshes = loaded?.meshes.orEmpty(),
+                loadedMeshes = loadedMeshes,
             )
+            val faceCountLookup: (SimObject) -> Int? = { obj ->
+                resolveOfflineAttachmentFaceCount(obj, loadedMeshes)
+            }
+            val isRiggedLookup: (SimObject) -> Boolean = { obj ->
+                resolveOfflineAttachmentIsRigged(obj, loadedMeshes)
+            }
             avatarRenderer.updatePoses(
                 scene = offlineScene,
                 dt = dt,
@@ -1745,9 +1791,17 @@ class OfflineDressingRoomRenderer(
                 cameraPos = cameraState.eyePosition(),
                 readyAttachmentIds = readyAttachmentIds,
                 pbrResolver = { obj, faceIdx -> resolveAttachmentPbr(obj, faceIdx, loaded) },
+                meshDecodeVersion = meshDecodeVersion,
+                faceCountLookup = faceCountLookup,
+                isRiggedLookup = isRiggedLookup,
                 gpuMorphTargetsSupported = false,
             )
-            rebuildAvatarAndAttachments(loaded, readyAttachmentIds)
+            rebuildAvatarAndAttachments(
+                loaded = loaded,
+                readyAttachmentIds = readyAttachmentIds,
+                faceCountLookup = faceCountLookup,
+                isRiggedLookup = isRiggedLookup,
+            )
         }
         if (needCamera) {
             updateCameraTransform()
@@ -1884,6 +1938,8 @@ class OfflineDressingRoomRenderer(
     private fun rebuildAvatarAndAttachments(
         loaded: OfflineDecodedOutfitAssets?,
         readyAttachmentIds: Set<Long>,
+        faceCountLookup: (SimObject) -> Int?,
+        isRiggedLookup: (SimObject) -> Boolean,
     ) {
         val sc = scene ?: return
         val mats = materials ?: return
@@ -1913,6 +1969,8 @@ class OfflineDressingRoomRenderer(
             scene = offlineScene,
             readyAttachmentIds = readyAttachmentIds,
             pbrResolver = { obj, faceIdx -> resolveAttachmentPbr(obj, faceIdx, loaded) },
+            faceCountLookup = faceCountLookup,
+            isRiggedLookup = isRiggedLookup,
         )
 
         // 1. Classic system avatar body faces (respecting BoM hiding and classic alpha wearables).
@@ -2264,7 +2322,7 @@ class OfflineDressingRoomRenderer(
         loadScope.cancel()
         stagingBufferPool.close()
         mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
-        decodedAssets = null
+        setDecodedAssets(null)
         attachedHolder?.removeCallback(this)
         attachedHolder = null
         attachedSurface?.holder?.removeCallback(this)
@@ -2283,7 +2341,7 @@ class OfflineDressingRoomRenderer(
                 clearDrawnScene()
                 shadowCatcherFloor.destroy(engine, scene)
                 avatarRenderer.clear()
-                decodedAssets = null
+                setDecodedAssets(null)
                 lightingRig.destroy(engine, scene)
                 view?.colorGrading = null
                 colorGrading?.let { engine.destroyColorGrading(it) }
@@ -2322,7 +2380,7 @@ class OfflineDressingRoomRenderer(
         drawnEntities.clear()
         drawnFaces.clear()
         textureBudgetController.clearCpuOnly()
-        decodedAssets = null
+        setDecodedAssets(null)
         avatarRenderer.clear()
         shadowCatcherFloor.abandonCpuOnly()
         lightingRig.abandonCpuOnly()
