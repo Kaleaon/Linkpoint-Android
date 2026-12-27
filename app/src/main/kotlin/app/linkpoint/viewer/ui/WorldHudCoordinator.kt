@@ -478,14 +478,26 @@ internal fun computeNonCompactChatBarMinWidthDp(
     inlineChromeWidth: Dp = 0.dp,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
 ): Dp {
-    val resolvedTarget = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    // Unspecified/NaN measurements must not poison the budget: NaN comparisons
+    // are always false, so a NaN target or chrome width would pass coerceAtLeast
+    // untouched, turn the required width NaN, and silently disable the compact
+    // fallback that protects the input. Fall back to the declared defaults
+    // instead; +infinity stays, since it correctly forces compact mode.
+    val resolvedTarget = (if (targetSize.isSpecified) targetSize else HUD_MIN_TOUCH_TARGET)
+        .coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val resolvedButtonCount = buttonCount.coerceAtLeast(1)
-    val resolvedRangeWidth = rangeButtonWidth.coerceAtLeast(resolvedTarget)
-    val resolvedOuterPadding = outerHorizontalPadding.coerceAtLeast(0.dp)
-    val resolvedItemSpacing = itemSpacing.coerceAtLeast(0.dp)
-    val resolvedInputRowPadding = inputRowHorizontalPadding.coerceAtLeast(0.dp)
-    val resolvedInlineChrome = inlineChromeWidth.coerceAtLeast(0.dp)
-    val resolvedMinInput = minInputWidth.coerceAtLeast(0.dp)
+    val resolvedRangeWidth = (if (rangeButtonWidth.isSpecified) rangeButtonWidth else resolvedTarget)
+        .coerceAtLeast(resolvedTarget)
+    val resolvedOuterPadding = (if (outerHorizontalPadding.isSpecified) outerHorizontalPadding else 0.dp)
+        .coerceAtLeast(0.dp)
+    val resolvedItemSpacing = (if (itemSpacing.isSpecified) itemSpacing else 0.dp)
+        .coerceAtLeast(0.dp)
+    val resolvedInputRowPadding = (if (inputRowHorizontalPadding.isSpecified) inputRowHorizontalPadding else 0.dp)
+        .coerceAtLeast(0.dp)
+    val resolvedInlineChrome = (if (inlineChromeWidth.isSpecified) inlineChromeWidth else 0.dp)
+        .coerceAtLeast(0.dp)
+    val resolvedMinInput = (if (minInputWidth.isSpecified) minInputWidth else COMPACT_CHAT_BAR_MIN_INPUT_WIDTH)
+        .coerceAtLeast(0.dp)
 
     val buttonsWidth = (resolvedTarget * (resolvedButtonCount - 1)) + resolvedRangeWidth
     val gapsWidth = resolvedItemSpacing * resolvedButtonCount
@@ -513,7 +525,9 @@ internal fun shouldUseCompactChatBarForWidthBudget(
     inlineChromeWidth: Dp = 0.dp,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
 ): Boolean {
-    if (availableWidth <= 0.dp) return false
+    // Unknown (unspecified/NaN) or non-positive width never forces compact:
+    // the caller has not measured the container yet.
+    if (!availableWidth.isSpecified || availableWidth <= 0.dp) return false
     val requiredMinWidth = maxOf(
         HUD_COMPACT_CHAT_BAR_MAX_WIDTH,
         computeNonCompactChatBarMinWidthDp(

@@ -2,6 +2,7 @@ plugins {
     id("linkpoint.android-signing")
     id("linkpoint.lint-limiter")
     id("linkpoint.verification-dependencies")
+    id("linkpoint.spotless")
     alias(libs.plugins.android.test)
     // AGP 9 has built-in Kotlin support: do NOT apply org.jetbrains.kotlin.android.
 }

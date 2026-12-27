@@ -610,22 +610,13 @@ class MouselookBehaviorTest {
                 File(file.parentFile, "WorldInputHandlerEffects.kt"),
             )
 
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
+            "WorldRenderer.kt" -> (
+                file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
+                ) + File(file.parentFile, "BaseWorldRenderEngine.kt")
 
             "GlesWorldRenderer.kt" -> listOf(
                 file,
+                File(file.parentFile?.parentFile, "BaseWorldRenderEngine.kt"),
                 File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
                 File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
                 File(file.parentFile, "GlesWorldRendererGeometry.kt"),

@@ -236,6 +236,23 @@ class AppearanceDraftController(
         updateLocked { it.onWearableEdited(slot, nextWearable, nextParams, itemId) }
     }
 
+    fun onWearableTintChanged(
+        slot: WearableType,
+        red: Float,
+        green: Float,
+        blue: Float,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked {
+        it.onWearableTintChanged(slot, red, green, blue, itemId)
+    }
+
+    fun onResetWearableTint(
+        slot: WearableType,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked {
+        it.onResetWearableTint(slot, itemId)
+    }
+
     fun onWearableSaved(
         slot: WearableType,
         savedWearable: LLWearable?,

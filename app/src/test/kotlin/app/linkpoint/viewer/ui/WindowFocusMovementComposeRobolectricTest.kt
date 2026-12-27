@@ -5,7 +5,6 @@ import android.view.KeyEvent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +26,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.tools.ActiveGesture
@@ -784,7 +784,7 @@ class WindowFocusMovementComposeRobolectricTest {
 
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowInfo provides fakeWindowInfo) {
-                val windowHasFocusVal by controller.windowHasFocus.collectAsState()
+                val windowHasFocusVal by controller.windowHasFocus.collectAsStateWithLifecycle()
                 val windowInfo = LocalWindowInfo.current
                 val viewportHoldsFocus = resolveViewportHoldsFocus(
                     theaterCockpitActive = false,
@@ -839,7 +839,7 @@ class WindowFocusMovementComposeRobolectricTest {
 
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowInfo provides fakeWindowInfo) {
-                val windowHasFocusVal by controller.windowHasFocus.collectAsState()
+                val windowHasFocusVal by controller.windowHasFocus.collectAsStateWithLifecycle()
                 val isWorldResumed = true
                 val isWorldInputActive = shouldDispatchWorldInput(
                     isWorldResumed = isWorldResumed,
