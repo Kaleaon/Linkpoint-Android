@@ -515,7 +515,7 @@ fun computeNonCompactChatBarMinWidthDp(
  * Computes the remaining width available for the text input inside the non-compact single-row
  * [WorldChatBar] layout for a given [availableWidth].
  */
-internal fun computeNonCompactChatBarRemainingInputWidthDp(
+fun computeNonCompactChatBarRemainingInputWidthDp(
     availableWidth: Dp,
     targetSize: Dp,
     buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
@@ -1566,7 +1566,7 @@ fun computeMeasuredBottomHudHeight(
  *
  * Reads only [measuredChatChromeHeightDp] (never live-caption height) to avoid layout feedback loops.
  */
-internal fun computeVoiceLiveCaptionBottomPadding(
+fun computeVoiceLiveCaptionBottomPadding(
     measuredChatChromeHeightDp: Dp,
     chatBarMinHeight: Dp,
     extraHudPadBottom: Dp = 0.dp,

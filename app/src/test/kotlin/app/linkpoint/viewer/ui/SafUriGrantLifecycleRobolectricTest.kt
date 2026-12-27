@@ -35,6 +35,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.LocalMeshEntry
+import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -379,11 +380,11 @@ class SafUriGrantLifecycleRobolectricTest {
             allowFirstOpenToFinish.countDown()
             composeRule.waitUntil(5_000L) {
                 !hasPersistedReadGrant(toneUri1) &&
-                    host.notificationToneUris.value[app.linkpoint.viewer.BackgroundNotificationChannel.PRIVATE_IM] == Prefs.NOTIFICATION_TONE_SILENT
+                    host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM] == Prefs.NOTIFICATION_TONE_SILENT
             }
             assertEquals(
                 Prefs.NOTIFICATION_TONE_SILENT,
-                host.notificationToneUris.value[app.linkpoint.viewer.BackgroundNotificationChannel.PRIVATE_IM],
+                host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM],
             )
             assertFalse("Discarded superseded async tone pick must release its newly taken grant", hasPersistedReadGrant(toneUri1))
         } finally {

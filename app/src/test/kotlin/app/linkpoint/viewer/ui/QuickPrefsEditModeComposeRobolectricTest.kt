@@ -28,6 +28,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
+import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
@@ -310,7 +311,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setShowHoverText(true)
-        host.setPrivacyShieldEnabled(true)
+        host.setPrivacyShieldManualEnabled(true)
         host.updateQuickPrefsLayoutSettings {
             QuickPrefsLayoutSettings.DEFAULT.copy(
                 pinnedControls = listOf(
@@ -335,7 +336,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
             .assertIsNotEnabled()
 
         // Restore clean state.
-        host.setPrivacyShieldEnabled(false)
+        host.setPrivacyShieldManualEnabled(false)
         host.resetQuickPrefsLayoutSettings()
     }
 
