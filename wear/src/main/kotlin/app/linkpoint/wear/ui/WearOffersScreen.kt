@@ -19,7 +19,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
-import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
@@ -274,7 +273,7 @@ internal fun WearOffersScreen(
     BackHandler(enabled = offer != null) {
         pendingConfirmOfferId = null
     }
-    AlertDialog(
+    WearAudioAlertDialog(
         visible = offer != null,
         onDismissRequest = { pendingConfirmOfferId = null },
         modifier = Modifier.testTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG),

@@ -1642,4 +1642,50 @@ class WearDataLayerBridgeTest {
         assertFalse(canSendWearImReply(privacyShieldActive = true, rlvaEnabled = false, canSendIm = true))
         assertFalse(canSendWearImReply(privacyShieldActive = true, rlvaEnabled = true, canSendIm = true))
     }
+
+    @Test
+    fun `codec and publisher propagate phone UI sound and haptic preference flags`() {
+        val snapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 2,
+        )
+        val map = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = snapshot,
+            updatedAtMs = 50_000L,
+            uiSoundsEnabled = false,
+            hapticFeedbackEnabled = false,
+        )
+        assertFalse(map.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true))
+        assertFalse(map.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true))
+
+        val publishedMaps = mutableListOf<Pair<DataMap, Boolean>>()
+        var uiSoundsOn = true
+        var hapticsOn = true
+        WearPresencePublisher.clockMs = { 60_000L }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.uiSoundsEnabledProvider = { uiSoundsOn }
+        WearPresencePublisher.hapticFeedbackEnabledProvider = { hapticsOn }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, urgent ->
+            assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+            publishedMaps += dataMap to urgent
+        }
+
+        ViewerService.isRunning = true
+        val _ = SessionPresenceStore.publish(context, snapshot, forceImmediate = true)
+        assertTrue(WearPresencePublisher.publish(context, snapshot))
+        assertEquals(1, publishedMaps.size)
+        assertTrue(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, false))
+        assertTrue(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, false))
+
+        // Flip phone audio & haptic preferences and trigger immediate publish.
+        uiSoundsOn = false
+        hapticsOn = false
+        assertTrue(WearPresencePublisher.publishAudioPreferencesUpdate(context))
+        assertEquals(2, publishedMaps.size)
+        assertFalse(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true))
+        assertFalse(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true))
+        assertTrue(publishedMaps.last().second)
+    }
 }
