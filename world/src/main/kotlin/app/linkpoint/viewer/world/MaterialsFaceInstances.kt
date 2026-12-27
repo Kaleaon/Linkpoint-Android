@@ -45,6 +45,28 @@ internal fun Materials.retireInstancedTintMaterial(assetName: String) {
     val _ = failedInstancedTintMaterials.remove(assetName)
 }
 
+internal fun Materials.getOrLoadDepthOnlyInstanceImpl(): MaterialInstance? {
+    if (destroyed) return null
+    depthOnlyMaterial?.let { mat ->
+        return if (safeMaterialObjectNativeHandle(mat) != 0L) mat.defaultInstance else null
+    }
+    if (depthOnlyLoadFailed) return null
+    val loaded = runCatching {
+        MobileMaterialCompiler.loadOrCompile(
+            engine = engine,
+            context = context,
+            name = Materials.MATERIAL_DEPTH_ONLY,
+            targetApi = targetApi,
+        )
+    }.getOrNull()
+    if (loaded != null) {
+        depthOnlyMaterial = loaded
+        return loaded.defaultInstance
+    }
+    depthOnlyLoadFailed = true
+    return null
+}
+
 internal fun Materials.faceImpl(
     app: FaceAppearance,
     texture: Texture?,
@@ -636,18 +658,24 @@ internal fun Materials.resolveLitFaceInstance(
     val extendedProjMaterial = if (useExtendedPbrProj) resolveExtendedProjectorMaterial(cacheKind) else null
     val useExtendedPbrProbe = wantsExtendedPbr && !useExtendedPbrProj && validAnisotropy == null && extendedProbeMaterial != null
     val useExtendedPbr = useExtendedPbrProj || useExtendedPbrProbe || (wantsExtendedPbr && extendedMaterial != null)
-    val instancedTintMaterial = if (stripTint && !useExtendedPbr && instancedTintBaseName != null) {
-        Materials.resolveInstancedTintMaterialName(instancedTintBaseName, activeDeviceTier)?.let { ensureInstancedTintMaterial(it) }
-    } else {
-        null
-    }
-    val useInstancedTint = instancedTintMaterial != null
-    val effectiveStripTint = stripTint && useInstancedTint
+    val instancedSelection = resolveLitInstancedTintSelection(
+        cacheKind = cacheKind,
+        useExtendedPbr = useExtendedPbr,
+        useExtendedPbrProbe = useExtendedPbrProbe,
+        useExtendedPbrProj = useExtendedPbrProj,
+        defaultBaseName = instancedTintBaseName,
+        stripTint = stripTint,
+        deviceTier = activeDeviceTier,
+        loadInstancedTintMaterial = ::ensureInstancedTintMaterial,
+    )
+    val instancedTintMaterial = instancedSelection.instancedTintMaterial
+    val useInstancedTint = instancedSelection.useInstancedTint
+    val effectiveStripTint = instancedSelection.effectiveStripTint
     val activeMaterial = when {
+        useInstancedTint -> checkNotNull(instancedTintMaterial)
         useExtendedPbrProj -> checkNotNull(extendedProjMaterial)
         useExtendedPbrProbe -> checkNotNull(extendedProbeMaterial)
         useExtendedPbr -> checkNotNull(extendedMaterial)
-        useInstancedTint -> checkNotNull(instancedTintMaterial)
         else -> material
     }
     val effectiveLocalProbeId = if (useExtendedPbr && !useExtendedPbrProbe) 0L else localProbeId

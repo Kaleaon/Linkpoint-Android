@@ -1167,7 +1167,7 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
         for (localId in affectedIds) {
             val d = drawn[localId]
             val o = session.scene.get(localId)
-            if (d == null || o == null) {
+            if (d == null || o == null || d.hiddenByOcclusion) {
                 pendingTextureIndex.clearObject(localId)
                 commit(localId, emptyList())
                 continue

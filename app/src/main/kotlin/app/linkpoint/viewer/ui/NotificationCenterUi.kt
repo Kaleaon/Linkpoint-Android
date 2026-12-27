@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.filled.PhoneMissed
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1837,8 +1836,8 @@ private fun NotificationCard(
                 LinkpointIcons.Status.Confirm
             } else {
                 when (item.kind) {
-                    NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) LinkpointIcons.Status.SecurityAlert else Icons.Filled.Security
-                    NotificationKind.EXPERIENCE_PERMISSION -> Icons.Filled.Security
+                    NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) LinkpointIcons.Status.SecurityAlert else LinkpointIcons.System.Security
+                    NotificationKind.EXPERIENCE_PERMISSION -> LinkpointIcons.System.Security
                     NotificationKind.WEB_LINK -> LinkpointIcons.Action.LinkSlurl
                     NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
                     NotificationKind.SCRIPT_DIALOG -> LinkpointIcons.Nav.Menu

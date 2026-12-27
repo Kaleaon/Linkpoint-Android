@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.audio
 
 import app.linkpoint.core.BackgroundPowerProfile
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ConnectionNotificationInfo
@@ -26,7 +27,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -34,21 +34,6 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 class AudioBusDecouplingTest {
-
-    private fun resolveAppFile(relativePath: String): File {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-            File("../media-audio/$relativePath"),
-            File("media-audio/$relativePath"),
-            File("../viewer-data/$relativePath"),
-            File("viewer-data/$relativePath"),
-            File("../viewer-host/$relativePath"),
-            File("viewer-host/$relativePath"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-    }
 
     @Test
     fun masterMuteSilencesWorldAudioWhileKeepingUiChimesActive() {
@@ -121,7 +106,7 @@ class AudioBusDecouplingTest {
         val names = UiSoundEffect.entries.map { it.name }
         assertFalse("UiSoundEffect must not contain STEREO_TEST", "STEREO_TEST" in names)
 
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt").readText()
+        val src = KotlinPackageSourceLookup.readPackageSource("media-audio", "app.linkpoint.viewer.audio")
         assertFalse("LocalUiSounds must not reference STEREO_TEST", src.contains("STEREO_TEST"))
         assertFalse("LocalUiSounds must not contain stereoPanTest", src.contains("stereoPanTest"))
     }
@@ -188,7 +173,7 @@ class AudioBusDecouplingTest {
             scope.cancel()
         }
 
-        val controllerSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/audio/SoundController.kt").readText()
+        val controllerSrc = KotlinPackageSourceLookup.readPackageSource("media-audio", "app.linkpoint.viewer.audio")
         assertTrue(
             "SoundController stereo test must use AudioAttributes.USAGE_MEDIA",
             controllerSrc.contains("AudioAttributes.USAGE_MEDIA"),
@@ -205,7 +190,7 @@ class AudioBusDecouplingTest {
 
     @Test
     fun soundScreenRelocatesStereoTestAndDecouplesUiSlider() {
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt").readText()
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val threeDSection = src.substringAfter("item(key = \"local_3d_sounds\")")
             .substringBefore("item(key = \"local_ui_sounds\")")
         val uiSection = src.substringAfter("item(key = \"local_ui_sounds\")")
@@ -268,7 +253,7 @@ class AudioBusDecouplingTest {
             "app.linkpoint.viewer.action.TOGGLE_MASTER_MUTE",
             ViewerService.ACTION_TOGGLE_MASTER_MUTE,
         )
-        val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
+        val serviceSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(
             serviceSrc.contains("R.string.service_action_unmute_audio") ||
                 serviceSrc.contains("ViewerHostStringKey.SERVICE_ACTION_UNMUTE_AUDIO"),

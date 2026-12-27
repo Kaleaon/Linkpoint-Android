@@ -128,6 +128,7 @@ class PipBoyTelemetryHudComposeRobolectricTest {
                             colorScheme = cs,
                             accentColor = accent,
                             surfaceBackground = bg,
+                            highContrast = false,
                         )
                         val borderRatio = ColorContrast.contrastRatio(colors.border, bg)
                         val filledRatio = ColorContrast.contrastRatio(colors.segmentFilled, bg)

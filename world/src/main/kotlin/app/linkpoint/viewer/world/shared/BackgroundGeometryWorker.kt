@@ -113,14 +113,7 @@ class BackgroundGeometryWorker(
     private val tidProvider: () -> Int = { 0 },
     private val onWorkerThreadStarted: ((Int) -> Unit)? = null,
     executorOverride: ExecutorService? = null,
-    private val facePacker: (MeshFace, FloatArray?, FloatArray?) -> PackedFilamentMeshFace =
-        { face, tScratch, bScratch ->
-            Geometry.packStaticFace(
-                f = face,
-                tangentScratch = tScratch,
-                bitangentScratch = bScratch,
-            )
-        },
+    private val facePacker: (MeshFace, FloatArray?, FloatArray?) -> PackedFilamentMeshFace = DEFAULT_FACE_PACKER,
 ) {
     data class DrainResult(
         val uploadedCount: Int,
@@ -492,8 +485,18 @@ class BackgroundGeometryWorker(
 
             val cpuFaces = runCatching { buildCpuFaces(job.spec) }.getOrNull()
             val stillValidBeforePack = synchronized(lock) { !closed && epoch == jobEpoch }
-            val packedFaces = if (stillValidBeforePack && !cpuFaces.isNullOrEmpty()) {
-                runCatching { packFacesOnWorker(cpuFaces) }.getOrNull()
+            val allowVertexFetchRemap = !job.includeCpuFaces && job.spec !is GeometryBuildSpec.PackOnly
+            val optimizedFaces = if (stillValidBeforePack && !cpuFaces.isNullOrEmpty()) {
+                runCatching {
+                    cpuFaces.map { face ->
+                        VertexCacheOptimizer.optimizeFace(face, remapVertexFetch = allowVertexFetchRemap)
+                    }
+                }.getOrNull() ?: cpuFaces
+            } else {
+                cpuFaces
+            }
+            val packedFaces = if (stillValidBeforePack && !optimizedFaces.isNullOrEmpty()) {
+                runCatching { packFacesOnWorker(optimizedFaces) }.getOrNull()
             } else {
                 null
             }
@@ -506,7 +509,7 @@ class BackgroundGeometryWorker(
                     val ready = ReadyPackedGeometry(
                         key = job.key,
                         packedFaces = packedFaces,
-                        cpuFaces = if (keepCpuFaces) cpuFaces else null,
+                        cpuFaces = if (keepCpuFaces) optimizedFaces else null,
                         distanceSq = job.distanceSq,
                         epoch = jobEpoch,
                     )
@@ -518,6 +521,12 @@ class BackgroundGeometryWorker(
     }
 
     private fun packFacesOnWorker(faces: List<MeshFace>): List<PackedFilamentMeshFace> {
+        val useDefaultPacker = facePacker === DEFAULT_FACE_PACKER
+        val consolidatedLayout = if (useDefaultPacker) {
+            Geometry.selectConsolidatedVertexLayout(faces)
+        } else {
+            null
+        }
         val out = ArrayList<PackedFilamentMeshFace>(faces.size)
         for (face in faces) {
             val floatCount = face.vertexCount * 3
@@ -530,7 +539,16 @@ class BackgroundGeometryWorker(
                 tScratch = null
                 bScratch = null
             }
-            out += facePacker(face, tScratch, bScratch)
+            out += if (useDefaultPacker) {
+                Geometry.packStaticFace(
+                    f = face,
+                    tangentScratch = tScratch,
+                    bitangentScratch = bScratch,
+                    vertexLayout = consolidatedLayout,
+                )
+            } else {
+                facePacker(face, tScratch, bScratch)
+            }
         }
         return out
     }
@@ -612,6 +630,14 @@ class BackgroundGeometryWorker(
     }
 
     companion object {
+        private val DEFAULT_FACE_PACKER: (MeshFace, FloatArray?, FloatArray?) -> PackedFilamentMeshFace =
+            { face, tScratch, bScratch ->
+                Geometry.packStaticFace(
+                    f = face,
+                    tangentScratch = tScratch,
+                    bitangentScratch = bScratch,
+                )
+            }
         const val DEFAULT_MAX_QUEUED_REQUESTS: Int = 128
         const val DEFAULT_MAX_READY_ENTRIES: Int = 64
         const val DEFAULT_MAX_READY_BYTES: Long = 16L * 1024L * 1024L

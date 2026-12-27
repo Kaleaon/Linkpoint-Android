@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -997,7 +995,7 @@ private fun PbrTextureSlotRow(
                 ) {
                     val stateTokens = rememberThemedControlStateTokens()
                     Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
+                        imageVector = LinkpointIcons.Action.DeleteOutline,
                         contentDescription = stringResource(R.string.world_build_studio_pbr_clear),
                         tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )

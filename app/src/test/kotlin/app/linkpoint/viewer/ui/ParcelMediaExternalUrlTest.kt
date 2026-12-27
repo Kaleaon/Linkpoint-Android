@@ -1,23 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class ParcelMediaExternalUrlTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun allowsPublicHttpAndHttpsUrlsAndTrimsWhitespace() {
@@ -99,7 +91,7 @@ class ParcelMediaExternalUrlTest {
 
     @Test
     fun soundScreenGatesExternalParcelMediaIntentOnValidatedUrl() {
-        val src = readAppSource("app/linkpoint/viewer/ui/SoundScreen.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "SoundScreen must validate parcel media URLs with validatedExternalParcelMediaUrl",
             src.contains("val externalUrl = validatedExternalParcelMediaUrl(media.url)"),

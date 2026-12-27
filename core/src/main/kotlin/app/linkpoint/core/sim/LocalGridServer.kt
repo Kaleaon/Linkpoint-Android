@@ -3281,7 +3281,7 @@ class LocalGridServer(
 
             val body = WireWriter().u64(0).u16(0).u8(1)
                 .u32(obj.localId).u8(0).uuid(obj.fullId).u32(0)
-                .u8(obj.pcode and 0xFF).u8(0).u8(obj.clickAction and 0xFF)
+                .u8(obj.pcode and 0xFF).u8(obj.physicalMaterial and app.linkpoint.core.scene.PhysicalMaterial.MASK).u8(obj.clickAction and 0xFF)
                 .vec3(obj.sx, obj.sy, obj.sz)
                 .bin1(motion)
                 .u32(obj.parentId).u32(obj.updateFlags)
