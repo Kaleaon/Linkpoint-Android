@@ -1652,11 +1652,8 @@ class ViewerHost(
     /** Quantity-aware variant of [localRegionStartMessage] for `<plurals>` local-region messages. */
     private fun localRegionStartQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
-    /** Localized host-level label (notification titles, fallback names). */
-    fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
-
-    /** Localized formatted host-level string (fallback speaker labels, parameterized notices). */
-    fun localizedHostString(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
+    /** Localized host-level label (notification titles, fallback names, and formatted notices). */
+    fun localizedHostString(resId: Int, vararg args: Any): String = if (args.isEmpty()) LocalizedContextProvider.wrap(app).getString(resId) else LocalizedContextProvider.wrap(app).getString(resId, *args)
 
     /** Localized cache-bucket name for cache-operation messages. */
     private fun cacheBucketLabel(bucket: CacheBucket): String = cacheOperationMessage(
@@ -2256,12 +2253,7 @@ class ViewerHost(
         weatherSettings = { weatherSettings.value },
         maxBinauralSources = prefs.deviceTierDefaults.maxBinauralAudioSources,
         resolveVoiceSpeakerName = { id -> session.knownName(id) },
-        formatFallbackSpeakerLabel = { id ->
-            localizedHostString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_SOUND_RADAR_UNKNOWN_SPEAKER),
-                id.toString().take(8),
-            )
-        },
+        formatFallbackSpeakerLabel = { id -> localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_SOUND_RADAR_UNKNOWN_SPEAKER), id.toString().take(8)) },
         voiceRadarCaptionsProvider = {
             val captionState = voiceLiveCaptions.state.value
             if (!captionState.supported || !captionState.enabled || !captionState.layoutMode.showsEdgePills) {
@@ -11201,9 +11193,7 @@ class ViewerHost(
     /** Open the signed-in resident's own unified full-screen profile. */
     fun openOwnProfile() {
         val self = session.selfId ?: return
-        val label = session.selfName?.takeIf { it.isNotBlank() }
-            ?: session.knownName(self)
-            ?: localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.MORE_PROFILE_LABEL))
+        val label = session.selfName?.takeIf { it.isNotBlank() } ?: session.knownName(self) ?: localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.MORE_PROFILE_LABEL))
         openProfile(self, label)
     }
 
