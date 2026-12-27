@@ -1,10 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.readAppLocaleCatalogText
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Contract tests guarding the Lumiya-inspired UX & visual declutter pass across
@@ -12,57 +12,19 @@ import java.io.File
  */
 class DeclutterUiContractTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../world", relPath), File("world", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldCameraControlsSheet.kt"),
-                File(file.parentFile, "WorldModeBanners.kt"),
-                File(file.parentFile, "WorldStatsOverlay.kt"),
-                File(file.parentFile, "WorldCamFlyActionCluster.kt"),
-                File(file.parentFile, "WorldMovementPadOverlay.kt"),
-                File(file.parentFile, "WorldToolsMenuSheet.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile?.parentFile, "BaseWorldRenderEngine.kt"),
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            "WorldRenderer.kt" -> (
-                file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
-                ) + File(file.parentFile, "BaseWorldRenderEngine.kt")
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(
+        *(
+            if (moduleDir == "world" && packageName == "app.linkpoint.viewer.world.gles") {
+                arrayOf("world" to "app.linkpoint.viewer.world.gles", "world" to "app.linkpoint.viewer.world")
+            } else {
+                arrayOf(moduleDir to packageName)
+            }
+            ),
+    )
 
     @Test
     fun topBarConsolidatesAccountActionsIntoAccountHubSheet() {
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
         val headerFn = root.substringAfter("fun HeaderActionIcons(")
             .substringBefore("@Composable\nprivate fun")
 
@@ -81,7 +43,7 @@ class DeclutterUiContractTest {
 
     @Test
     fun worldHudUsesCompactEssentialsAndExpandableToolsAndCameraClusters() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val world = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("World HUD must expose TOOLS_MENU enum state", world.contains("TOOLS_MENU"))
         assertTrue("World HUD must expose Quick Prefs essential chip", world.contains("world_quick_prefs_chip"))
@@ -100,14 +62,14 @@ class DeclutterUiContractTest {
         assertTrue("World Tools drawer must expose Stats show/hide toggle chip", world.contains("world_stats_toggle_chip") && world.contains("setShowRenderStats"))
         assertTrue("World Tools teleports chip must open PlacesDrawer on History tab", world.contains("world_teleports_chip") && world.contains("host.openPlacesDrawer(PlacesTab.HISTORY)"))
         assertTrue("World Tools drawer must expose PiP toggle chip", world.contains("world_pip_chip") && world.contains("setPictureInPictureEnabled"))
-        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
         assertFalse("PiP toggle lives in World Tools, not Graphics settings", graphics.contains("settings_pip_mode_toggle"))
     }
 
     @Test
     fun zenModeHidesAllWorldChromeAndSupportsBackHandlerExit() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val world = loadPackage("app", "app.linkpoint.viewer.ui")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val zenEffect = world.substringAfter("LaunchedEffect(zenMode)").substringBefore("var diagnosticHits")
         assertTrue("Zen entry must reset activeTool", zenEffect.contains("activeTool = ActiveWorldTool.NONE"))
@@ -140,18 +102,18 @@ class DeclutterUiContractTest {
 
     @Test
     fun adjustHudModeGatesHudGesturesAndFallsThroughMissedHudTaps() {
-        val engine = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt")
-        val filament = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val sharedControls = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt")
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val engine = loadPackage("world", "app.linkpoint.viewer.world")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val sharedControls = loadPackage("world", "app.linkpoint.viewer.world.shared")
+        val world = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("WorldRenderEngine must declare hudEditLayoutMode", engine.contains("var hudEditLayoutMode: Boolean"))
         assertTrue("SharedHudControlCoordinator must gate HUD touch gestures on hudEditLayoutMode", sharedControls.contains("displayedHudId != null && hudEditLayoutMode"))
         assertTrue("WorldRenderer must wire SharedHudControlCoordinator.isHudEditActive", filament.contains("isHudEditActive = hudControls::isHudEditActive"))
         assertTrue("GlesWorldRenderer must wire SharedHudControlCoordinator.isHudEditActive", gles.contains("isHudEditActive = hudControls::isHudEditActive"))
 
-        val sharedPicker = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedViewportPickCoordinator.kt")
+        val sharedPicker = loadPackage("world", "app.linkpoint.viewer.world.shared")
         val filamentTap = filament.substringAfter("private fun dispatchViewportTap(").substringBefore("override fun start()")
         val glesTap = gles.substringAfter("private fun dispatchViewportTap(").substringBefore("private fun buildVirtualAccessibilityNodes(")
         val sharedTap = sharedControls.substringAfter("fun dispatchHudTap(").substringBefore("// ---- ViewportTouchController")
@@ -176,8 +138,8 @@ class DeclutterUiContractTest {
 
     @Test
     fun chatComposerEmbedsInlineSayShoutToggleAndReclaimsVerticalSpace() {
-        val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt")
+        val chat = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
         val localChatBlock = chat.substringAfter("private fun LocalChat(").substringBefore("private fun Messages(")
         val messagesBlock = chat.substringAfter("private fun Messages(").substringBefore("internal fun resolveImThreadTitle(")
 
@@ -191,7 +153,7 @@ class DeclutterUiContractTest {
 
     @Test
     fun moreTabRendersProfileCardSectionCountsAndCategorizedSections() {
-        val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val more = loadPackage("app", "app.linkpoint.viewer.ui")
         val shellStrings = readAppLocaleCatalogText("src/main/res/values/strings_shell.xml")
 
         assertTrue("More tab must keep My Profile card tag", more.contains("more_item_my_profile"))
