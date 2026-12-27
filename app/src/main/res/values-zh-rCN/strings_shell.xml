@@ -866,6 +866,8 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s (英语).</string>
     <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="parcel_shared_media_title">共享媒体</string>
+    <string name="parcel_traffic_label">流量：%1$s</string>
+    <string name="parcel_traffic_loading">流量：正在加载…</string>
     <string name="persistent_map_mini_footer">正北朝上 · 视距 %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">隐私护盾开启时已隐藏</string>
     <string name="privacy_shield_redacted_notification_title">私密通知</string>

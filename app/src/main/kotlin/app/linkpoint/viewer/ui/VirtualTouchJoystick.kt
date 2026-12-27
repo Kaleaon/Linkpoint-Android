@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -85,105 +86,6 @@ import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.hypot
-
-/** Resolved analog & digital movement state produced by [VirtualTouchJoystick]. */
-data class TouchJoystickState(
-    val forwardDir: Int = 0,
-    val strafeDir: Int = 0,
-    val turnRate: Float = 0f,
-    val runDetent: Boolean = false,
-    val active: Boolean = false,
-) {
-    companion object {
-        val NEUTRAL = TouchJoystickState()
-    }
-}
-
-/** Pure, JVM-testable radial math translating touch displacement into movement & steering axes. */
-object VirtualJoystickMath {
-    const val DEFAULT_DEADZONE: Float = 0.18f
-    const val DEFAULT_RUN_THRESHOLD: Float = 0.82f
-
-    /** Unit-direction component threshold (sin(22.5°)) separating 8-way cardinal and diagonal sectors. */
-    const val AXIS_DIRECTION_THRESHOLD: Float = 0.3827f
-
-    /** Visual run-detent guide ring radius matching the physical run-detent trigger threshold. */
-    fun runRingRadiusPx(
-        maxRadiusPx: Float,
-        runThreshold: Float = DEFAULT_RUN_THRESHOLD,
-    ): Float = maxRadiusPx * runThreshold
-
-    fun resolve(
-        dxPx: Float,
-        dyPx: Float,
-        maxRadiusPx: Float,
-        horizontalMode: JoystickHorizontalMode,
-        deadzone: Float = DEFAULT_DEADZONE,
-        runThreshold: Float = DEFAULT_RUN_THRESHOLD,
-    ): Pair<TouchJoystickState, Pair<Float, Float>> {
-        if (maxRadiusPx <= 0.001f) return TouchJoystickState.NEUTRAL to (0f to 0f)
-        val dist = hypot(dxPx.toDouble(), dyPx.toDouble()).toFloat()
-        val clampedDist = dist.coerceAtMost(maxRadiusPx)
-        val scale = if (dist > 0.001f) clampedDist / dist else 0f
-        val cx = dxPx * scale
-        val cy = dyPx * scale
-        val normX = (cx / maxRadiusPx).coerceIn(-1f, 1f)
-        // Screen Y increases downward, so up = positive forward.
-        val normY = (-cy / maxRadiusPx).coerceIn(-1f, 1f)
-        val mag = (clampedDist / maxRadiusPx).coerceIn(0f, 1f)
-
-        if (mag < deadzone || mag <= 0.001f) {
-            return TouchJoystickState.NEUTRAL.copy(active = true) to (normX to normY)
-        }
-
-        val dirX = normX / mag
-        val dirY = normY / mag
-        val effectiveMag = ((mag - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-
-        val forwardDir = when {
-            dirY >= AXIS_DIRECTION_THRESHOLD -> 1
-            dirY <= -AXIS_DIRECTION_THRESHOLD -> -1
-            else -> 0
-        }
-        val horizStrength = if (abs(dirX) >= AXIS_DIRECTION_THRESHOLD) {
-            val horizRatio = ((abs(dirX) - AXIS_DIRECTION_THRESHOLD) / (1f - AXIS_DIRECTION_THRESHOLD)).coerceIn(0f, 1f)
-            val shaped = (effectiveMag * horizRatio).coerceIn(0f, 1f)
-            if (dirX > 0f) -shaped else shaped // positive turn = left (CCW), negative = right (CW)
-        } else {
-            0f
-        }
-
-        val strafeDir = if (horizontalMode == JoystickHorizontalMode.STRAFE) {
-            when {
-                dirX <= -AXIS_DIRECTION_THRESHOLD -> 1
-                dirX >= AXIS_DIRECTION_THRESHOLD -> -1
-                else -> 0
-            }
-        } else {
-            0
-        }
-        val turnRate = if (horizontalMode == JoystickHorizontalMode.TURN) horizStrength else 0f
-        val runDetent = mag >= runThreshold && (forwardDir != 0 || strafeDir != 0)
-
-        return TouchJoystickState(
-            forwardDir = forwardDir,
-            strafeDir = strafeDir,
-            turnRate = turnRate,
-            runDetent = runDetent,
-            active = true,
-        ) to (normX to normY)
-    }
-}
-
-/** Discrete movement directions supported by [VirtualTouchJoystick] keyboard and TalkBack actions. */
-enum class JoystickDirection {
-    FORWARD,
-    BACKWARD,
-    LEFT,
-    RIGHT,
-}
 
 /** Localized TalkBack custom-action labels for [VirtualTouchJoystick]. */
 data class VirtualJoystickActionLabels(
@@ -670,12 +572,14 @@ fun VirtualTouchJoystick(
             )
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
         val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
+        val opaqueHudSurface = look.hudOverlaySurfaceAlpha >= 1f
         val contrastColors = resolveJoystickContrastColors(
             colorScheme = cs,
             extra = lp,
             isPressed = isPressed,
             isRunDetent = isRunDetent,
-            opaqueBaseFill = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled,
+            opaqueBaseFill = opaqueHudSurface ||
+                ((look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled),
             look = look,
             recessed = recessed,
         )
@@ -907,9 +811,14 @@ fun VirtualTouchJoystick(
             // Thumbstick knob
             val knobBaseColor = when {
                 isRunDetent -> cs.tertiaryContainer
+
                 isPressed -> cs.primaryContainer
-                (isAeroGloss || isAquaPorcelain) && !glassEnabled -> cs.surfaceContainerHigh.copy(alpha = 1f)
-                else -> cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+
+                else -> resolveJoystickIdleKnobFillColor(
+                    colorScheme = cs,
+                    look = look,
+                    opaqueFallback = (isAeroGloss || isAquaPorcelain) && !glassEnabled,
+                )
             }
             val knobBorderColor = when {
                 isRunDetent -> cs.tertiary
@@ -978,14 +887,33 @@ fun VirtualTouchJoystick(
 internal const val JOYSTICK_BASE_FILL_IDLE_ALPHA: Float = 0.80f
 
 /**
- * Resolves the focus/D-pad capture ring shape for [VirtualTouchJoystick]: chamfered
- * [ResolvedLook.buttonShape] under [RadialHudStyle.CYBERPUNK_OCTAGON], and [CircleShape] for all
- * other layout packs.
+ * Resolves the focus/D-pad capture ring shape for [VirtualTouchJoystick]: [ResolvedLook.buttonShape]
+ * under [RadialHudStyle.CYBERPUNK_OCTAGON] and Brutalist chrome ([NavChrome.BRUTALIST] or
+ * [ChromeProfile.BRUTALIST]), and [CircleShape] for all other layout packs.
  */
-internal fun resolveJoystickCaptureShape(look: ResolvedLook): Shape = if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+internal fun resolveJoystickCaptureShape(look: ResolvedLook): Shape = if (
+    look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON ||
+    look.navChrome == NavChrome.BRUTALIST ||
+    look.chromeProfile == ChromeProfile.BRUTALIST
+) {
     look.buttonShape
 } else {
     CircleShape
+}
+
+/**
+ * Resolves the idle thumbstick knob fill color for [VirtualTouchJoystick], enforcing opaque `1.0f`
+ * alpha whenever [ResolvedLook.hudOverlaySurfaceAlpha] is opaque (`>= 1.0f`) or [opaqueFallback]
+ * is enabled (e.g. reduced-effects Aero/Aqua).
+ */
+internal fun resolveJoystickIdleKnobFillColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    opaqueFallback: Boolean = false,
+): Color = if (look.hudOverlaySurfaceAlpha >= 1f || opaqueFallback) {
+    colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+} else {
+    colorScheme.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
 }
 internal const val JOYSTICK_BASE_FILL_PRESSED_ALPHA: Float = 0.88f
 internal const val JOYSTICK_FROSTED_BASE_ALPHA: Float = 0.72f
@@ -1028,7 +956,7 @@ internal fun resolveJoystickContrastColors(
     } else {
         colorScheme.surface.copy(
             alpha = when {
-                opaqueBaseFill -> 1f
+                opaqueBaseFill || (look != null && look.hudOverlaySurfaceAlpha >= 1f) -> 1f
                 isPressed -> JOYSTICK_BASE_FILL_PRESSED_ALPHA
                 else -> JOYSTICK_BASE_FILL_IDLE_ALPHA
             },

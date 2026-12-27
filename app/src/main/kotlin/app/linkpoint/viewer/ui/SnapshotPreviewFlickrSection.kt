@@ -752,7 +752,7 @@ internal fun SnapshotPreviewFlickrSection(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(modifier = Modifier.width(spacing))
+                Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.snapshot_preview_flickr_copy_link_action))
             }
         }

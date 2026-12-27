@@ -221,8 +221,8 @@ internal fun BuildStudioMediaSection(
                 autoScale = autoScale,
                 autoZoom = autoZoom,
                 controls = controlsStyle,
-                widthPx = sizeValidation.widthPx,
-                heightPx = sizeValidation.heightPx,
+                widthPx = sizeValidation.widthPx ?: 0,
+                heightPx = sizeValidation.heightPx ?: 0,
                 altImageEnable = inspectedEntry?.altImageEnable ?: false,
                 firstClickInteract = firstClickInteract,
                 whitelistEnable = whitelistEnable,
@@ -278,8 +278,8 @@ internal fun BuildStudioMediaSection(
             validationError = null
             sizeError = null
             val alignment = BuildStudioTextureLogic.computeMediaUvAlignment(
-                widthPx = sizeValidation.widthPx,
-                heightPx = sizeValidation.heightPx,
+                widthPx = sizeValidation.widthPx ?: 0,
+                heightPx = sizeValidation.heightPx ?: 0,
             )
             val alignedTe = BuildStudioTextureLogic.applyMediaUvAlignmentToEntry(
                 entry = textureEntry,

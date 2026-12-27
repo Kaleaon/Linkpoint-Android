@@ -968,6 +968,8 @@
     <string name="parcel_prim_usage_label">Примы %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Использование примов участка</string>
     <string name="parcel_shared_media_title">Общие медиа</string>
+    <string name="parcel_traffic_label">Трафик: %1$s</string>
+    <string name="parcel_traffic_loading">Трафик: Загрузка…</string>
     <string name="persistent_map_mini_footer">Север сверху · дальность %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Скрыто при активном Щите приватности</string>
     <string name="privacy_shield_redacted_notification_title">Личное уведомление</string>

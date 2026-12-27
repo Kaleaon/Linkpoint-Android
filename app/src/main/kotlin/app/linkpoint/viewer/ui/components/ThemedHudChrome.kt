@@ -1512,11 +1512,9 @@ fun ThemedHudChip(
                     },
                 )
                 .then(
-                    if (chipBorderPolicy.modifierBorder != null) {
-                        Modifier.themedBorder(border = chipBorderPolicy.modifierBorder, shape = resolvedShape)
-                    } else {
-                        Modifier
-                    },
+                    chipBorderPolicy.modifierBorder?.let { modifierBorder ->
+                        Modifier.themedBorder(border = modifierBorder, shape = resolvedShape)
+                    } ?: Modifier,
                 )
                 .then(topPivotBarModifier)
                 .themedInteractiveState(

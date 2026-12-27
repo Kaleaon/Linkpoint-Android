@@ -112,71 +112,6 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.LocalShellOverlayInsets
 
-private fun preferredAccentForeground(
-    accent: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-): Color = when {
-    accent == colorScheme.primary -> colorScheme.onPrimary
-    accent == colorScheme.secondary -> colorScheme.onSecondary
-    accent == colorScheme.tertiary -> colorScheme.onTertiary
-    accent == colorScheme.error -> colorScheme.onError
-    extra != null && accent == extra.ok -> extra.onOk
-    extra != null && accent == extra.warn -> extra.onWarn
-    extra != null && accent == extra.info -> extra.onInfo
-    extra != null && accent == extra.badge -> extra.onBadge
-    else -> colorScheme.onPrimary
-}
-
-/**
- * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
- * (shared by [ThemedHudChip] and [ThemedToolPanel] sweep headers), preferring the matched
- * semantic on-colour for both Material [ColorScheme] and [LinkpointColors] accent slots.
- */
-internal fun activeAccentForeground(
-    accent: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
-): Color = ColorContrast.bestOnColor(
-    container = accent,
-    preferred = preferredAccentForeground(accent, colorScheme, extra),
-    alternate = colorScheme.onSurface,
-    minRatio = minRatio,
-)
-
-/**
- * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of a Frutiger Aero glossed [accent]
- * fill against both the raw [accent] and [ColorContrast.aeroGlossCompositedSurface].
- */
-internal fun activeGlossedAccentForeground(
-    accent: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
-): Color = ColorContrast.bestOnGlossedColor(
-    base = accent,
-    highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
-    preferred = preferredAccentForeground(accent, colorScheme, extra),
-    alternate = colorScheme.onSurface,
-    minRatio = minRatio,
-)
-
-/**
- * Computes the header title/icon foreground and effective header container background for
- * [ThemedToolPanel] across all [NavChrome] layout packs by delegating to [LookResolver.headerColorsFor].
- */
-internal fun panelHeaderColors(
-    navChrome: NavChrome,
-    accentColor: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    highContrast: Boolean = false,
-): Pair<Color, Color> {
-    val pack = LayoutPacks.ALL.firstOrNull { it.navChrome == navChrome } ?: LayoutPacks.DEFAULT
-    return LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra, highContrast = highContrast)
-}
-
 internal enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
 internal typealias PanelLeadingBadge = ToolPanelLeadingBadge
@@ -729,9 +664,7 @@ internal fun ToolPanelCloseButton(
             onClose()
         }
     }
-    val tagModifier = Modifier
-        .testTag("tool_panel_close")
-        .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
+    val tagModifier = Modifier.testTag(closeTestTag ?: "tool_panel_close")
     when (closeStyle) {
         PanelCloseStyle.ICON_BUTTON -> ThemedIconButton(
             onClick = handleClose,
@@ -932,6 +865,7 @@ fun ThemedToolPanel(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleTestTag: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
@@ -1040,6 +974,7 @@ fun ThemedToolPanel(
                 ),
                 hasFocusableHeaderPadding = headerFocusRequester != null,
                 subtitle = subtitle,
+                subtitleTestTag = subtitleTestTag,
                 onClose = resolvedOnClose,
                 closeTestTag = closeTestTag,
                 closeContentDescription = resolvedCloseContentDescription,
@@ -1363,6 +1298,7 @@ internal fun PanelChromeHeader(
     titleModifier: Modifier = Modifier,
     hasFocusableHeaderPadding: Boolean = false,
     subtitle: String? = null,
+    subtitleTestTag: String? = null,
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
     closeContentDescription: String = stringResource(R.string.shell_chrome_close_named_cd, title),
@@ -1515,7 +1451,15 @@ internal fun PanelChromeHeader(
                         color = style.headerSubtitleColor,
                         maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
                         overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
-                        modifier = if (formattedSubtitle != rawSubtitle) Modifier.semantics { contentDescription = rawSubtitle } else Modifier,
+                        modifier = Modifier
+                            .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
+                            .then(
+                                if (formattedSubtitle != rawSubtitle) {
+                                    Modifier.semantics { contentDescription = rawSubtitle }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     )
                 }
             }
@@ -1603,6 +1547,7 @@ internal fun PanelChromeHeader(
                 color = style.subtitleColor,
                 modifier = Modifier
                     .padding(style.subtitleBelowPadding)
+                    .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
                     .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
             )
         }

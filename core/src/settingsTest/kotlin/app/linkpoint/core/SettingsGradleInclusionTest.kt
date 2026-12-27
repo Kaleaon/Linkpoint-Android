@@ -94,6 +94,8 @@ class SettingsGradleInclusionTest {
         assertTrue("Expected :viewer-data to be included:\n${result.output}", result.output.contains("Project ':viewer-data'"))
         assertTrue("Expected :media-audio to be included:\n${result.output}", result.output.contains("Project ':media-audio'"))
         assertTrue("Expected :viewer-host to be included:\n${result.output}", result.output.contains("Project ':viewer-host'"))
+        assertTrue("Expected :viewer-theme to be included:\n${result.output}", result.output.contains("Project ':viewer-theme'"))
+        assertTrue("Expected :viewer-ui-state to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-state'"))
         assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
         assertTrue("Expected :wear to be included:\n${result.output}", result.output.contains("Project ':wear'"))
         assertTrue("Expected :macrobenchmark to be included:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
@@ -536,12 +538,14 @@ class SettingsGradleInclusionTest {
                 "viewer-data/src/test",
                 "media-audio/src/test",
                 "viewer-host/src/test",
+                "viewer-theme/src/test",
+                "viewer-ui-state/src/test",
                 "wear-contract/src/test",
                 "core/src/test",
                 "mockgrid",
             )
         assertEquals(
-            "Expected settings.gradle.kts hasLocalTestSuites to check all nine canonical markers",
+            "Expected settings.gradle.kts hasLocalTestSuites to check all eleven canonical markers",
             expectedMarkers,
             settingsMarkers,
         )
@@ -556,6 +560,8 @@ class SettingsGradleInclusionTest {
                 "viewer-data/build.gradle.kts",
                 "media-audio/build.gradle.kts",
                 "viewer-host/build.gradle.kts",
+                "viewer-theme/build.gradle.kts",
+                "viewer-ui-state/build.gradle.kts",
                 "app/build.gradle.kts",
             )
 
@@ -787,6 +793,8 @@ class SettingsGradleInclusionTest {
         includeViewerDataDir: Boolean = includeWorldDir,
         includeMediaAudioDir: Boolean = includeWorldDir,
         includeViewerHostDir: Boolean = includeWorldDir,
+        includeViewerThemeDir: Boolean = includeWorldDir,
+        includeViewerUiStateDir: Boolean = includeWorldDir,
         includeAppDir: Boolean = false,
         includeWearDir: Boolean = false,
         includeMacrobenchmarkDir: Boolean = false,
@@ -795,6 +803,8 @@ class SettingsGradleInclusionTest {
         includeViewerDataTestDir: Boolean = false,
         includeMediaAudioTestDir: Boolean = false,
         includeViewerHostTestDir: Boolean = false,
+        includeViewerThemeTestDir: Boolean = false,
+        includeViewerUiStateTestDir: Boolean = false,
         includeWearContractTestDir: Boolean = false,
         includeCoreTestDir: Boolean = false,
         includeAppTestDir: Boolean = false,
@@ -822,6 +832,12 @@ class SettingsGradleInclusionTest {
         }
         if (includeViewerHostDir) {
             createStubModule(projectDir, "viewer-host")
+        }
+        if (includeViewerThemeDir) {
+            createStubModule(projectDir, "viewer-theme")
+        }
+        if (includeViewerUiStateDir) {
+            createStubModule(projectDir, "viewer-ui-state")
         }
         if (includeAppDir) {
             createStubModule(projectDir, "app")
@@ -851,6 +867,14 @@ class SettingsGradleInclusionTest {
         if (includeViewerHostTestDir) {
             val viewerHostTestDir = projectDir.resolve("viewer-host/src/test")
             assertTrue("Failed to create viewer-host/src/test directory", viewerHostTestDir.mkdirs())
+        }
+        if (includeViewerThemeTestDir) {
+            val viewerThemeTestDir = projectDir.resolve("viewer-theme/src/test")
+            assertTrue("Failed to create viewer-theme/src/test directory", viewerThemeTestDir.mkdirs())
+        }
+        if (includeViewerUiStateTestDir) {
+            val viewerUiStateTestDir = projectDir.resolve("viewer-ui-state/src/test")
+            assertTrue("Failed to create viewer-ui-state/src/test directory", viewerUiStateTestDir.mkdirs())
         }
         if (includeWearContractTestDir) {
             val wearContractTestDir = projectDir.resolve("wear-contract/src/test")

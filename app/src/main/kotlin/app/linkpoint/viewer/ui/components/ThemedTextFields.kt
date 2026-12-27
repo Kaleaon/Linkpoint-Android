@@ -803,6 +803,7 @@ private fun ThemedTextFieldShell(
                 look = look,
                 colorScheme = cs,
                 resolvedShape = resolvedShape,
+                enabled = enabled,
             )
         standardContent(
             resolvedModifier,
@@ -1408,6 +1409,7 @@ private fun Modifier.themedTextFieldChromeModifier(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     resolvedShape: Shape,
+    enabled: Boolean = true,
 ): Modifier {
     val retroBevel = look.retroControlBevel
     return when {
@@ -1446,6 +1448,7 @@ private fun Modifier.themedTextFieldChromeModifier(
                     cornerRadius = wellCornerRadius,
                     raised = false,
                     drawRim = false,
+                    enabled = enabled,
                 )
         }
 

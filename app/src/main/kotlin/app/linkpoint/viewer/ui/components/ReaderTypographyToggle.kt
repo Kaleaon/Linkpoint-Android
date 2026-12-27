@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -25,14 +27,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 const val READER_TYPOGRAPHY_TOGGLE_TEST_TAG: String = "reader_typography_toggle"
+
+internal fun resolveReaderTypographyToggleBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (LookResolver.isSharpBevel(look) || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
+    null
+} else {
+    look.borderStroke(borderColor, width = look.controlBorderWidth.coerceAtLeast(1.dp))
+}
 
 /**
  * Reusable sheet/panel header toggle switching reader body typography between normal and large
@@ -114,11 +127,7 @@ fun ReaderTypographyToggle(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = if (LookResolver.isSharpBevel(look)) {
-            null
-        } else {
-            look.borderStroke(borderColor, width = look.controlBorderWidth.coerceAtLeast(1.dp))
-        },
+        border = resolveReaderTypographyToggleBorder(look = look, borderColor = borderColor),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

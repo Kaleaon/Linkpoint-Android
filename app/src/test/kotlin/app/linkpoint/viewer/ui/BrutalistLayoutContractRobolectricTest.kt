@@ -93,6 +93,7 @@ import app.linkpoint.viewer.data.PresetColorSwatch
 import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.CornerProfile
@@ -3216,5 +3217,244 @@ class BrutalistLayoutContractRobolectricTest {
             "High-contrast Brutalist dialog footer divider must meet 4.5:1 contrast floor, got $contrast",
             contrast >= 4.5,
         )
+    }
+
+    @Test
+    fun virtualTouchJoystick_enforcesBrutalistOpaqueFillsAndSharpCaptureFocusWhilePreservingNonBrutalistPacks() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, brutalistPack)
+            val extra = buildLinkpointExtraColors(palette, brutalistPack)
+            val look = LookResolver.resolve(brutalistPack, cs, extra)
+
+            val idleColors = resolveJoystickContrastColors(
+                colorScheme = cs,
+                extra = extra,
+                isPressed = false,
+                isRunDetent = false,
+                look = look,
+            )
+            val pressedColors = resolveJoystickContrastColors(
+                colorScheme = cs,
+                extra = extra,
+                isPressed = true,
+                isRunDetent = false,
+                look = look,
+            )
+            val idleKnob = resolveJoystickIdleKnobFillColor(colorScheme = cs, look = look)
+
+            if (idleColors.baseFill.alpha != 1f) {
+                failures += "${palette.key}: idle baseFill alpha ${idleColors.baseFill.alpha} != 1.0f"
+            }
+            if (pressedColors.baseFill.alpha != 1f) {
+                failures += "${palette.key}: pressed baseFill alpha ${pressedColors.baseFill.alpha} != 1.0f"
+            }
+            if (idleKnob.alpha != 1f) {
+                failures += "${palette.key}: idle knob alpha ${idleKnob.alpha} != 1.0f"
+            }
+            if (resolveJoystickCaptureShape(look) != look.buttonShape) {
+                failures += "${palette.key}: capture shape ${resolveJoystickCaptureShape(look)} != look.buttonShape"
+            }
+        }
+        assertTrue(
+            "Brutalist joystick token failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+
+        val firstPalette = Palettes.ALL.first()
+        val brutalistCs = buildLinkpointColorScheme(firstPalette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(firstPalette, brutalistPack)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistCs, brutalistExtra)
+        assertEquals(RectangleShape, resolveJoystickCaptureShape(brutalistLook))
+        assertEquals(
+            brutalistLook.buttonShape,
+            resolveJoystickCaptureShape(
+                brutalistLook.copy(navChrome = NavChrome.BOTTOM_DOCK, chromeProfile = ChromeProfile.BRUTALIST),
+            ),
+        )
+
+        for (pack in listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.POLISHED,
+        )) {
+            val cs = buildLinkpointColorScheme(firstPalette, pack)
+            val extra = buildLinkpointExtraColors(firstPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            assertEquals(
+                "${pack.key} joystick capture shape must remain CircleShape",
+                CircleShape,
+                resolveJoystickCaptureShape(look),
+            )
+            assertEquals(
+                "${pack.key} idle joystick baseFill alpha must remain $JOYSTICK_BASE_FILL_IDLE_ALPHA",
+                JOYSTICK_BASE_FILL_IDLE_ALPHA,
+                resolveJoystickContrastColors(cs, extra, isPressed = false, isRunDetent = false, look = look).baseFill.alpha,
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key} pressed joystick baseFill alpha must remain $JOYSTICK_BASE_FILL_PRESSED_ALPHA",
+                JOYSTICK_BASE_FILL_PRESSED_ALPHA,
+                resolveJoystickContrastColors(cs, extra, isPressed = true, isRunDetent = false, look = look).baseFill.alpha,
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key} idle joystick knob alpha must remain $JOYSTICK_IDLE_KNOB_FILL_ALPHA",
+                JOYSTICK_IDLE_KNOB_FILL_ALPHA,
+                resolveJoystickIdleKnobFillColor(cs, look).alpha,
+                0.0001f,
+            )
+        }
+
+        // Robolectric render check under Brutalist theme
+        var observedCaptureShape: Shape? = null
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = firstPalette,
+                layout = brutalistPack,
+            ) {
+                observedCaptureShape = resolveJoystickCaptureShape(LocalLinkpointLook.current)
+                VirtualTouchJoystick(
+                    onStateChanged = {},
+                )
+            }
+        }
+        val _ = composeRule.onNodeWithTag("world_touch_joystick").assertIsDisplayed()
+        assertEquals(RectangleShape, observedCaptureShape)
+    }
+
+    @Test
+    fun worldRadialPieMenu_enforcesBrutalistOpaqueContrastStrokesAndSharpSliceFocusRings() {
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+            val mode = if (highContrast) "HC" else "STD"
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, brutalistPack)
+                val extra = buildLinkpointExtraColors(palette, brutalistPack)
+                val look = LookResolver.resolve(brutalistPack, cs, extra, highContrast = highContrast)
+
+                val focusShape = resolveRadialPieSliceFocusRingShape(look)
+                if (focusShape != look.buttonShape || focusShape != RectangleShape) {
+                    failures += "$mode/${palette.key}: slice focus ring shape $focusShape != RectangleShape"
+                }
+
+                val colors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                    highContrast = highContrast,
+                )
+                if (colors.activeStroke.alpha != 1f) {
+                    failures += "$mode/${palette.key}: activeStroke alpha ${colors.activeStroke.alpha} != 1.0f"
+                }
+                if (colors.inactiveStroke.alpha != 1f) {
+                    failures += "$mode/${palette.key}: inactiveStroke alpha ${colors.inactiveStroke.alpha} != 1.0f"
+                }
+                if (colors.inactiveFill.alpha != 1f) {
+                    failures += "$mode/${palette.key}: inactiveFill alpha ${colors.inactiveFill.alpha} != 1.0f"
+                }
+
+                val activeRatio = ColorContrast.contrastRatio(colors.activeStroke, colors.activeFill.copy(alpha = 1f))
+                if (activeRatio < chromeFloor - 0.01) {
+                    failures += "$mode/${palette.key}: activeStroke contrast ${"%.2f".format(activeRatio)}:1 < $chromeFloor:1"
+                }
+                val inactiveRatio = ColorContrast.contrastRatio(colors.inactiveStroke, colors.inactiveFill.copy(alpha = 1f))
+                if (inactiveRatio < chromeFloor - 0.01) {
+                    failures += "$mode/${palette.key}: inactiveStroke contrast ${"%.2f".format(inactiveRatio)}:1 < $chromeFloor:1"
+                }
+            }
+        }
+        assertTrue(
+            "Brutalist radial pie token/contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+
+        val firstPalette = Palettes.ALL.first()
+        val brutalistCs = buildLinkpointColorScheme(firstPalette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(firstPalette, brutalistPack)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistCs, brutalistExtra)
+        val profileOnlyBrutalist = brutalistLook.copy(
+            navChrome = NavChrome.BOTTOM_DOCK,
+            chromeProfile = ChromeProfile.BRUTALIST,
+        )
+        assertEquals(brutalistLook.buttonShape, resolveRadialPieSliceFocusRingShape(profileOnlyBrutalist))
+
+        for (pack in listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.POLISHED,
+        )) {
+            val cs = buildLinkpointColorScheme(firstPalette, pack)
+            val extra = buildLinkpointExtraColors(firstPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            assertEquals(
+                "${pack.key} pie slice focus ring shape must remain CircleShape",
+                CircleShape,
+                resolveRadialPieSliceFocusRingShape(look),
+            )
+        }
+
+        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.POLISHED, LayoutPacks.METRO)) {
+            val cs = buildLinkpointColorScheme(firstPalette, pack)
+            val extra = buildLinkpointExtraColors(firstPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val colors = resolveRadialPieSliceColors(cs, extra, look, glassEnabled = true)
+            assertEquals(
+                "${pack.key} must preserve 0.28f activeStroke",
+                cs.onPrimaryContainer.copy(alpha = 0.28f),
+                colors.activeStroke,
+            )
+            assertEquals(
+                "${pack.key} must preserve 0.16f inactiveStroke",
+                cs.onSurface.copy(alpha = 0.16f),
+                colors.inactiveStroke,
+            )
+        }
+
+        // Robolectric render check under Brutalist theme
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+        var observedSliceFocusShape: Shape? = null
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = firstPalette,
+                layout = brutalistPack,
+            ) {
+                observedSliceFocusShape = resolveRadialPieSliceFocusRingShape(LocalLinkpointLook.current)
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    WorldRadialPieMenuContent(
+                        targetName = "Brutalist Monolith",
+                        anchorXPx = 200f,
+                        anchorYPx = 400f,
+                        slices = slices,
+                        onSelectAction = {},
+                        onMoreActions = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        val _ = composeRule.onNodeWithTag("world_radial_pie_menu").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_radial_ring").assertIsDisplayed()
+        val touchSlice = composeRule.onNodeWithTag("world_radial_slice_touch")
+        val _ = touchSlice.assertIsDisplayed().requestFocus().assertIsFocused()
+        assertEquals(RectangleShape, observedSliceFocusShape)
     }
 }
