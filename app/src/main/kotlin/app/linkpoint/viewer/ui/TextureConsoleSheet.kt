@@ -312,210 +312,215 @@ fun TextureConsoleSheet(
             }
         },
     ) {
-        // Firestorm-style VRAM and cache summary strip
-        TextureConsoleSummaryStrip(
-            trackedGpuMb = displayedTrackedGpuMb,
-            vramBudgetMb = vramBudgetMb,
-            assetTelemetry = displayedAssetTelemetry,
-            streamerStats = displayedStreamerStats,
-            monoLabelMedium = monoLabelMedium,
-            monoLabelSmall = monoLabelSmall,
-        )
-
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-        // Search + Sort + Filter controls
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = density.listSpacing),
+                .weight(1f, fill = false)
+                .heightIn(min = 160.dp, max = 560.dp)
+                .testTag("texture_console_list"),
+            contentPadding = PaddingValues(bottom = density.listSpacing),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedTextField(
-                    value = uuidQuery,
-                    onValueChange = { uuidQuery = it },
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.texture_console_search_placeholder),
-                            style = monoLabelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Search,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    trailingIcon = if (uuidQuery.isNotEmpty()) {
-                        {
-                            ThemedIconButton(
-                                onClick = { uuidQuery = "" },
+            item(key = "texture_console_summary") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Firestorm-style VRAM and cache summary strip
+                    TextureConsoleSummaryStrip(
+                        trackedGpuMb = displayedTrackedGpuMb,
+                        vramBudgetMb = vramBudgetMb,
+                        assetTelemetry = displayedAssetTelemetry,
+                        streamerStats = displayedStreamerStats,
+                        monoLabelMedium = monoLabelMedium,
+                        monoLabelSmall = monoLabelSmall,
+                    )
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    // Search + Sort + Filter controls
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ThemedTextField(
+                                value = uuidQuery,
+                                onValueChange = { uuidQuery = it },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(R.string.texture_console_search_placeholder),
+                                        style = monoLabelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Search,
+                                        contentDescription = null,
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                trailingIcon = if (uuidQuery.isNotEmpty()) {
+                                    {
+                                        ThemedIconButton(
+                                            onClick = { uuidQuery = "" },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("texture_console_clear_search_button"),
+                                        ) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Action.ClearInput,
+                                                contentDescription = stringResource(R.string.texture_console_clear_search_cd),
+                                                tint = cs.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                                singleLine = true,
+                                textStyle = monoLabelMedium,
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("texture_console_clear_search_button"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.ClearInput,
-                                    contentDescription = stringResource(R.string.texture_console_clear_search_cd),
-                                    tint = cs.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
+                                    .weight(1f)
+                                    .testTag("texture_console_search_input"),
+                            )
+
+                            val currentSortLabel = sortOrderLabel(sortOrder)
+                            val sortMenuCd = stringResource(R.string.texture_console_sort_menu_cd, currentSortLabel)
+                            Box {
+                                ThemedClickableSurface(
+                                    onClick = { sortMenuExpanded = true },
+                                    shape = look.inputShape,
+                                    color = cs.surfaceContainer,
+                                    border = look.borderStroke(
+                                        color = if (sortMenuExpanded) cs.primary else cs.outlineVariant,
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics(mergeDescendants = true) { contentDescription = sortMenuCd }
+                                        .testTag("texture_console_sort_button"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact sort dropdown label-chevron gap
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.texture_console_sort_label, currentSortLabel),
+                                            style = monoLabelMedium,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                        )
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.ExpandMore,
+                                            contentDescription = null,
+                                            tint = cs.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+
+                                ThemedDropdownMenu(
+                                    expanded = sortMenuExpanded,
+                                    onDismissRequest = { sortMenuExpanded = false },
+                                ) {
+                                    for (option in TextureConsoleSortOrder.entries) {
+                                        val optionLabel = sortOrderLabel(option)
+                                        ThemedDropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = optionLabel,
+                                                    fontWeight = if (option == sortOrder) FontWeight.SemiBold else FontWeight.Normal,
+                                                )
+                                            },
+                                            onClick = {
+                                                sortOrder = option
+                                                sortMenuExpanded = false
+                                            },
+                                            modifier = Modifier.testTag("texture_console_sort_option_${option.name}"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                            contentPadding = PaddingValues(vertical = 2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("texture_console_filter_row"),
+                        ) {
+                            items(TextureConsoleFilter.entries, key = { it.name }) { filter ->
+                                val selected = filter == activeFilter
+                                ThemedChip(
+                                    selected = selected,
+                                    onClick = { activeFilter = filter },
+                                    label = {
+                                        Text(
+                                            text = filterLabel(filter),
+                                            style = monoLabelMedium,
+                                            maxLines = 1,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("texture_console_filter_${filter.name}"),
                                 )
                             }
                         }
-                    } else {
-                        null
-                    },
-                    singleLine = true,
-                    textStyle = monoLabelMedium,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("texture_console_search_input"),
-                )
-
-                val currentSortLabel = sortOrderLabel(sortOrder)
-                val sortMenuCd = stringResource(R.string.texture_console_sort_menu_cd, currentSortLabel)
-                Box {
-                    ThemedClickableSurface(
-                        onClick = { sortMenuExpanded = true },
-                        shape = look.inputShape,
-                        color = cs.surfaceContainer,
-                        border = look.borderStroke(
-                            color = if (sortMenuExpanded) cs.primary else cs.outlineVariant,
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = sortMenuCd }
-                            .testTag("texture_console_sort_button"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact sort dropdown label-chevron gap
-                        ) {
-                            Text(
-                                text = stringResource(R.string.texture_console_sort_label, currentSortLabel),
-                                style = monoLabelMedium,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                            )
-                            Icon(
-                                imageVector = LinkpointIcons.Nav.ExpandMore,
-                                contentDescription = null,
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
                     }
 
-                    ThemedDropdownMenu(
-                        expanded = sortMenuExpanded,
-                        onDismissRequest = { sortMenuExpanded = false },
-                    ) {
-                        for (option in TextureConsoleSortOrder.entries) {
-                            val optionLabel = sortOrderLabel(option)
-                            ThemedDropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = optionLabel,
-                                        fontWeight = if (option == sortOrder) FontWeight.SemiBold else FontWeight.Normal,
-                                    )
-                                },
-                                onClick = {
-                                    sortOrder = option
-                                    sortMenuExpanded = false
-                                },
-                                modifier = Modifier.testTag("texture_console_sort_option_${option.name}"),
-                            )
-                        }
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    if (displayedSnapshot.truncated) {
+                        Text(
+                            text = stringResource(
+                                R.string.texture_console_truncated_notice,
+                                displayedSnapshot.entries.size,
+                                displayedSnapshot.totalTrackedCount,
+                            ),
+                            style = monoLabelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .testTag("texture_console_truncated_notice"),
+                        )
                     }
                 }
             }
 
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-                contentPadding = PaddingValues(vertical = 2.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("texture_console_filter_row"),
-            ) {
-                items(TextureConsoleFilter.entries, key = { it.name }) { filter ->
-                    val selected = filter == activeFilter
-                    ThemedChip(
-                        selected = selected,
-                        onClick = { activeFilter = filter },
-                        label = {
-                            Text(
-                                text = filterLabel(filter),
-                                style = monoLabelMedium,
-                                maxLines = 1,
-                            )
-                        },
+            if (filteredEntries.isEmpty()) {
+                item(key = "texture_console_empty") {
+                    Box(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("texture_console_filter_${filter.name}"),
-                    )
+                            .fillMaxWidth()
+                            .heightIn(min = 140.dp)
+                            .padding(vertical = 24.dp)
+                            .testTag("texture_console_empty_state"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (displayedSnapshot.entries.isEmpty()) {
+                                    R.string.texture_console_empty_none
+                                } else {
+                                    R.string.texture_console_empty_filtered
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
                 }
-            }
-        }
-
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-        if (displayedSnapshot.truncated) {
-            Text(
-                text = stringResource(
-                    R.string.texture_console_truncated_notice,
-                    displayedSnapshot.entries.size,
-                    displayedSnapshot.totalTrackedCount,
-                ),
-                style = monoLabelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(top = 6.dp)
-                    .testTag("texture_console_truncated_notice"),
-            )
-        }
-
-        // Scrollable texture list
-        if (filteredEntries.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 140.dp)
-                    .padding(vertical = 24.dp)
-                    .testTag("texture_console_empty_state"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(
-                        if (displayedSnapshot.entries.isEmpty()) {
-                            R.string.texture_console_empty_none
-                        } else {
-                            R.string.texture_console_empty_filtered
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(min = 160.dp, max = 460.dp)
-                    .testTag("texture_console_list"),
-                contentPadding = PaddingValues(vertical = density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
+            } else {
                 items(filteredEntries, key = { it.id }) { entry ->
                     TextureConsoleRowCard(
                         entry = entry,
