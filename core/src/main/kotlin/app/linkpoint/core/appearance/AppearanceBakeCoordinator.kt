@@ -9,16 +9,22 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AppearanceSyncSuccessReason
 import app.linkpoint.core.net.Http
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -36,6 +42,33 @@ data class RegionSsaConfig(
      */
     val isSsaEnabled: Boolean
         get() = !updateAvatarAppearanceUrl.isNullOrBlank() && centralBakeVersion != 0
+}
+
+/** Result of a caller-supplied legacy UDP bake invocation inside [AppearanceBakeCoordinator.requestExplicitBakeAndAwait]. */
+enum class ExplicitLegacyBakeResult {
+    SUCCEEDED,
+    FAILED,
+    CANCELLED,
+}
+
+/** Typed outcome of an explicit appearance save bake coordinated by [AppearanceBakeCoordinator.requestExplicitBakeAndAwait]. */
+sealed interface ExplicitBakeOutcome {
+    /** Grid bake succeeded via SSA (`usedSsa = true`) or legacy UDP (`usedSsa = false`). */
+    data class Succeeded(
+        val usedSsa: Boolean,
+    ) : ExplicitBakeOutcome
+
+    /**
+     * Grid bake failed via SSA (`usedSsa = true`) or legacy UDP (`usedSsa = false`), or timed out
+     * waiting for region capabilities (`deferredOnTimeout = true`, with deferred sync registered).
+     */
+    data class Failed(
+        val usedSsa: Boolean,
+        val deferredOnTimeout: Boolean = false,
+    ) : ExplicitBakeOutcome
+
+    /** Explicit bake was cancelled due to disconnect, region change, or superseding cancellation. */
+    data object Cancelled : ExplicitBakeOutcome
 }
 
 /**
@@ -71,6 +104,7 @@ class AppearanceBakeCoordinator(
     private val onBakeState: (AppearanceSyncState) -> Unit = {},
     private val awaitCofBeforeLegacySync: () -> Boolean = { true },
     private val onCancelLegacyBake: () -> Unit = {},
+    private val regionResolutionTimeoutMs: Long = DEFAULT_REGION_RESOLUTION_TIMEOUT_MS,
 ) {
     private val _regionConfig = MutableStateFlow(RegionSsaConfig())
     val regionConfig: StateFlow<RegionSsaConfig> = _regionConfig
@@ -97,6 +131,25 @@ class AppearanceBakeCoordinator(
         val forcedRebakeIndices: Set<Int>,
     )
 
+    private enum class RegionWaitSignal {
+        CONFIGURED,
+        REGION_CHANGING,
+        DISCONNECTED,
+    }
+
+    private enum class ExplicitSsaOutcome {
+        SUCCEEDED,
+        FAILED,
+        FALLBACK_TO_LEGACY,
+        CANCELLED,
+    }
+
+    private class ActiveExplicitSsaBake(
+        val generation: Long,
+        val job: Job,
+        @Volatile var disabledBySimulatorFeatures: Boolean = false,
+    )
+
     private val regionGeneration = AtomicLong(0L)
     private val bakeGeneration = AtomicLong(0L)
     private val mutationMutex = Mutex()
@@ -119,6 +172,27 @@ class AppearanceBakeCoordinator(
     private var pendingDeferredGeneralImmediate = false
     private val pendingDeferredGeneralIndices = LinkedHashSet<Int>()
     private var ssaFallbackLegacySync: DeferredLegacySync? = null
+    private val regionResolutionWaiters = ArrayList<CompletableDeferred<RegionWaitSignal>>()
+    private var activeExplicitSsaBake: ActiveExplicitSsaBake? = null
+
+    internal val pendingRegionResolutionWaiterCount: Int
+        get() = synchronized(scheduleLock) { regionResolutionWaiters.size }
+
+    private fun drainRegionResolutionWaitersLocked(): List<CompletableDeferred<RegionWaitSignal>> {
+        if (regionResolutionWaiters.isEmpty()) return emptyList()
+        val drained = ArrayList(regionResolutionWaiters)
+        regionResolutionWaiters.clear()
+        return drained
+    }
+
+    private fun completeRegionResolutionWaiters(
+        waiters: List<CompletableDeferred<RegionWaitSignal>>,
+        signal: RegionWaitSignal,
+    ) {
+        for (waiter in waiters) {
+            val _ = waiter.complete(signal)
+        }
+    }
 
     private fun recordDeferredGeneralSyncLocked(
         isRebake: Boolean,
@@ -159,6 +233,8 @@ class AppearanceBakeCoordinator(
      * Cancels any in-flight bake retries and clears the stale capability URL so it can never be reused.
      */
     fun onRegionChanging(): Long {
+        var waitersToWake: List<CompletableDeferred<RegionWaitSignal>> = emptyList()
+        var explicitSsaJobToCancel: Job? = null
         val gen = synchronized(scheduleLock) {
             val nextGen = regionGeneration.incrementAndGet()
             val _ = bakeGeneration.incrementAndGet()
@@ -166,6 +242,9 @@ class AppearanceBakeCoordinator(
             _regionConfig.value = RegionSsaConfig()
             bakeJob?.cancel()
             bakeJob = null
+            explicitSsaJobToCancel = activeExplicitSsaBake?.job
+            activeExplicitSsaBake = null
+            waitersToWake = drainRegionResolutionWaitersLocked()
             pendingRebake = false
             pendingSyncNeeded = false
             pendingForcedRebakeIndices.clear()
@@ -176,6 +255,8 @@ class AppearanceBakeCoordinator(
             ssaFallbackLegacySync = null
             nextGen
         }
+        explicitSsaJobToCancel?.cancel()
+        completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.REGION_CHANGING)
         onCancelLegacyBake()
         onBakeState(AppearanceSyncState.Idle)
         return gen
@@ -198,6 +279,8 @@ class AppearanceBakeCoordinator(
             )
         var shouldCancelLegacyBake = false
         var deferredLegacyToFlush: Pair<Boolean, Set<Int>>? = null
+        var waitersToWake: List<CompletableDeferred<RegionWaitSignal>> = emptyList()
+        var explicitSsaJobToCancel: Job? = null
         val gen = synchronized(scheduleLock) {
             val prev = _regionConfig.value
             val urlChanged = prev.updateAvatarAppearanceUrl != next.updateAvatarAppearanceUrl
@@ -205,9 +288,17 @@ class AppearanceBakeCoordinator(
             regionConfigured.set(true)
             _regionConfig.value = next
             ssaFallbackLegacySync = null
+            waitersToWake = drainRegionResolutionWaitersLocked()
             if (urlChanged || !next.isSsaEnabled) {
                 bakeJob?.cancel()
                 bakeJob = null
+                activeExplicitSsaBake?.let { active ->
+                    if (!urlChanged && next.centralBakeVersion == 0 && active.generation == generation) {
+                        active.disabledBySimulatorFeatures = true
+                    }
+                    explicitSsaJobToCancel = active.job
+                    activeExplicitSsaBake = null
+                }
             }
             if (next.isSsaEnabled || urlChanged) {
                 shouldCancelLegacyBake = true
@@ -281,9 +372,11 @@ class AppearanceBakeCoordinator(
             }
             generation
         }
+        explicitSsaJobToCancel?.cancel()
         if (shouldCancelLegacyBake) {
             onCancelLegacyBake()
         }
+        completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.CONFIGURED)
         if (deferredLegacyToFlush != null && isConnected()) {
             dispatchLegacyAppearance(deferredLegacyToFlush.first, deferredLegacyToFlush.second)
         }
@@ -300,6 +393,7 @@ class AppearanceBakeCoordinator(
         appearanceServiceUrl: String?,
     ) {
         var fallbackLegacyToFlush: Pair<Boolean, Set<Int>>? = null
+        var explicitSsaJobToCancel: Job? = null
         synchronized(scheduleLock) {
             if (regionGeneration.get() != generation) return
             val current = _regionConfig.value
@@ -312,20 +406,28 @@ class AppearanceBakeCoordinator(
             if (!updated.isSsaEnabled) {
                 bakeJob?.cancel()
                 bakeJob = null
-                val fallback = ssaFallbackLegacySync
-                if (fallback != null && fallback.generation == generation) {
+                val activeExplicit = activeExplicitSsaBake
+                if (activeExplicit != null && activeExplicit.generation == generation) {
+                    activeExplicit.disabledBySimulatorFeatures = true
+                    explicitSsaJobToCancel = activeExplicit.job
+                    activeExplicitSsaBake = null
                     ssaFallbackLegacySync = null
-                    if (awaitCofBeforeLegacySync() && pendingMutations > 0) {
-                        pendingSyncNeeded = true
-                        if (fallback.isRebake) pendingRebake = true
-                        pendingForcedRebakeIndices.addAll(fallback.forcedRebakeIndices)
-                    } else {
-                        val effectiveRebake = pendingRebake || fallback.isRebake
-                        pendingRebake = false
-                        val combinedIndices = LinkedHashSet(pendingForcedRebakeIndices)
-                        combinedIndices.addAll(fallback.forcedRebakeIndices)
-                        pendingForcedRebakeIndices.clear()
-                        fallbackLegacyToFlush = effectiveRebake to combinedIndices
+                } else {
+                    val fallback = ssaFallbackLegacySync
+                    if (fallback != null && fallback.generation == generation) {
+                        ssaFallbackLegacySync = null
+                        if (awaitCofBeforeLegacySync() && pendingMutations > 0) {
+                            pendingSyncNeeded = true
+                            if (fallback.isRebake) pendingRebake = true
+                            pendingForcedRebakeIndices.addAll(fallback.forcedRebakeIndices)
+                        } else {
+                            val effectiveRebake = pendingRebake || fallback.isRebake
+                            pendingRebake = false
+                            val combinedIndices = LinkedHashSet(pendingForcedRebakeIndices)
+                            combinedIndices.addAll(fallback.forcedRebakeIndices)
+                            pendingForcedRebakeIndices.clear()
+                            fallbackLegacyToFlush = effectiveRebake to combinedIndices
+                        }
                     }
                 }
             } else if (updated.centralBakeVersion != null) {
@@ -334,6 +436,7 @@ class AppearanceBakeCoordinator(
                 }
             }
         }
+        explicitSsaJobToCancel?.cancel()
         if (fallbackLegacyToFlush != null && isConnected()) {
             dispatchLegacyAppearance(fallbackLegacyToFlush.first, fallbackLegacyToFlush.second)
         }
@@ -341,6 +444,8 @@ class AppearanceBakeCoordinator(
 
     /** Reset all coordinator state and cancel in-flight retries on disconnect/teardown. */
     fun onDisconnected() {
+        var waitersToWake: List<CompletableDeferred<RegionWaitSignal>> = emptyList()
+        var explicitSsaJobToCancel: Job? = null
         synchronized(scheduleLock) {
             val _ = regionGeneration.incrementAndGet()
             val _ = bakeGeneration.incrementAndGet()
@@ -349,6 +454,9 @@ class AppearanceBakeCoordinator(
             cofVersionStale.set(false)
             bakeJob?.cancel()
             bakeJob = null
+            explicitSsaJobToCancel = activeExplicitSsaBake?.job
+            activeExplicitSsaBake = null
+            waitersToWake = drainRegionResolutionWaitersLocked()
             pendingRebake = false
             pendingSyncNeeded = false
             pendingForcedRebakeIndices.clear()
@@ -358,6 +466,8 @@ class AppearanceBakeCoordinator(
             clearDeferredGeneralSyncLocked()
             ssaFallbackLegacySync = null
         }
+        explicitSsaJobToCancel?.cancel()
+        completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.DISCONNECTED)
         onCancelLegacyBake()
         onBakeState(AppearanceSyncState.Idle)
     }
@@ -573,6 +683,230 @@ class AppearanceBakeCoordinator(
                 bakeGen = myBakeGeneration,
                 emitBakeState = emitBakeState,
             )
+        }
+    }
+
+    /**
+     * Coordinate an explicit shape or wearable save's post-upload grid bake with region-capability
+     * deferral, asynchronous `SimulatorFeatures` SSA-to-legacy fallback, and legacy-to-SSA retry
+     * when `configureRegion()` enables SSA mid-bake.
+     */
+    suspend fun requestExplicitBakeAndAwait(
+        forcedRebakeIndices: Set<Int> = emptySet(),
+        regionResolutionTimeoutMs: Long = this.regionResolutionTimeoutMs,
+        onSsaBakeStarting: () -> Unit = {},
+        runLegacyBake: suspend () -> ExplicitLegacyBakeResult,
+    ): ExplicitBakeOutcome {
+        if (!isConnected()) return ExplicitBakeOutcome.Cancelled
+
+        val waiter: CompletableDeferred<RegionWaitSignal>? = synchronized(scheduleLock) {
+            if (!isConnected()) {
+                return ExplicitBakeOutcome.Cancelled
+            }
+            if (isRegionResolutionPending()) {
+                CompletableDeferred<RegionWaitSignal>().also {
+                    val _ = regionResolutionWaiters.add(it)
+                }
+            } else {
+                null
+            }
+        }
+        if (waiter != null) {
+            val signal = try {
+                withTimeoutOrNull(regionResolutionTimeoutMs) {
+                    waiter.await()
+                }
+            } finally {
+                synchronized(scheduleLock) {
+                    val _ = regionResolutionWaiters.remove(waiter)
+                }
+            }
+            when (signal) {
+                RegionWaitSignal.DISCONNECTED,
+                RegionWaitSignal.REGION_CHANGING,
+                -> return ExplicitBakeOutcome.Cancelled
+
+                null -> {
+                    val timedOutPending = synchronized(scheduleLock) {
+                        if (!isConnected()) {
+                            return ExplicitBakeOutcome.Cancelled
+                        }
+                        if (isRegionResolutionPending()) {
+                            recordDeferredGeneralSyncLocked(
+                                isRebake = false,
+                                immediate = true,
+                                forcedRebakeIndices = forcedRebakeIndices,
+                            )
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (timedOutPending) {
+                        return ExplicitBakeOutcome.Failed(
+                            usedSsa = false,
+                            deferredOnTimeout = true,
+                        )
+                    }
+                }
+
+                RegionWaitSignal.CONFIGURED -> Unit
+            }
+        }
+
+        var retriedLegacyToSsa = false
+        var fellBackSsaToLegacy = false
+        repeat(3) {
+            currentCoroutineContext().ensureActive()
+            val (generation, ssaEnabled, initialBakeGen) = synchronized(scheduleLock) {
+                if (!isConnected() || isRegionResolutionPending()) {
+                    return ExplicitBakeOutcome.Cancelled
+                }
+                val nextBakeGen = bakeGeneration.incrementAndGet()
+                bakeJob?.cancel()
+                bakeJob = null
+                if (pendingMutations == 0) {
+                    pendingSyncNeeded = false
+                }
+                Triple(regionGeneration.get(), isSsaEnabled, nextBakeGen)
+            }
+
+            if (ssaEnabled) {
+                val ssaResult = runSerializedExplicitSsaBake(
+                    generation = generation,
+                    initialBakeGen = initialBakeGen,
+                    onSsaBakeStarting = onSsaBakeStarting,
+                )
+                when (ssaResult) {
+                    ExplicitSsaOutcome.SUCCEEDED -> return ExplicitBakeOutcome.Succeeded(usedSsa = true)
+
+                    ExplicitSsaOutcome.FAILED -> return ExplicitBakeOutcome.Failed(usedSsa = true)
+
+                    ExplicitSsaOutcome.CANCELLED -> return ExplicitBakeOutcome.Cancelled
+
+                    ExplicitSsaOutcome.FALLBACK_TO_LEGACY -> {
+                        if (fellBackSsaToLegacy) {
+                            return ExplicitBakeOutcome.Failed(usedSsa = true)
+                        }
+                        fellBackSsaToLegacy = true
+                        val canFallback = synchronized(scheduleLock) {
+                            isConnected() && regionGeneration.get() == generation && !isSsaEnabled
+                        }
+                        if (!canFallback) {
+                            return ExplicitBakeOutcome.Cancelled
+                        }
+                        return when (runLegacyBake()) {
+                            ExplicitLegacyBakeResult.SUCCEEDED -> ExplicitBakeOutcome.Succeeded(usedSsa = false)
+
+                            ExplicitLegacyBakeResult.FAILED -> ExplicitBakeOutcome.Failed(usedSsa = false)
+
+                            ExplicitLegacyBakeResult.CANCELLED -> {
+                                val transitionedToSsa = synchronized(scheduleLock) {
+                                    isConnected() && isSsaEnabled && !retriedLegacyToSsa
+                                }
+                                if (transitionedToSsa) {
+                                    retriedLegacyToSsa = true
+                                    return@repeat
+                                }
+                                ExplicitBakeOutcome.Cancelled
+                            }
+                        }
+                    }
+                }
+            } else {
+                when (runLegacyBake()) {
+                    ExplicitLegacyBakeResult.SUCCEEDED -> return ExplicitBakeOutcome.Succeeded(usedSsa = false)
+
+                    ExplicitLegacyBakeResult.FAILED -> return ExplicitBakeOutcome.Failed(usedSsa = false)
+
+                    ExplicitLegacyBakeResult.CANCELLED -> {
+                        val transitionedToSsa = synchronized(scheduleLock) {
+                            isConnected() && isSsaEnabled && !retriedLegacyToSsa
+                        }
+                        if (transitionedToSsa) {
+                            retriedLegacyToSsa = true
+                            return@repeat
+                        }
+                        return ExplicitBakeOutcome.Cancelled
+                    }
+                }
+            }
+        }
+        return ExplicitBakeOutcome.Cancelled
+    }
+
+    private suspend fun runSerializedExplicitSsaBake(
+        generation: Long,
+        initialBakeGen: Long,
+        onSsaBakeStarting: () -> Unit,
+    ): ExplicitSsaOutcome = mutationMutex.withLock {
+        var myBakeGeneration = initialBakeGen
+        synchronized(scheduleLock) {
+            if (pendingMutations == 0) {
+                pendingSyncNeeded = false
+                if (bakeJob != null) {
+                    myBakeGeneration = bakeGeneration.incrementAndGet()
+                    bakeJob?.cancel()
+                    bakeJob = null
+                }
+            }
+        }
+        coroutineScope {
+            val ssaDeferred = async(start = CoroutineStart.LAZY) {
+                try {
+                    executeSsaBake(
+                        generation = generation,
+                        bakeGen = myBakeGeneration,
+                        emitBakeState = false,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            val entry = ActiveExplicitSsaBake(generation = generation, job = ssaDeferred)
+            val preflightOutcome: ExplicitSsaOutcome? = synchronized(scheduleLock) {
+                when {
+                    !isConnected() || regionGeneration.get() != generation -> ExplicitSsaOutcome.CANCELLED
+
+                    !isSsaEnabled -> ExplicitSsaOutcome.FALLBACK_TO_LEGACY
+
+                    else -> {
+                        activeExplicitSsaBake = entry
+                        null
+                    }
+                }
+            }
+            if (preflightOutcome != null) {
+                ssaDeferred.cancel()
+                return@coroutineScope preflightOutcome
+            }
+            onSsaBakeStarting()
+            val _ = ssaDeferred.start()
+            val baked = try {
+                ssaDeferred.await()
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                false
+            } finally {
+                synchronized(scheduleLock) {
+                    if (activeExplicitSsaBake === entry) {
+                        activeExplicitSsaBake = null
+                    }
+                }
+            }
+            if (baked) {
+                ExplicitSsaOutcome.SUCCEEDED
+            } else {
+                synchronized(scheduleLock) {
+                    when {
+                        !isConnected() || regionGeneration.get() != generation -> ExplicitSsaOutcome.CANCELLED
+                        entry.disabledBySimulatorFeatures || _regionConfig.value.centralBakeVersion == 0 || !isSsaEnabled -> ExplicitSsaOutcome.FALLBACK_TO_LEGACY
+                        else -> ExplicitSsaOutcome.FAILED
+                    }
+                }
+            }
         }
     }
 
@@ -1002,5 +1336,6 @@ class AppearanceBakeCoordinator(
         const val DEFAULT_MAX_RETRY_DELAY_MS: Long = 4_000L
         const val DEFAULT_MAX_RETRIES: Int = 3
         const val DEFAULT_REQUEST_TIMEOUT_MS: Int = 30_000
+        const val DEFAULT_REGION_RESOLUTION_TIMEOUT_MS: Long = 10_000L
     }
 }

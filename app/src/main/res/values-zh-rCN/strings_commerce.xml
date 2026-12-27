@@ -118,7 +118,6 @@
     <string name="commerce_grid_search_land_type">土地类型</string>
     <string name="commerce_grid_search_land_type_estate">私人领地</string>
     <string name="commerce_grid_search_land_type_mainland">主大陆</string>
-    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">刊登费：%1$s</string>
     <string name="commerce_grid_search_loading">加载中</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>

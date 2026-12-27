@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.RlvaTouchBlockReason
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PickHit
@@ -208,7 +209,9 @@ internal fun dispatchQuickTouch(
     fun dispatchTouch(): QuickTouchOutcome {
         val touchReach = if (rlvaEnabled) evaluateTouchReach() else ViewerSession.RlvaTouchReach(allowed = true)
         if (touchReach.blockedByRlva) {
-            val maxTouch = touchReach.maxDistanceMeters
+            val maxTouch = touchReach.maxDistanceMeters.takeIf {
+                touchReach.blockReason == RlvaTouchBlockReason.DISTANCE_EXCEEDED
+            }
             val blockedMessage = if (maxTouch != null && maxTouch.isFinite() && maxTouch >= 0f) {
                 UiText.StringResource(
                     R.string.world_screen_banner_touch_blocked_rlva,

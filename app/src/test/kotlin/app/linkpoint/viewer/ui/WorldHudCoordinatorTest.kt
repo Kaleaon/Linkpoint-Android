@@ -6056,6 +6056,531 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun computeTopBannerSlotLayoutHandlesLeadingOcclusionSideBySideAndVerticalFallback() {
+        // Wide tablet (1024dp) without minimap and 1.00x PERF_LAG (376dp leading occlusion):
+        // clear span = 1024 - 376 - 12 = 636dp >= 200dp -> side-by-side with 376dp start padding.
+        val tabletNoMinimap = computeTopBannerSlotLayout(
+            viewportWidthDp = 1024.dp,
+            minimapVisible = false,
+            minimapWidthDp = HUD_MINIMAP_STANDARD_WIDTH,
+            leadingOcclusionWidthDp = 376.dp,
+        )
+        assertEquals(376.dp, tabletNoMinimap.startPaddingDp)
+        assertEquals(12.dp, tabletNoMinimap.endPaddingDp)
+        assertEquals(460.dp, tabletNoMinimap.maxWidthDp)
+        assertTrue(tabletNoMinimap.leadingClearedHorizontally)
+
+        // Wide tablet (1280dp) with minimap (214dp) and 1.00x PERF_LAG (376dp):
+        // clear span = 1280 - 376 - 214 = 690dp >= 200dp -> side-by-side clearing both edges.
+        val tabletWithMinimap = computeTopBannerSlotLayout(
+            viewportWidthDp = 1280.dp,
+            minimapVisible = true,
+            minimapWidthDp = HUD_MINIMAP_STANDARD_WIDTH,
+            leadingOcclusionWidthDp = 376.dp,
+        )
+        assertEquals(376.dp, tabletWithMinimap.startPaddingDp)
+        assertEquals(214.dp, tabletWithMinimap.endPaddingDp)
+        assertEquals(460.dp, tabletWithMinimap.maxWidthDp)
+        assertTrue(tabletWithMinimap.leadingClearedHorizontally)
+
+        // Landscape phone (720dp) with minimap (214dp) and 1.00x PERF_LAG (376dp):
+        // combined clear span = 720 - 376 - 214 = 130dp < 200dp -> drops leading occlusion
+        // (PERF_LAG shifts vertically) while preserving trailing minimap clearance (720 - 12 - 214 = 494dp).
+        val landscapeCrowded = computeTopBannerSlotLayout(
+            viewportWidthDp = 720.dp,
+            minimapVisible = true,
+            minimapWidthDp = HUD_MINIMAP_STANDARD_WIDTH,
+            leadingOcclusionWidthDp = 376.dp,
+        )
+        assertEquals(12.dp, landscapeCrowded.startPaddingDp)
+        assertEquals(214.dp, landscapeCrowded.endPaddingDp)
+        assertEquals(460.dp, landscapeCrowded.maxWidthDp)
+        assertFalse(landscapeCrowded.leadingClearedHorizontally)
+
+        // Landscape phone (720dp) without minimap at 1.40x PERF_LAG (520dp leading occlusion):
+        // clear span = 720 - 520 - 12 = 188dp < 200dp -> symmetric fallback, PERF_LAG shifts vertically.
+        val landscapeScaledFallback = computeTopBannerSlotLayout(
+            viewportWidthDp = 720.dp,
+            minimapVisible = false,
+            minimapWidthDp = HUD_MINIMAP_STANDARD_WIDTH,
+            leadingOcclusionWidthDp = 520.dp,
+        )
+        assertEquals(12.dp, landscapeScaledFallback.startPaddingDp)
+        assertEquals(12.dp, landscapeScaledFallback.endPaddingDp)
+        assertEquals(460.dp, landscapeScaledFallback.maxWidthDp)
+        assertFalse(landscapeScaledFallback.leadingClearedHorizontally)
+
+        // Compact phone (412dp < 600dp) always uses symmetric banner margins and vertical PERF_LAG fallback.
+        val compactPhone = computeTopBannerSlotLayout(
+            viewportWidthDp = 412.dp,
+            minimapVisible = true,
+            minimapWidthDp = HUD_MINIMAP_COMPACT_WIDTH,
+            leadingOcclusionWidthDp = 304.dp,
+        )
+        assertEquals(12.dp, compactPhone.startPaddingDp)
+        assertEquals(12.dp, compactPhone.endPaddingDp)
+        assertEquals(388.dp, compactPhone.maxWidthDp)
+        assertFalse(compactPhone.leadingClearedHorizontally)
+    }
+
+    @Test
+    fun computePerfLagTopOffsetDpStacksBelowTopCenterBannerAndHopItineraryWith8dpGutter() {
+        val hudTopClearance = 66.dp
+        val baseOffset = computePerfLagTopOffsetDp(
+            showTopEssentialsBar = true,
+            measuredTopEssentialsHeightDp = 58.dp,
+            measuredTopEndHeightDp = 58.dp,
+            viewportWidthDp = 412.dp,
+            topStartEndPadding = 64.dp,
+            clearTopCenterStack = true,
+            hudTopClearanceDp = hudTopClearance,
+            bannerActive = false,
+            hopItineraryActive = false,
+        )
+        assertEquals(64.dp, baseOffset)
+
+        // Banner only (56dp tall starting at 66dp -> bottom 122dp + 8dp gutter = 130dp).
+        val belowBanner = computePerfLagTopOffsetDp(
+            showTopEssentialsBar = true,
+            measuredTopEssentialsHeightDp = 58.dp,
+            measuredTopEndHeightDp = 58.dp,
+            viewportWidthDp = 412.dp,
+            topStartEndPadding = 64.dp,
+            clearTopCenterStack = true,
+            hudTopClearanceDp = hudTopClearance,
+            bannerActive = true,
+            measuredBannerHeightDp = 56.dp,
+            hopItineraryActive = false,
+        )
+        assertEquals(130.dp, belowBanner)
+
+        // Hop itinerary only (64dp tall starting at 66dp -> bottom 130dp + 8dp gutter = 138dp).
+        val belowHop = computePerfLagTopOffsetDp(
+            showTopEssentialsBar = true,
+            measuredTopEssentialsHeightDp = 58.dp,
+            measuredTopEndHeightDp = 58.dp,
+            viewportWidthDp = 412.dp,
+            topStartEndPadding = 64.dp,
+            clearTopCenterStack = true,
+            hudTopClearanceDp = hudTopClearance,
+            bannerActive = false,
+            hopItineraryActive = true,
+            measuredHopItineraryHeightDp = 64.dp,
+        )
+        assertEquals(138.dp, belowHop)
+
+        // Banner (56dp) + Hop itinerary (64dp): banner [66..122], hop [130..194], PERF_LAG starts at 202dp.
+        val belowBoth = computePerfLagTopOffsetDp(
+            showTopEssentialsBar = true,
+            measuredTopEssentialsHeightDp = 58.dp,
+            measuredTopEndHeightDp = 58.dp,
+            viewportWidthDp = 412.dp,
+            topStartEndPadding = 64.dp,
+            clearTopCenterStack = true,
+            hudTopClearanceDp = hudTopClearance,
+            bannerActive = true,
+            measuredBannerHeightDp = 56.dp,
+            hopItineraryActive = true,
+            measuredHopItineraryHeightDp = 64.dp,
+        )
+        assertEquals(202.dp, belowBoth)
+
+        // When clearTopCenterStack is false (side-by-side on wide tablet), stays directly below Top Essentials.
+        val sideBySide = computePerfLagTopOffsetDp(
+            showTopEssentialsBar = true,
+            measuredTopEssentialsHeightDp = 58.dp,
+            measuredTopEndHeightDp = 58.dp,
+            viewportWidthDp = 1280.dp,
+            topStartEndPadding = 64.dp,
+            clearTopCenterStack = false,
+            hudTopClearanceDp = hudTopClearance,
+            bannerActive = true,
+            measuredBannerHeightDp = 56.dp,
+            hopItineraryActive = true,
+            measuredHopItineraryHeightDp = 64.dp,
+        )
+        assertEquals(64.dp, sideBySide)
+    }
+
+    @Test
+    fun solveTopSlotsEliminatesPerfLagCollisionsWithBannersAndHopItineraryAcrossViewportsAndScales() {
+        val viewports = listOf(
+            360f to 800f,
+            412f to 915f,
+            720f to 360f,
+            840f to 480f,
+            1024f to 768f,
+            1280f to 800f,
+        )
+        val scales = listOf(1.00f, 1.40f)
+        val minimapStates = listOf(false, true)
+
+        for ((widthDp, heightDp) in viewports) {
+            for (scale in scales) {
+                for (minimapVisible in minimapStates) {
+                    val settings = HudOverlayLayoutSettings(
+                        perfOverlayScale = scale,
+                        hopItineraryScale = scale,
+                    )
+                    val bottomClearance = 70f
+                    val solved = WorldHudSlotLayout.solveTopSlots(
+                        viewportWidthDp = widthDp,
+                        viewportHeightDp = heightDp,
+                        bannerActive = true,
+                        bannerHeightDp = 56f,
+                        minimapVisible = minimapVisible,
+                        bottomReservedHeightDp = bottomClearance,
+                        layoutSettings = settings,
+                        perfLagVisible = true,
+                        hopItineraryActive = true,
+                        hopItineraryHeightDp = 52f,
+                    )
+                    val perf = requireNotNull(solved.perfLagBounds)
+                    val banner = requireNotNull(solved.bannerBounds)
+                    val hop = requireNotNull(solved.hopItineraryBounds)
+                    val label = "${widthDp}x${heightDp}dp scale=$scale minimap=$minimapVisible"
+
+                    assertFalse("PERF_LAG ($perf) must not overlap banner ($banner) on $label", perf.overlaps(banner))
+                    assertFalse("PERF_LAG ($perf) must not overlap hop itinerary ($hop) on $label", perf.overlaps(hop))
+                    assertFalse("Banner ($banner) must not overlap hop itinerary ($hop) on $label", banner.overlaps(hop))
+
+                    // Verify PERF_LAG respects bottom clearance whenever vertical space allows >= 48dp.
+                    val remainingAboveBottom = heightDp - perf.top - bottomClearance - HUD_SLOT_VERTICAL_GUTTER.value
+                    if (remainingAboveBottom >= HUD_MIN_TOUCH_TARGET.value) {
+                        assertTrue(
+                            "PERF_LAG bottom (${perf.bottom}) must stay above bottom clearance (${heightDp - bottomClearance}) on $label",
+                            perf.bottom <= heightDp - bottomClearance + 0.01f,
+                        )
+                    }
+
+                    // On compact phones (< 600dp), PERF_LAG must shift below hop itinerary with >= 8dp gutter.
+                    if (widthDp < HUD_COMPACT_PHONE_MAX_WIDTH.value) {
+                        assertTrue(
+                            "Compact phone PERF_LAG top (${perf.top}) must be >= hop bottom (${hop.bottom}) + 8dp on $label",
+                            perf.top >= hop.bottom + HUD_SLOT_VERTICAL_GUTTER.value - 0.01f,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Wide tablets (1024x768 without minimap and 1280x800 with minimap at 1.00x) keep PERF_LAG
+        // and banners side-by-side without vertical displacement.
+        val tablet1024 = WorldHudSlotLayout.solveTopSlots(
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            bannerActive = true,
+            bannerHeightDp = 56f,
+            minimapVisible = false,
+            perfLagVisible = true,
+            hopItineraryActive = true,
+            hopItineraryHeightDp = 52f,
+        )
+        val perf1024 = requireNotNull(tablet1024.perfLagBounds)
+        val banner1024 = requireNotNull(tablet1024.bannerBounds)
+        val hop1024 = requireNotNull(tablet1024.hopItineraryBounds)
+        assertTrue(
+            "1024dp tablet without minimap must keep PERF_LAG side-by-side (top=${perf1024.top}, banner.top=${banner1024.top})",
+            perf1024.top <= banner1024.top,
+        )
+        assertTrue(
+            "1024dp banner left (${banner1024.left}) must clear PERF_LAG right (${perf1024.right}) + 8dp",
+            banner1024.left >= perf1024.right + HUD_SLOT_HORIZONTAL_GUTTER.value - 0.01f,
+        )
+        assertTrue(
+            "1024dp hop left (${hop1024.left}) must clear PERF_LAG right (${perf1024.right}) + 8dp",
+            hop1024.left >= perf1024.right + HUD_SLOT_HORIZONTAL_GUTTER.value - 0.01f,
+        )
+
+        val tablet1280 = WorldHudSlotLayout.solveTopSlots(
+            viewportWidthDp = 1280f,
+            viewportHeightDp = 800f,
+            bannerActive = true,
+            bannerHeightDp = 56f,
+            minimapVisible = true,
+            perfLagVisible = true,
+            hopItineraryActive = true,
+            hopItineraryHeightDp = 52f,
+        )
+        val perf1280 = requireNotNull(tablet1280.perfLagBounds)
+        val banner1280 = requireNotNull(tablet1280.bannerBounds)
+        val hop1280 = requireNotNull(tablet1280.hopItineraryBounds)
+        val minimap1280 = requireNotNull(tablet1280.minimapBounds)
+        assertTrue(
+            "1280dp tablet with minimap must keep PERF_LAG side-by-side (top=${perf1280.top}, banner.top=${banner1280.top})",
+            perf1280.top <= banner1280.top,
+        )
+        assertTrue(
+            "1280dp banner left (${banner1280.left}) must clear PERF_LAG right (${perf1280.right}) + 8dp",
+            banner1280.left >= perf1280.right + HUD_SLOT_HORIZONTAL_GUTTER.value - 0.01f,
+        )
+        assertFalse("1280dp banner must not overlap minimap", banner1280.overlaps(minimap1280))
+        assertFalse("1280dp hop itinerary must not overlap minimap", hop1280.overlaps(minimap1280))
+    }
+
+    @Test
+    fun resolveDirectionalNudgeClearsAllSevenObstacleScenariosWithCommitParity() {
+        data class ObstacleNudgeCase(
+            val name: String,
+            val viewportW: Float,
+            val viewportH: Float,
+            val targetCluster: Hud2dClusterId,
+            val dxCells: Int,
+            val dyCells: Int,
+            val clusters: List<WorldHudSlotLayout.Hud2dClusterLayoutSpec>,
+            val protectedTopEnd: HudRect?,
+            val fixedObstacles: List<HudRect> = emptyList(),
+            val expectSameAxis: Boolean = true,
+        )
+
+        fun cell(col: Int, row: Int) = Hud2dClusterPosition(col / 6f, row / 6f)
+
+        val portraitTopEnd = HudRect(left = 390f - 8f - 96f, top = 8f, right = 390f - 8f, bottom = 8f + 56f)
+        val portraitTopBanner = HudRect(left = 95f, top = 8f, right = 295f, bottom = 68f)
+        val landscapeTopEnd = HudRect(left = 844f - 8f - 96f, top = 8f, right = 844f - 8f, bottom = 8f + 56f)
+        val landscapeTopBanner = HudRect(left = 322f, top = 8f, right = 522f, bottom = 68f)
+        val tabletTopEnd = HudRect(left = 1280f - 8f - 112f, top = 8f, right = 1280f - 8f, bottom = 8f + 56f)
+
+        val cases = listOf(
+            // 1. Portrait phone: PERF_LAG nudged up across MINIMAP at (0,1).
+            ObstacleNudgeCase(
+                name = "portrait_perf_lag_up_across_minimap",
+                viewportW = 390f,
+                viewportH = 844f,
+                targetCluster = Hud2dClusterId.PERF_LAG,
+                dxCells = 0,
+                dyCells = -1,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 140f, 120f, cell(0, 1)),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 120f, 56f, cell(0, 2)),
+                ),
+                protectedTopEnd = portraitTopEnd,
+            ),
+            // 2. Portrait phone: PERF_LAG nudged up across CHAT_BAR at (2,1).
+            ObstacleNudgeCase(
+                name = "portrait_perf_lag_up_across_chat_bar",
+                viewportW = 390f,
+                viewportH = 844f,
+                targetCluster = Hud2dClusterId.PERF_LAG,
+                dxCells = 0,
+                dyCells = -1,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.CHAT_BAR, 240f, 56f, cell(2, 1)),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 120f, 56f, cell(2, 2)),
+                ),
+                protectedTopEnd = portraitTopEnd,
+            ),
+            // 3. Portrait phone: PERF_LAG nudged right across a top-center fixed banner.
+            ObstacleNudgeCase(
+                name = "portrait_perf_lag_right_across_top_banner",
+                viewportW = 390f,
+                viewportH = 844f,
+                targetCluster = Hud2dClusterId.PERF_LAG,
+                dxCells = 1,
+                dyCells = 0,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 80f, 48f, cell(0, 0)),
+                ),
+                protectedTopEnd = null,
+                fixedObstacles = listOf(portraitTopBanner),
+            ),
+            // 4. Portrait phone: MINIMAP nudged right from (3,0) against protectedTopEndBounds (half-plane fallback).
+            ObstacleNudgeCase(
+                name = "portrait_minimap_right_against_protected_top_end",
+                viewportW = 390f,
+                viewportH = 844f,
+                targetCluster = Hud2dClusterId.MINIMAP,
+                dxCells = 1,
+                dyCells = 0,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 140f, 110f, cell(3, 0)),
+                ),
+                protectedTopEnd = portraitTopEnd,
+                expectSameAxis = false,
+            ),
+            // 5. Landscape phone: PERF_LAG nudged right across MINIMAP sibling.
+            ObstacleNudgeCase(
+                name = "landscape_perf_lag_right_across_sibling",
+                viewportW = 844f,
+                viewportH = 390f,
+                targetCluster = Hud2dClusterId.PERF_LAG,
+                dxCells = 1,
+                dyCells = 0,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 140f, 110f, cell(2, 1)),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 120f, 56f, cell(0, 1)),
+                ),
+                protectedTopEnd = landscapeTopEnd,
+            ),
+            // 6. Landscape phone: TOP_ESSENTIALS nudged right across top-center fixed banner.
+            ObstacleNudgeCase(
+                name = "landscape_top_essentials_right_across_banner",
+                viewportW = 844f,
+                viewportH = 390f,
+                targetCluster = Hud2dClusterId.TOP_ESSENTIALS,
+                dxCells = 1,
+                dyCells = 0,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.TOP_ESSENTIALS, 150f, 48f, cell(1, 0)),
+                ),
+                protectedTopEnd = landscapeTopEnd,
+                fixedObstacles = listOf(landscapeTopBanner),
+            ),
+            // 7. Tablet: PERF_LAG nudged down across MINIMAP sibling with protected top-end controls present.
+            ObstacleNudgeCase(
+                name = "tablet_perf_lag_down_across_minimap",
+                viewportW = 1280f,
+                viewportH = 800f,
+                targetCluster = Hud2dClusterId.PERF_LAG,
+                dxCells = 0,
+                dyCells = 1,
+                clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.MINIMAP, 168f, 120f, cell(4, 2)),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(Hud2dClusterId.PERF_LAG, 140f, 64f, cell(4, 1)),
+                ),
+                protectedTopEnd = tabletTopEnd,
+            ),
+        )
+
+        for (case in cases) {
+            val safeArea = WorldHudSlotLayout.compute2dSafeArea(case.viewportW, case.viewportH)
+            val initialSolved = WorldHudSlotLayout.solve2dClusterLayout(
+                viewportWidthDp = case.viewportW,
+                viewportHeightDp = case.viewportH,
+                clusters = case.clusters,
+                protectedTopEndBounds = case.protectedTopEnd,
+                fixedObstacles = case.fixedObstacles,
+            )
+            val targetSpec = case.clusters.first { it.clusterId == case.targetCluster }
+            val startPlacement = initialSolved.getValue(case.targetCluster)
+            val (startCol, startRow) = startPlacement.snappedPosition.cellIndices()
+
+            val context = WorldHudSlotLayout.Hud2dDragPreviewContext(
+                viewportWidthDp = case.viewportW,
+                viewportHeightDp = case.viewportH,
+                safeArea = safeArea,
+                clusters = case.clusters,
+                resolvedSiblingBounds = initialSolved.mapValues { (_, v) -> v.bounds },
+                protectedTopEndBounds = case.protectedTopEnd,
+                fixedObstacles = case.fixedObstacles,
+            )
+
+            val result = WorldHudSlotLayout.resolveDirectionalNudge(
+                clusterId = case.targetCluster,
+                currentSnappedPosition = startPlacement.snappedPosition,
+                dxCells = case.dxCells,
+                dyCells = case.dyCells,
+                clusterWidthDp = targetSpec.widthDp,
+                clusterHeightDp = targetSpec.heightDp,
+                context = context,
+            )
+
+            assertTrue("${case.name}: expected nudge to move", result.moved)
+            assertFalse("${case.name}: expected hitBlockedBoundary=false", result.hitBlockedBoundary)
+            val (endCol, endRow) = result.position.cellIndices()
+            val forwardDot = (endCol - startCol) * case.dxCells + (endRow - startRow) * case.dyCells
+            assertTrue(
+                "${case.name}: expected forward progress from ($startCol,$startRow) to ($endCol,$endRow)",
+                forwardDot > 0,
+            )
+            if (case.expectSameAxis) {
+                val perpDrift = kotlin.math.abs((endCol - startCol) * case.dyCells - (endRow - startRow) * case.dxCells)
+                assertEquals(
+                    "${case.name}: expected zero sideways drift when an on-axis open cell exists ($startCol,$startRow -> $endCol,$endRow)",
+                    0,
+                    perpDrift,
+                )
+            }
+
+            // Commit-to-recomposition parity: committing result.position settles at exact result.bounds with zero overlap.
+            val committedSpecs = case.clusters.map { spec ->
+                if (spec.clusterId == case.targetCluster) spec.copy(customPosition = result.position) else spec
+            }
+            val recomposed = WorldHudSlotLayout.solve2dClusterLayout(
+                viewportWidthDp = case.viewportW,
+                viewportHeightDp = case.viewportH,
+                clusters = committedSpecs,
+                protectedTopEndBounds = case.protectedTopEnd,
+                fixedObstacles = case.fixedObstacles,
+            )
+            val settled = recomposed.getValue(case.targetCluster)
+            assertEquals("${case.name}: recomposed left mismatch", result.bounds.left, settled.bounds.left, 0.5f)
+            assertEquals("${case.name}: recomposed top mismatch", result.bounds.top, settled.bounds.top, 0.5f)
+            assertEquals("${case.name}: recomposed right mismatch", result.bounds.right, settled.bounds.right, 0.5f)
+            assertEquals("${case.name}: recomposed bottom mismatch", result.bounds.bottom, settled.bounds.bottom, 0.5f)
+            case.protectedTopEnd?.let { topEnd ->
+                assertFalse("${case.name}: must not overlap protectedTopEnd", settled.bounds.overlaps(topEnd))
+            }
+            for (obstacle in case.fixedObstacles) {
+                assertFalse("${case.name}: must not overlap fixed obstacle", settled.bounds.overlaps(obstacle))
+            }
+            for ((siblingId, siblingPlacement) in recomposed) {
+                if (siblingId != case.targetCluster) {
+                    assertFalse(
+                        "${case.name}: must not overlap sibling $siblingId",
+                        settled.bounds.overlaps(siblingPlacement.bounds),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveDirectionalNudgeReportsBlockedBoundaryAtViewportEdgeAndWhenForwardHalfPlaneIsFull() {
+        val viewportW = 390f
+        val viewportH = 844f
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(viewportW, viewportH)
+        val contextAtEdge = WorldHudSlotLayout.Hud2dDragPreviewContext(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            safeArea = safeArea,
+            clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.PERF_LAG,
+                    widthDp = 120f,
+                    heightDp = 56f,
+                    customPosition = Hud2dClusterPosition(0f, 0.5f),
+                ),
+            ),
+            resolvedSiblingBounds = emptyMap(),
+        )
+
+        val edgeBlocked = WorldHudSlotLayout.resolveDirectionalNudge(
+            clusterId = Hud2dClusterId.PERF_LAG,
+            currentSnappedPosition = Hud2dClusterPosition(0f, 0.5f),
+            dxCells = -1,
+            dyCells = 0,
+            clusterWidthDp = 120f,
+            clusterHeightDp = 56f,
+            context = contextAtEdge,
+        )
+        assertFalse("Nudging left at column 0 must not move", edgeBlocked.moved)
+        assertTrue("Nudging left at column 0 must report hitBlockedBoundary=true", edgeBlocked.hitBlockedBoundary)
+        assertEquals(0 to 3, edgeBlocked.position.cellIndices())
+
+        // Obstacle wall covering the entire right half-plane blocks rightward nudge completely.
+        val rightWall = HudRect(
+            left = safeArea.left + safeArea.width * 0.4f,
+            top = safeArea.top,
+            right = safeArea.right,
+            bottom = safeArea.bottom,
+        )
+        val contextBlockedRight = contextAtEdge.copy(fixedObstacles = listOf(rightWall))
+        val wallBlocked = WorldHudSlotLayout.resolveDirectionalNudge(
+            clusterId = Hud2dClusterId.PERF_LAG,
+            currentSnappedPosition = Hud2dClusterPosition(0f, 0.5f),
+            dxCells = 1,
+            dyCells = 0,
+            clusterWidthDp = 120f,
+            clusterHeightDp = 56f,
+            context = contextBlockedRight,
+        )
+        assertFalse("Nudging right into full wall must not move", wallBlocked.moved)
+        assertTrue("Nudging right into full wall must report hitBlockedBoundary=true", wallBlocked.hitBlockedBoundary)
+        assertEquals(0 to 3, wallBlocked.position.cellIndices())
+    }
+
+    @Test
     fun minimapChromeMetricsAccountForTopStripHeightAndStackNarrowComfortableBottomControls() {
         val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
         val comfortable = LookResolver.densityTokensFor(DensityProfile.COMFORTABLE)

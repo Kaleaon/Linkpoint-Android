@@ -42,7 +42,7 @@
     <string name="commerce_buy_land_sale_price">Precio de venta</string>
     <string name="commerce_buy_land_select_group">Seleccionar Grupo Eligible</string>
     <string name="commerce_buy_land_sent">Solicitud de compra de paquete enviado para L$ %1$s.</string>
-    <string name="commerce_buy_land_shortfall">Equilibrio insuficiente: corto por L$ %1$s</string>
+    <string name="commerce_buy_land_shortfall">Saldo insuficiente: faltan L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_title">Comprar Tierra</string>
     <string name="commerce_buy_land_validation_balance_unavailable">El saldo L$ en vivo no está disponible actualmente.</string>
@@ -118,7 +118,6 @@
     <string name="commerce_grid_search_land_type">Tipo de terreno</string>
     <string name="commerce_grid_search_land_type_estate">Región privada</string>
     <string name="commerce_grid_search_land_type_mainland">Continente</string>
-    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">Tarifa de publicación: %1$s</string>
     <string name="commerce_grid_search_loading">Cargando</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
@@ -344,8 +343,8 @@
     <string name="commerce_object_buy_err_waiting_balance">Esperando a que se sincronice tu saldo de L$…</string>
     <string name="commerce_object_buy_err_waiting_contents">Esperando a que se cargue el contenido del objeto…</string>
     <string name="commerce_object_buy_failed">La compra falló.</string>
-    <string name="commerce_object_buy_insufficient_balance">Equilibrio insuficiente: necesita %1$s pero tiene %2$s.</string>
-    <string name="commerce_object_buy_insufficient_balance_short">Equilibrio insuficiente (tiene L$%1$d, necesita L$%2$d).</string>
+    <string name="commerce_object_buy_insufficient_balance">Saldo insuficiente: necesita %1$s pero tiene %2$s.</string>
+    <string name="commerce_object_buy_insufficient_balance_short">Saldo insuficiente (tiene L$%1$d, necesita L$%2$d).</string>
     <string name="commerce_object_buy_loading_contents">Cargando contenido del objeto…</string>
     <string name="commerce_object_buy_no_contained_items">No contenía artículos reportados para este objeto.</string>
     <string name="commerce_object_buy_no_extra_items">No hay artículos adicionales dentro; compra el objeto en sí.</string>

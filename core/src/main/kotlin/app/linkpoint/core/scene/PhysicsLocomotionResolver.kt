@@ -329,6 +329,10 @@ object PhysicsLocomotionResolver {
         nowMs: Long,
         hysteresis: LocalLocomotionHysteresis,
     ): AvatarAnimations.InferredPostureState? {
+        val isTyping = AvatarAnimations.isTypingActive(
+            activeAnimations = activeAnimations,
+            customTypingAnimationId = customTypingAnimationId,
+        )
         val builtIn = AvatarAnimations.inferPostureState(
             activeAnimations = activeAnimations,
             customTypingAnimationId = customTypingAnimationId,
@@ -359,7 +363,7 @@ object PhysicsLocomotionResolver {
             hysteresis.postureFallSinceMs = 0L
             hysteresis.wasFalling = false
             hysteresis.wasJumping = false
-            return AvatarAnimations.InferredPostureState()
+            return AvatarAnimations.InferredPostureState(isTyping = isTyping)
         }
 
         val fallingRaw = groundContact != GroundContact.GROUNDED &&
@@ -404,7 +408,7 @@ object PhysicsLocomotionResolver {
             isLanding = false,
             isSoftLanding = false,
             isFlyingSlow = false,
-            isTyping = false,
+            isTyping = isTyping,
         )
     }
 

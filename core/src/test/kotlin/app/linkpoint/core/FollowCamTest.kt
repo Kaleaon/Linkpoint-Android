@@ -492,22 +492,23 @@ class FollowCamTest {
         val followPose = rig.resolveMono(avatarPos, 1.62f)
         assertEquals(lockedPos.x, followPose.eye.x, 1e-4f)
 
-        // Mouselook takes priority over follow-camera and suspends scripted camera
+        // Mouselook takes priority over follow-camera without suspending third-person scripted camera
         rig.toggleMouselook(avatarYaw = 0f)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
-        assertTrue(rig.scriptedCameraSuspended)
+        assertFalse(rig.scriptedCameraSuspended)
         val mlPose = rig.resolveMono(avatarPos, 1.62f)
         assertEquals(avatarPos.x, mlPose.eye.x, 1e-4f)
         assertEquals(avatarPos.z + 1.62f, mlPose.eye.z, 1e-4f)
 
-        // Leaving mouselook enters manual ORBIT while keeping FollowCam suspended until reset
+        // Leaving mouselook returns to ORBIT and resumes active FollowCam immediately
         rig.toggleMouselook(avatarYaw = 0f)
         assertEquals(CameraMode.ORBIT, rig.mode)
-        assertTrue(rig.scriptedCameraSuspended)
+        assertFalse(rig.scriptedCameraSuspended)
         val postMlOrbitPose = rig.resolveMono(avatarPos, 1.62f)
-        assertEquals(avatarPos.z + 1.62f, postMlOrbitPose.center.z, 1e-4f)
+        assertEquals(lockedPos.x, postMlOrbitPose.eye.x, 1e-4f)
+        assertEquals(lockedFocus.x, postMlOrbitPose.center.x, 1e-4f)
 
-        // Reset restores active follow-camera cleanly
+        // Reset also preserves active follow-camera cleanly
         rig.resetToDefault(avatarYaw = 0f)
         assertFalse(rig.scriptedCameraSuspended)
         assertEquals(lockedPos.x, rig.resolveMono(avatarPos, 1.62f).eye.x, 1e-4f)
@@ -1379,6 +1380,105 @@ class FollowCamTest {
                 session.logout()
                 sc.cancel()
             }
+        }
+    }
+
+    @Test
+    fun mouselookLookAroundAndOrbitExitsReanchorFollowCamWithoutStaleIntegratorLag() {
+        val eyeHeight = 1.62f
+        val objId = UUID.randomUUID()
+        val initialPos = Vec3(10f, 15f, 20f)
+        val movedPos = Vec3(220f, 175f, 26f)
+        val sitEyeOffset = Vec3(-3f, 0f, 1.5f)
+        val sitAtOffset = Vec3(0f, 0f, 1f)
+
+        fun dynamicFollowParams() = FollowCamParams(
+            sourceObjectId = objId,
+            active = true,
+            distance = 6f,
+            pitchDegrees = 0f,
+            positionLag = 2.0f,
+            focusLag = 2.0f,
+            positionThreshold = 0f,
+            focusThreshold = 0f,
+        )
+
+        val scenarios: List<Triple<String, (CameraRig) -> Unit, (CameraRig) -> Unit>> = listOf(
+            Triple(
+                "forcedSit->toggleMouselook",
+                { rig ->
+                    rig.applySitCamera(sitEyeOffset, sitAtOffset, forceMouselook = true)
+                },
+                { rig -> rig.toggleMouselook(avatarYaw = 0f) },
+            ),
+            Triple(
+                "forcedSit->zoomOut",
+                { rig ->
+                    rig.applySitCamera(sitEyeOffset, sitAtOffset, forceMouselook = true)
+                },
+                { rig -> rig.zoom(deltaMeters = 0.35f) },
+            ),
+            Triple(
+                "forcedSit->selectMode(ORBIT)",
+                { rig ->
+                    rig.applySitCamera(sitEyeOffset, sitAtOffset, forceMouselook = true)
+                },
+                { rig -> rig.selectMode(CameraMode.ORBIT, avatarYaw = 0f) },
+            ),
+            Triple(
+                "toggleMouselook->toggleMouselook",
+                { rig -> rig.toggleMouselook(avatarYaw = 0f) },
+                { rig -> rig.toggleMouselook(avatarYaw = 0f) },
+            ),
+            Triple(
+                "rlvaForced->rlvaMinDistance",
+                { rig ->
+                    rig.applyDistanceLimits(minMeters = null, maxMeters = 0f)
+                    rig.applySitCamera(sitEyeOffset, sitAtOffset, forceMouselook = false)
+                },
+                { rig -> rig.applyDistanceLimits(minMeters = 2.0f, maxMeters = null) },
+            ),
+        )
+
+        for ((label, enterMouselook, exitToOrbit) in scenarios) {
+            val rig = CameraRig()
+            rig.applyFollowCam(dynamicFollowParams())
+            rig.stepFollowCam(0.016f, initialPos, eyeHeight, 0f)
+            assertFalse(rig.scriptedCameraSuspended)
+
+            enterMouselook(rig)
+            assertEquals("$label must enter MOUSELOOK", CameraMode.MOUSELOOK, rig.mode)
+            assertFalse("$label mouselook entry must not suspend FollowCam", rig.scriptedCameraSuspended)
+
+            // Look around in mouselook and move avatar far away while stepFollowCam is skipped in MOUSELOOK
+            rig.orbit(deltaYaw = 0.3f, deltaPitch = 0.1f)
+            rig.stepFollowCam(0.05f, movedPos, eyeHeight, 0f)
+            assertFalse("$label mouselook look-around must not suspend FollowCam", rig.scriptedCameraSuspended)
+
+            exitToOrbit(rig)
+            assertEquals("$label must exit to ORBIT", CameraMode.ORBIT, rig.mode)
+            assertFalse("$label mouselook exit must keep FollowCam active", rig.scriptedCameraSuspended)
+
+            // Stepping and resolving at movedPos must immediately anchor onto movedPos without lag from initialPos.
+            rig.stepFollowCam(0.016f, movedPos, eyeHeight, 0f)
+            val resumed = rig.resolveMono(movedPos, eyeHeight)
+            assertEquals("$label center.x", movedPos.x, resumed.center.x, 1e-3f)
+            assertEquals("$label center.y", movedPos.y, resumed.center.y, 1e-3f)
+            assertEquals("$label center.z", movedPos.z + eyeHeight, resumed.center.z, 1e-3f)
+            assertEquals("$label eye.x", movedPos.x - 6f, resumed.eye.x, 1e-3f)
+            assertEquals("$label eye.y", movedPos.y, resumed.eye.y, 1e-3f)
+        }
+
+        // Exiting mouselook directly into decoupled modes still suspends FollowCam
+        for (decoupledMode in listOf(CameraMode.FOCUS, CameraMode.FREE_PAN)) {
+            val rig = CameraRig()
+            rig.applyFollowCam(dynamicFollowParams())
+            rig.stepFollowCam(0.016f, initialPos, eyeHeight, 0f)
+            rig.toggleMouselook(avatarYaw = 0f)
+            assertFalse(rig.scriptedCameraSuspended)
+            rig.selectMode(decoupledMode, avatarYaw = 0f)
+            assertEquals(decoupledMode, rig.mode)
+            assertTrue("selectMode($decoupledMode) from MOUSELOOK must suspend FollowCam", rig.scriptedCameraSuspended)
         }
     }
 }

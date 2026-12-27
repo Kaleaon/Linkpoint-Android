@@ -166,6 +166,14 @@ internal fun collectWorldEngineHostState(host: ViewerHost): WorldEngineHostState
     )
 }
 
+internal data class PerfLagClusterLayout(
+    val startPaddingDp: Dp = 8.dp,
+    val topOffsetDp: Dp = 8.dp,
+    val endPaddingDp: Dp = 8.dp,
+    val availableWidthDp: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+    val maxHeightDp: Dp = HUD_MIN_TOUCH_TARGET,
+)
+
 internal data class WorldHudLayoutMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
@@ -218,6 +226,7 @@ internal data class WorldHudLayoutMetrics(
         viewportHeightDp = maxHeight,
     ),
     val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
+    val perfLagLayout: PerfLagClusterLayout = PerfLagClusterLayout(),
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -2178,7 +2187,7 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
-        !(rlvaEnabled && !host.session.rlva.canShowNames())
+        !(rlvaEnabled && !host.session.rlva.canShowNametags())
     }
     val rlvaCanReceiveChat = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canReceiveChat()
@@ -2242,6 +2251,12 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     LaunchedEffect(renderer, effectiveShowAvatarNameplates) {
         renderer.showAvatarNameplateLabels = effectiveShowAvatarNameplates
     }
+    SyncAvatarNameplateRenderConfig(
+        host = host,
+        renderer = renderer,
+        privacyShield = privacyShield,
+        allowAvatarNames = allowAvatarNames,
+    )
     LaunchedEffect(
         renderer,
         effectiveShowChatBubbles,

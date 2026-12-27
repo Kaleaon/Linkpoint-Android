@@ -168,6 +168,14 @@ internal class ViewerSessionOutfitAppearanceHandler(
     ) = legacyBakeTransferHandler.publishActiveCapabilities(profile, inlineFeatures)
     suspend fun awaitSettledCapabilities(required: List<String>): Map<String, String> = legacyBakeTransferHandler.awaitSettledCapabilities(required)
     fun syncAppearanceToGrid(forcedRebakeIndices: Set<Int> = emptySet()) = legacyBakeTransferHandler.syncAppearanceToGrid(forcedRebakeIndices)
+    fun launchTrackedLegacyBakeContext(
+        forcedRebakeIndices: Set<Int>,
+        visualParamsOverride: ByteArray? = null,
+        parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
+        bakingStage: AppearanceBakeStage = AppearanceBakeStage.REQUESTING_GRID_BAKE,
+        successOutcome: AppearanceSyncSuccessReason = AppearanceSyncSuccessReason.SyncedToGrid,
+        persistedAfterUpload: Boolean = false,
+    ): LegacyBakeTracker.ActiveBakeContext = legacyBakeTransferHandler.launchTrackedLegacyBakeContext(forcedRebakeIndices, visualParamsOverride, parsedWearablesSeed, bakingStage, successOutcome, persistedAfterUpload)
     fun launchTrackedLegacyBake(
         forcedRebakeIndices: Set<Int>,
         visualParamsOverride: ByteArray? = null,

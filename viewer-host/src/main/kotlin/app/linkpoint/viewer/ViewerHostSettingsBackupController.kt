@@ -19,7 +19,13 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.data.avatarGroupTitleMode
+import app.linkpoint.viewer.data.avatarNameplateBriefSeconds
+import app.linkpoint.viewer.data.avatarNameplateMode
+import app.linkpoint.viewer.data.chatFontSize
+import app.linkpoint.viewer.data.colorizeContactSetNameplates
 import app.linkpoint.viewer.data.compactGroupsSlot
+import app.linkpoint.viewer.data.highlightFriendsNameplates
 import app.linkpoint.viewer.data.inspectDebugSetting
 import app.linkpoint.viewer.data.inspectDebugSettings
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
@@ -28,6 +34,9 @@ import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.resetDebugSetting
 import app.linkpoint.viewer.data.restoreDebugSettingRollback
+import app.linkpoint.viewer.data.showChatTimestampSeconds
+import app.linkpoint.viewer.data.showChatTimestamps
+import app.linkpoint.viewer.data.showOwnNameplate
 import app.linkpoint.viewer.data.writeDebugSetting
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.input.InputConfig
@@ -141,10 +150,19 @@ class ViewerHostSettingsBackupController(
         host.glowOn.value = prefs.glowOn
         host.showHoverText.value = prefs.showHoverText
         host.showAvatarNameplates.value = prefs.showAvatarNameplates
+        host.avatarNameplateMode.value = prefs.avatarNameplateMode
+        host.avatarNameplateBriefSeconds.value = prefs.avatarNameplateBriefSeconds
+        host.avatarGroupTitleMode.value = prefs.avatarGroupTitleMode
+        host.showOwnNameplate.value = prefs.showOwnNameplate
+        host.highlightFriendsNameplates.value = prefs.highlightFriendsNameplates
+        host.colorizeContactSetNameplates.value = prefs.colorizeContactSetNameplates
         host.showChatBubbles.value = prefs.showChatBubbles
         host.chatBubbleOpacity.value = prefs.chatBubbleOpacity
         host.chatBubbleFadeSeconds.value = prefs.chatBubbleFadeSeconds
         host.showObjectChatBubbles.value = prefs.showObjectChatBubbles
+        host.chatFontSize.value = prefs.chatFontSize
+        host.showChatTimestamps.value = prefs.showChatTimestamps
+        host.showChatTimestampSeconds.value = prefs.showChatTimestampSeconds
         host.showPropertyLines.value = prefs.showPropertyLines
         host.showLandOwners.value = prefs.showLandOwners
         host.banLineMode.value = prefs.banLineMode

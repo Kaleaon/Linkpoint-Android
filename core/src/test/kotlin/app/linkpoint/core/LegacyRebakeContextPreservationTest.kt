@@ -9,6 +9,8 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AppearanceSyncSuccessReason
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.ShapeSaveResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.EndpointPolicy
@@ -20,9 +22,11 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
@@ -33,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,12 +45,17 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class LegacyRebakeContextPreservationTest {
 
@@ -766,6 +776,822 @@ class LegacyRebakeContextPreservationTest {
                 )
                 stateCollector.cancel()
             } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun trackerDefersRebakesAndForcedIndicesDuringWearableSaveAndPreservesTerminalState() = runBlocking {
+        val tracker = LegacyBakeTracker()
+        val headIdx = BakedTextureLayer.HEAD.bakeIndex
+        val upperIdx = BakedTextureLayer.UPPER.bakeIndex
+        val lowerIdx = BakedTextureLayer.LOWER.bakeIndex
+
+        // 1. Active wearable save defers simulator forced-layer rebakes AND manual full rebakes by default.
+        val saveJob = Job()
+        val _ = tracker.installExplicit(
+            LegacyBakeTracker.ActiveBakeContext(
+                job = saveJob,
+                forcedRebakeIndices = setOf(upperIdx),
+                isWearableSave = true,
+                persistedAfterUpload = true,
+            ),
+        )
+
+        val simRebakeOutcome = tracker.scheduleOrDefer(
+            isRebake = false,
+            forcedRebakeIndices = setOf(headIdx),
+            allowEmptyFastPath = false,
+            hasUploadCap = true,
+        ) { error("Simulator RebakeAvatarTextures must be deferred during wearable save") }
+        assertEquals(LegacyBakeTracker.ScheduleOutcome.Deferred, simRebakeOutcome)
+
+        val manualRebakeOutcome = tracker.scheduleOrDefer(
+            isRebake = true,
+            forcedRebakeIndices = setOf(lowerIdx, headIdx),
+            allowEmptyFastPath = false,
+            hasUploadCap = true,
+        ) { error("Manual rebakeAvatarTextures must be deferred during wearable save") }
+        assertEquals(LegacyBakeTracker.ScheduleOutcome.Deferred, manualRebakeOutcome)
+        assertEquals(saveJob, tracker.currentJob())
+
+        // Normal completion pops the coalesced deferred rebake with unioned forced indices.
+        val completion = tracker.complete(saveJob, wasCancelled = false)
+        assertTrue(completion.clearedSelf)
+        assertFalse(completion.hasOtherActiveBake)
+        assertEquals(
+            LegacyBakeTracker.DeferredLegacySync(
+                isRebake = true,
+                forcedRebakeIndices = setOf(headIdx, lowerIdx),
+            ),
+            completion.deferredSync,
+        )
+
+        // 2. Cancelled wearable save discards deferred sync and does NOT leak it to a later non-save bake.
+        val cancelledSaveJob = Job()
+        val _ = tracker.installExplicit(
+            LegacyBakeTracker.ActiveBakeContext(job = cancelledSaveJob, forcedRebakeIndices = emptySet(), isWearableSave = true),
+        )
+        val _ = tracker.scheduleOrDefer(
+            isRebake = true,
+            forcedRebakeIndices = setOf(upperIdx),
+            allowEmptyFastPath = false,
+            hasUploadCap = true,
+        ) { error("Must defer during wearable save") }
+        val cancelledCompletion = tracker.complete(cancelledSaveJob, wasCancelled = true)
+        assertTrue(cancelledCompletion.clearedSelf)
+        assertNull(cancelledCompletion.deferredSync)
+
+        val laterRegularJob = Job()
+        val regularOutcome = tracker.scheduleOrDefer(
+            isRebake = false,
+            forcedRebakeIndices = emptySet(),
+            allowEmptyFastPath = false,
+            hasUploadCap = true,
+        ) { effective ->
+            LegacyBakeTracker.ActiveBakeContext(job = laterRegularJob, forcedRebakeIndices = effective, isWearableSave = false)
+        }
+        assertTrue(regularOutcome is LegacyBakeTracker.ScheduleOutcome.Start)
+        val laterCompletion = tracker.complete(laterRegularJob, wasCancelled = false)
+        assertNull("Cancelled save's deferred rebake must not leak to later bakes", laterCompletion.deferredSync)
+
+        // 3. createTrackedBakeContext records its own Succeeded / Failed(persisted = true) terminalState
+        // even when onDeferredSync immediately overwrites shared state back to Baking.
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val mutex = Mutex()
+            val sharedState = AtomicReference<AppearanceSyncState>(AppearanceSyncState.Idle)
+            val deferredDispatched = CopyOnWriteArrayList<LegacyBakeTracker.DeferredLegacySync>()
+
+            val successCtx = tracker.createTrackedBakeContext(
+                scope = scope,
+                legacyBakeMutex = mutex,
+                forcedRebakeIndices = setOf(upperIdx),
+                bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,
+                successOutcome = AppearanceSyncSuccessReason.SavedAndSyncedShape,
+                persistedAfterUpload = true,
+                onState = { sharedState.set(it) },
+                hasActiveSaveJob = { true },
+                runBake = {
+                    val outcome = tracker.scheduleOrDefer(
+                        isRebake = true,
+                        forcedRebakeIndices = setOf(lowerIdx),
+                        allowEmptyFastPath = false,
+                        hasUploadCap = true,
+                    ) { error("Must defer while save bake runs") }
+                    assertEquals(LegacyBakeTracker.ScheduleOutcome.Deferred, outcome)
+                },
+                onDeferredSync = { deferred ->
+                    deferredDispatched += deferred
+                    sharedState.set(AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE))
+                },
+            )
+            val _ = tracker.installExplicit(successCtx)
+            val _ = successCtx.job.start()
+            successCtx.job.join()
+
+            assertEquals(
+                AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndSyncedShape),
+                successCtx.terminalState.await(),
+            )
+            assertTrue(
+                "Shared state was immediately overwritten by deferred rebake",
+                sharedState.get() is AppearanceSyncState.Baking,
+            )
+            assertEquals(
+                listOf(LegacyBakeTracker.DeferredLegacySync(isRebake = true, forcedRebakeIndices = setOf(lowerIdx))),
+                deferredDispatched,
+            )
+
+            // Post-upload failure still exposes Failed(persisted = true) even when deferred rebake transitions shared state to Baking.
+            val failCtx = tracker.createTrackedBakeContext(
+                scope = scope,
+                legacyBakeMutex = mutex,
+                forcedRebakeIndices = setOf(upperIdx),
+                bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,
+                successOutcome = AppearanceSyncSuccessReason.SavedAndSyncedShape,
+                persistedAfterUpload = true,
+                onState = { sharedState.set(it) },
+                hasActiveSaveJob = { true },
+                runBake = {
+                    val _ = tracker.scheduleOrDefer(
+                        isRebake = false,
+                        forcedRebakeIndices = setOf(headIdx),
+                        allowEmptyFastPath = false,
+                        hasUploadCap = true,
+                    ) { error("Must defer while save bake runs") }
+                    throw IOException("bake upload failed")
+                },
+                onDeferredSync = {
+                    sharedState.set(AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE))
+                },
+            )
+            val _ = tracker.installExplicit(failCtx)
+            val _ = failCtx.job.start()
+            failCtx.job.join()
+
+            val failTerminal = failCtx.terminalState.await()
+            assertTrue("Expected Failed terminalState, got $failTerminal", failTerminal is AppearanceSyncState.Failed)
+            assertTrue("Post-upload failure must preserve persisted = true", (failTerminal as AppearanceSyncState.Failed).persisted)
+            assertTrue(sharedState.get() is AppearanceSyncState.Baking)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun nonSsaHandleRebakeAvatarTexturesAndManualRebakeDeferBehindWearableSave() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val skinAssetId = UUID.randomUUID()
+        val skinTexId = UUID.randomUUID()
+        val universalAssetId = UUID.randomUUID()
+        val universalTexId = UUID.randomUUID()
+        val staleCacheByIndex = BakedTextureLayer.entries.associate { it.bakeIndex to UUID.randomUUID() }
+
+        val skinWearable = WornWearable(WearableType.SKIN, UUID.randomUUID(), skinAssetId, "Base Skin")
+        val universalWearable = WornWearable(WearableType.UNIVERSAL, UUID.randomUUID(), universalAssetId, "Universal Layer")
+        val wornList = listOf(skinWearable, universalWearable)
+
+        val skinText = """
+            LLWearable version 22
+            Base Skin
+            type 1
+            textures 3
+            ${AvatarTextureSlots.HEAD_BODYPAINT} $skinTexId
+            ${AvatarTextureSlots.UPPER_BODYPAINT} $skinTexId
+            ${AvatarTextureSlots.LOWER_BODYPAINT} $skinTexId
+        """.trimIndent().toByteArray()
+        val universalText = """
+            LLWearable version 22
+            Universal Layer
+            type 15
+            textures 11
+            ${AvatarTextureSlots.HEAD_UNIVERSAL_TATTOO} $universalTexId
+            ${AvatarTextureSlots.UPPER_UNIVERSAL_TATTOO} $universalTexId
+            ${AvatarTextureSlots.LOWER_UNIVERSAL_TATTOO} $universalTexId
+            ${AvatarTextureSlots.SKIRT_UNIVERSAL_TATTOO} $universalTexId
+            ${AvatarTextureSlots.HAIR_UNIVERSAL_TATTOO} $universalTexId
+            ${AvatarTextureSlots.EYES_UNIVERSAL_TATTOO} $universalTexId
+            ${AvatarTextureSlots.LEFT_ARM_UNIVERSAL_TATTOO} $universalTexId
+            ${AvatarTextureSlots.LEFT_LEG_UNIVERSAL_TATTOO} $universalTexId
+            ${AvatarTextureSlots.AUX1_UNIVERSAL_TATTOO} $universalTexId
+            ${AvatarTextureSlots.AUX2_UNIVERSAL_TATTOO} $universalTexId
+            ${AvatarTextureSlots.AUX3_UNIVERSAL_TATTOO} $universalTexId
+        """.trimIndent().toByteArray()
+        val j2kBytes = solidJ2k(200, 165, 135)
+
+        val uploadedAssets = CopyOnWriteArrayList<UUID>()
+        val http = buildNonSsaHttp(
+            seedUrl = "http://127.0.0.1/seed",
+            uploadBakedCap = "http://127.0.0.1/cap/upload-baked",
+            uploaderUrl = "http://127.0.0.1/cap/upload-baked/tx",
+            viewerAssetCap = "http://127.0.0.1/cap/viewer-asset",
+            getTextureCap = "http://127.0.0.1/cap/get-texture",
+            assets = mapOf(
+                "bodypart_id=$skinAssetId" to skinText,
+                "clothing_id=$universalAssetId" to universalText,
+                "texture_id=$skinTexId" to j2kBytes,
+                "texture_id=$universalTexId" to j2kBytes,
+            ),
+            uploadedAssets = uploadedAssets,
+        )
+
+        val serialCounter = AtomicInteger(1)
+        val holdNextCacheResponse = AtomicBoolean(false)
+        val saveBakeReachedCacheQuery = CompletableDeferred<Pair<NonSsaRebakeSim, Pair<Int, List<Pair<Int, UUID>>>>>()
+
+        NonSsaRebakeSim(
+            onWearablesRequest = { sim ->
+                sim.sendWearablesUpdate(serialCounter.incrementAndGet().toLong(), wornList)
+            },
+            onCachedTexture = { sim, serial, items ->
+                if (holdNextCacheResponse.compareAndSet(true, false)) {
+                    val _ = saveBakeReachedCacheQuery.complete(sim to (serial to items))
+                } else {
+                    val entries = items.map { (idx, _) ->
+                        Incoming.CachedTextureEntry(idx, staleCacheByIndex.getValue(idx), "sim.opensim.test")
+                    }
+                    sim.send(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+                }
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob())
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                val _ = session.wearablesSynced.awaitState(what = "initial wearables synced") { it }
+                sim.activitySignal.awaitCondition(what = "initial sync") { sim.appearancePackets.isNotEmpty() }
+                val _ = session.appearanceSyncState.awaitState(what = "initial sync done") { it is AppearanceSyncState.Succeeded }
+
+                val observedStates = CopyOnWriteArrayList<AppearanceSyncState>()
+                val stateCollector = scope.launch(Dispatchers.Unconfined) {
+                    session.appearanceSyncState.collect { observedStates += it }
+                }
+
+                val customVisualParams = VisualParams.defaultParams().apply {
+                    this[0] = 199.toByte()
+                    this[1] = 88.toByte()
+                }
+                val appearanceBefore = sim.appearancePackets.size
+                val wearablesReqBefore = sim.wearablesRequests.get()
+                holdNextCacheResponse.set(true)
+
+                val saveBakeCtx = session.outfitAppearanceHandler.launchTrackedLegacyBakeContext(
+                    forcedRebakeIndices = setOf(BakedTextureLayer.UPPER.bakeIndex),
+                    visualParamsOverride = customVisualParams,
+                    bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,
+                    successOutcome = AppearanceSyncSuccessReason.SavedAndSyncedShape,
+                    persistedAfterUpload = true,
+                )
+
+                val (capturedSim, serialAndItems) = saveBakeReachedCacheQuery.await()
+
+                // Trigger both simulator RebakeAvatarTextures and manual rebakeAvatarTextures while the save bake is in flight.
+                session.handleRebakeAvatarTextures(staleCacheByIndex.getValue(BakedTextureLayer.HEAD.bakeIndex))
+                session.rebakeAvatarTextures()
+
+                assertFalse("handleRebakeAvatarTextures/rebakeAvatarTextures must NOT cancel an active wearable save bake", saveBakeCtx.job.isCancelled)
+                assertEquals(
+                    "Deferred manual rebake must NOT send AgentWearablesRequest while wearable save is still active",
+                    wearablesReqBefore,
+                    sim.wearablesRequests.get(),
+                )
+
+                val uploadsBeforeDeferred = uploadedAssets.size
+
+                // Release the paused AgentCachedTextureResponse so the wearable save bake finishes and dispatches the deferred rebake.
+                val (heldSerial, heldItems) = serialAndItems
+                val heldEntries = heldItems.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(idx, staleCacheByIndex.getValue(idx), "sim.opensim.test")
+                }
+                capturedSim.send(Messages.agentCachedTextureResponse(capturedSim.agent, capturedSim.sessionId, heldSerial, heldEntries))
+
+                saveBakeCtx.job.join()
+                assertFalse("Wearable save bake must finish without cancellation", saveBakeCtx.job.isCancelled)
+                assertEquals(
+                    "Wearable save bake must preserve its own Succeeded(SavedAndSyncedShape) terminalState",
+                    AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndSyncedShape),
+                    saveBakeCtx.terminalState.await(),
+                )
+
+                // Wait for both the save bake packet and the deferred manual rebake packet to be sent.
+                sim.activitySignal.awaitCondition(what = "save bake + deferred rebake AgentSetAppearance") {
+                    sim.appearancePackets.size >= appearanceBefore + 2 &&
+                        session.legacyBakeTracker.currentJob() == null &&
+                        session.appearanceSyncState.value is AppearanceSyncState.Succeeded
+                }
+
+                assertTrue(
+                    "Deferred manual rebake must send AgentWearablesRequest after wearable save completes",
+                    sim.wearablesRequests.get() > wearablesReqBefore,
+                )
+
+                val saveAppearance = sim.appearancePackets[appearanceBefore]
+                assertArrayEquals(
+                    "Wearable save bake must preserve visualParamsOverride",
+                    customVisualParams,
+                    saveAppearance.visualParams,
+                )
+
+                val deferredRebakeTe = TextureEntry.parse(sim.appearancePackets.last().textureEntry)
+                assertNotNull(deferredRebakeTe)
+                val freshUploads = uploadedAssets.drop(uploadsBeforeDeferred).toSet()
+                for (layer in BakedTextureLayer.entries) {
+                    val texId = deferredRebakeTe!!.face(layer.textureEntrySlot).textureId
+                    assertFalse(
+                        "Deferred rebake layer ${layer.name} must not reuse stale cached texture",
+                        texId == staleCacheByIndex[layer.bakeIndex],
+                    )
+                    assertTrue(
+                        "Deferred rebake layer ${layer.name} must come from a fresh upload",
+                        texId in freshUploads,
+                    )
+                }
+                assertTrue(
+                    "Wearable save must emit Succeeded(SavedAndSyncedShape)",
+                    observedStates.any {
+                        it is AppearanceSyncState.Succeeded && it.outcome == AppearanceSyncSuccessReason.SavedAndSyncedShape
+                    },
+                )
+                stateCollector.cancel()
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun launchNonSsaSaveResponders(
+        sim: FakeSim,
+        scope: CoroutineScope,
+        secureId: UUID,
+        onUploaded: (UUID, ByteArray) -> Unit,
+        onCachedTexture: (serial: Int, items: List<Pair<Int, UUID>>) -> Unit,
+    ): List<Job> {
+        var handledUploads = 0
+        val uploadJob = scope.launch {
+            var nextXferId = 9801L
+            while (true) {
+                val req = sim.awaitStateUntilCancelled { s ->
+                    s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
+                }
+                val idx = handledUploads++
+                val r = WireReader(req.second)
+                val txId = r.uuid()
+                val assetType = r.u8()
+                val _ = r.bool()
+                val _ = r.bool()
+                val inlineData = r.bin2()
+                val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                val receivedBytes = if (inlineData.isNotEmpty()) {
+                    inlineData
+                } else {
+                    val xferId = nextXferId++
+                    sim.inject(
+                        Messages.requestXfer(
+                            xferId = xferId,
+                            filename = "",
+                            filePath = 0,
+                            deleteOnCompletion = false,
+                            useBigPackets = false,
+                            vFileId = expectedAsset,
+                            vFileType = assetType,
+                        ),
+                    )
+                    val out = ByteArrayOutputStream()
+                    var nextPkt = 0
+                    while (true) {
+                        val pkt = sim.awaitState(what = "SendXferPacket $xferId#$nextPkt") { s ->
+                            s.packets.asSequence()
+                                .filter { it.first == Msg.SendXferPacket }
+                                .map { Messages.parse(Msg.SendXferPacket, it.second) as Incoming.SendXferPacket }
+                                .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
+                        }
+                        if (pkt.packetNum == 0) out.write(pkt.data, 4, pkt.data.size - 4) else out.write(pkt.data)
+                        sim.inject(Messages.confirmXferPacket(xferId, pkt.packetNum.toLong()))
+                        if (pkt.isLastPacket) break
+                        nextPkt++
+                    }
+                    out.toByteArray()
+                }
+                onUploaded(expectedAsset, receivedBytes)
+                val minUpdateCount = sim.packets.count { it.first == Msg.UpdateInventoryItem }
+                sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray(), true))
+                val updatePkt = sim.awaitState(what = "UpdateInventoryItem #$idx") { s ->
+                    s.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(minUpdateCount)
+                }
+                sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
+            }
+        }
+        var handledCreates = 0
+        val createJob = scope.launch {
+            while (true) {
+                val pkt = sim.awaitStateUntilCancelled { s ->
+                    s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
+                }
+                handledCreates++
+                val created = parseCreateInventoryItem(pkt.second)
+                sim.inject(
+                    encodeUpdateCreateInventoryItem(
+                        agentId = sim.agent,
+                        transactionId = created.transactionId,
+                        callbackId = created.callbackId,
+                        item = InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = created.folderId,
+                            name = created.name,
+                            assetType = created.assetType,
+                            invType = created.invType,
+                            description = created.description,
+                            assetId = null,
+                            flags = created.wearableType,
+                            creatorId = sim.agent,
+                            ownerId = sim.agent,
+                            baseMask = InventoryItem.PERM_ALL,
+                            ownerMask = InventoryItem.PERM_ALL,
+                            nextOwnerMask = created.nextOwnerMask,
+                        ),
+                    ),
+                )
+            }
+        }
+        var handledLinks = 0
+        val linkJob = scope.launch {
+            while (true) {
+                val pkt = sim.awaitStateUntilCancelled { s ->
+                    s.packets.filter { it.first == Msg.LinkInventoryItem }.getOrNull(handledLinks)
+                }
+                handledLinks++
+                val r = WireReader(pkt.second)
+                val _ = r.uuid() // AgentID
+                val _ = r.uuid() // SessionID
+                val callbackId = r.u32()
+                val folderId = r.uuid()
+                val txId = r.uuid()
+                val oldItemId = r.uuid()
+                val assetType = r.s8()
+                val invType = r.s8()
+                val name = r.str1()
+                val desc = r.str1()
+                sim.inject(
+                    encodeUpdateCreateInventoryItem(
+                        agentId = sim.agent,
+                        transactionId = txId,
+                        callbackId = callbackId,
+                        item = InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderId,
+                            name = name,
+                            assetType = assetType,
+                            invType = invType,
+                            description = desc,
+                            assetId = oldItemId,
+                            flags = 0,
+                            creatorId = sim.agent,
+                            ownerId = sim.agent,
+                            baseMask = InventoryItem.PERM_ALL,
+                            ownerMask = InventoryItem.PERM_ALL,
+                            nextOwnerMask = InventoryItem.PERM_ALL,
+                        ),
+                    ),
+                )
+            }
+        }
+        var handledCached = 0
+        val cachedJob = scope.launch {
+            while (true) {
+                val pkt = sim.awaitStateUntilCancelled { s ->
+                    s.packets.filter { it.first == Msg.AgentCachedTexture }.getOrNull(handledCached)
+                }
+                handledCached++
+                val r = WireReader(pkt.second)
+                val _ = r.uuid()
+                val _ = r.uuid()
+                val serial = r.s32()
+                val count = r.u8()
+                val items = List(count) {
+                    val hash = r.uuid()
+                    val idx = r.u8()
+                    idx to hash
+                }
+                onCachedTexture(serial, items)
+            }
+        }
+        return listOf(uploadJob, createJob, linkJob, cachedJob)
+    }
+
+    @Test
+    fun nonSsaWearableSaveCallersSucceedAndClearDirtySlotsWhenDeferredRebakeFollowsImmediately() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val secureId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+
+        val shapeItemId = UUID.randomUUID()
+        val shapeAssetId = UUID.randomUUID()
+        val shirtItemId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val shirtTexId = UUID.randomUUID()
+
+        val shapeText = """
+            LLWearable version 22
+            My Shape
+            type 0
+            parameters 1
+            33 0.5
+            textures 0
+        """.trimIndent().toByteArray()
+        val shirtText = """
+            LLWearable version 22
+            My Shirt
+            type 4
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} $shirtTexId
+        """.trimIndent().toByteArray()
+        val j2kBytes = solidJ2k(120, 160, 210)
+
+        val storedAssets = ConcurrentHashMap<UUID, ByteArray>().apply {
+            put(shapeAssetId, shapeText)
+            put(shirtAssetId, shirtText)
+            put(shirtTexId, j2kBytes)
+        }
+        val uploadedBakes = CopyOnWriteArrayList<UUID>()
+
+        val seedUrl = "http://127.0.0.1/seed"
+        val uploadBakedCap = "http://127.0.0.1/cap/upload-baked"
+        val uploaderUrl = "http://127.0.0.1/cap/upload-baked/tx"
+        val viewerAssetCap = "http://127.0.0.1/cap/viewer-asset"
+        val getTextureCap = "http://127.0.0.1/cap/get-texture"
+        val fetchInvCap = "http://127.0.0.1/cap/fetch-inv"
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                for ((id, bytes) in storedAssets) {
+                    if (url.contains(id.toString())) return HttpResponse(200, bytes)
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                seedUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "UploadBakedTexture" to uploadBakedCap,
+                            "ViewerAsset" to viewerAssetCap,
+                            "GetTexture" to getTextureCap,
+                            "FetchInventoryDescendents2" to fetchInvCap,
+                        ),
+                    ).toByteArray(),
+                )
+
+                uploadBakedCap -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray(),
+                )
+
+                uploaderUrl -> {
+                    val newAsset = UUID.randomUUID()
+                    uploadedBakes += newAsset
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAsset)).toByteArray(),
+                    )
+                }
+
+                fetchInvCap -> {
+                    val req = String(body)
+                    val folderResponse = when {
+                        req.contains(bodyPartsId.toString()) -> mapOf(
+                            "folder_id" to bodyPartsId,
+                            "version" to 2,
+                            "categories" to emptyList<Any>(),
+                            "items" to listOf(
+                                mapOf(
+                                    "item_id" to shapeItemId,
+                                    "parent_id" to bodyPartsId,
+                                    "name" to "My Shape",
+                                    "type" to 13,
+                                    "inv_type" to 18,
+                                    "asset_id" to shapeAssetId,
+                                    "flags" to WearableType.SHAPE.code,
+                                    "permissions" to mapOf(
+                                        "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    ),
+                                ),
+                            ),
+                        )
+
+                        req.contains(clothingId.toString()) -> mapOf(
+                            "folder_id" to clothingId,
+                            "version" to 2,
+                            "categories" to emptyList<Any>(),
+                            "items" to listOf(
+                                mapOf(
+                                    "item_id" to shirtItemId,
+                                    "parent_id" to clothingId,
+                                    "name" to "My Shirt",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "asset_id" to shirtAssetId,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "permissions" to mapOf(
+                                        "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    ),
+                                ),
+                            ),
+                        )
+
+                        else -> mapOf(
+                            "folder_id" to cofId,
+                            "version" to 2,
+                            "categories" to emptyList<Any>(),
+                            "items" to emptyList<Any>(),
+                        )
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("folders" to listOf(folderResponse))).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val deferRebakeOnNextSaveBake = AtomicBoolean(false)
+        val holdNextDeferredCache = AtomicBoolean(false)
+        val heldDeferredCache = AtomicReference<Pair<Int, List<Pair<Int, UUID>>>?>(null)
+        val heldDeferredReady = AtomicReference<CompletableDeferred<Unit>?>(null)
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob())
+            val session = createTestViewerSession(fakeHttp, scope, udpLinkReplyTimeoutMs = 2_000L)
+            val responders = launchNonSsaSaveResponders(
+                sim = sim,
+                scope = scope,
+                secureId = secureId,
+                onUploaded = { id, bytes -> storedAssets[id] = bytes },
+                onCachedTexture = { serial, items ->
+                    if (deferRebakeOnNextSaveBake.compareAndSet(true, false)) {
+                        // Queue a manual rebake while this wearable-save bake is active, and hold the
+                        // deferred rebake's cache query so shared appearanceSyncState stays in Baking
+                        // when the save caller resumes after syncWearableAppearanceToGrid.
+                        holdNextDeferredCache.set(true)
+                        session.rebakeAvatarTextures()
+                        val entries = items.map { (idx, _) -> Incoming.CachedTextureEntry(idx, Messages.NULL_UUID, "sim.opensim.test") }
+                        sim.inject(Messages.agentCachedTextureResponse(sim.agent, sessionId, serial, entries))
+                    } else if (holdNextDeferredCache.compareAndSet(true, false)) {
+                        heldDeferredCache.set(serial to items)
+                        val _ = heldDeferredReady.get()?.complete(Unit)
+                    } else {
+                        val entries = items.map { (idx, _) -> Incoming.CachedTextureEntry(idx, Messages.NULL_UUID, "sim.opensim.test") }
+                        sim.inject(Messages.agentCachedTextureResponse(sim.agent, sessionId, serial, entries))
+                    }
+                },
+            )
+            try {
+                session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = sessionId.toString(),
+                        secureSessionId = secureId.toString(),
+                        circuitCode = 8485,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = seedUrl,
+                        firstName = "Legacy",
+                        lastName = "Saver",
+                        regionX = 256000,
+                        regionY = 256000,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                            InventoryFolder(bodyPartsId, rootId, "Body Parts", 13, 1),
+                            InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                        ),
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    ),
+                )
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(UUID.randomUUID())
+                            .u32(1L)
+                            .u8(2)
+                            .uuid(shapeItemId).uuid(shapeAssetId).u8(WearableType.SHAPE.code)
+                            .uuid(shirtItemId).uuid(shirtAssetId).u8(WearableType.SHIRT.code)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "initial wearables") {
+                    it[WearableType.SHAPE]?.any { w -> w.itemId == shapeItemId } == true &&
+                        it[WearableType.SHIRT]?.any { w -> w.itemId == shirtItemId } == true
+                }
+                val _ = session.appearanceSyncState.awaitState(what = "initial sync succeeded") {
+                    it is AppearanceSyncState.Succeeded
+                }
+                session.fetchInventoryFolder(bodyPartsId)
+                session.fetchInventoryFolder(clothingId)
+
+                suspend fun releaseHeldDeferredRebake() {
+                    heldDeferredReady.get()?.await()
+                    val held = heldDeferredCache.getAndSet(null)
+                    assertNotNull("Expected deferred rebake to reach AgentCachedTexture", held)
+                    val (serial, items) = held!!
+                    val entries = items.map { (idx, _) -> Incoming.CachedTextureEntry(idx, Messages.NULL_UUID, "sim.opensim.test") }
+                    sim.inject(Messages.agentCachedTextureResponse(sim.agent, sessionId, serial, entries))
+                    val _ = session.appearanceSyncState.awaitState(what = "deferred rebake succeeded") {
+                        it is AppearanceSyncState.Succeeded
+                    }
+                    session.legacyBakeTracker.currentJob()?.join()
+                }
+
+                // 1. saveAndSyncShape
+                session.setDirtyAppearanceLayers(setOf(WearableType.SHAPE to shapeItemId))
+                heldDeferredReady.set(CompletableDeferred())
+                deferRebakeOnNextSaveBake.set(true)
+                val saveShapeOk = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
+                assertTrue("saveAndSyncShape must return true even when deferred rebake immediately transitions state to Baking", saveShapeOk)
+                assertTrue("saveAndSyncShape must clear SHAPE dirty slot", session.dirtyAppearanceLayers.value.none { it.first == WearableType.SHAPE })
+                releaseHeldDeferredRebake()
+
+                // 2. saveWornShapeAs
+                session.setDirtyAppearanceLayers(setOf(WearableType.SHAPE to shapeItemId))
+                heldDeferredReady.set(CompletableDeferred())
+                deferRebakeOnNextSaveBake.set(true)
+                val newShapeRes = session.saveWornShapeAs("Deferred Rebake Shape Copy", VisualParams.defaultParams())
+                assertTrue("saveWornShapeAs must succeed despite immediate deferred rebake: $newShapeRes", newShapeRes is ShapeSaveResult.Success)
+                assertTrue("saveWornShapeAs must clear SHAPE dirty slot", session.dirtyAppearanceLayers.value.none { it.first == WearableType.SHAPE })
+                releaseHeldDeferredRebake()
+
+                // 3. saveWearableInPlace
+                val parsedShirt = LLWearable.parse(String(shirtText))
+                session.setDirtyAppearanceLayers(setOf(WearableType.SHIRT to shirtItemId))
+                heldDeferredReady.set(CompletableDeferred())
+                deferRebakeOnNextSaveBake.set(true)
+                val inPlaceAsset = session.saveWearableInPlace(WearableType.SHIRT, parsedShirt, itemId = shirtItemId)
+                assertNotNull(inPlaceAsset)
+                assertTrue("saveWearableInPlace must clear SHIRT dirty slot despite immediate deferred rebake", session.dirtyAppearanceLayers.value.none { it.first == WearableType.SHIRT })
+                releaseHeldDeferredRebake()
+
+                // 4. saveWearableAsCopy
+                session.setDirtyAppearanceLayers(setOf(WearableType.SHIRT to shirtItemId))
+                heldDeferredReady.set(CompletableDeferred())
+                deferRebakeOnNextSaveBake.set(true)
+                val copiedShirt = session.saveWearableAsCopy(
+                    wearableType = WearableType.SHIRT,
+                    wearable = parsedShirt,
+                    newName = "Deferred Rebake Shirt Copy",
+                    targetFolderId = clothingId,
+                    itemId = shirtItemId,
+                )
+                assertNotNull(copiedShirt)
+                assertTrue("saveWearableAsCopy must clear SHIRT dirty slot despite immediate deferred rebake", session.dirtyAppearanceLayers.value.none { it.first == WearableType.SHIRT })
+                releaseHeldDeferredRebake()
+
+                // 5. Post-upload bake failure while a rebake was deferred still observes Failed(persisted = true) and clears dirty slots.
+                val failNextSaveComposite = AtomicBoolean(true)
+                session.legacyBakeCompositeHookForTest = {
+                    if (failNextSaveComposite.compareAndSet(true, false)) {
+                        throw IOException("Simulated post-upload bake failure")
+                    }
+                }
+                session.setDirtyAppearanceLayers(setOf(WearableType.SHIRT to copiedShirt.itemId))
+                heldDeferredReady.set(CompletableDeferred())
+                deferRebakeOnNextSaveBake.set(true)
+                val failedInPlaceAsset = session.saveWearableInPlace(WearableType.SHIRT, parsedShirt, itemId = copiedShirt.itemId)
+                assertNotNull(failedInPlaceAsset)
+                assertTrue(
+                    "Post-upload bake failure must still observe Failed(persisted = true) and clear SHIRT dirty slot even when deferred rebake follows",
+                    session.dirtyAppearanceLayers.value.none { it.first == WearableType.SHIRT },
+                )
+                session.legacyBakeCompositeHookForTest = null
+                releaseHeldDeferredRebake()
+            } finally {
+                session.legacyBakeCompositeHookForTest = null
+                responders.forEach { it.cancel() }
                 session.logout()
                 scope.cancel()
             }
