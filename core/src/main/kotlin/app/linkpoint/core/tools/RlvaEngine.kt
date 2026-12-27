@@ -921,15 +921,50 @@ class RlvaEngine(
 
     fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = canPerformExceptable("tplure", senderId) ||
         (senderId != null && shouldAutoAcceptTeleportLure(senderId))
-    fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else true
-    fun canReceiveChat(): Boolean = !isRestricted("recvchat")
+    fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else canSendChannel(channel)
+    fun canSendChannel(channel: Int): Boolean {
+        if (!enabled || channel == 0) return true
+        if (!isRestricted("sendchannel")) return true
+        val ch = channel.toString()
+        return hasException("sendchannel", ch) ||
+            hasException("sendchannel_except", ch) ||
+            isRestrictedExact("sendchannel_except", ch)
+    }
+
+    fun canShout(): Boolean = !isRestricted("chatshout")
+    fun canNormalChat(): Boolean = !isRestricted("chatnormal")
+    fun canWhisper(): Boolean = !isRestricted("chatwhisper")
+    fun canEmote(): Boolean = !isRestricted("emote")
+    fun canSendGesture(): Boolean = !isRestricted("sendgesture")
+
+    fun redirectChatChannels(): Set<Int> = collectPositiveOptionChannels("redirchat")
+
+    fun redirectEmoteChannels(): Set<Int> = collectPositiveOptionChannels("rediremote")
+
+    private fun collectPositiveOptionChannels(behaviour: String): Set<Int> {
+        if (!enabled || store.isRestrictionsEmpty()) return emptySet()
+        val prefix = "$behaviour:"
+        val result = sortedSetOf<Int>()
+        store.forEachRestrictionKey { key ->
+            if (key.startsWith(prefix)) {
+                val ch = key.substring(prefix.length).toIntOrNull()
+                if (ch != null && ch > 0) result += ch
+            }
+        }
+        return result
+    }
+
+    fun canReceiveChat(senderId: UUID? = null): Boolean = canPerformExceptable("recvchat", senderId)
+
+    fun canReceiveEmote(senderId: UUID? = null): Boolean = canPerformExceptable("recvemote", senderId)
     fun canSendIm(targetId: UUID? = null): Boolean = canPerformExceptable("sendim", targetId)
     fun canReceiveIm(senderId: UUID? = null): Boolean = canPerformExceptable("recvim", senderId)
     fun canFly(): Boolean = !isRestricted("fly")
     fun canOpenInventory(): Boolean = !isRestricted("showinv")
     fun canOpenWorldMap(): Boolean = !isRestricted("showworldmap")
     fun canShowMinimap(): Boolean = !isRestricted("showminimap")
-    fun canShowNames(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
+    fun canShowNames(): Boolean = !isRestricted("shownames")
+    fun canShowNametags(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
@@ -1617,6 +1652,8 @@ class RlvaEngine(
 
             "sendchat",
             "recvchat",
+            "emote",
+            "recvemote",
             "sendim",
             "recvim",
             "chatshout",
@@ -1625,6 +1662,7 @@ class RlvaEngine(
             "redirchat",
             "rediremote",
             "sendchannel",
+            "sendchannel_except",
             "sendgesture",
             "shownames",
             "shownametags",

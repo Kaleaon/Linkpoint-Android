@@ -491,7 +491,7 @@ class GesturePlaybackSessionTest {
                         GestureStep.Chat("blocked public say"),
                         GestureStep.Chat("/shout blocked shout"),
                         GestureStep.Chat("/whisper blocked whisper"),
-                        GestureStep.Chat("/me blocked emote"),
+                        GestureStep.Chat("/me allowed emote"),
                         GestureStep.Chat("/55 allow positive"),
                         GestureStep.Chat("/-99 allow negative"),
                     ),
@@ -503,8 +503,123 @@ class GesturePlaybackSessionTest {
 
                 assertEquals(
                     listOf(
+                        ParsedLocalChat("/me allowed emote", LocalChatCommandParser.CHAT_TYPE_SAY, 0),
                         ParsedLocalChat("allow positive", LocalChatCommandParser.CHAT_TYPE_SAY, 55),
                         ParsedLocalChat("allow negative", LocalChatCommandParser.CHAT_TYPE_SAY, -99),
+                    ),
+                    decodeChatFromViewerPackets(sim),
+                )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rlvaSendGestureRestrictionBlocksPlaybackAndChatTriggers() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                session.rlva.enabled = true
+                val _ = session.rlva.processCommand(UUID.randomUUID(), "Binder", "@sendgesture=n")
+                assertFalse(session.rlva.canSendGesture())
+
+                val animId = UUID.randomUUID()
+                val soundId = UUID.randomUUID()
+                val gestureId = UUID.randomUUID()
+                val assetId = UUID.randomUUID()
+                val gesture = ActiveGesture(
+                    itemId = gestureId,
+                    assetId = assetId,
+                    name = "BlockedWave",
+                    trigger = "/wave",
+                    replaceWith = "waves hello",
+                    steps = listOf(
+                        GestureStep.Animation("wave", animId, stop = false),
+                        GestureStep.Sound("ding", soundId),
+                        GestureStep.Chat("gesture-step-chat"),
+                    ),
+                    loaded = true,
+                )
+                session.setActiveGesturesForTest(listOf(gesture))
+
+                session.playGesture(gesture)
+                session.executeGestureSteps(gesture)
+                session.playGestureItem(
+                    InventoryItem(
+                        id = gestureId,
+                        parentId = UUID.randomUUID(),
+                        name = "BlockedWave",
+                        description = "",
+                        assetId = assetId,
+                        assetType = 21,
+                        invType = 20,
+                    ),
+                )
+                session.sendChat("/wave")
+                val sent = sim.awaitChat(timeoutMs = 2_000L) { it == "/wave" }
+                assertEquals("/wave", sent)
+                delay(150L)
+
+                assertFalse("Gesture chat step must not fire under @sendgesture=n", "gesture-step-chat" in sim.chatSeen)
+                assertTrue("Gesture animation must not start under @sendgesture=n", sim.packets.none { (msgId, _) -> msgId == Msg.AgentAnimation })
+                assertTrue("Gesture sound must not play under @sendgesture=n", sim.packets.none { (msgId, _) -> msgId == Msg.SoundTrigger })
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rlvaGestureChatStepsHonorChatShoutRedirChatSendChannelAndEmote() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                session.rlva.enabled = true
+                val gagId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(
+                    gagId,
+                    "Gag",
+                    "@chatshout=n,sendchannel=n,sendchannel:55=add,emote=n",
+                )
+
+                val gesture1 = ActiveGesture(
+                    itemId = UUID.randomUUID(),
+                    assetId = UUID.randomUUID(),
+                    name = "RangeAndChannel",
+                    steps = listOf(
+                        GestureStep.Chat("/shout downgraded shout"),
+                        GestureStep.Chat("/me blocked emote"),
+                        GestureStep.Chat("/44 blocked channel"),
+                        GestureStep.Chat("/55 allowed channel"),
+                    ),
+                    loaded = true,
+                )
+                session.executeGestureSteps(gesture1)
+                val _ = sim.awaitChat(timeoutMs = 2_000L) { it == "allowed channel" }
+
+                val _ = session.rlva.processCommand(gagId, "Gag", "@redirchat:77=n")
+                val gesture2 = ActiveGesture(
+                    itemId = UUID.randomUUID(),
+                    assetId = UUID.randomUUID(),
+                    name = "Redirected",
+                    steps = listOf(GestureStep.Chat("redirected speech")),
+                    loaded = true,
+                )
+                session.executeGestureSteps(gesture2)
+                val _ = sim.awaitChat(timeoutMs = 2_000L) { it == "redirected speech" }
+
+                assertEquals(
+                    listOf(
+                        ParsedLocalChat("downgraded shout", LocalChatCommandParser.CHAT_TYPE_SAY, 0),
+                        ParsedLocalChat("allowed channel", LocalChatCommandParser.CHAT_TYPE_SAY, 55),
+                        ParsedLocalChat("redirected speech", LocalChatCommandParser.CHAT_TYPE_SAY, 77),
                     ),
                     decodeChatFromViewerPackets(sim),
                 )
