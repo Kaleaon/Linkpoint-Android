@@ -2250,6 +2250,7 @@
     <string name="settings_outfits_appearance_edit_slider_value_cd">Edit %1$s value</string>
     <string name="settings_outfits_appearance_editable_title">%1$s (Editable)</string>
     <string name="settings_outfits_appearance_expand_sheet">Expand shape sheet</string>
+    <string name="settings_outfits_appearance_favorites">Favorites</string>
     <string name="settings_outfits_appearance_hydrating_shape">Waiting for avatar appearance…</string>
     <plurals name="settings_outfits_appearance_layers_active_count">
         <item quantity="one">%1$d active</item>
