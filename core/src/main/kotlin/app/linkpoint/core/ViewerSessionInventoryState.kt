@@ -80,6 +80,7 @@ internal class ViewerSessionInventoryState(
     val unresolvedLandmarksByRegionName = HashMap<String, MutableSet<UUID>>()
     var indexedResolvedLandmarksSnapshot: Map<UUID, ResolvedLandmark> = emptyMap()
     val _outfitsInventorySnapshot = MutableStateFlow(OutfitsInventorySnapshot())
+    val _placesInventorySnapshot = MutableStateFlow(PlacesInventorySnapshot())
     var lastOutfitsFoldersRef: Map<UUID, InventoryFolder>? = null
     var lastOutfitsLibraryRootId: UUID? = null
     val landmarkPublishLock = Any()
@@ -91,6 +92,8 @@ internal class ViewerSessionInventoryState(
     var lastPublishedLibraryOwnerId: UUID? = null
     var lastPublishedFavoritesFolderId: UUID? = null
     var lastPublishedTrashFolderId: UUID? = null
+    var lastPublishedLandmarkFolderIds: List<UUID> = emptyList()
+    var lastPublishedLoadedLandmarkFolderIds: Set<UUID> = emptySet()
     val _inventoryDeliveries = MutableSharedFlow<InventoryDeliveryEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val offerProvenanceLock = Any()
     val knownInventoryIds = LinkedHashSet<UUID>()
@@ -245,6 +248,7 @@ internal var ViewerSession.indexedResolvedLandmarksSnapshot: Map<UUID, ResolvedL
         inventoryState.indexedResolvedLandmarksSnapshot = value
     }
 internal val ViewerSession._outfitsInventorySnapshot get() = inventoryState._outfitsInventorySnapshot
+internal val ViewerSession._placesInventorySnapshot get() = inventoryState._placesInventorySnapshot
 internal var ViewerSession.lastOutfitsFoldersRef: Map<UUID, InventoryFolder>?
     get() = inventoryState.lastOutfitsFoldersRef
     set(value) {
@@ -290,6 +294,16 @@ internal var ViewerSession.lastPublishedFavoritesFolderId: UUID?
     get() = inventoryState.lastPublishedFavoritesFolderId
     set(value) {
         inventoryState.lastPublishedFavoritesFolderId = value
+    }
+internal var ViewerSession.lastPublishedLandmarkFolderIds: List<UUID>
+    get() = inventoryState.lastPublishedLandmarkFolderIds
+    set(value) {
+        inventoryState.lastPublishedLandmarkFolderIds = value
+    }
+internal var ViewerSession.lastPublishedLoadedLandmarkFolderIds: Set<UUID>
+    get() = inventoryState.lastPublishedLoadedLandmarkFolderIds
+    set(value) {
+        inventoryState.lastPublishedLoadedLandmarkFolderIds = value
     }
 internal var ViewerSession.lastPublishedTrashFolderId: UUID?
     get() = inventoryState.lastPublishedTrashFolderId

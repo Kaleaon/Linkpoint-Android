@@ -6,6 +6,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LandmarkFolderNode
 import app.linkpoint.core.model.LandmarkFolderTree
+import app.linkpoint.core.model.PlacesInventorySnapshot
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.MapBlockInfo
@@ -64,6 +65,23 @@ internal object PlacesUiLogic {
         val targetAsset = inv.resolveItem(item).assetId
         return favorites.any { fav ->
             val favAsset = inv.resolveItem(fav).assetId
+            fav.id == item.id ||
+                (targetAsset != null && favAsset == targetAsset) ||
+                (
+                    fav.name.equals(item.name, ignoreCase = true) &&
+                        fav.description.equals(item.description, ignoreCase = true)
+                    )
+        }
+    }
+
+    fun isLandmarkPinned(
+        item: InventoryItem,
+        favorites: List<InventoryItem>,
+        placesSnapshot: PlacesInventorySnapshot,
+    ): Boolean {
+        val targetAsset = placesSnapshot.resolvedTarget(item).assetId
+        return favorites.any { fav ->
+            val favAsset = placesSnapshot.resolvedTarget(fav).assetId
             fav.id == item.id ||
                 (targetAsset != null && favAsset == targetAsset) ||
                 (
@@ -295,8 +313,31 @@ internal object PlacesUiLogic {
         inv: InventoryState,
         resolvedLandmarks: Map<UUID, ResolvedLandmark>,
         gridHost: String? = null,
+    ): ResolvedLandmarkDestination? = resolveCachedLandmarkDestinationForTarget(
+        item = item,
+        target = resolveEditableLandmarkTarget(item, inv),
+        resolvedLandmarks = resolvedLandmarks,
+        gridHost = gridHost,
+    )
+
+    fun resolveCachedLandmarkDestination(
+        item: InventoryItem,
+        placesSnapshot: PlacesInventorySnapshot,
+        resolvedLandmarks: Map<UUID, ResolvedLandmark>,
+        gridHost: String? = null,
+    ): ResolvedLandmarkDestination? = resolveCachedLandmarkDestinationForTarget(
+        item = item,
+        target = placesSnapshot.resolvedTarget(item),
+        resolvedLandmarks = resolvedLandmarks,
+        gridHost = gridHost,
+    )
+
+    private fun resolveCachedLandmarkDestinationForTarget(
+        item: InventoryItem,
+        target: InventoryItem,
+        resolvedLandmarks: Map<UUID, ResolvedLandmark>,
+        gridHost: String? = null,
     ): ResolvedLandmarkDestination? {
-        val target = resolveEditableLandmarkTarget(item, inv)
         val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id] ?: return null
         val regionName = cached.regionName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val formatted = formatLandmarkSlurl(cached, fallbackItem = null, gridHost = gridHost) ?: return null
