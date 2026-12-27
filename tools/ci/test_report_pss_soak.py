@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
+import baseline_common
 import report_pss_soak
 
 
@@ -69,6 +70,7 @@ def _sample_soak_report(
         "suiteName": "MultiTeleportPssSoakInstrumentationTest",
         "backend": backend,
         "regionCount": 10,
+        "workloadContract": baseline_common.build_report_workload_contract("teleport-churn"),
         "budgetCeiling": {
             "maxTotalPssKb": 524_288,
             "maxNativeAndGraphicsPssKb": 350_000,
@@ -102,6 +104,7 @@ def _sample_baseline() -> dict:
             "deviceProfile": "pixel6Api34Atd",
             "gpuMode": "swiftshader_indirect",
         },
+        "workloadContract": baseline_common.build_baseline_workload_contract(("teleport-churn",)),
         "defaults": {
             "softThresholdPct": 20.0,
             "hardThresholdPct": 50.0,
@@ -1267,6 +1270,104 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertEqual(rc_vp, 1)
             self.assertFalse(os.path.exists(vp_out))
             self.assertIn("512x512", vp_stdout.getvalue())
+
+            # 5. Missing soakClassification and missing usedSoftwareGlFallback both fail.
+            missing_dir = os.path.join(tmp, "missing_flags")
+            missing_report = dict(hw_report)
+            missing_report.pop("soakClassification", None)
+            missing_report.pop("usedSoftwareGlFallback", None)
+            _write_json(os.path.join(missing_dir, "multi-teleport-pss-soak-report-filament.json"), missing_report)
+            missing_out = os.path.join(tmp, "missing_baseline.json")
+            missing_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", missing_stdout):
+                rc_missing = report_pss_soak.main([
+                    "--results-dir", missing_dir,
+                    "--require-hardware-soak",
+                    "--write-baseline", missing_out,
+                ])
+            self.assertEqual(rc_missing, 1)
+            self.assertFalse(os.path.exists(missing_out))
+            self.assertIn("soakClassification", missing_stdout.getvalue())
+            self.assertIn("usedSoftwareGlFallback", missing_stdout.getvalue())
+
+    def test_workload_contract_validation_for_reports_and_baselines(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Report missing workloadContract fails normalization/pass status.
+            missing_dir = os.path.join(tmp, "missing_contract")
+            bad_report = _sample_soak_report("filament")
+            bad_report.pop("workloadContract", None)
+            _write_json(os.path.join(missing_dir, "multi-teleport-pss-soak-report-filament.json"), bad_report)
+            reports, parse_errors, _ = report_pss_soak.parse_soak_reports(missing_dir)
+            self.assertEqual(parse_errors, [])
+            self.assertFalse(reports["filament"]["passed"])
+            self.assertTrue(
+                any("workloadContract" in reason for reason in reports["filament"]["failureReasons"]),
+                reports["filament"]["failureReasons"],
+            )
+
+            # 2. Report with wrong tierFingerprint fails.
+            wrong_fp_dir = os.path.join(tmp, "wrong_fp")
+            wrong_fp_report = _sample_soak_report("filament")
+            wrong_fp_report["workloadContract"]["tierFingerprint"] = "0" * 64
+            _write_json(os.path.join(wrong_fp_dir, "multi-teleport-pss-soak-report-filament.json"), wrong_fp_report)
+            reports_fp, _, _ = report_pss_soak.parse_soak_reports(wrong_fp_dir)
+            self.assertFalse(reports_fp["filament"]["passed"])
+            self.assertTrue(
+                any("tierFingerprint" in reason for reason in reports_fp["filament"]["failureReasons"]),
+                reports_fp["filament"]["failureReasons"],
+            )
+
+            # 3. Baseline missing workloadContract is rejected.
+            no_contract = _sample_baseline()
+            no_contract.pop("workloadContract", None)
+            with self.assertRaisesRegex(ValueError, "workloadContract"):
+                report_pss_soak.validate_baseline_document(no_contract, "no_contract.json")
+
+            # 4. Baseline with mismatched hash and no pendingCalibration is rejected.
+            mismatched = _sample_baseline()
+            mismatched["workloadContract"]["manifestSha256"] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "pendingCalibration"):
+                report_pss_soak.validate_baseline_document(mismatched, "mismatched.json")
+
+            # 5. Baseline with mismatched hash + valid pendingCalibration targeting current manifest is accepted.
+            canonical = baseline_common.load_canonical_workload_contract()
+            pending_ok = _sample_baseline()
+            pending_ok["workloadContract"]["manifestSha256"] = "0" * 64
+            pending_ok["workloadContract"]["tierFingerprints"]["teleport-churn"] = "1" * 64
+            pending_ok["workloadContract"]["pendingCalibration"] = {
+                "reason": "Awaiting recalibration after canonical loopback unification",
+                "targetManifestSha256": canonical["manifestSha256"],
+                "targetTierFingerprints": {
+                    "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                },
+            }
+            validated = report_pss_soak.validate_baseline_document(pending_ok, "pending_ok.json")
+            self.assertIs(validated, pending_ok)
+
+            # 6. Baseline with stale pendingCalibration target is rejected.
+            pending_stale = _sample_baseline()
+            pending_stale["workloadContract"]["manifestSha256"] = "0" * 64
+            pending_stale["workloadContract"]["pendingCalibration"] = {
+                "reason": "Stale target",
+                "targetManifestSha256": "2" * 64,
+                "targetTierFingerprints": {
+                    "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                },
+            }
+            with self.assertRaisesRegex(ValueError, "is stale"):
+                report_pss_soak.validate_baseline_document(pending_stale, "pending_stale.json")
+
+            # 7. Baseline whose hashes already match current manifest must not keep pendingCalibration.
+            redundant_pending = _sample_baseline()
+            redundant_pending["workloadContract"]["pendingCalibration"] = {
+                "reason": "Forgot to remove after refresh",
+                "targetManifestSha256": canonical["manifestSha256"],
+                "targetTierFingerprints": {
+                    "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                },
+            }
+            with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
+                report_pss_soak.validate_baseline_document(redundant_pending, "redundant_pending.json")
 
 
 if __name__ == "__main__":

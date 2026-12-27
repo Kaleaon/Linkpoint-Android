@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +55,7 @@ import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -301,18 +300,13 @@ internal fun AutoReplaceSettingsScreen(
 
             // 2. Import List / Export List Action Row
             item(key = "import_export_row") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (look.cardStackSpacing == 0.dp) {
-                                Modifier.padding(vertical = look.listSpacing)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
+                val stackActions = currentEffectiveFontScale() >= 1.5f
+                val rowPadding = if (look.cardStackSpacing == 0.dp) {
+                    Modifier.padding(vertical = look.listSpacing)
+                } else {
+                    Modifier
+                }
+                val importButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                     ThemedButton(
                         onClick = {
                             val _ = importLauncher.safeLaunch(arrayOf("text/xml", "application/xml", "*/*")) {
@@ -321,8 +315,7 @@ internal fun AutoReplaceSettingsScreen(
                             }
                         },
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = densityTokens.minTouchTarget)
                             .testTag("auto_replace_import_button"),
                     ) {
@@ -334,6 +327,8 @@ internal fun AutoReplaceSettingsScreen(
                         Spacer(Modifier.width(densityTokens.itemSpacing))
                         Text(stringResource(R.string.settings_auto_replace_import_list))
                     }
+                }
+                val exportButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                     ThemedButton(
                         onClick = {
                             val _ = exportLauncher.safeLaunch(DEFAULT_EXPORT_FILENAME) {
@@ -342,8 +337,7 @@ internal fun AutoReplaceSettingsScreen(
                             }
                         },
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = densityTokens.minTouchTarget)
                             .testTag("auto_replace_export_button"),
                     ) {
@@ -354,6 +348,27 @@ internal fun AutoReplaceSettingsScreen(
                         )
                         Spacer(Modifier.width(densityTokens.itemSpacing))
                         Text(stringResource(R.string.settings_auto_replace_export_list))
+                    }
+                }
+                if (stackActions) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(rowPadding),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        importButton(Modifier.fillMaxWidth())
+                        exportButton(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(rowPadding),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        importButton(Modifier.weight(1f))
+                        exportButton(Modifier.weight(1f))
                     }
                 }
             }
@@ -398,27 +413,13 @@ internal fun AutoReplaceSettingsScreen(
 
             // 3. Replacement Lists Section Header
             item(key = "lists_section_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (look.cardStackSpacing == 0.dp) {
-                                Modifier.padding(bottom = look.listSpacing)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_auto_replace_lists_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics { heading() },
-                    )
+                val stackHeader = currentEffectiveFontScale() >= 1.5f
+                val headerPadding = if (look.cardStackSpacing == 0.dp) {
+                    Modifier.padding(bottom = look.listSpacing)
+                } else {
+                    Modifier
+                }
+                val newListButton: @Composable () -> Unit = {
                     ThemedButton(
                         onClick = { showNewListDialog = true },
                         variant = ThemedButtonVariant.TEXT,
@@ -434,6 +435,42 @@ internal fun AutoReplaceSettingsScreen(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.settings_auto_replace_new_list))
+                    }
+                }
+                if (stackHeader) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(headerPadding),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_auto_replace_lists_header),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { heading() },
+                        )
+                        newListButton()
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(headerPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_auto_replace_lists_header),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { heading() },
+                        )
+                        newListButton()
                     }
                 }
             }
@@ -637,7 +674,7 @@ private fun AutoReplaceListCard(
                     .testTag("auto_replace_move_up_${list.name}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.ArrowUpward,
+                    imageVector = LinkpointIcons.Nav.ArrowUpward,
                     contentDescription = stringResource(
                         R.string.settings_auto_replace_move_up_cd,
                         list.name,
@@ -652,7 +689,7 @@ private fun AutoReplaceListCard(
                     .testTag("auto_replace_move_down_${list.name}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.ArrowDownward,
+                    imageVector = LinkpointIcons.Nav.ArrowDownward,
                     contentDescription = stringResource(
                         R.string.settings_auto_replace_move_down_cd,
                         list.name,

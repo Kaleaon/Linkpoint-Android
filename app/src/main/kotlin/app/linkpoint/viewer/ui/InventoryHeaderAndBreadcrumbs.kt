@@ -46,10 +46,10 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
@@ -838,7 +838,7 @@ internal fun InventoryInlineTabStrip(
     ) {
         for ((key, labelRes) in tabEntries) {
             val selected = activeSubView == key
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(labelRes),
                 active = selected,
                 selected = selected,

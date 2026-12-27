@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -47,43 +48,15 @@ import java.util.UUID
  * and UI/settings architecture guardrails.
  */
 class GlesEngineTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../world", relPath), File("world", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldViewportSurface.kt"),
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldCameraControlsSheet.kt"),
-                File(file.parentFile, "WorldScriptDebugAndGyro.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(
+        *(
+            if (moduleDir == "world" && packageName == "app.linkpoint.viewer.world.gles") {
+                arrayOf("world" to "app.linkpoint.viewer.world.gles", "world" to "app.linkpoint.viewer.world")
+            } else {
+                arrayOf(moduleDir to packageName)
+            }
+            ),
+    )
 
     @Test
     fun renderEngineBackendDefaultsToFilamentAndRoundTripsKeys() {
@@ -405,7 +378,7 @@ class GlesEngineTest {
         assertNotEquals("Rigged object signature must change when maxBonesSupported drops from 56 to 24", initialRiggedSig, fallbackRiggedSig)
         assertEquals("Default-parameter HUD signature must remain stable across bone budget fallback", initialHudSig, afterFallbackHudSig)
 
-        val rendererSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(
             "GlesWorldRenderer must pass maxBonesSupported into objectSignature during syncSceneObjects",
             rendererSrc.contains(
@@ -506,11 +479,11 @@ class GlesEngineTest {
 
     @Test
     fun uiAndSettingsWireSelectableOpenGlEsEngineCleanly() {
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
+        val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
 
-        val probe = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
+        val probe = loadPackage("world", "app.linkpoint.viewer.world")
 
         assertTrue(
             "WorldScreen must instantiate engines via RenderBackendProbe",
@@ -603,8 +576,8 @@ class GlesEngineTest {
             )
         }
 
-        val shaderLib = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesShaderLibrary.kt")
-        val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val shaderLib = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue("GlesProgram.uniform must fall back to array [0] lookup", shaderLib.contains("\"\$name[0]\""))
         assertTrue(
             "GlesWorldRenderer must require all faces rigged for direct GPU skinning",
@@ -654,12 +627,12 @@ class GlesEngineTest {
         assertEquals(listOf("uv0"), godRaysMat.requires)
         assertTrue(godRaysMat.parameters.any { it.name == "uRayStrength" })
 
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
-        val phototools = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt")
-        val filamentRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
+        val phototools = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
+        val filamentRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         assertTrue("WorldScreen must expose quick Hover chip", worldScreen.contains("world_hover_chip"))
         assertTrue(
@@ -842,11 +815,11 @@ class GlesEngineTest {
 
     @Test
     fun glesPbrAndShadowPipelineContractsAreWiredEndToEnd() {
-        val probe = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
-        val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val envPasses = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
-        val diagnostics = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesSceneDiagnostics.kt")
-        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        val probe = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val envPasses = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val diagnostics = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "RenderBackendProbe must pass materialFetcher to GlesWorldRenderer",
@@ -1013,7 +986,7 @@ class GlesEngineTest {
             assertEquals(64, passthrough.height)
 
             // Guardrail: GlesWorldRenderer passes glContext.maxTextureSize into GlesTextureCache.
-            val rendererSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+            val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
             assertTrue(
                 "GlesWorldRenderer must pass glContext.maxTextureSize to GlesTextureCache",
                 rendererSrc.contains("maxTextureSize = glContext.maxTextureSize"),
@@ -1226,7 +1199,7 @@ class GlesEngineTest {
         assertEquals(0f, wrapGlesShaderTime(Float.NaN), 0f)
         assertEquals(0f, wrapGlesShaderTime(Float.POSITIVE_INFINITY), 0f)
 
-        val rendererSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(
             "GlesWorldRenderer must keep monotonic elapsedSeconds via FreezeFrameClock",
             listOf(

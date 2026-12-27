@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
@@ -10,7 +11,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 private class MaturityInMemoryPrefs : SharedPreferences {
     val data = LinkedHashMap<String, Any?>()
@@ -103,8 +103,6 @@ private class MaturityInMemoryPrefs : SharedPreferences {
 
 class AccountMaturityUiContractTest {
 
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
-
     @Test
     fun maturityPrefKeyIsPersistedAndAllowlistedInPrefsKeyRegistry() {
         val sp = MaturityInMemoryPrefs()
@@ -131,26 +129,26 @@ class AccountMaturityUiContractTest {
 
     @Test
     fun settingsTeleportAndGridSearchWireMaturityControlsAndRecovery() {
-        val settingsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText() +
+        val settingsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
             "\n" +
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AccountMaturitySettingsPanel.kt").readText()
+            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(settingsSrc.contains("SETTINGS_MATURITY_PANEL_KEY"))
         assertTrue(settingsSrc.contains("AccountMaturitySettingsPanel"))
         assertTrue(settingsSrc.contains("ThemedToolPanel("))
         assertTrue(settingsSrc.contains("ThemedRadioRow("))
         assertTrue(settingsSrc.contains(".selectableGroup()"))
 
-        val teleportSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt").readText()
+        val teleportSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.crystal")
         assertTrue(teleportSrc.contains("TeleportMessages.CODE_MATURITY_RESTRICTED"))
         assertTrue(teleportSrc.contains("teleport_maturity_raise_and_retry"))
         assertTrue(teleportSrc.contains("teleport_maturity_settings"))
         assertTrue(teleportSrc.contains("accountMaturity.canRaise"))
 
-        val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(rootSrc.contains("onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() }"))
         assertTrue(rootSrc.contains("host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY"))
 
-        val searchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
+        val searchSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(searchSrc.contains("host.session.accountMaturity.collectAsStateWithLifecycle()"))
         assertTrue(searchSrc.contains("enabled = moderateAllowed"))
         assertTrue(searchSrc.contains("enabled = adultAllowed"))

@@ -18,38 +18,58 @@ Uses only the Python standard library. Verifies:
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import glob
 import json
-import math
 import os
-import re
 import sys
 from typing import Any
-
-_HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
-_RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
+from baseline_common import (
+    DEFAULT_DEVICE_PROFILE,
+    DEFAULT_GPU_MODE,
+    EMULATOR_FUNCTIONAL_CLASSIFICATION,
+    EMULATOR_SHORTCUT_VIEWPORT_PX,
+    HARDWARE_SOAK_CLASSIFICATION,
+    SCHEMA_VERSION,
+    build_baseline_provenance,
+    build_baseline_workload_contract,
+    extract_provenance_kwargs,
+    is_finite_number as _is_finite_number,
+    load_baseline as _load_baseline_common,
+    require_non_empty_str as _require_non_empty_str,
+    resolve_threshold_defaults,
+    run_validate_baseline_cli,
+    validate_baseline_header,
+    validate_baseline_workload_contract,
+    validate_hardware_soak_fidelity_errors,
+    validate_report_workload_contract,
+    validate_utc_timestamp as _validate_utc_timestamp,
+    write_baseline_file,
+)
 from strict_json import (
+    HEX_COMMIT_SHA_RE as _HEX_SHA_RE,
+    RUN_ID_RE as _RUN_ID_RE,
+    is_valid_commit_sha,
+    is_valid_run_id,
     load_json_strict,
     require_valid_commit_sha,
     validate_threshold_workflow_alignment,
 )
 
-SCHEMA_VERSION = 1
-DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
-DEFAULT_GPU_MODE = "swiftshader_indirect"
 REPORT_GLOB = "thermal-stability-report-*.json"
 DIAGNOSTICS_GLOB = "thermal-stability-diagnostics-*.json"
 LIVE_SOAK_REPORT_GLOB = "thermal-live-soak-report-*.json"
 LIVE_SOAK_DIAGNOSTICS_GLOB = "thermal-live-soak-diagnostics-*.json"
 REQUIRED_LIVE_SOAK_MODE = "live_sensor_soak"
-HARDWARE_SOAK_CLASSIFICATION = "hardware_soak"
-EMULATOR_FUNCTIONAL_CLASSIFICATION = "emulator_functional"
-EMULATOR_SHORTCUT_VIEWPORT_PX = 512
+EXPECTED_STABILITY_WORKLOAD_TIER_ID = "teleport-churn"
+EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID = "dense-pbr"
+REQUIRED_BASELINE_WORKLOAD_TIERS = (
+    EXPECTED_STABILITY_WORKLOAD_TIER_ID,
+    EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID,
+)
 HARDWARE_MIN_PHASE_SAMPLE_COUNT = 24
 HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS = 500
 HARDWARE_MIN_PHASE_SAMPLING_WINDOW_MS = (HARDWARE_MIN_PHASE_SAMPLE_COUNT - 1) * HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS
@@ -123,44 +143,11 @@ def _discover_files(results_dir: str, pattern: str) -> list[str]:
     return sorted({os.path.normpath(p) for p in matches if os.path.isfile(p)})
 
 
-def _is_finite_number(value: Any) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(float(value))
-    )
-
-
 def _require_finite_number(mapping: dict[str, Any], key: str, context: str) -> float:
     raw = mapping.get(key)
     if not _is_finite_number(raw):
         raise ValueError(f"{context}: field {key!r} must be a finite number (got {raw!r})")
     return float(raw)
-
-
-def _require_non_empty_str(container: dict[str, Any], field: str, context: str) -> str:
-    raw = container.get(field)
-    if not isinstance(raw, str) or not raw.strip():
-        raise ValueError(f"{context} must contain a non-empty string '{field}'")
-    return raw.strip()
-
-
-def _validate_utc_timestamp(raw: str, context: str) -> None:
-    if not (raw.endswith("Z") or raw.endswith("+00:00")):
-        raise ValueError(f"{context} field 'timestampUtc' must be an ISO-8601 UTC timestamp (got {raw!r})")
-    normalized = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
-    try:
-        datetime.fromisoformat(normalized)
-    except ValueError as exc:
-        raise ValueError(f"{context} field 'timestampUtc' is not valid ISO-8601 ({raw!r}): {exc}") from exc
-
-
-def is_valid_commit_sha(sha: Any) -> bool:
-    return isinstance(sha, str) and bool(_HEX_SHA_RE.fullmatch(sha.strip()))
-
-
-def is_valid_run_id(run_id: Any) -> bool:
-    return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
 
 
 def validate_baseline_document(
@@ -170,60 +157,17 @@ def validate_baseline_document(
     require_run_provenance: bool = False,
 ) -> dict[str, Any]:
     """Strictly validate a thermal stability baseline JSON document and return it."""
-    if not isinstance(data, dict):
-        raise ValueError(f"Baseline file {source!r} must be a JSON object")
-
-    schema_version = data.get("schemaVersion")
-    if not isinstance(schema_version, int) or isinstance(schema_version, bool) or schema_version != SCHEMA_VERSION:
-        raise ValueError(
-            f"Baseline file {source!r} has unsupported schemaVersion {schema_version!r} "
-            f"(expected {SCHEMA_VERSION})"
-        )
-
-    provenance = data.get("provenance")
-    if not isinstance(provenance, dict):
-        raise ValueError(f"Baseline file {source!r} must contain a 'provenance' JSON object")
-    require_valid_commit_sha(
-        provenance.get("commitSha"),
-        f"Baseline {source!r} provenance.commitSha",
+    validate_baseline_header(
+        data,
+        source=source,
+        expected_schema_version=SCHEMA_VERSION,
+        require_run_provenance=require_run_provenance,
     )
-    ts_utc = _require_non_empty_str(provenance, "timestampUtc", f"Baseline {source!r} provenance")
-    _validate_utc_timestamp(ts_utc, f"Baseline {source!r} provenance")
-    _require_non_empty_str(provenance, "deviceProfile", f"Baseline {source!r} provenance")
-    _require_non_empty_str(provenance, "gpuMode", f"Baseline {source!r} provenance")
-    if "workflow" in provenance or require_run_provenance:
-        _require_non_empty_str(provenance, "workflow", f"Baseline {source!r} provenance")
-    if "runId" in provenance or require_run_provenance:
-        run_id_val = provenance.get("runId")
-        if not is_valid_run_id(run_id_val):
-            raise ValueError(
-                f"Baseline {source!r} provenance.runId must be a positive integer GitHub Actions run ID string "
-                f"(got {run_id_val!r})"
-            )
-
-    defaults = data.get("defaults")
-    if not isinstance(defaults, dict):
-        raise ValueError(f"Baseline file {source!r} must contain a 'defaults' JSON object")
-
-    soft = _require_finite_number(defaults, "softThresholdPct", f"Baseline {source!r} defaults")
-    hard = _require_finite_number(defaults, "hardThresholdPct", f"Baseline {source!r} defaults")
-    if soft < 0.0:
-        raise ValueError(f"Baseline {source!r} defaults.softThresholdPct must be non-negative (got {soft!r})")
-    if hard < 0.0:
-        raise ValueError(f"Baseline {source!r} defaults.hardThresholdPct must be non-negative (got {hard!r})")
-    if soft > hard:
-        raise ValueError(
-            f"Baseline {source!r} defaults.softThresholdPct ({soft}) must be <= hardThresholdPct ({hard})"
-        )
-
-    min_delta_abs = defaults.get("minDeltaAbs")
-    if not isinstance(min_delta_abs, dict):
-        raise ValueError(f"Baseline {source!r} defaults.minDeltaAbs must be a JSON object")
-    for metric_key, raw_val in min_delta_abs.items():
-        if not _is_finite_number(raw_val) or float(raw_val) < 0.0:
-            raise ValueError(
-                f"Baseline {source!r} defaults.minDeltaAbs[{metric_key!r}] must be a non-negative finite number"
-            )
+    validate_baseline_workload_contract(
+        data,
+        source,
+        required_tiers=REQUIRED_BASELINE_WORKLOAD_TIERS,
+    )
 
     backends = data.get("backends")
     if not isinstance(backends, dict) or not backends:
@@ -283,14 +227,9 @@ def load_baseline(
     *,
     require_run_provenance: bool = False,
 ) -> dict[str, Any] | None:
-    if not baseline_path:
-        return None
-    if not os.path.isfile(baseline_path):
-        raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
-    data = load_json_strict(baseline_path)
-    return validate_baseline_document(
-        data,
-        source=baseline_path,
+    return _load_baseline_common(
+        baseline_path,
+        validate_baseline_document,
         require_run_provenance=require_run_provenance,
     )
 
@@ -398,6 +337,13 @@ def validate_report_payload(
 
     if payload.get("schemaVersion") != SCHEMA_VERSION:
         errors.append(f"{path} ({backend}): unsupported schemaVersion {payload.get('schemaVersion')!r}")
+    errors.extend(
+        validate_report_workload_contract(
+            payload,
+            f"{path} ({backend})",
+            expected_tier_id=EXPECTED_STABILITY_WORKLOAD_TIER_ID,
+        )
+    )
 
     soak_classification_raw = payload.get("soakClassification")
     soak_classification = (
@@ -409,33 +355,25 @@ def validate_report_payload(
     vp_h = payload.get("viewportHeightPx")
     used_sw_fallback = payload.get("usedSoftwareGlFallback")
     if require_hardware_soak:
-        if soak_classification != HARDWARE_SOAK_CLASSIFICATION:
-            errors.append(
-                f"{path} ({backend}): hardware soak required, expected soakClassification="
-                f"{HARDWARE_SOAK_CLASSIFICATION!r}, got {soak_classification!r}"
+        errors.extend(
+            validate_hardware_soak_fidelity_errors(
+                subject=f"{path} ({backend})",
+                soak_classification=soak_classification,
+                used_software_gl_fallback=used_sw_fallback,
+                viewport_width_px=vp_w,
+                viewport_height_px=vp_h,
+                expected_classification=HARDWARE_SOAK_CLASSIFICATION,
+                min_shortcut_viewport_px=EMULATOR_SHORTCUT_VIEWPORT_PX,
             )
+        )
         if payload.get("isSoftwareEmulator") is True:
             errors.append(
                 f"{path} ({backend}): hardware soak required, but isSoftwareEmulator=True"
-            )
-        if used_sw_fallback is True:
-            errors.append(
-                f"{path} ({backend}): hardware soak required, but usedSoftwareGlFallback=True"
             )
         if payload.get("enforceStrictHardwarePacingGate") is not True:
             errors.append(
                 f"{path} ({backend}): hardware soak required, expected enforceStrictHardwarePacingGate=True, "
                 f"got {payload.get('enforceStrictHardwarePacingGate')!r}"
-            )
-        if not _is_non_negative_int(vp_w) or int(vp_w) <= 0 or not _is_non_negative_int(vp_h) or int(vp_h) <= 0:
-            errors.append(
-                f"{path} ({backend}): hardware soak required, missing or non-positive viewport dimensions "
-                f"(viewportWidthPx={vp_w!r}, viewportHeightPx={vp_h!r})"
-            )
-        elif int(vp_w) <= EMULATOR_SHORTCUT_VIEWPORT_PX and int(vp_h) <= EMULATOR_SHORTCUT_VIEWPORT_PX:
-            errors.append(
-                f"{path} ({backend}): hardware soak required, viewport {vp_w}x{vp_h} indicates a "
-                f"{EMULATOR_SHORTCUT_VIEWPORT_PX}x{EMULATOR_SHORTCUT_VIEWPORT_PX} shortcut surface"
             )
         sample_count = payload.get("phaseSampleCount")
         sample_interval_ms = payload.get("phaseSampleIntervalMs")
@@ -667,6 +605,13 @@ def validate_live_soak_report_payload(
     mode = payload.get("mode")
     if mode != REQUIRED_LIVE_SOAK_MODE:
         errors.append(f"{path} ({backend}): mode is {mode!r}, expected {REQUIRED_LIVE_SOAK_MODE!r}")
+    errors.extend(
+        validate_report_workload_contract(
+            payload,
+            f"{path} ({backend})",
+            expected_tier_id=EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID,
+        )
+    )
 
     if payload.get("thermalOverrideActive") is not False:
         errors.append(
@@ -701,26 +646,17 @@ def validate_live_soak_report_payload(
     if not _is_non_negative_int(viewport_h) or int(viewport_h) <= 0:
         errors.append(f"{path} ({backend}): invalid viewportHeightPx {viewport_h!r}")
     if require_hardware_soak:
-        live_classification = payload.get("soakClassification")
-        if live_classification is not None and live_classification != HARDWARE_SOAK_CLASSIFICATION:
-            errors.append(
-                f"{path} ({backend}): hardware soak required, expected soakClassification="
-                f"{HARDWARE_SOAK_CLASSIFICATION!r}, got {live_classification!r}"
+        errors.extend(
+            validate_hardware_soak_fidelity_errors(
+                subject=f"{path} ({backend})",
+                soak_classification=payload.get("soakClassification"),
+                used_software_gl_fallback=payload.get("usedSoftwareGlFallback"),
+                viewport_width_px=viewport_w,
+                viewport_height_px=viewport_h,
+                expected_classification=HARDWARE_SOAK_CLASSIFICATION,
+                min_shortcut_viewport_px=EMULATOR_SHORTCUT_VIEWPORT_PX,
             )
-        if payload.get("usedSoftwareGlFallback") is True:
-            errors.append(
-                f"{path} ({backend}): hardware soak required, but usedSoftwareGlFallback=True"
-            )
-        if (
-            _is_non_negative_int(viewport_w)
-            and _is_non_negative_int(viewport_h)
-            and int(viewport_w) <= EMULATOR_SHORTCUT_VIEWPORT_PX
-            and int(viewport_h) <= EMULATOR_SHORTCUT_VIEWPORT_PX
-        ):
-            errors.append(
-                f"{path} ({backend}): hardware soak required, viewport {viewport_w}x{viewport_h} "
-                f"indicates a {EMULATOR_SHORTCUT_VIEWPORT_PX}x{EMULATOR_SHORTCUT_VIEWPORT_PX} shortcut surface"
-            )
+        )
     teleports_completed = payload.get("teleportsCompleted")
     if not _is_non_negative_int(teleports_completed):
         errors.append(f"{path} ({backend}): invalid teleportsCompleted {teleports_completed!r}")
@@ -1412,60 +1348,32 @@ def build_baseline_document(
             }
         backends[backend] = {"phases": phases_out}
 
-    commit_sha = (
-        (provenance_commit_sha or "").strip()
-        or os.environ.get("GITHUB_SHA", "").strip()
-        or str(existing_provenance.get("commitSha") or "").strip()
-        or "unknown"
+    provenance_doc = build_baseline_provenance(
+        existing_provenance=existing_provenance,
+        commit_sha=provenance_commit_sha,
+        timestamp_utc=provenance_timestamp_utc,
+        device_profile=provenance_device_profile,
+        gpu_mode=provenance_gpu_mode,
+        workflow=provenance_workflow,
+        run_id=provenance_run_id,
+        default_device_profile=DEFAULT_DEVICE_PROFILE,
+        default_gpu_mode=DEFAULT_GPU_MODE,
     )
-    timestamp_utc = (
-        (provenance_timestamp_utc or "").strip()
-        or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    resolved_soft, resolved_hard = resolve_threshold_defaults(
+        existing_defaults=existing_defaults,
+        soft_threshold_pct=soft_threshold_pct,
+        hard_threshold_pct=hard_threshold_pct,
+        default_soft_threshold_pct=DEFAULT_SOFT_THRESHOLD_PCT,
+        default_hard_threshold_pct=DEFAULT_HARD_THRESHOLD_PCT,
     )
-    device_profile = (
-        (provenance_device_profile or "").strip()
-        or str(existing_provenance.get("deviceProfile") or "").strip()
-        or DEFAULT_DEVICE_PROFILE
-    )
-    gpu_mode = (
-        (provenance_gpu_mode or "").strip()
-        or str(existing_provenance.get("gpuMode") or "").strip()
-        or DEFAULT_GPU_MODE
-    )
-    workflow_name = (
-        (provenance_workflow or "").strip()
-        or os.environ.get("GITHUB_WORKFLOW", "").strip()
-    )
-    run_id = (
-        (provenance_run_id or "").strip()
-        or os.environ.get("GITHUB_RUN_ID", "").strip()
-    )
-
-    provenance_doc: dict[str, str] = {
-        "commitSha": commit_sha,
-        "timestampUtc": timestamp_utc,
-        "deviceProfile": device_profile,
-        "gpuMode": gpu_mode,
-    }
-    if workflow_name:
-        provenance_doc["workflow"] = workflow_name
-    if run_id:
-        provenance_doc["runId"] = run_id
 
     return {
         "schemaVersion": SCHEMA_VERSION,
         "provenance": provenance_doc,
+        "workloadContract": build_baseline_workload_contract(REQUIRED_BASELINE_WORKLOAD_TIERS),
         "defaults": {
-            "softThresholdPct": float(
-                soft_threshold_pct
-                if soft_threshold_pct is not None
-                else existing_defaults.get("softThresholdPct", DEFAULT_SOFT_THRESHOLD_PCT)
-            ),
-            "hardThresholdPct": float(
-                hard_threshold_pct
-                if hard_threshold_pct is not None
-                else existing_defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT)
-            ),
+            "softThresholdPct": resolved_soft,
+            "hardThresholdPct": resolved_hard,
             "minDeltaAbs": min_delta_abs,
         },
         "backends": {k: backends[k] for k in sorted(backends.keys())},
@@ -1924,31 +1832,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.validate_baseline:
-        try:
-            doc = load_baseline(
-                args.validate_baseline,
-                require_run_provenance=args.require_run_provenance,
-            )
-            assert doc is not None
-            if args.check_refresh_workflow:
-                validate_baseline_workflow_alignment(
-                    doc,
-                    args.check_refresh_workflow,
-                    baseline_source=args.validate_baseline,
-                )
-            extra = (
-                f", aligned with {args.check_refresh_workflow}"
-                if args.check_refresh_workflow
-                else ""
-            )
-            print(
-                f"OK: validated thermal stability baseline {args.validate_baseline} "
-                f"({len(doc['backends'])} backend(s){extra})."
-            )
-            return 0
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            print(f"ERROR: {exc}", file=sys.stderr)
-            return 1
+        return run_validate_baseline_cli(
+            args.validate_baseline,
+            label="thermal stability",
+            load_fn=load_baseline,
+            require_run_provenance=args.require_run_provenance,
+            check_refresh_workflow=args.check_refresh_workflow,
+            validate_workflow_fn=validate_baseline_workflow_alignment,
+        )
 
     if not args.results_dir:
         parser.error("--results-dir is required unless --validate-baseline is specified.")
@@ -1986,19 +1877,9 @@ def main(argv: list[str] | None = None) -> int:
             existing_baseline=baseline_data,
             soft_threshold_pct=args.soft_threshold_pct,
             hard_threshold_pct=args.hard_threshold_pct,
-            provenance_commit_sha=args.provenance_commit_sha or None,
-            provenance_timestamp_utc=args.provenance_timestamp_utc or None,
-            provenance_device_profile=args.provenance_device_profile or None,
-            provenance_gpu_mode=args.provenance_gpu_mode or None,
-            provenance_workflow=args.provenance_workflow or None,
-            provenance_run_id=args.provenance_run_id or None,
+            **extract_provenance_kwargs(args),
         )
-        out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
-        if out_parent:
-            os.makedirs(out_parent, exist_ok=True)
-        with open(args.write_baseline, "w", encoding="utf-8") as fh:
-            json.dump(out_doc, fh, indent=2, sort_keys=False)
-            fh.write("\n")
+        write_baseline_file(args.write_baseline, out_doc)
 
     missing_failures = set(comparison.get("missingFailures", []))
     summary_errors = (

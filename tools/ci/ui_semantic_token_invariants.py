@@ -13,7 +13,17 @@ from functools import lru_cache
 import json
 from pathlib import Path
 import re
+import sys
 from typing import Mapping, Sequence
+
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import (  # noqa: E402
+    KOTLIN_TOKEN_RE,
+    mask_kotlin_strings_and_comments_fast,
+)
 
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
@@ -35,15 +45,6 @@ UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifes
 _UI_PREFIX = UI_KOTLIN_REL_PATH.as_posix() + "/"
 _THEME_PREFIX = THEME_KOTLIN_REL_PATH.as_posix() + "/"
 _WIDGETS_PREFIX = WIDGETS_KOTLIN_REL_PATH.as_posix() + "/"
-
-_NON_NEWLINE_RE = re.compile(r"[^\n]+")
-_KOTLIN_TOKEN_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|'(?:\\.|[^'\\])*'"
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
-)
 
 
 @dataclass(frozen=True)
@@ -331,18 +332,6 @@ def load_ui_token_exemption_manifest(
 
 
 # --- Fast Comment / String Stripping & Offset Utilities ---
-
-@lru_cache(maxsize=16)
-def mask_kotlin_strings_and_comments_fast(source: str) -> str:
-    """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        if "\n" not in token:
-            return " " * len(token)
-        return _NON_NEWLINE_RE.sub(lambda m: " " * len(m.group(0)), token)
-
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
-
 
 @lru_cache(maxsize=16)
 def strip_kotlin_comments_preserving_strings(source: str) -> str:
@@ -1733,8 +1722,9 @@ def find_look_resolver_raw_color_black_violations(source: str, display_path: str
     for idx, mline in enumerate(masked_lines):
         if _RAW_COLOR_BLACK_RE.search(mline) is not None:
             raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            file_name = display_path.rsplit("/", 1)[-1]
             violations.append(
-                f"{display_path}:{idx + 1}: raw Color.Black literal in LookResolver.kt "
+                f"{display_path}:{idx + 1}: raw Color.Black literal in {file_name} "
                 f"(derive LCARS and panel surfaces from colorScheme tokens): {raw_line}"
             )
     return violations
@@ -2777,7 +2767,7 @@ def check_ui_semantic_token_invariants(
             raw_lines = source.splitlines()
             masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
 
-            if rel_theme == "LookResolver.kt":
+            if rel_theme.startswith("Look") and rel_theme.endswith("Resolver.kt"):
                 violations.extend(find_look_resolver_raw_color_black_violations(source, display))
 
             if rel_theme not in manifest.canonical_theme_registry_files:

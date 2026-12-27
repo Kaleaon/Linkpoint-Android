@@ -1,25 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class StackedWearablesUiContractTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not find $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun outfitsAppearanceScreenFlattensStackedWearablesAndUsesPerItemTakeOff() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "OutfitsAndWornTab must flatten per-slot wearable lists sorted by WearableType.code",
             src.contains("wornWearables.entries") && src.contains(".flatMap { it.value }"),
@@ -36,7 +28,7 @@ class StackedWearablesUiContractTest {
 
     @Test
     fun bomWearablesStatusCardIteratesAllStackedLayersPerSlot() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "BomWearablesStatusCard must iterate every layer in each slot of liveWearables",
             src.contains("for ((slot, layers) in liveWearables.entries.sortedBy { it.key.code })") &&
@@ -46,7 +38,7 @@ class StackedWearablesUiContractTest {
 
     @Test
     fun inventoryActionBottomSheetExposesDistinctAddAndReplaceActions() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui") + loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "InventoryActionBottomSheet must gate Add Layer on allowsMultipleLayers",
             src.contains("wt != null && wt.allowsMultipleLayers"),
