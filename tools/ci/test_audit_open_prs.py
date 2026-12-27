@@ -3468,7 +3468,9 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                     )
                 return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
             if cmd[:3] == ["git", "cat-file", "-e"]:
-                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+                if cmd[3] == f"{fallback_base}^{{commit}}":
+                    return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
             if cmd[:2] == ["git", "merge-tree"]:
                 self.assertEqual(cmd[-2], fallback_base)
                 self.assertEqual(cmd[-1], "FETCH_HEAD")
@@ -3502,6 +3504,214 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                 for cmd in calls
             )
         )
+
+    def test_detect_conflicting_files_git_reuses_local_head_and_prepared_base_and_distinguishes_errors(
+        self,
+    ) -> None:
+        base_sha = "a" * 40
+        head_sha = "b" * 40
+        calls: list[list[str]] = []
+
+        def fake_run_clean(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            if cmd[:3] == ["git", "cat-file", "-e"] and cmd[3] == f"{head_sha}^{{commit}}":
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "merge-tree"]:
+                self.assertEqual(cmd[-2], base_sha)
+                self.assertEqual(cmd[-1], head_sha)
+                return subprocess.CompletedProcess(cmd, 0, stdout="deadbeef\n", stderr="")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        with mock.patch.object(audit.subprocess, "run", side_effect=fake_run_clean):
+            result = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha="stale",
+                pr_number=88,
+                head_sha=head_sha,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha=base_sha,
+                fetch_base_ref=False,
+                return_none_on_error=True,
+            )
+
+        self.assertEqual(result, ())
+        self.assertFalse(any("fetch" in cmd for cmd in calls))
+        self.assertFalse(any("--is-shallow-repository" in cmd for cmd in calls))
+
+        def fake_run_fetch_error(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            if cmd[:3] == ["git", "cat-file", "-e"]:
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+            if cmd[:2] == ["git", "fetch"]:
+                return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="network timeout\n")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.object(audit.subprocess, "run", side_effect=fake_run_fetch_error),
+            contextlib.redirect_stderr(stderr_buf),
+        ):
+            err_result = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha=base_sha,
+                pr_number=89,
+                head_sha=head_sha,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha=base_sha,
+                fetch_base_ref=False,
+                return_none_on_error=True,
+            )
+            compat_result = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha=base_sha,
+                pr_number=89,
+                head_sha=head_sha,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha=base_sha,
+                fetch_base_ref=False,
+            )
+
+        self.assertIsNone(err_result)
+        self.assertEqual(compat_result, ())
+        self.assertIn("PR #89", stderr_buf.getvalue())
+
+    def test_pass1_detects_unknown_pr_conflicts_locally_and_reuses_base_and_head(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            bare_origin = tmp / "origin.git"
+            work = tmp / "work"
+            audit_clone = tmp / "audit_clone"
+
+            def git(cwd: Path, *args: str) -> str:
+                proc = subprocess.run(
+                    ["git", *args],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                return proc.stdout.strip()
+
+            git(tmp, "init", "--bare", "-b", "main", str(bare_origin))
+            git(tmp, "init", "-b", "main", str(work))
+            git(work, "config", "user.email", "ci@example.com")
+            git(work, "config", "user.name", "CI Test")
+            git(work, "remote", "add", "origin", str(bare_origin))
+
+            (work / "shared.txt").write_text("base\n", encoding="utf-8")
+            (work / "clean.txt").write_text("base\n", encoding="utf-8")
+            git(work, "add", "shared.txt", "clean.txt")
+            git(work, "commit", "-m", "base")
+            base_sha = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "main")
+            git(tmp, "clone", bare_origin.as_uri(), str(audit_clone))
+
+            # PR #5639: conflicting, behind_by=0 on snapshot (tests base SHA resolution even when behind_by==0).
+            git(work, "checkout", "-b", "pr-5639")
+            (work / "shared.txt").write_text("pr 5639 change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 5639 change")
+            pr_5639_head = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/5639/head")
+
+            # PR #5561: conflicting, behind_by=1 on snapshot (tests reusing head_sha fetched by behind-by check).
+            git(work, "checkout", base_sha)
+            git(work, "checkout", "-b", "pr-5561")
+            (work / "shared.txt").write_text("pr 5561 change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 5561 change")
+            pr_5561_head = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/5561/head")
+
+            # PR #5562: clean non-conflicting UNKNOWN PR carrying stale merge-conflict label.
+            git(work, "checkout", base_sha)
+            git(work, "checkout", "-b", "pr-5562")
+            (work / "clean.txt").write_text("pr 5562 clean change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 5562 clean change")
+            pr_5562_head = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/5562/head")
+
+            # Advance main with conflicting edit to shared.txt.
+            git(work, "checkout", "main")
+            (work / "shared.txt").write_text("main conflicting change\n", encoding="utf-8")
+            git(work, "commit", "-am", "main conflicting change")
+            git(work, "push", "origin", "main")
+
+            pr_5639 = make_pr(
+                number=5639,
+                mergeable="UNKNOWN",
+                merge_state_status="UNKNOWN",
+                behind_by=0,
+                base_ref_name="main",
+                base_ref_oid=base_sha,
+                head_ref_oid=pr_5639_head,
+            )
+            pr_5561 = make_pr(
+                number=5561,
+                mergeable="UNKNOWN",
+                merge_state_status="UNKNOWN",
+                behind_by=1,
+                base_ref_name="main",
+                base_ref_oid=base_sha,
+                head_ref_oid=pr_5561_head,
+            )
+            pr_5562 = make_pr(
+                number=5562,
+                mergeable="UNKNOWN",
+                merge_state_status="UNKNOWN",
+                behind_by=0,
+                base_ref_name="main",
+                base_ref_oid=base_sha,
+                head_ref_oid=pr_5562_head,
+                labels=(audit.LABEL_MERGE_CONFLICT,),
+            )
+
+            recorded_git_cmds: list[list[str]] = []
+            real_run = subprocess.run
+
+            def spy_run(cmd: Any, *args: Any, **kwargs: Any) -> Any:
+                if isinstance(cmd, list) and cmd and cmd[0] == "git":
+                    recorded_git_cmds.append(list(cmd))
+                return real_run(cmd, *args, **kwargs)
+
+            client = RecordingClient()
+            with mock.patch.object(audit.subprocess, "run", side_effect=spy_run):
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=(pr_5639, pr_5561, pr_5562),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    repo_root=str(audit_clone),
+                    sensitive_policy={},
+                )
+
+            by_num = {r["number"]: r for r in results}
+            self.assertEqual(by_num[5639]["classification"], "conflicting")
+            self.assertEqual(by_num[5639]["conflicting_files"], ["shared.txt"])
+            self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[5639]["desired_labels"])
+            self.assertEqual(by_num[5561]["classification"], "conflicting")
+            self.assertEqual(by_num[5561]["conflicting_files"], ["shared.txt"])
+            self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[5561]["desired_labels"])
+            # Clean UNKNOWN PR #5562 confirmed zero conflicts locally -> safe to remove merge-conflict.
+            self.assertEqual(by_num[5562]["classification"], "waiting")
+            self.assertIn(("remove_label", 5562, audit.LABEL_MERGE_CONFLICT), client.calls)
+
+            # Base ref origin/main fetched only once across all 3 PRs.
+            base_fetches = [
+                cmd
+                for cmd in recorded_git_cmds
+                if cmd[:4] == ["git", "fetch", "--no-tags", "origin"]
+                and len(cmd) == 5
+                and cmd[4].startswith("+refs/heads/main:")
+            ]
+            self.assertEqual(len(base_fetches), 1)
+            # PR #5561 head fetched once (for behind-by) and reused by detect_conflicting_files_git.
+            pr_5561_fetches = [
+                cmd
+                for cmd in recorded_git_cmds
+                if cmd == ["git", "fetch", "--no-tags", "origin", "pull/5561/head"]
+            ]
+            self.assertEqual(len(pr_5561_fetches), 1)
 
     @staticmethod
     def _build_merge_commit_repo(
@@ -8039,6 +8249,142 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertEqual(by_num[303]["classification"], "conflicting")
         self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[303]["desired_labels"])
         self.assertFalse(by_num[301]["branch_updated"])
+
+    def test_pass2a_rechecks_unknown_without_branch_update_client_and_includes_missing_checks(
+        self,
+    ) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+
+        class RecheckClient(RecordingClient):
+            def __init__(self, responses: dict[int, tuple[str, str]]) -> None:
+                super().__init__()
+                self.responses = responses
+                self.rechecked: list[int] = []
+
+            def fetch_pull_request_mergeability(
+                self, pr_number: int, *, expected_head_oid: str = ""
+            ) -> tuple[str, str] | None:
+                self.rechecked.append(pr_number)
+                return self.responses.get(pr_number)
+
+        # #311: non-stale (behind_by=0), missing checks, UNKNOWN -> eligible for Pass 2a even with branch_update_client=None.
+        pr_missing_checks = make_pr(
+            number=311,
+            behind_by=0,
+            head_ref_oid="1" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=(),
+        )
+        # #312: non-stale (behind_by=2), passing checks, UNKNOWN -> resolves MERGEABLE + CLEAN.
+        pr_passing_non_stale = make_pr(
+            number=312,
+            behind_by=2,
+            head_ref_oid="2" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=make_passing_checks(),
+        )
+        # #313: actively pending check -> excluded from Pass 2a.
+        pr_active_check = make_pr(
+            number=313,
+            behind_by=30,
+            head_ref_oid="3" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "Build & Unit Tests",
+                    "status": "IN_PROGRESS",
+                    "conclusion": None,
+                },
+            ),
+        )
+        # #314: failing checks, UNKNOWN -> lower priority than passing/missing-check PRs.
+        pr_failing = make_pr(
+            number=314,
+            behind_by=30,
+            head_ref_oid="4" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=self._failing_checks(),
+        )
+
+        client = RecheckClient(
+            {
+                311: ("CONFLICTING", "DIRTY"),
+                312: ("MERGEABLE", "CLEAN"),
+                314: ("MERGEABLE", "BEHIND"),
+            }
+        )
+        stats: dict[str, int] = {}
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=(pr_missing_checks, pr_passing_non_stale, pr_active_check, pr_failing),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            max_branch_updates=0,
+            max_unknown_mergeable_rechecks=2,
+            now=now,
+            branch_update_client=None,
+            audit_stats=stats,
+        )
+        # #311 and #312 (tier 0) prioritized ahead of #314 (tier 2); #313 excluded due to active check.
+        self.assertEqual(client.rechecked, [311, 312])
+        self.assertEqual(stats["unknown_mergeable_rechecked"], 2)
+        by_num = {r["number"]: r for r in results}
+        self.assertEqual(by_num[311]["classification"], "conflicting")
+        self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[311]["desired_labels"])
+        self.assertEqual(by_num[312]["classification"], "queue-eligible")
+
+    def test_merge_conflict_label_preserved_when_unknown_persists_after_local_git_failure(
+        self,
+    ) -> None:
+        # 1. Direct plan_actions check: UNKNOWN + local_conflict_check_clean=False keeps merge-conflict.
+        pr_unknown = make_pr(
+            number=5639,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            behind_by=0,
+            labels=(audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH),
+        )
+        decision = audit.classify_pr(pr_unknown, audit.DEFAULT_REQUIRED_CHECKS, sensitive_policy={})
+        self.assertNotIn(audit.LABEL_MERGE_CONFLICT, decision.desired_labels)
+
+        plan_unverified = audit.plan_actions(
+            pr_unknown,
+            decision,
+            local_conflict_check_clean=False,
+        )
+        self.assertNotIn(audit.LABEL_MERGE_CONFLICT, plan_unverified.labels_to_remove)
+        self.assertIn(audit.LABEL_STALE_BRANCH, plan_unverified.labels_to_remove)
+
+        plan_clean = audit.plan_actions(
+            pr_unknown,
+            decision,
+            local_conflict_check_clean=True,
+        )
+        self.assertIn(audit.LABEL_MERGE_CONFLICT, plan_clean.labels_to_remove)
+
+        # 2. End-to-end audit_pull_requests: local git fetch/merge-tree failure returns None -> label preserved.
+        client = RecordingClient()
+        with (
+            mock.patch.object(audit, "_ensure_unshallow_git", return_value=True),
+            mock.patch.object(audit, "_resolve_base_sha_git", return_value="a" * 40),
+            mock.patch.object(audit, "detect_conflicting_files_git", return_value=None),
+        ):
+            audit.audit_pull_requests(
+                client=client,
+                pull_requests=(pr_unknown,),
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                repo_root="/tmp/fake-repo",
+                sensitive_policy={},
+            )
+        self.assertNotIn(("remove_label", 5639, audit.LABEL_MERGE_CONFLICT), client.calls)
+        self.assertIn(("remove_label", 5639, audit.LABEL_STALE_BRANCH), client.calls)
 
     def test_automatic_zero_check_stall_recovery_grace_window_cap_and_cooldown(self) -> None:
         now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
