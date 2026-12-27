@@ -284,6 +284,12 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                         )
                     }
 
+                    TopCenterBannerKind.FRIENDS_ONLY -> {
+                        ShowFriendsOnlyHudBanner(
+                            onShowAll = { host.setRenderFriendsOnly(false) },
+                        )
+                    }
+
                     TopCenterBannerKind.RENDER_FALLBACK -> {
                         RenderFallbackModeBanner(
                             fallbackMessage = renderBackendStatus.fallbackReason?.formatLocalized()

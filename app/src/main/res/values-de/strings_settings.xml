@@ -46,6 +46,8 @@
     <string name="avatar_render_settings_open_button">Avatar-Render-Einstellungen</string>
     <string name="avatar_render_settings_open_button_with_count">Avatar-Render-Einstellungen (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Bewohnername oder UUID suchen</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Avatare von Nicht-Freunden und deren Anhänge ausblenden, während du selbst, Freunde und die Welt sichtbar bleiben.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Nur Freunde anzeigen</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Vor %1$d Tag aktualisiert</item>
         <item quantity="other">Vor %1$d Tagen aktualisiert</item>

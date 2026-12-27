@@ -777,6 +777,8 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
             maxDrawnObjects = effectiveMaxDrawnObjects(),
             occlusionConfig = buildOcclusionConfig(filter),
+            friendAvatarIds = friendAvatarIds,
+            friendIdsVersion = friendIdsVersion.get(),
         )
     }
 }

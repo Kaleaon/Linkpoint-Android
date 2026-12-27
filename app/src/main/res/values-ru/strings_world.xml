@@ -3120,6 +3120,8 @@
     <string name="world_fly_parcel_restricted_cd">Полёт (на участке запрещено летать)</string>
     <string name="world_focus_mode_hint_hud">Режим HUD · Меню для движения</string>
     <string name="world_focus_mode_hint_move">Режим движения · Меню/Назад для HUD</string>
+    <string name="world_friends_only_banner_show_all">Показать всех</string>
+    <string name="world_friends_only_banner_title">Режим «только друзья» активен</string>
     <string name="world_gesture_editor_action_create">Создать</string>
     <string name="world_gesture_editor_action_preview">Предпросмотр</string>
     <string name="world_gesture_editor_action_reload">Обновить</string>

@@ -43,6 +43,8 @@
     <string name="avatar_render_settings_open_button">化身渲染设置</string>
     <string name="avatar_render_settings_open_button_with_count">化身渲染设置（%1$d）</string>
     <string name="avatar_render_settings_search_placeholder">搜索居民名称或 UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">隐藏非好友虚拟形象及其附件，同时保持自己、好友和世界可见。</string>
+    <string name="avatar_render_settings_show_friends_only_title">仅显示好友</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="other">%1$d 天前更新</item>
     </plurals>

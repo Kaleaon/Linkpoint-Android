@@ -2884,6 +2884,8 @@
     <string name="world_fly_parcel_restricted_cd">Fliegen (Parzelle schränkt Fliegen ein)</string>
     <string name="world_focus_mode_hint_hud">HUD-Modus · Menü zum Bewegen</string>
     <string name="world_focus_mode_hint_move">Bewegungsmodus · Menü/Zurück für HUD</string>
+    <string name="world_friends_only_banner_show_all">Alle anzeigen</string>
+    <string name="world_friends_only_banner_title">Nur Freunde anzeigen aktiv</string>
     <string name="world_gesture_editor_action_create">Erstellen</string>
     <string name="world_gesture_editor_action_preview">Vorschau</string>
     <string name="world_gesture_editor_action_reload">Neu laden</string>

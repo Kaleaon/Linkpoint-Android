@@ -62,10 +62,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
@@ -116,6 +118,7 @@ fun AvatarHealthSheet(
     val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val isTryOnActive = tryOnSession != null
@@ -354,6 +357,25 @@ fun AvatarHealthSheet(
                     .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                     .linkpointPoliteStatus()
                     .testTag("avatar_health_status"),
+            )
+        }
+
+        // Show Friends Only crowd-control toggle
+        ThemedCard(
+            containerColor = cs.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
+                summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
+                checked = renderFriendsOnly,
+                onCheckedChange = host::setRenderFriendsOnly,
+                modifier = Modifier
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.cardPadding,
+                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                    )
+                    .testTag("avatar_health_show_friends_only_toggle"),
             )
         }
 

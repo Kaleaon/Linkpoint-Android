@@ -2766,6 +2766,8 @@
     <string name="world_fly_parcel_restricted_cd">飞行（地块限制飞行）</string>
     <string name="world_focus_mode_hint_hud">HUD 模式 · 按菜单键移动</string>
     <string name="world_focus_mode_hint_move">移动模式 · 按菜单/返回键切到 HUD</string>
+    <string name="world_friends_only_banner_show_all">显示全部</string>
+    <string name="world_friends_only_banner_title">仅显示好友已开启</string>
     <string name="world_gesture_editor_action_create">创建</string>
     <string name="world_gesture_editor_action_preview">预览</string>
     <string name="world_gesture_editor_action_reload">重新加载</string>

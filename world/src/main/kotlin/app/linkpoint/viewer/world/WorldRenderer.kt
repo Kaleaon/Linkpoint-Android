@@ -712,7 +712,11 @@ class WorldRenderer(
         } else {
             MouselookSelfVisibility.HIDE_ALL
         }
-        renderDebugFilter = RenderDebugFilter(mouselookSelfVisibility = mouselookPref)
+        val keepFriendsOnly = if (preserveMouselookPref) renderDebugFilter.renderFriendsOnly else false
+        renderDebugFilter = RenderDebugFilter(
+            mouselookSelfVisibility = mouselookPref,
+            renderFriendsOnly = keepFriendsOnly,
+        )
         forceSync = true
     }
 

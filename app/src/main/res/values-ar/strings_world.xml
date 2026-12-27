@@ -3356,6 +3356,8 @@
     <string name="world_fly_parcel_restricted_cd">طيران (القطعة تقيّد الطيران)</string>
     <string name="world_focus_mode_hint_hud">وضع الواجهة · القائمة للتحرك</string>
     <string name="world_focus_mode_hint_move">وضع التحرك · القائمة أو رجوع للواجهة</string>
+    <string name="world_friends_only_banner_show_all">إظهار الكل</string>
+    <string name="world_friends_only_banner_title">وضع إظهار الأصدقاء فقط نشط</string>
     <string name="world_gesture_editor_action_create">إنشاء</string>
     <string name="world_gesture_editor_action_preview">معاينة</string>
     <string name="world_gesture_editor_action_reload">إعادة التحميل</string>

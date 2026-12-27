@@ -1538,6 +1538,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_preferences">Preferenze</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
     <string name="shell_desktop_shortcut_search">Cerca</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Attiva o disattiva Mostra solo amici</string>
     <string name="shell_desktop_shortcut_sit_stand">Siediti / Alzati</string>
     <string name="shell_desktop_shortcut_take_snapshot">Scatta istantanea</string>
     <string name="shell_desktop_shortcut_teleport">Teletrasporto</string>

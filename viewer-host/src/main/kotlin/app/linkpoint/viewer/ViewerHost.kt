@@ -3540,6 +3540,9 @@ class ViewerHost(
     /** Always render friends in full detail even above the global ARC ceiling (default false). */
     val alwaysShowFriends = MutableStateFlow(prefs.alwaysShowFriends)
 
+    /** Hide all non-self, non-friend avatars and their non-HUD body attachments locally (default false). */
+    val renderFriendsOnly = MutableStateFlow(prefs.renderFriendsOnly)
+
     /** Per-avatar JellyDoll / Always-Render override records with optional cached display names (persisted in [Prefs], LRU-bounded to 500). */
     val avatarOverrideRecords = MutableStateFlow<Map<UUID, AvatarOverrideRecord>>(prefs.loadAvatarOverrideRecords())
 
@@ -5502,6 +5505,7 @@ class ViewerHost(
     val renderDebugFilter = MutableStateFlow(
         RenderDebugFilter(
             mouselookSelfVisibility = prefs.mouselookSelfVisibility,
+            renderFriendsOnly = prefs.renderFriendsOnly,
             showPropertyLines = prefs.showPropertyLines,
             showLandOwners = prefs.showLandOwners,
             banLineMode = prefs.banLineMode,
@@ -9998,6 +10002,17 @@ class ViewerHost(
     fun setAlwaysShowFriends(enabled: Boolean) {
         prefs.alwaysShowFriends = enabled
         alwaysShowFriends.value = prefs.alwaysShowFriends
+    }
+
+    fun setRenderFriendsOnly(enabled: Boolean) {
+        prefs.renderFriendsOnly = enabled
+        val effective = prefs.renderFriendsOnly
+        renderFriendsOnly.value = effective
+        renderDebugFilter.value = renderDebugFilter.value.copy(renderFriendsOnly = effective)
+    }
+
+    fun toggleRenderFriendsOnly() {
+        setRenderFriendsOnly(!renderFriendsOnly.value)
     }
 
     fun setAvatarOverride(

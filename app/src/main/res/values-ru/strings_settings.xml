@@ -52,6 +52,8 @@
     <string name="avatar_render_settings_open_button">Настройки отрисовки аватаров</string>
     <string name="avatar_render_settings_open_button_with_count">Настройки отрисовки аватаров (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Поиск имени резидента или UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Скрывает аватары не-друзей и их вложения, оставляя видимыми вас, друзей и мир.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Показывать только друзей</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Обновлено %1$d день назад</item>
         <item quantity="few">Обновлено %1$d дня назад</item>

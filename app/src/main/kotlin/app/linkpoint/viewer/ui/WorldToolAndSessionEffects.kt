@@ -649,6 +649,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         renderer.updateRenderDebugFilter { current ->
             current.copy(
                 mouselookSelfVisibility = mouselookSelfVisibility,
+                renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
                 showScriptedBeacons = renderDebugFilter.showScriptedBeacons,
                 showTouchScriptedBeacons = renderDebugFilter.showTouchScriptedBeacons,
                 showPhysicalBeacons = renderDebugFilter.showPhysicalBeacons,
