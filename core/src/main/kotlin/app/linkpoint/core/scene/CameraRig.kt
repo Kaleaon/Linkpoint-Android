@@ -1002,10 +1002,6 @@ class CameraRig {
     val railPlaybackFlow: StateFlow<CameraRailPlaybackState>
         get() = railPlayer.stateFlow
 
-    /** True when a [CameraRail] is currently playing back on this rig. */
-    val isRailPlaying: Boolean
-        get() = railPlayer.isPlaying
-
     /** Capture an immutable [CameraRailAnchorPose] from this rig's current pose and limits. */
     fun captureRailAnchorPose(): CameraRailAnchorPose = CameraRailAnchorPose(
         mode = _mode,
@@ -1032,29 +1028,6 @@ class CameraRig {
             freeOffset = pose.freeOffset,
         )
     }
-
-    /**
-     * Build a procedural [CameraRail] anchored on this rig's current pose and active focus target.
-     * The returned rail can be executed via [startCameraRail] so all frames honor active RLVa
-     * distance, unlock, and mouselook restrictions.
-     */
-    fun buildProceduralRail(
-        preset: CameraRailPreset,
-        direction: CameraRailDirection = CameraRailDirection.CLOCKWISE,
-        durationSeconds: Float = CameraRail.DEFAULT_DURATION_SECONDS,
-        easing: CameraRailEasing = CameraRailEasing.EASE_IN_OUT,
-        recordOnPlay: Boolean = false,
-        id: String = UUID.randomUUID().toString(),
-        name: String = preset.defaultRailName(durationSeconds, direction),
-    ): CameraRail = preset.buildRailFromAnchor(
-        anchor = captureRailAnchorPose(),
-        direction = direction,
-        durationSeconds = durationSeconds,
-        easing = easing,
-        recordOnPlay = recordOnPlay,
-        id = id,
-        name = name,
-    )
 
     /** Start playing a multi-keyframe [CameraRail] on this rig. */
     fun startCameraRail(
@@ -1129,14 +1102,6 @@ class CameraRig {
         this.fovDegrees = clampFovDegrees(fovDegrees)
         this.rollDegrees = rollDegrees
     }
-
-    /** True when a scripted follow-camera override is active on this rig. */
-    val isFollowCamActive: Boolean
-        get() = followCam.isActive
-
-    /** Currently active scripted follow-camera parameters, or null when inactive. */
-    val followCamParams: FollowCamParams?
-        get() = followCam.activeParams
 
     /** Active normalized simulator camera collide plane `(nx, ny, nz, d)`, or null when unconstrained. */
     @Volatile
@@ -1940,21 +1905,6 @@ class CameraRig {
         }
     }
 
-    /** Switch to movement follow mode locked directly behind the avatar's head. */
-    fun enterMovementFollow(avatarYaw: Float) {
-        if (isMouselookForced()) {
-            reconcileModeWithDistanceLimits()
-            return
-        }
-        suspendScriptedCamera()
-        mode = CameraMode.ORBIT
-        focusTarget = null
-        freeOffset = Vec3.ZERO
-        clearPendingAnchors()
-        lockedYawOffset = 0f
-        yaw = wrapAngle(avatarYaw)
-    }
-
     /** Switch to camera-only free orbit around the active anchor or avatar without moving or turning the avatar. */
     fun enterCameraOnlyOrbit() {
         if (isMouselookForced() || !cameraUnlockAllowed) {
@@ -2003,18 +1953,6 @@ class CameraRig {
         }
     }
 
-    /** Switch to camera-only pan mode starting from the current view without moving the avatar. */
-    fun enterCameraOnlyPan() {
-        if (isMouselookForced() || !cameraUnlockAllowed) {
-            reconcileModeWithDistanceLimits()
-            return
-        }
-        suspendScriptedCamera()
-        if (mode != CameraMode.FREE_PAN) {
-            enterFreePanPreservingFocusAnchor()
-        }
-    }
-
     fun toggleMouselook(avatarYaw: Float? = null) {
         mouselookZoomOutAccum = 0f
         if (mode == CameraMode.MOUSELOOK) {
@@ -2036,58 +1974,6 @@ class CameraRig {
             freeOffset = Vec3.ZERO
             clearPendingAnchors()
             if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
-        }
-    }
-
-    fun cycleMode(avatarYaw: Float? = null) {
-        if (isMouselookForced()) {
-            reconcileModeWithDistanceLimits()
-            return
-        }
-        suspendScriptedCamera()
-        clearPendingAnchors()
-        mode = when (mode) {
-            CameraMode.ORBIT -> when {
-                cameraUnlockAllowed -> CameraMode.FOCUS
-                isMouselookAllowed() -> CameraMode.MOUSELOOK
-                else -> CameraMode.ORBIT
-            }
-
-            CameraMode.FOCUS -> when {
-                cameraUnlockAllowed -> CameraMode.FREE_PAN
-                isMouselookAllowed() -> CameraMode.MOUSELOOK
-                else -> CameraMode.ORBIT
-            }
-
-            CameraMode.FREE_PAN -> if (isMouselookAllowed()) CameraMode.MOUSELOOK else CameraMode.ORBIT
-
-            CameraMode.MOUSELOOK -> CameraMode.ORBIT
-        }
-        when (mode) {
-            CameraMode.ORBIT -> {
-                focusTarget = null
-                freeOffset = Vec3.ZERO
-                lockedYawOffset = 0f
-                if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
-                clampDistance()
-            }
-
-            CameraMode.MOUSELOOK -> {
-                focusTarget = null
-                freeOffset = Vec3.ZERO
-                lockedYawOffset = 0f
-                if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
-            }
-
-            CameraMode.FOCUS -> {
-                focusTarget = null
-                freeOffset = Vec3.ZERO
-            }
-
-            CameraMode.FREE_PAN -> {
-                focusTarget = null
-                freeOffset = Vec3.ZERO
-            }
         }
     }
 
@@ -2151,13 +2037,6 @@ class CameraRig {
             decouplesAvatar = !mode.couplesAvatarHeading,
         )
     }
-
-    /**
-     * Resolve the avatar's target facing heading for movement updates:
-     * - Coupled modes ([CameraMode.ORBIT], [CameraMode.MOUSELOOK]): follows camera yaw minus [lockedYawOffset].
-     * - Camera-only modes ([CameraMode.FOCUS], [CameraMode.FREE_PAN]): leaves [currentAvatarYaw] untouched.
-     */
-    fun avatarHeadingForMovement(currentAvatarYaw: Float): Float = if (mode.couplesAvatarHeading) wrapAngle(yaw - lockedYawOffset) else wrapAngle(currentAvatarYaw)
 
     /**
      * Synchronize camera yaw to an externally forced avatar heading (such as RLVa `@setrot`).

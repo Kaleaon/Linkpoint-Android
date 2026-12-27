@@ -631,6 +631,57 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("stale collectAsState allowlist entry", violations[0])
 
+    def test_check_repo_rejects_collect_as_state_in_test_sources_while_ignoring_string_literals(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            test_dir = root / "app/src/test/kotlin/app/linkpoint/viewer/ui"
+            test_dir.mkdir(parents=True)
+            android_test_dir = root / "app/src/androidTest/kotlin/app/linkpoint/viewer/ui"
+            android_test_dir.mkdir(parents=True)
+
+            (test_dir / "GoodTest.kt").write_text(
+                "fun goodTest(f: StateFlow<Int>, src: String) {\n"
+                "    val a by f.collectAsStateWithLifecycle()\n"
+                '    val ok = !src.contains(".collectAsState()")\n'
+                "    // f.collectAsState() in comment\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (test_dir / "BadUnitTest.kt").write_text(
+                "fun badUnitTest(f: StateFlow<Int>) {\n"
+                "    val a by f.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (android_test_dir / "BadAndroidTest.kt").write_text(
+                "fun badAndroidTest(f: StateFlow<Int>) {\n"
+                "    val a by f.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 2)
+            self.assertTrue(
+                any(
+                    "app/src/test/kotlin/app/linkpoint/viewer/ui/BadUnitTest.kt:2:" in v
+                    and "collectAsStateWithLifecycle()" in v
+                    for v in violations
+                )
+            )
+            self.assertTrue(
+                any(
+                    "app/src/androidTest/kotlin/app/linkpoint/viewer/ui/BadAndroidTest.kt:2:" in v
+                    and "collectAsStateWithLifecycle()" in v
+                    for v in violations
+                )
+            )
+            self.assertFalse(any("GoodTest.kt" in v for v in violations))
+
     # --- Invariant 11: ThemedBottomSheet explicit archetype ---
 
     def test_themed_bottom_sheet_archetype_rejects_missing_including_multiline_and_nested(self) -> None:

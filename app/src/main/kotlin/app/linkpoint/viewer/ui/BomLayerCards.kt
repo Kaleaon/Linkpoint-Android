@@ -31,8 +31,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -113,7 +113,7 @@ internal fun BomChannelInspectorCard(
                     verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 ) {
                     if (onSketchChannel != null) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(
                                 R.string.bom_layer_sketch_channel_action,
                                 stringResource(diag.spec.shortLabelRes()),
@@ -124,7 +124,7 @@ internal fun BomChannelInspectorCard(
                         )
                     }
                     if (diag.hasLocalPreview && onClearLocalPreview != null) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.bom_layer_channel_clear_local_preview),
                             icon = LinkpointIcons.Action.Close,
                             onClick = onClearLocalPreview,
@@ -228,7 +228,7 @@ internal fun WearableSlotStackCard(
                         )
                     }
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (stack.allowsStacking) R.string.bom_layer_action_layer else R.string.bom_layer_action_swap,
                     ),
@@ -375,7 +375,7 @@ internal fun AttachmentSummaryRow(
             }
             if (summary.detachItemId != null || summary.localId != null) {
                 val detachTagSuffix = summary.detachItemId?.toString() ?: summary.key
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.bom_layer_detach),
                     icon = LinkpointIcons.Action.RemoveCircle,
                     enabled = detachEnabled,
