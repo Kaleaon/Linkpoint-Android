@@ -1006,6 +1006,216 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(failing_3, ())
         self.assertEqual(pending_3, ("verify / Verify Gate", "opensim-live / OpenSim Live Gate"))
 
+    def test_evaluate_required_checks_classifies_completed_skipped_as_missing_not_failing(self) -> None:
+        skipped_contexts = (
+            {
+                "__typename": "CheckRun",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "opensim-live / OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+        )
+        passing, failing, active_pending, missing = audit.evaluate_required_checks_detailed(
+            audit.DEFAULT_REQUIRED_CHECKS,
+            skipped_contexts,
+        )
+        self.assertEqual(passing, ())
+        self.assertEqual(failing, ())
+        self.assertEqual(active_pending, ())
+        self.assertEqual(
+            missing,
+            (
+                "sensitive-path-gate / Sensitive Path Gate",
+                "verify / Verify Gate",
+                "opensim-live / OpenSim Live Gate",
+            ),
+        )
+
+        # Real failure conclusions must remain in failing.
+        for conclusion in ("FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "CANCELLED"):
+            with self.subTest(conclusion=conclusion):
+                contexts = (
+                    {
+                        "__typename": "CheckRun",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:01:00Z",
+                    },
+                    {
+                        "__typename": "CheckRun",
+                        "name": "verify / Verify Gate",
+                        "status": "COMPLETED",
+                        "conclusion": conclusion,
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:02:00Z",
+                    },
+                    {
+                        "__typename": "CheckRun",
+                        "name": "opensim-live / OpenSim Live Gate",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED",
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:00:01Z",
+                    },
+                )
+                p, f, ap, m = audit.evaluate_required_checks_detailed(
+                    audit.DEFAULT_REQUIRED_CHECKS,
+                    contexts,
+                )
+                self.assertEqual(p, ("sensitive-path-gate / Sensitive Path Gate",))
+                self.assertEqual(f, ("verify / Verify Gate",))
+                self.assertEqual(ap, ())
+                self.assertEqual(m, ("opensim-live / OpenSim Live Gate",))
+
+        # Newer SUCCESS or FAILURE run overrides an older draft-era SKIPPED run.
+        for newer_conclusion, expect_pass, expect_fail in (
+            ("SUCCESS", ("sensitive-path-gate / Sensitive Path Gate",), ()),
+            ("FAILURE", (), ("sensitive-path-gate / Sensitive Path Gate",)),
+        ):
+            with self.subTest(newer_conclusion=newer_conclusion):
+                contexts = (
+                    {
+                        "__typename": "CheckRun",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED",
+                        "startedAt": "2026-12-26T09:00:00Z",
+                        "completedAt": "2026-12-26T09:00:01Z",
+                    },
+                    {
+                        "__typename": "CheckRun",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "status": "COMPLETED",
+                        "conclusion": newer_conclusion,
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:01:00Z",
+                    },
+                )
+                p, f, ap, m = audit.evaluate_required_checks_detailed(
+                    ("sensitive-path-gate / Sensitive Path Gate",),
+                    contexts,
+                )
+                self.assertEqual(p, expect_pass)
+                self.assertEqual(f, expect_fail)
+                self.assertEqual(ap, ())
+                self.assertEqual(m, ())
+
+    def test_skipped_required_checks_keep_protected_path_waiting_and_block_merge_and_auto_merge(self) -> None:
+        skipped_draft_era_checks = (
+            {
+                "__typename": "CheckRun",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "opensim-live / OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+        )
+        # Protected-path PR with draft-era SKIPPED Sensitive Path Gate stays waiting (not excluded),
+        # clears stale auto-merge-excluded, blocks merge/auto-merge, and reports Pending/missing.
+        protected_pr = make_pr(
+            changed_files=("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",),
+            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            merge_state_status="CLEAN",
+            check_contexts=skipped_draft_era_checks,
+        )
+        protected_decision = audit.classify_pr(protected_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(protected_decision.classification, "waiting")
+        self.assertFalse(protected_decision.is_excluded)
+        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, protected_decision.desired_labels)
+        self.assertEqual(protected_decision.failing_checks, ())
+        self.assertEqual(protected_decision.missing_checks, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(protected_decision.should_enable_auto_merge)
+        self.assertFalse(protected_decision.should_direct_merge)
+        plan = audit.plan_actions(protected_pr, protected_decision)
+        self.assertEqual(plan.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        comment = audit.render_triage_comment(protected_decision, protected_pr)
+        self.assertIn("Pending/missing required check(s):", comment)
+        self.assertNotIn("Failing required check(s):", comment)
+
+        # Non-protected-path PR with draft-era SKIPPED checks also stays fail-closed for eager auto-merge.
+        regular_pr = make_pr(
+            changed_files=("README.md",),
+            merge_state_status="BLOCKED",
+            auto_merge_enabled=False,
+            check_contexts=skipped_draft_era_checks,
+        )
+        regular_decision = audit.classify_pr(regular_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(regular_decision.classification, "waiting")
+        self.assertFalse(regular_decision.is_excluded)
+        self.assertEqual(regular_decision.failing_checks, ())
+        self.assertFalse(regular_decision.should_enable_auto_merge)
+        self.assertFalse(regular_decision.should_direct_merge)
+        regular_comment = audit.render_triage_comment(regular_decision, regular_pr)
+        self.assertIn("Pending/missing required check(s):", regular_comment)
+        self.assertNotIn("Failing required check(s):", regular_comment)
+
+        # If auto-merge was previously enabled while required checks are SKIPPED, disable it (fail-closed).
+        regular_pr_with_auto_merge = make_pr(
+            changed_files=("README.md",),
+            merge_state_status="BLOCKED",
+            auto_merge_enabled=True,
+            check_contexts=skipped_draft_era_checks,
+        )
+        disable_decision = audit.classify_pr(regular_pr_with_auto_merge, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(disable_decision.should_enable_auto_merge)
+        self.assertTrue(disable_decision.should_disable_auto_merge)
+
+        # Non-skipped IN_PROGRESS required checks on a non-protected PR still allow eager auto-merge.
+        active_pending_pr = make_pr(
+            changed_files=("README.md",),
+            merge_state_status="BLOCKED",
+            auto_merge_enabled=False,
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:01:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "IN_PROGRESS",
+                    "conclusion": None,
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": None,
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "opensim-live / OpenSim Live Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:01:00Z",
+                },
+            ),
+        )
+        active_decision = audit.classify_pr(active_pending_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertTrue(active_decision.should_enable_auto_merge)
+
     def test_protected_path_unlocks_auto_merge_and_clears_label_once_gate_succeeds(self) -> None:
         protected_file = "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"
         # Case 1: All checks pass, BEHIND -> queue-eligible + enable auto-merge + remove excluded label
@@ -3468,7 +3678,9 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                     )
                 return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
             if cmd[:3] == ["git", "cat-file", "-e"]:
-                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+                if cmd[3] == f"{fallback_base}^{{commit}}":
+                    return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
             if cmd[:2] == ["git", "merge-tree"]:
                 self.assertEqual(cmd[-2], fallback_base)
                 self.assertEqual(cmd[-1], "FETCH_HEAD")
@@ -3502,6 +3714,214 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                 for cmd in calls
             )
         )
+
+    def test_detect_conflicting_files_git_reuses_local_head_and_prepared_base_and_distinguishes_errors(
+        self,
+    ) -> None:
+        base_sha = "a" * 40
+        head_sha = "b" * 40
+        calls: list[list[str]] = []
+
+        def fake_run_clean(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            if cmd[:3] == ["git", "cat-file", "-e"] and cmd[3] == f"{head_sha}^{{commit}}":
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "merge-tree"]:
+                self.assertEqual(cmd[-2], base_sha)
+                self.assertEqual(cmd[-1], head_sha)
+                return subprocess.CompletedProcess(cmd, 0, stdout="deadbeef\n", stderr="")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        with mock.patch.object(audit.subprocess, "run", side_effect=fake_run_clean):
+            result = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha="stale",
+                pr_number=88,
+                head_sha=head_sha,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha=base_sha,
+                fetch_base_ref=False,
+                return_none_on_error=True,
+            )
+
+        self.assertEqual(result, ())
+        self.assertFalse(any("fetch" in cmd for cmd in calls))
+        self.assertFalse(any("--is-shallow-repository" in cmd for cmd in calls))
+
+        def fake_run_fetch_error(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            if cmd[:3] == ["git", "cat-file", "-e"]:
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+            if cmd[:2] == ["git", "fetch"]:
+                return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="network timeout\n")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.object(audit.subprocess, "run", side_effect=fake_run_fetch_error),
+            contextlib.redirect_stderr(stderr_buf),
+        ):
+            err_result = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha=base_sha,
+                pr_number=89,
+                head_sha=head_sha,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha=base_sha,
+                fetch_base_ref=False,
+                return_none_on_error=True,
+            )
+            compat_result = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha=base_sha,
+                pr_number=89,
+                head_sha=head_sha,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha=base_sha,
+                fetch_base_ref=False,
+            )
+
+        self.assertIsNone(err_result)
+        self.assertEqual(compat_result, ())
+        self.assertIn("PR #89", stderr_buf.getvalue())
+
+    def test_pass1_detects_unknown_pr_conflicts_locally_and_reuses_base_and_head(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            bare_origin = tmp / "origin.git"
+            work = tmp / "work"
+            audit_clone = tmp / "audit_clone"
+
+            def git(cwd: Path, *args: str) -> str:
+                proc = subprocess.run(
+                    ["git", *args],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                return proc.stdout.strip()
+
+            git(tmp, "init", "--bare", "-b", "main", str(bare_origin))
+            git(tmp, "init", "-b", "main", str(work))
+            git(work, "config", "user.email", "ci@example.com")
+            git(work, "config", "user.name", "CI Test")
+            git(work, "remote", "add", "origin", str(bare_origin))
+
+            (work / "shared.txt").write_text("base\n", encoding="utf-8")
+            (work / "clean.txt").write_text("base\n", encoding="utf-8")
+            git(work, "add", "shared.txt", "clean.txt")
+            git(work, "commit", "-m", "base")
+            base_sha = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "main")
+            git(tmp, "clone", bare_origin.as_uri(), str(audit_clone))
+
+            # PR #5639: conflicting, behind_by=0 on snapshot (tests base SHA resolution even when behind_by==0).
+            git(work, "checkout", "-b", "pr-5639")
+            (work / "shared.txt").write_text("pr 5639 change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 5639 change")
+            pr_5639_head = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/5639/head")
+
+            # PR #5561: conflicting, behind_by=1 on snapshot (tests reusing head_sha fetched by behind-by check).
+            git(work, "checkout", base_sha)
+            git(work, "checkout", "-b", "pr-5561")
+            (work / "shared.txt").write_text("pr 5561 change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 5561 change")
+            pr_5561_head = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/5561/head")
+
+            # PR #5562: clean non-conflicting UNKNOWN PR carrying stale merge-conflict label.
+            git(work, "checkout", base_sha)
+            git(work, "checkout", "-b", "pr-5562")
+            (work / "clean.txt").write_text("pr 5562 clean change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 5562 clean change")
+            pr_5562_head = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/5562/head")
+
+            # Advance main with conflicting edit to shared.txt.
+            git(work, "checkout", "main")
+            (work / "shared.txt").write_text("main conflicting change\n", encoding="utf-8")
+            git(work, "commit", "-am", "main conflicting change")
+            git(work, "push", "origin", "main")
+
+            pr_5639 = make_pr(
+                number=5639,
+                mergeable="UNKNOWN",
+                merge_state_status="UNKNOWN",
+                behind_by=0,
+                base_ref_name="main",
+                base_ref_oid=base_sha,
+                head_ref_oid=pr_5639_head,
+            )
+            pr_5561 = make_pr(
+                number=5561,
+                mergeable="UNKNOWN",
+                merge_state_status="UNKNOWN",
+                behind_by=1,
+                base_ref_name="main",
+                base_ref_oid=base_sha,
+                head_ref_oid=pr_5561_head,
+            )
+            pr_5562 = make_pr(
+                number=5562,
+                mergeable="UNKNOWN",
+                merge_state_status="UNKNOWN",
+                behind_by=0,
+                base_ref_name="main",
+                base_ref_oid=base_sha,
+                head_ref_oid=pr_5562_head,
+                labels=(audit.LABEL_MERGE_CONFLICT,),
+            )
+
+            recorded_git_cmds: list[list[str]] = []
+            real_run = subprocess.run
+
+            def spy_run(cmd: Any, *args: Any, **kwargs: Any) -> Any:
+                if isinstance(cmd, list) and cmd and cmd[0] == "git":
+                    recorded_git_cmds.append(list(cmd))
+                return real_run(cmd, *args, **kwargs)
+
+            client = RecordingClient()
+            with mock.patch.object(audit.subprocess, "run", side_effect=spy_run):
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=(pr_5639, pr_5561, pr_5562),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    repo_root=str(audit_clone),
+                    sensitive_policy={},
+                )
+
+            by_num = {r["number"]: r for r in results}
+            self.assertEqual(by_num[5639]["classification"], "conflicting")
+            self.assertEqual(by_num[5639]["conflicting_files"], ["shared.txt"])
+            self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[5639]["desired_labels"])
+            self.assertEqual(by_num[5561]["classification"], "conflicting")
+            self.assertEqual(by_num[5561]["conflicting_files"], ["shared.txt"])
+            self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[5561]["desired_labels"])
+            # Clean UNKNOWN PR #5562 confirmed zero conflicts locally -> safe to remove merge-conflict.
+            self.assertEqual(by_num[5562]["classification"], "waiting")
+            self.assertIn(("remove_label", 5562, audit.LABEL_MERGE_CONFLICT), client.calls)
+
+            # Base ref origin/main fetched only once across all 3 PRs.
+            base_fetches = [
+                cmd
+                for cmd in recorded_git_cmds
+                if cmd[:4] == ["git", "fetch", "--no-tags", "origin"]
+                and len(cmd) == 5
+                and cmd[4].startswith("+refs/heads/main:")
+            ]
+            self.assertEqual(len(base_fetches), 1)
+            # PR #5561 head fetched once (for behind-by) and reused by detect_conflicting_files_git.
+            pr_5561_fetches = [
+                cmd
+                for cmd in recorded_git_cmds
+                if cmd == ["git", "fetch", "--no-tags", "origin", "pull/5561/head"]
+            ]
+            self.assertEqual(len(pr_5561_fetches), 1)
 
     @staticmethod
     def _build_merge_commit_repo(
@@ -7914,6 +8334,215 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 self.assertEqual(stats["branch_updates_triggered"], cap)
                 self.assertEqual(stats["stale_skipped_cap"], 4 - cap)
 
+    def test_skipped_only_stalled_pr_qualifies_for_tier1_stall_recovery_and_respects_edge_cases(self) -> None:
+        now = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
+        sensitive_policy = {"ci": [".github/workflows/**"]}
+        skipped_draft_era_checks = (
+            {
+                "__typename": "CheckRun",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "opensim-live / OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+        )
+
+        # Non-draft PR with only draft-era SKIPPED checks qualifies for manual and automatic stall recovery.
+        skipped_stalled_pr = make_pr(
+            number=303,
+            behind_by=40,
+            head_ref_oid="3" * 40,
+            changed_files=(".github/workflows/ci.yml",),
+            check_contexts=skipped_draft_era_checks,
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        skipped_decision = audit.classify_pr(
+            skipped_stalled_pr,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy=sensitive_policy,
+        )
+        self.assertFalse(skipped_decision.is_excluded)
+        self.assertEqual(skipped_decision.classification, "waiting")
+        self.assertTrue(
+            audit.is_zero_check_stalled_pr(
+                skipped_stalled_pr,
+                skipped_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=False,
+            )
+        )
+        self.assertTrue(
+            audit.is_zero_check_stalled_pr(
+                skipped_stalled_pr,
+                skipped_decision,
+                now=now,
+                grace_minutes=15.0,
+                recover_stalled=False,
+                allow_auto_recover=True,
+            )
+        )
+        self.assertEqual(
+            audit.branch_refresh_priority_key(
+                skipped_stalled_pr,
+                skipped_decision,
+                is_zero_check_stalled=True,
+            )[0],
+            1,
+        )
+
+        # Edge cases that must NOT qualify as stalled: draft PR, SKIPPED + FAILURE, SKIPPED + IN_PROGRESS.
+        draft_skipped_pr = make_pr(
+            number=305,
+            is_draft=True,
+            behind_by=40,
+            head_ref_oid="5" * 40,
+            check_contexts=skipped_draft_era_checks,
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        draft_decision = audit.classify_pr(draft_skipped_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(
+            audit.is_zero_check_stalled_pr(
+                draft_skipped_pr,
+                draft_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=True,
+            )
+        )
+
+        mixed_failure_pr = make_pr(
+            number=306,
+            behind_by=40,
+            head_ref_oid="6" * 40,
+            check_contexts=(
+                skipped_draft_era_checks[0],
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:05:00Z",
+                },
+            ),
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        mixed_failure_decision = audit.classify_pr(mixed_failure_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(
+            audit.is_zero_check_stalled_pr(
+                mixed_failure_pr,
+                mixed_failure_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=True,
+            )
+        )
+
+        mixed_active_pr = make_pr(
+            number=307,
+            behind_by=40,
+            head_ref_oid="7" * 40,
+            check_contexts=(
+                skipped_draft_era_checks[0],
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "IN_PROGRESS",
+                    "conclusion": None,
+                    "startedAt": "2026-12-26T11:55:00Z",
+                    "completedAt": None,
+                },
+            ),
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        mixed_active_decision = audit.classify_pr(mixed_active_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(
+            audit.is_zero_check_stalled_pr(
+                mixed_active_pr,
+                mixed_active_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=True,
+            )
+        )
+
+        # End-to-end Tier 1 ordering in audit_pull_requests:
+        # Tier 0 (passing #304) -> Tier 1 (skipped-check stalled #303) -> Tier 2 (failing #302) -> Tier 3 (excluded #301).
+        excluded_pr = make_pr(
+            number=301,
+            behind_by=40,
+            head_ref_oid="1" * 40,
+            changed_files=(".github/workflows/ci.yml",),
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:01:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:02:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "opensim-live / OpenSim Live Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:02:00Z",
+                },
+            ),
+        )
+        failing_pr = make_pr(
+            number=302,
+            behind_by=40,
+            head_ref_oid="2" * 40,
+            check_contexts=self._failing_checks(),
+        )
+        passing_pr = make_pr(
+            number=304,
+            behind_by=40,
+            head_ref_oid="4" * 40,
+            check_contexts=make_passing_checks(),
+        )
+
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        stats: dict[str, int] = {}
+        audit.audit_pull_requests(
+            client=client,
+            pull_requests=(excluded_pr, failing_pr, skipped_stalled_pr, passing_pr),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy=sensitive_policy,
+            max_branch_updates=4,
+            now=now,
+            branch_update_client=branch_client,
+            auto_recover_stalled_max=3,
+            auto_recover_stalled_grace_minutes=15.0,
+            audit_stats=stats,
+        )
+        updated_order = [c[1] for c in branch_client.calls if c[0] == "update_branch"]
+        self.assertEqual(updated_order, [304, 303, 302, 301])
+        self.assertEqual(stats["branch_updates_triggered"], 4)
+
     def test_recency_fair_scheduling_within_equal_tier_avoids_starvation(self) -> None:
         now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
         # All three are Tier 0 (passing non-excluded) and past the 2-hour cooldown.
@@ -8056,6 +8685,142 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertEqual(by_num[303]["classification"], "conflicting")
         self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[303]["desired_labels"])
         self.assertFalse(by_num[301]["branch_updated"])
+
+    def test_pass2a_rechecks_unknown_without_branch_update_client_and_includes_missing_checks(
+        self,
+    ) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+
+        class RecheckClient(RecordingClient):
+            def __init__(self, responses: dict[int, tuple[str, str]]) -> None:
+                super().__init__()
+                self.responses = responses
+                self.rechecked: list[int] = []
+
+            def fetch_pull_request_mergeability(
+                self, pr_number: int, *, expected_head_oid: str = ""
+            ) -> tuple[str, str] | None:
+                self.rechecked.append(pr_number)
+                return self.responses.get(pr_number)
+
+        # #311: non-stale (behind_by=0), missing checks, UNKNOWN -> eligible for Pass 2a even with branch_update_client=None.
+        pr_missing_checks = make_pr(
+            number=311,
+            behind_by=0,
+            head_ref_oid="1" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=(),
+        )
+        # #312: non-stale (behind_by=2), passing checks, UNKNOWN -> resolves MERGEABLE + CLEAN.
+        pr_passing_non_stale = make_pr(
+            number=312,
+            behind_by=2,
+            head_ref_oid="2" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=make_passing_checks(),
+        )
+        # #313: actively pending check -> excluded from Pass 2a.
+        pr_active_check = make_pr(
+            number=313,
+            behind_by=30,
+            head_ref_oid="3" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "Build & Unit Tests",
+                    "status": "IN_PROGRESS",
+                    "conclusion": None,
+                },
+            ),
+        )
+        # #314: failing checks, UNKNOWN -> lower priority than passing/missing-check PRs.
+        pr_failing = make_pr(
+            number=314,
+            behind_by=30,
+            head_ref_oid="4" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=self._failing_checks(),
+        )
+
+        client = RecheckClient(
+            {
+                311: ("CONFLICTING", "DIRTY"),
+                312: ("MERGEABLE", "CLEAN"),
+                314: ("MERGEABLE", "BEHIND"),
+            }
+        )
+        stats: dict[str, int] = {}
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=(pr_missing_checks, pr_passing_non_stale, pr_active_check, pr_failing),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            max_branch_updates=0,
+            max_unknown_mergeable_rechecks=2,
+            now=now,
+            branch_update_client=None,
+            audit_stats=stats,
+        )
+        # #311 and #312 (tier 0) prioritized ahead of #314 (tier 2); #313 excluded due to active check.
+        self.assertEqual(client.rechecked, [311, 312])
+        self.assertEqual(stats["unknown_mergeable_rechecked"], 2)
+        by_num = {r["number"]: r for r in results}
+        self.assertEqual(by_num[311]["classification"], "conflicting")
+        self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[311]["desired_labels"])
+        self.assertEqual(by_num[312]["classification"], "queue-eligible")
+
+    def test_merge_conflict_label_preserved_when_unknown_persists_after_local_git_failure(
+        self,
+    ) -> None:
+        # 1. Direct plan_actions check: UNKNOWN + local_conflict_check_clean=False keeps merge-conflict.
+        pr_unknown = make_pr(
+            number=5639,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            behind_by=0,
+            labels=(audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH),
+        )
+        decision = audit.classify_pr(pr_unknown, audit.DEFAULT_REQUIRED_CHECKS, sensitive_policy={})
+        self.assertNotIn(audit.LABEL_MERGE_CONFLICT, decision.desired_labels)
+
+        plan_unverified = audit.plan_actions(
+            pr_unknown,
+            decision,
+            local_conflict_check_clean=False,
+        )
+        self.assertNotIn(audit.LABEL_MERGE_CONFLICT, plan_unverified.labels_to_remove)
+        self.assertIn(audit.LABEL_STALE_BRANCH, plan_unverified.labels_to_remove)
+
+        plan_clean = audit.plan_actions(
+            pr_unknown,
+            decision,
+            local_conflict_check_clean=True,
+        )
+        self.assertIn(audit.LABEL_MERGE_CONFLICT, plan_clean.labels_to_remove)
+
+        # 2. End-to-end audit_pull_requests: local git fetch/merge-tree failure returns None -> label preserved.
+        client = RecordingClient()
+        with (
+            mock.patch.object(audit, "_ensure_unshallow_git", return_value=True),
+            mock.patch.object(audit, "_resolve_base_sha_git", return_value="a" * 40),
+            mock.patch.object(audit, "detect_conflicting_files_git", return_value=None),
+        ):
+            audit.audit_pull_requests(
+                client=client,
+                pull_requests=(pr_unknown,),
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                repo_root="/tmp/fake-repo",
+                sensitive_policy={},
+            )
+        self.assertNotIn(("remove_label", 5639, audit.LABEL_MERGE_CONFLICT), client.calls)
+        self.assertIn(("remove_label", 5639, audit.LABEL_STALE_BRANCH), client.calls)
 
     def test_automatic_zero_check_stall_recovery_grace_window_cap_and_cooldown(self) -> None:
         now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)

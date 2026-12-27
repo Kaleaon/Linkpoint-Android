@@ -26,10 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1933,15 +1930,10 @@ fun AssetUploadScreen(
                 ArSpatialInspectorSheet(
                     subject = activeSubject,
                     onDismiss = { arPreviewSubject = null },
+                    host = host,
                     deviceTier = deviceTier,
                     memoryBudgetProfile = host.memoryBudgetProfile,
-                    assetCacheManager = host.caches,
                     filamentApiPreference = filamentApiPreference,
-                    trimEventFlow = host.buildStudioTrimEvent,
-                    registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
-                    unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
-                    hasRequestedCameraPermission = { host.hasRequestedCameraPermission() },
-                    markCameraPermissionRequested = { host.markCameraPermissionRequested() },
                 )
             }
 
@@ -2462,7 +2454,7 @@ private fun AssetUploadFilePickerControls(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("upload_pick_photo_btn"),
                     ) {
-                        Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.commerce_mesh_upload_photo_picker))
                     }
@@ -2918,9 +2910,9 @@ private fun UploadStudioStatusAndReceiptsSection(
 }
 
 private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
-    UploadAssetKind.MESH -> Icons.Filled.ViewInAr
+    UploadAssetKind.MESH -> LinkpointIcons.World.Object3d
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
-    UploadAssetKind.ANIMATION -> Icons.Filled.Animation
+    UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Animation
     UploadAssetKind.SOUND -> Icons.Filled.AudioFile
     UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard

@@ -1,8 +1,4 @@
 group_detail|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_mid_word_wrap|text='Activate Tag'
 group_detail|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Activate Tag'
 group_detail|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Group Chat'
-group_detail|foldable_book_600dp_polished_glass|sibling_overlap|tag='group_activate_tag' <-> tag='nav_tab_map'
-group_detail|foldable_book_600dp_polished_glass|sibling_overlap|tag='group_activate_tag' <-> tag='nav_tab_world'
-group_detail|foldable_book_600dp_polished_glass|sibling_overlap|tag='group_open_chat_55555555-6666-7777-8888-999999999999' <-> tag='nav_tab_chat'
-group_detail|foldable_book_600dp_polished_glass|sibling_overlap|tag='group_open_chat_55555555-6666-7777-8888-999999999999' <-> tag='nav_tab_people'
 group_detail|font_scale_2.0x_360dp|text_mid_word_wrap|text='Activate Tag'

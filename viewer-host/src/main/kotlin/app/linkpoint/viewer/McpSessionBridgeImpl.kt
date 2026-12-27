@@ -1291,9 +1291,7 @@ class McpSessionBridgeImpl(
                 if (session.state.value != ConnectionState.CONNECTED) {
                     return McpExecutionResult(isError = true, text = "Not connected to a region.")
                 }
-                if (!session.rlva.canTeleportLandmark() && !session.rlva.canTeleportLocation()) {
-                    return McpExecutionResult(isError = true, text = "Teleport Home blocked by active RLVa restriction.")
-                }
+                checkMcpTeleportHomeRlvaAllowed(session.rlva)?.let { return it }
                 session.teleportHome()
                 McpExecutionResult(text = "Teleport Home initiated.")
             }
