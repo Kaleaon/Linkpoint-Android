@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.linkpoint.core.model.AttachmentPoints
+import app.linkpoint.core.scene.LocalMeshBudgetExceededException
 import app.linkpoint.core.scene.LocalMeshEntry
 import app.linkpoint.core.scene.LocalMeshObjectBinding
 import app.linkpoint.core.scene.LocalMeshObjectRestore
@@ -116,7 +117,24 @@ private data class PendingMeshRemoval(
 )
 
 internal const val LOCAL_MESH_AUTO_RELOAD_POLL_MS: Long = 2_500L
-private const val LOCAL_MESH_MAX_FILE_BYTES: Int = 32 * 1024 * 1024
+internal const val LOCAL_MESH_MAX_FILE_BYTES: Long = 32L * 1024L * 1024L
+
+internal fun resolveLocalMeshMaxFileBytes(maxTotalBytes: Long): Long = maxTotalBytes.coerceIn(1L, LOCAL_MESH_MAX_FILE_BYTES)
+
+/** Typed outcome of reading a local mesh document from SAF with a tier-aware byte ceiling. */
+internal sealed interface SafMeshReadResult {
+    class Success(
+        val displayName: String,
+        val bytes: ByteArray,
+    ) : SafMeshReadResult
+
+    data class FileTooLarge(
+        val maxBytes: Long,
+        val reportedSizeBytes: Long? = null,
+    ) : SafMeshReadResult
+
+    data object Unreadable : SafMeshReadResult
+}
 
 /**
  * Host-backed Firestorm-parity Local Mesh Manager sheet (`L$0` zero-cost local preview for `.dae`,
@@ -251,6 +269,7 @@ internal fun LocalMeshManagerSheet(
             }
         },
         onDismiss = onDismiss,
+        maxFileBytesProvider = { resolveLocalMeshMaxFileBytes(host.session.localMeshes.maxTotalBytes) },
         undoTimeoutMs = undoTimeoutMs,
     )
 }
@@ -278,6 +297,7 @@ internal fun LocalMeshManagerSheet(
     onUndoRemoveMesh: suspend (entry: LocalMeshEntry, restores: List<LocalMeshObjectRestore>) -> Unit,
     onPromoteToUpload: (meshId: UUID) -> Unit,
     onDismiss: () -> Unit,
+    maxFileBytesProvider: () -> Long = { LOCAL_MESH_MAX_FILE_BYTES },
     initialAutoReloadEnabled: Boolean = false,
     autoReloadPollMs: Long = LOCAL_MESH_AUTO_RELOAD_POLL_MS,
     undoTimeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
@@ -334,6 +354,7 @@ internal fun LocalMeshManagerSheet(
     // Lifecycle-aware bounded SAF Auto-Reload polling on Dispatchers.IO while sheet is STARTED.
     val latestEntries by rememberUpdatedState(entries)
     val latestReloadMesh by rememberUpdatedState(onReloadMesh)
+    val latestMaxFileBytesProvider by rememberUpdatedState(maxFileBytesProvider)
     LaunchedEffect(autoReloadEnabled, lifecycleOwner, isBusy) {
         if (!autoReloadEnabled || isBusy) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -351,32 +372,51 @@ internal fun LocalMeshManagerSheet(
                         continue
                     }
                     if (snapshot != previous) {
+                        val maxFileBytes = latestMaxFileBytesProvider()
                         val read = withContext(Dispatchers.IO) {
-                            readSafMeshBytes(ctx, uri)
+                            readSafMeshBytes(ctx, uri, maxFileBytes)
                         }
-                        if (read != null) {
-                            val (pickedName, bytes) = read
-                            try {
-                                val updated = withContext(Dispatchers.Default) {
-                                    latestReloadMesh(entry.id, pickedName, bytes, uriStr, entry.contentVersion)
-                                }
-                                if (updated != null) {
+                        when (read) {
+                            is SafMeshReadResult.Success -> {
+                                try {
+                                    val updated = withContext(Dispatchers.Default) {
+                                        latestReloadMesh(
+                                            entry.id,
+                                            read.displayName,
+                                            read.bytes,
+                                            uriStr,
+                                            entry.contentVersion,
+                                        )
+                                    }
+                                    if (updated != null) {
+                                        safSnapshots[entry.id] = snapshot
+                                        statusError = null
+                                        statusNotice = ctx.getString(
+                                            R.string.world_local_mesh_auto_reloaded_status,
+                                            updated.displayName,
+                                        )
+                                    }
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (e: LocalMeshBudgetExceededException) {
                                     safSnapshots[entry.id] = snapshot
-                                    statusError = null
-                                    statusNotice = ctx.getString(
-                                        R.string.world_local_mesh_auto_reloaded_status,
-                                        updated.displayName,
-                                    )
+                                    statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
+                                } catch (_: Exception) {
+                                    safSnapshots[entry.id] = snapshot
+                                    statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
                                 }
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (_: Exception) {
-                                safSnapshots[entry.id] = snapshot
-                                statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
                             }
-                        } else {
-                            // Preserve one attempt per unchanged unreadable snapshot.
-                            safSnapshots[entry.id] = snapshot
+
+                            is SafMeshReadResult.FileTooLarge -> {
+                                // Record snapshot to avoid tight retry loops while reporting the size limit.
+                                safSnapshots[entry.id] = snapshot
+                                statusError = formatLocalMeshTooLargeError(ctx, read.maxBytes)
+                            }
+
+                            SafMeshReadResult.Unreadable -> {
+                                // Preserve one attempt per unchanged unreadable snapshot.
+                                safSnapshots[entry.id] = snapshot
+                            }
                         }
                     }
                 }
@@ -392,12 +432,23 @@ internal fun LocalMeshManagerSheet(
         statusError = null
         scope.launch {
             try {
-                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri) }
-                if (read == null) {
-                    statusError = ctx.getString(R.string.world_local_mesh_load_failed)
-                    return@launch
+                val maxFileBytes = maxFileBytesProvider()
+                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
+                val picked = when (read) {
+                    is SafMeshReadResult.Success -> read
+
+                    is SafMeshReadResult.FileTooLarge -> {
+                        statusError = formatLocalMeshTooLargeError(ctx, read.maxBytes)
+                        return@launch
+                    }
+
+                    SafMeshReadResult.Unreadable -> {
+                        statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                        return@launch
+                    }
                 }
-                val (pickedName, bytes) = read
+                val pickedName = picked.displayName
+                val bytes = picked.bytes
                 val displayName = pickedName.substringBeforeLast('.').ifBlank { pickedName }
                 val uriStr = uri.toString()
                 val registered = withContext(Dispatchers.Default) {
@@ -410,6 +461,8 @@ internal fun LocalMeshManagerSheet(
                 statusNotice = ctx.getString(R.string.world_local_mesh_added_status, registered.displayName)
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: LocalMeshBudgetExceededException) {
+                statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
                 statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
             } finally {
@@ -428,12 +481,23 @@ internal fun LocalMeshManagerSheet(
         statusError = null
         scope.launch {
             try {
-                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri) }
-                if (read == null) {
-                    statusError = ctx.getString(R.string.world_local_mesh_load_failed)
-                    return@launch
+                val maxFileBytes = maxFileBytesProvider()
+                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
+                val picked = when (read) {
+                    is SafMeshReadResult.Success -> read
+
+                    is SafMeshReadResult.FileTooLarge -> {
+                        statusError = formatLocalMeshTooLargeError(ctx, read.maxBytes)
+                        return@launch
+                    }
+
+                    SafMeshReadResult.Unreadable -> {
+                        statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                        return@launch
+                    }
                 }
-                val (pickedName, bytes) = read
+                val pickedName = picked.displayName
+                val bytes = picked.bytes
                 val updated = withContext(Dispatchers.Default) {
                     onAssignLod(req.localMeshId, req.tier, pickedName, bytes, uri.toString())
                 }
@@ -454,6 +518,8 @@ internal fun LocalMeshManagerSheet(
                 }
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: LocalMeshBudgetExceededException) {
+                statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
                 statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
             } finally {
@@ -472,12 +538,23 @@ internal fun LocalMeshManagerSheet(
         statusError = null
         scope.launch {
             try {
-                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri) }
-                if (read == null) {
-                    statusError = ctx.getString(R.string.world_local_mesh_load_failed)
-                    return@launch
+                val maxFileBytes = maxFileBytesProvider()
+                val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
+                val picked = when (read) {
+                    is SafMeshReadResult.Success -> read
+
+                    is SafMeshReadResult.FileTooLarge -> {
+                        statusError = formatLocalMeshTooLargeError(ctx, read.maxBytes)
+                        return@launch
+                    }
+
+                    SafMeshReadResult.Unreadable -> {
+                        statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                        return@launch
+                    }
                 }
-                val (pickedName, bytes) = read
+                val pickedName = picked.displayName
+                val bytes = picked.bytes
                 val uriStr = uri.toString()
                 val updated = withContext(Dispatchers.Default) {
                     onReloadMesh(targetEntry.id, pickedName, bytes, uriStr, null)
@@ -494,6 +571,8 @@ internal fun LocalMeshManagerSheet(
                 }
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: LocalMeshBudgetExceededException) {
+                statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
                 statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
             } finally {
@@ -515,17 +594,28 @@ internal fun LocalMeshManagerSheet(
                 statusError = null
                 scope.launch {
                     try {
-                        val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri) }
-                        if (read == null) {
-                            isBusy = false
-                            pendingReloadEntry = entry
-                            val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
-                                pendingReloadEntry = null
-                                statusError = ctx.getString(R.string.picker_file_unavailable)
+                        val maxFileBytes = maxFileBytesProvider()
+                        val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
+                        val picked = when (read) {
+                            is SafMeshReadResult.Success -> read
+
+                            is SafMeshReadResult.FileTooLarge -> {
+                                statusError = formatLocalMeshTooLargeError(ctx, read.maxBytes)
+                                return@launch
                             }
-                            return@launch
+
+                            SafMeshReadResult.Unreadable -> {
+                                isBusy = false
+                                pendingReloadEntry = entry
+                                val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
+                                    pendingReloadEntry = null
+                                    statusError = ctx.getString(R.string.picker_file_unavailable)
+                                }
+                                return@launch
+                            }
                         }
-                        val (pickedName, bytes) = read
+                        val pickedName = picked.displayName
+                        val bytes = picked.bytes
                         val updated = withContext(Dispatchers.Default) {
                             onReloadMesh(entry.id, pickedName, bytes, uriStr, null)
                         }
@@ -539,6 +629,8 @@ internal fun LocalMeshManagerSheet(
                         }
                     } catch (ce: CancellationException) {
                         throw ce
+                    } catch (e: LocalMeshBudgetExceededException) {
+                        statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
                     } catch (_: Exception) {
                         statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
                     } finally {
@@ -596,6 +688,8 @@ internal fun LocalMeshManagerSheet(
                 statusNotice = ctx.getString(R.string.world_local_mesh_restored_status, pending.entry.displayName)
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: LocalMeshBudgetExceededException) {
+                statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
                 statusError = ctx.getString(R.string.world_local_mesh_parse_failed)
             }
@@ -1268,35 +1362,97 @@ private fun querySafSnapshot(resolver: ContentResolver, uri: Uri): LocalMeshSafS
     }
 }.getOrNull()
 
-private fun readSafMeshBytes(context: Context, uri: Uri): Pair<String, ByteArray>? = runCatching {
-    val resolver = context.contentResolver
-    var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "local_mesh.dae"
-    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) {
-            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (idx >= 0 && !cursor.isNull(idx)) {
-                val queried = cursor.getString(idx)
-                if (!queried.isNullOrBlank()) {
-                    displayName = queried
-                }
-            }
+private fun formatLocalMeshTooLargeError(context: Context, maxBytes: Long): String {
+    val maxMb = (maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
+    return context.getString(R.string.world_local_mesh_file_too_large, maxMb)
+}
+
+internal fun readSafMeshBytes(
+    context: Context,
+    uri: Uri,
+    maxBytes: Long = LOCAL_MESH_MAX_FILE_BYTES,
+): SafMeshReadResult {
+    val effectiveMaxBytes = maxBytes.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+    val metadata = querySafDocumentMetadata(context, uri)
+    val displayName = metadata.displayName ?: "local_mesh.dae"
+    val reportedSize = metadata.reportedSize
+    if (reportedSize != null) {
+        if (reportedSize == 0L) return SafMeshReadResult.Unreadable
+        if (reportedSize > effectiveMaxBytes.toLong()) {
+            return SafMeshReadResult.FileTooLarge(
+                maxBytes = maxBytes,
+                reportedSizeBytes = reportedSize,
+            )
         }
     }
-    val bytes = resolver.openInputStream(uri)?.use { input ->
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(16 * 1024)
-        var total = 0
-        while (true) {
-            val n = input.read(buf)
-            if (n <= 0) break
-            total += n
-            if (total > LOCAL_MESH_MAX_FILE_BYTES) {
-                throw IllegalArgumentException("Mesh file exceeds 32 MiB local preview limit")
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            if (reportedSize != null) {
+                val expectedSize = reportedSize.toInt()
+                val buffer = ByteArray(expectedSize)
+                var offset = 0
+                while (offset < expectedSize) {
+                    val n = input.read(buffer, offset, expectedSize - offset)
+                    if (n < 0) break
+                    if (n == 0) continue
+                    offset += n
+                }
+                if (offset == 0) return@use SafMeshReadResult.Unreadable
+                if (offset < expectedSize) {
+                    return@use SafMeshReadResult.Success(
+                        displayName = displayName,
+                        bytes = buffer.copyOf(offset),
+                    )
+                }
+                val extraByte = input.read()
+                if (extraByte < 0) {
+                    return@use SafMeshReadResult.Success(
+                        displayName = displayName,
+                        bytes = buffer,
+                    )
+                }
+                if (offset + 1 > effectiveMaxBytes) {
+                    return@use SafMeshReadResult.FileTooLarge(maxBytes = maxBytes)
+                }
+                val out = java.io.ByteArrayOutputStream(
+                    minOf(effectiveMaxBytes, (offset + 16 * 1024).coerceAtLeast(offset + 1)),
+                )
+                out.write(buffer, 0, offset)
+                out.write(extraByte)
+                var total = offset + 1
+                val chunk = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    if (n == 0) continue
+                    total += n
+                    if (total > effectiveMaxBytes) {
+                        return@use SafMeshReadResult.FileTooLarge(maxBytes = maxBytes)
+                    }
+                    out.write(chunk, 0, n)
+                }
+                SafMeshReadResult.Success(displayName = displayName, bytes = out.toByteArray())
+            } else {
+                val out = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    if (n == 0) continue
+                    total += n
+                    if (total > effectiveMaxBytes) {
+                        return@use SafMeshReadResult.FileTooLarge(maxBytes = maxBytes)
+                    }
+                    out.write(chunk, 0, n)
+                }
+                if (total == 0) return@use SafMeshReadResult.Unreadable
+                SafMeshReadResult.Success(displayName = displayName, bytes = out.toByteArray())
             }
-            out.write(buf, 0, n)
-        }
-        out.toByteArray()
-    } ?: return@runCatching null
-    if (bytes.isEmpty()) return@runCatching null
-    displayName to bytes
-}.getOrNull()
+        } ?: SafMeshReadResult.Unreadable
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        SafMeshReadResult.Unreadable
+    }
+}

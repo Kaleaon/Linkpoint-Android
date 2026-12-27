@@ -265,73 +265,7 @@ import app.linkpoint.viewer.chat.MlKitChatIntelligenceEngine
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
-import app.linkpoint.viewer.data.AvatarOverrideCodec
-import app.linkpoint.viewer.data.AvatarOverrideRecord
-import app.linkpoint.viewer.data.CachedFavoriteLandmark
-import app.linkpoint.viewer.data.CachedNotecardIndexEntry
-import app.linkpoint.viewer.data.CachedOutfitMetadata
-import app.linkpoint.viewer.data.CameraBookmarkCodec
-import app.linkpoint.viewer.data.ChatLogStore
-import app.linkpoint.viewer.data.ChatLogWindow
-import app.linkpoint.viewer.data.DoubleTapLandAction
-import app.linkpoint.viewer.data.GestureSoundboardStore
-import app.linkpoint.viewer.data.GridWebViewStorageManager
-import app.linkpoint.viewer.data.GroupChatSilenceState
-import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
-import app.linkpoint.viewer.data.GroupNoticeDigestSnapshot
-import app.linkpoint.viewer.data.GroupSilenceDuration
-import app.linkpoint.viewer.data.GroupSilenceRule
-import app.linkpoint.viewer.data.HopItineraryStore
-import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.Hud2dClusterPosition
-import app.linkpoint.viewer.data.Hud2dLayoutOrientation
-import app.linkpoint.viewer.data.HudClusterVisibilitySettings
-import app.linkpoint.viewer.data.HudOverlayLayoutSettings
-import app.linkpoint.viewer.data.HudOverlayPaddingPreset
-import app.linkpoint.viewer.data.JoystickHorizontalMode
-import app.linkpoint.viewer.data.LindenLedgerStore
-import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
-import app.linkpoint.viewer.data.MapTileLoader
-import app.linkpoint.viewer.data.MovementControlStyle
-import app.linkpoint.viewer.data.NavigationLayoutPreset
-import app.linkpoint.viewer.data.NavigationLayoutSettings
-import app.linkpoint.viewer.data.NotecardDraftStore
-import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
-import app.linkpoint.viewer.data.OfflineOutboxItem
-import app.linkpoint.viewer.data.OfflineOutboxResult
-import app.linkpoint.viewer.data.OfflineOutboxStore
-import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
-import app.linkpoint.viewer.data.OfflineOutboxSyncReport
-import app.linkpoint.viewer.data.OneHandedHudMode
-import app.linkpoint.viewer.data.OutfitLookbookStore
-import app.linkpoint.viewer.data.OutfitTag
-import app.linkpoint.viewer.data.OutfitWearHistory
-import app.linkpoint.viewer.data.PerformanceDeckStore
-import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.data.RentLeaseStore
-import app.linkpoint.viewer.data.RoleplayPersona
-import app.linkpoint.viewer.data.SavedAccountProfile
-import app.linkpoint.viewer.data.ScriptDialogShortcutsStore
-import app.linkpoint.viewer.data.SettingsBackupDocument
-import app.linkpoint.viewer.data.SettingsCategory
-import app.linkpoint.viewer.data.SettingsImportResult
-import app.linkpoint.viewer.data.SettingsRollbackSnapshot
-import app.linkpoint.viewer.data.SnapshotJournalStore
-import app.linkpoint.viewer.data.SpatialPinStore
-import app.linkpoint.viewer.data.StreamBookmark
-import app.linkpoint.viewer.data.StreamingCacheController
-import app.linkpoint.viewer.data.TelemetryVerbosity
-import app.linkpoint.viewer.data.ThumbstickPlacement
-import app.linkpoint.viewer.data.TrackJournalStore
-import app.linkpoint.viewer.data.compactGroupsSlot
-import app.linkpoint.viewer.data.loadBuildGridSettings
-import app.linkpoint.viewer.data.loadDefaultCreationPermissions
-import app.linkpoint.viewer.data.loadProxyConfig
-import app.linkpoint.viewer.data.navigationLayoutSettings
-import app.linkpoint.viewer.data.quickPrefsLayoutSettings
-import app.linkpoint.viewer.data.saveBuildGridSettings
-import app.linkpoint.viewer.data.saveDefaultCreationPermissions
-import app.linkpoint.viewer.data.saveProxyConfig
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -12370,8 +12304,9 @@ class ViewerHost(
             maxFriends = nextDefaults.appSearchMaxFriends,
         )
         appSearchSyncController.resetCachedSnapshots()
-        session.applyDeviceTier(newTier)
+        session.applyDeviceTier(newTier, syncLocalMeshBudget = false)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
+        localMeshController.syncLocalMeshBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
             maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
                 ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -13873,9 +13808,8 @@ class ViewerHost(
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
-        if (evictedLocalTextures.isNotEmpty()) {
-            evictLocalTextureIds(evictedLocalTextures)
-        }
+        if (evictedLocalTextures.isNotEmpty()) evictLocalTextureIds(evictedLocalTextures)
+        localMeshController.trimLocalMeshes(aggressive)
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
         voiceLiveCaptions.trimMemory(tier)

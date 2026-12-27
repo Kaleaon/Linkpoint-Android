@@ -3,8 +3,13 @@ package app.linkpoint.viewer
 import android.app.Application
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.gamepadRumbleEnabled
+import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
+import app.linkpoint.viewer.data.worldHapticsEnabled
+import app.linkpoint.viewer.data.worldHapticsIntensity
+import app.linkpoint.viewer.data.worldHapticsQuietMode
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.WorldHapticEngine

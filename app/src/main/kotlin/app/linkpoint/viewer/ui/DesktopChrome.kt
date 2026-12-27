@@ -65,6 +65,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -130,7 +131,10 @@ import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
 
-internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
+internal fun formatDesktopClockTime(
+    timestampMs: Long = System.currentTimeMillis(),
+    locale: Locale = Locale.getDefault(),
+): String = LocaleFormatters.formatLocalizedShortTime(timestampMs, locale = locale)
 
 internal val DESKTOP_MENU_BAR_HEIGHT = 48.dp
 internal val DESKTOP_CHROME_TASKBAR_HEIGHT = 48.dp
@@ -1057,6 +1061,8 @@ internal fun DesktopMenuTelemetryStrip(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val telemetry = state.telemetry
     val isConnected = telemetry?.connectionState == ConnectionState.CONNECTED
@@ -1093,7 +1099,7 @@ internal fun DesktopMenuTelemetryStrip(
             )
             val stargateColors = stargateTacticalColors(cs, surfaceBackground = surfaceBackground)
             val activeSector = StargateChevronSector.forDestination(state.selectedDestination)
-            val sectorLabelUpper = stringResource(activeSector.labelRes).uppercase(Locale.getDefault())
+            val sectorLabelUpper = stringResource(activeSector.labelRes).uppercase(activeLocale)
             val destinationLabel = localizedTabLabel(
                 destination = state.selectedDestination,
                 casing = ShellTabLabelCasing.DEFAULT,
