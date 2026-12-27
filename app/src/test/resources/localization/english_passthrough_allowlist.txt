@@ -218,6 +218,7 @@ string:world_world_performance_memory_gpu_pss
 string:world_xray_pill_arc
 string:world_xray_pill_arc_jellydoll
 string:snapshot_preview_postcard_to_placeholder
+string:snapshot_preview_dest_flickr
 string:inventory_pipboy_cmd_sort_alpha
 string:world_inline_gfx_fps_label
 string:avatar_render_settings_filter_jellydoll
